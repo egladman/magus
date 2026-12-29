@@ -5200,7 +5200,7 @@ fun diamond() > mut Sketch {
         .edge("a", dst: "b").edge("a", dst: "c").edge("b", dst: "d").edge("c", dst: "d");
 }
 
-// serverHttpTwin is docs/site/diagrams/server-http.buzz declared as a flow: the same boxes,
+// serverHttpTwin is docs/site/diagrams/server_http.buzz declared as a flow: the same boxes,
 // roles, anchors, connectors and legend, with every coordinate, slot and bend left out.
 fun serverHttpTwin(observed: Observed = Observed{}) > mut Sketch {
     return flow("server-http", observed: observed)
@@ -5893,7 +5893,7 @@ fun serverHttpObserved() > Observed {
 }
 
 // serverHttpOmitting is the twin over the whole scope, leaving out the twelve handler
-// packages with the reasons docs/site/diagrams/server-http.buzz gives. The six imports left
+// packages with the reasons docs/site/diagrams/server_http.buzz gives. The six imports left
 // run against the request path the diagram claims, so each is hidden with its reason.
 fun serverHttpOmitting() > mut Sketch {
     final connect = "a Connect service, inside the Connect RPC box";
@@ -6127,7 +6127,7 @@ fun midX(n: Node) > int {
     return n.x + n.w / 2;
 }
 
-// leaseLoopTwin is docs/site/diagrams/lease-loop.buzz's shape: a six-step spine whose last
+// leaseLoopTwin is docs/site/diagrams/lease_loop.buzz's shape: a six-step spine whose last
 // step and whose release both run back against the flow.
 fun leaseLoopTwin() > mut Sketch {
     return fig().down().title("Lease loop")

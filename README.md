@@ -71,7 +71,7 @@ The server keeps track of workspaces, runs, and shared services.
   <img alt="The CLI connects to the server over a Unix socket. The server manages workspaces, runs, and services." src="docs/assets/gen/diagram-server-socket.svg">
 </picture>
 
-The [diagram definition](docs/site/diagrams/server-socket.buzz) names the packages.
+The [diagram definition](docs/site/diagrams/server_socket.buzz) names the packages.
 magus draws the connections from the repository's dependency graph. CI regenerates
 the diagram and fails if the committed files differ.
 

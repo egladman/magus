@@ -3,7 +3,7 @@ namespace buzzEngine;
 import "magus";
 import "magus/diagram";
 import "result";
-import "site/diagrams/buzz-stages" as buzzStages;
+import "site/diagrams/buzz_stages" as buzzStages;
 
 export fun buzzEngineDiagram() > result\Result::<diagram\Diagram> {
     try {

@@ -3,7 +3,7 @@ namespace buzzPackages;
 import "magus";
 import "magus/diagram";
 import "result";
-import "site/diagrams/buzz-stages" as buzzStages;
+import "site/diagrams/buzz_stages" as buzzStages;
 
 // buzzPackagesDiagram is the package overview of the gopherbuzz pipeline. Its root and vm
 // boxes drill into buzz-compile and buzz-run, which draw the steps inside each.

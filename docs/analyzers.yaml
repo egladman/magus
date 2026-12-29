@@ -77,11 +77,11 @@ proofread:
     site/development.buzz: {code-comment-budget: 13, code-comment-sentence: 15, comment-caps: 9, comment-history: 2, doc-path: 6}
     site/diagrams/all.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-history: 1, doc-path: 1}
     site/diagrams/bootstrap.buzz: {code-comment-sentence: 1}
-    site/diagrams/buzz-compile.buzz: {code-comment-sentence: 1}
-    site/diagrams/cache-trust.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    site/diagrams/ci-pipeline.buzz: {code-comment-sentence: 1}
-    site/diagrams/ci-providers.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    site/diagrams/inputs-outputs.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
+    site/diagrams/buzz_compile.buzz: {code-comment-sentence: 1}
+    site/diagrams/cache_trust.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    site/diagrams/ci_pipeline.buzz: {code-comment-sentence: 1}
+    site/diagrams/ci_providers.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
+    site/diagrams/inputs_outputs.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     site/diagrams/mandate.buzz: {code-comment-sentence: 2, doc-path: 1}
     site/download.buzz: {code-comment-budget: 2, code-comment-sentence: 5, comment-caps: 1, doc-path: 1}
     site/landing.buzz: {code-comment-budget: 6, code-comment-sentence: 10, comment-caps: 1, doc-path: 1}
