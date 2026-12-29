@@ -5,7 +5,7 @@ namespace proposerestructure;
 // Prints fold, move and break-cycles proposals for one directory.
 // Writes nothing.
 //
-//	magus buzz <skill dir>/script/propose-restructure.buzz --
+//	magus buzz <skill dir>/script/propose_restructure.buzz --
 //	    [--scope <dir>] [-o text|json]
 
 import "encoding/json";
@@ -16,7 +16,7 @@ import "result";
 import "std";
 import "term";
 
-final USAGE = "usage: magus buzz <skill dir>/script/propose-restructure.buzz -- [--scope <dir>] [-o text|json]";
+final USAGE = "usage: magus buzz <skill dir>/script/propose_restructure.buzz -- [--scope <dir>] [-o text|json]";
 final HELP = "cost: one graph read from the ingested symbol indexes\nscope is a directory such as internal/workspace; the proposals are fold, move and break-cycles\n{USAGE}";
 final FORMATS = ["text", "json"];
 final EXACT_EDGE_LIMIT = 30;

@@ -222,9 +222,9 @@ test "every lint rule is its own run and no spell example is" {
     }
     assert\equal(modules.indexOf("libs/spell/magusfile.buzz") == null, want: true, message: "project definition");
     assert\equal(modules.indexOf("libs/spell/golang/spell.buzz") != null, want: true, message: "built-in spell");
-    assert\equal(modules.indexOf("internal/agent/skills/magus-architecture-review/script/propose-restructure.buzz") != null,
+    assert\equal(modules.indexOf("internal/agent/skills/magus-architecture-review/script/propose_restructure.buzz") != null,
         want: true, message: "shipped source");
-    assert\equal(modules.indexOf(".agents/skills/magus-architecture-review/script/propose-restructure.buzz") == null,
+    assert\equal(modules.indexOf(".agents/skills/magus-architecture-review/script/propose_restructure.buzz") == null,
         want: true, message: "installed copy");
     foreach (mod in modules) {
         assert\equal(mod.startsWith("libs/spell/examples/"), want: false, message: "{mod} is an example");
