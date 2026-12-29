@@ -506,6 +506,15 @@ func (s *ExpandSuite) TestACollapseThatConvergesIsOneSite() {
 	s.Len(x.Sites, 1)
 }
 
+func (s *ExpandSuite) TestAdjacentLiteralsUseOriginalByteOffsets() {
+	root := writeFiles(s.T(), map[string]string{"input": "αx東京!"})
+	changes := []types.SpliceChange{replace("input", "x", "café"), replace("input", "東京", "z")}
+	x := Expand(s.T().Context(), root, changes, Tree{})
+	s.Require().Empty(x.Refused)
+	s.Require().NoError(Resolve(root, Request{Sites: x.Sites}).Apply())
+	s.Equal("αcaféz!", readFile(s.T(), root, "input"))
+}
+
 func (s *ExpandSuite) TestOnlyFullyContainedMatchesAreSkipped() {
 	// For aa -> aaaaa, the last pair in each run crosses the end of
 	// an already-applied replacement and still counts as a bare match.
