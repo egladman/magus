@@ -67,26 +67,14 @@ const endpointTokenLen = 16
 // forever for the first byte is the part with no honest use.
 const endpointResponseHeaderTimeout = 60 * time.Second
 
-// endpointTransport is the outbound half of a forwarder.
+// endpointTransport requires an *http.Transport (normally http.DefaultTransport)
+// or returns a [*TransportError]. Set ResponseHeaderTimeout so a stalled
+// upstream cannot hold a goroutine and connection indefinitely.
 //
-// Two departures from http.DefaultTransport, both load-bearing:
-//
-//   - ResponseHeaderTimeout, because the default waits forever for the first byte, so a
-//     stalled upstream would pin a goroutine and a connection indefinitely.
-//   - Proxy is nil, so HTTPS_PROXY / ALL_PROXY cannot reroute a credential-bearing
-//     request. The whole no-CA position rests on the forwarder making an ordinary,
-//     fully verified TLS connection upstream itself. Honoring an ambient proxy variable would undercut exactly that: a CONNECT
-//     tunnel still protects the body, but the destination is disclosed to the proxy, and
-//     if the proxy's CA is in the trust store the guarantee is gone entirely, which is
-//     the interception this design refuses to perform and should not delegate either.
-//
-// The cost: a caller that genuinely requires an egress proxy cannot reach the upstream
-// through an endpoint, and should read the secret instead.
-//
-// base is the transport it departs from, http.DefaultTransport outside tests. One that
-// is not an *http.Transport is a [*TransportError]: neither departure can be made on
-// it, and using it as it is would route a credential through whatever proxy it honors,
-// with no first-byte timeout.
+// Disable proxies even when HTTPS_PROXY or ALL_PROXY is set. CONNECT reveals the
+// destination and a trusted proxy CA could intercept credentials. The forwarder
+// must verify upstream TLS directly. Callers requiring an egress proxy must read
+// the secret instead.
 func endpointTransport(base http.RoundTripper) (*http.Transport, error) {
 	t, ok := base.(*http.Transport)
 	if !ok {

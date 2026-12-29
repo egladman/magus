@@ -1,30 +1,14 @@
 package vm
 
-// FFI memory and C-ABI type metadata — the portable half of the ffi std module.
+// The portable FFI handles C layout and memory on every target, including
+// wasm. Only symbol binding in ffi_purego.go depends on purego.
 //
-// zdef() (ffi.go) lets Buzz *call* C; this file lets Buzz *exchange memory* with
-// C without cgo or an embedded Zig compiler. It backs ffi.alloc/free/read*/write*
-// and ffi.sizeOf/alignOf/sizeOfStruct/alignOfStruct.
+// For an out-parameter such as `void stat(const char*, Stat*)`, allocate
+// the buffer in Buzz and pass its address to C. ffi.alloc pins a Go byte
+// slice with runtime.Pinner. Both sides see the same bytes without copying.
 //
-// How it stays safe
-// ─────────────────
-// A C function that fills an out-parameter (e.g. `void stat(const char*, Stat*)`)
-// needs a real, stable machine address to write through. We get one without
-// leaving Go's GC behind: ffi.alloc pins a Go []byte with runtime.Pinner so its
-// backing array cannot move, and hands C the address of byte 0. Because the
-// pinned slice and the C side are the *same* bytes, anything C writes is visible
-// when Buzz reads the slice back — no copy, no unsafe deref of a foreign address.
-//
-// read*/write* therefore operate only on memory this package allocated (looked up
-// in a registry), using binary.NativeEndian on the retained slice. Dereferencing
-// an arbitrary address that C handed back (a returned struct pointer it owns) is
-// deliberately *not* supported: that is the line between "C ABI we can make safe"
-// and "segfault the host". By-reference structs — the script allocs, C fills,
-// the script reads — stay on the safe side of that line and match how upstream
-// Buzz passes structs ("always by reference right now").
-//
-// This file is pure Go and compiles on every target (including wasm); it does not
-// depend on purego. Only the symbol-binding half of FFI (ffi_purego.go) is gated.
+// read* and write* use binary.NativeEndian on registered allocations only.
+// Never dereference arbitrary pointers returned by C.
 
 import (
 	"encoding/binary"

@@ -13,14 +13,9 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 )
 
-// Callable is a Go function invocable as a Buzz value.
-//
-// No-retain contract: args is a view into the VM's operand stack, valid only
-// for the duration of the call. A Callable must not retain args (or any
-// sub-slice of it) past return — copy out anything it needs to keep. Reading
-// args and copying out individual Values (which are values, not aliases) is
-// fine; holding the slice header is not. This lets OpCall pass the stack window
-// directly instead of allocating a fresh slice per direct call (see vm.go).
+// Callable exposes a Go function to Buzz. OpCall lends it a window into
+// the operand stack. Copy any Values you need before returning. Never keep
+// args or a subslice after the call.
 type Callable func(ctx context.Context, args []Value) (Value, error)
 
 // valueTag discriminates the kind of a Value.

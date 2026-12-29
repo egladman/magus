@@ -37,24 +37,10 @@ func (v *InlineView) Clear() error {
 	return err
 }
 
-// InlineView redraws a block of text WHERE IT STANDS, by erasing exactly the
-// lines it drew last time and writing the new frame over them.
-//
-// It replaces a clear-the-screen-and-reprint loop, which is the wrong shape for
-// a watch view in two ways. It is a takeover: everything the reader had on
-// screen is wiped, and what they were doing before is gone from view even
-// though it survives in scrollback. And it flickers, because erasing the whole
-// screen and rewriting every cell several times a second gives the terminal a
-// blank frame to composite in between.
-//
-// Erasing only the block leaves the transcript above it untouched and visible,
-// which is the same restraint [region] keeps and the same thing the picker
-// has always done; this is that redraw, factored out.
-//
-// It is NOT a [region]: there are no scroll margins and no reserved rows,
-// because a watch view does not need to survive other output scrolling past. It
-// needs to sit in the transcript and be redrawn in place, which is cheaper and
-// works at any terminal height.
+// InlineView erases only the lines it drew and paints the next frame in place.
+// This avoids full-screen flicker and leaves the transcript visible at any
+// terminal height. Use [region] if the view must stay pinned as other output
+// scrolls past.
 type InlineView struct {
 	w     io.Writer
 	probe Probe

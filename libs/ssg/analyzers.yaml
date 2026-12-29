@@ -15,12 +15,12 @@ proofread:
   # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
-    csp.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
+    csp.buzz: {code-comment-budget: 2, code-comment-sentence: 2}
     date.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     dom.buzz: {comment-caps: 2}
     feed.buzz: {comment-caps: 2}
-    paths.buzz: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 7, comment-history: 1, doc-path: 3}
-    rewrite.buzz: {code-comment-budget: 2, code-comment-sentence: 5, comment-caps: 6, comment-first-person: 1, comment-history: 1, doc-path: 3}
+    paths.buzz: {code-comment-budget: 4, code-comment-sentence: 5, comment-caps: 6, comment-history: 1, doc-path: 3}
+    rewrite.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 4, comment-first-person: 1, comment-history: 1, doc-path: 2}
     text.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 5}
     urls.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 3}
 

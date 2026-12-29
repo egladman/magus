@@ -1,7 +1,7 @@
 # Benchmark tasks
 
-Each directory defines one task for the [agent benchmark](../). The agent
-sees the prompt. The grader sees the finished worktree.
+Each [agent benchmark](../) task has its own directory. Give the agent
+the prompt and grade the finished worktree.
 
 | File          | Purpose                                                   |
 | ------------- | --------------------------------------------------------- |

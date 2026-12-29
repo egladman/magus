@@ -1954,30 +1954,13 @@ func staleFuncnames(cfg map[string]string) []gitFuncname {
 	return stale
 }
 
-// gitMergeDriverCommand is the command line git runs to resolve a conflict in a
-// generated file. Registering the bare word "magus" assumes a released binary on
-// PATH; when there is not one, git cannot execute the driver and silently falls
-// back to conflict markers in every generated file, which is indistinguishable
-// from having no driver at all. Prefer PATH so the registration survives an
-// upgrade-in-place, and fall back to this binary's own absolute path so a
-// source checkout with no installed magus still merges cleanly.
+// gitMergeDriverCommand registers the driver for generated files. Prefer an
+// untracked workspace build. A release can answer -h yet fail to load this
+// workspace. Never run a tracked binary on merge (ADR 0014).
 //
-// PATH is preferred only if that binary answers the spelling being registered. Existing on
-// PATH is not enough: a source checkout finds an INSTALLED RELEASE there, and pairing that
-// path with this binary's spelling registers something nothing can dispatch. One release plus
-// one source tree is enough to hit it: the ordinary development setup.
-//
-// A magus built at the workspace root comes FIRST, ahead of PATH. Answering the spelling is
-// a weaker test than it looks: driverExeAnswers probes with -h, which returns before the
-// child opens a workspace, so a release too old to READ this magusfile still answers and
-// still wins. That is how one v0.3.0 build became the registered driver for 142 worktrees
-// of the repo that defines magus, each failing at load on every conflict. A binary in the
-// tree is the one that can read the tree.
-//
-// It reaches only a workspace that builds an executable named `magus` at its root, which in
-// practice is magus's own. Everyone else keeps the PATH registration and its
-// upgrade-in-place behavior. A `magus` the repository commits is never that build: running
-// it would run the branch's code because a merge happened (ADR 0014).
+// Otherwise use magus on PATH if it supports the command, so upgrades take
+// effect in place. Fall back to this executable's absolute path. If Git
+// cannot start the driver, it leaves conflict markers in generated files.
 func gitMergeDriverCommand(ctx context.Context, root string) string {
 	return quoteDriverExe(driverExe(ctx, root, gitTracks)) + gitDriverArgs
 }

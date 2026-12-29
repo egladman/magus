@@ -42,14 +42,14 @@ proofread:
     embed/cmd/embed/oov.go: {code-comment-budget: 1, code-comment-sentence: 1}
     embed/cmd/embed/teacher.go: {code-comment-sentence: 1, comment-caps: 2}
     embed/cmd/embed/train.go: {code-comment-budget: 2, code-comment-sentence: 1}
-    embed/distill/contrastive.go: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 1, comment-first-person: 1}
+    embed/distill/contrastive.go: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, comment-first-person: 1}
     embed/distill/contrastive_test.go: {code-comment-sentence: 1}
     embed/distill/pca.go: {comment-history: 1}
     embed/distill/quantize.go: {code-comment-budget: 1, code-comment-sentence: 1}
     embed/distill/quantize_test.go: {code-comment-sentence: 1}
     embed/distill/texts.go: {code-comment-sentence: 1}
     embed/distill/texts_test.go: {provenance: 1}
-    embed/distill/train.go: {code-comment-budget: 3, code-comment-sentence: 7}
+    embed/distill/train.go: {code-comment-budget: 3, code-comment-sentence: 6}
     embed/distill/train_test.go: {code-comment-sentence: 6}
     embed/distill/vocab.go: {code-comment-sentence: 2}
     embed/distill/vocab_test.go: {code-comment-sentence: 2}
@@ -83,7 +83,7 @@ proofread:
     probe/latency.go: {code-comment-budget: 1, code-comment-sentence: 3}
     probe/pilot.go: {code-comment-sentence: 3, comment-history: 1}
     probe/runs.go: {code-comment-sentence: 1}
-    embed/split.buzz: {code-comment-budget: 3, code-comment-sentence: 4}
+    embed/split.buzz: {code-comment-budget: 3, code-comment-sentence: 2}
 
 namewords:
   # file: [Recv.Name or Name] of each function or method whose name ends in a word

@@ -376,13 +376,14 @@ func (tr *trainer) epoch(rep *Report, epoch int, train []Example, pairs []Pair) 
 	return ep, nil
 }
 
-// Train fits m to examples (L1) and pairs (λ·L2) with lazy Adam. Each step takes one
-// MSE batch and one pair batch; an epoch runs as many steps as the larger set has
-// batches, cycling the smaller. Examples whose IDHash under validSalt falls on the
-// held-out residue are kept out of training; when there are any, training stops after
-// Patience epochs in a row whose held-out MSE does not improve, and m keeps the best
-// epoch's parameters. One seed decides every shuffle, and the result is bit-identical
-// for the same inputs, options and machine, at any Workers.
+// Train fits examples (L1) and pairs (λ·L2) with lazy Adam. Each step takes one
+// MSE and one pair batch. Cycle the smaller set until the larger finishes an
+// epoch.
+//
+// IDHash with validSalt selects the held-out residue. With validation data, keep
+// the best parameters and stop after Patience epochs without lower validation
+// MSE. One shuffle seed gives identical results across Workers on the same
+// machine with otherwise identical inputs and options.
 func Train(m *Model, examples []Example, pairs []Pair, opts TrainOptions) (Report, error) {
 	if err := opts.validate(m.dims, len(examples), len(pairs)); err != nil {
 		return Report{}, fmt.Errorf("train: %w", err)

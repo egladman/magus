@@ -34,7 +34,7 @@ proofread:
     src/apps/dashboard/plan/jobs.test.ts: {banner: 8, code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 6}
     src/apps/dashboard/plan/jobs.ts: {banner: 5, code-comment-budget: 16, code-comment-sentence: 41, comment-caps: 21, comment-history: 1, provenance: 1}
     src/apps/dashboard/plan/main-dom.test.ts: {banner: 11, code-comment-budget: 22, code-comment-sentence: 32, comment-caps: 45, comment-history: 1}
-    src/apps/dashboard/plan/main.ts: {banner: 5, code-comment-budget: 91, code-comment-sentence: 119, comment-caps: 107, comment-history: 4, doc-path: 1}
+    src/apps/dashboard/plan/main.ts: {banner: 5, code-comment-budget: 91, code-comment-sentence: 109, comment-caps: 64, comment-history: 4, doc-path: 1}
     src/apps/dashboard/plan/run.test.ts: {banner: 7, code-comment-budget: 4, code-comment-sentence: 6, comment-caps: 8}
     src/apps/dashboard/plan/run.ts: {banner: 5, code-comment-budget: 12, code-comment-sentence: 23, comment-caps: 25}
     src/apps/dashboard/scroll.ts: {code-comment-sentence: 1}
@@ -75,7 +75,7 @@ proofread:
     src/apps/dashboard/tiles/sandbox.ts: {code-comment-sentence: 1, comment-caps: 1}
     src/apps/dashboard/tiles/server.ts: {code-comment-sentence: 1}
     src/apps/dashboard/tiles/services.ts: {code-comment-budget: 1, code-comment-sentence: 1}
-    src/apps/dashboard/tiles/split.ts: {code-comment-budget: 6, code-comment-sentence: 13, comment-caps: 14, comment-history: 2}
+    src/apps/dashboard/tiles/split.ts: {code-comment-budget: 6, code-comment-sentence: 7, comment-caps: 8}
     src/apps/dashboard/tiles/targets.ts: {comment-caps: 1}
     src/apps/dashboard/tiles/toolchain-dom.test.ts: {code-comment-budget: 1, code-comment-sentence: 2}
     src/apps/dashboard/tiles/toolchain.ts: {code-comment-budget: 1, code-comment-sentence: 2}
@@ -89,7 +89,7 @@ proofread:
     src/apps/diff/demo.ts: {code-comment-budget: 18, code-comment-sentence: 26, comment-caps: 10}
     src/apps/diff/fixtures.test.ts: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     src/apps/diff/fixtures.ts: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 5}
-    src/apps/diff/main.ts: {banner: 9, code-comment-budget: 147, code-comment-sentence: 177, comment-caps: 95, comment-history: 13}
+    src/apps/diff/main.ts: {banner: 9, code-comment-budget: 147, code-comment-sentence: 173, comment-caps: 85, comment-history: 13}
     src/apps/diff/markdown.test.ts: {code-comment-sentence: 2, comment-caps: 1}
     src/apps/diff/markdown.ts: {code-comment-budget: 5, code-comment-sentence: 7, comment-caps: 7, comment-history: 1}
     src/apps/diff/order.test.ts: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 6, comment-history: 1}
@@ -126,7 +126,7 @@ proofread:
     src/apps/graph/flow.ts: {code-comment-sentence: 2}
     src/apps/graph/layout.test.ts: {banner: 2, code-comment-sentence: 1, comment-caps: 2}
     src/apps/graph/layout.ts: {banner: 7, code-comment-budget: 13, code-comment-sentence: 14, comment-caps: 7, comment-first-person: 6}
-    src/apps/graph/main.ts: {banner: 22, code-comment-budget: 251, code-comment-sentence: 315, comment-caps: 195, comment-first-person: 8, comment-history: 52, provenance: 6}
+    src/apps/graph/main.ts: {banner: 22, code-comment-budget: 251, code-comment-sentence: 306, comment-caps: 191, comment-first-person: 8, comment-history: 52, provenance: 6}
     src/apps/graph/notice-dom.test.ts: {code-comment-sentence: 1, comment-caps: 1}
     src/apps/graph/notice.ts: {code-comment-budget: 1, code-comment-sentence: 4, comment-history: 1}
     src/apps/graph/querybuilder-dom.test.ts: {code-comment-sentence: 1, comment-caps: 1}
@@ -211,7 +211,7 @@ proofread:
     src/desktop/connection.ts: {code-comment-budget: 2, code-comment-sentence: 3}
     src/desktop/contextMenu.ts: {code-comment-budget: 3, code-comment-sentence: 3}
     src/desktop/demo-scenario.test.ts: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
-    src/desktop/demo-scenario.ts: {banner: 4, code-comment-budget: 24, code-comment-sentence: 41, comment-caps: 33, comment-history: 2}
+    src/desktop/demo-scenario.ts: {banner: 4, code-comment-budget: 24, code-comment-sentence: 33, comment-caps: 21, comment-history: 1}
     src/desktop/home-dom.test.ts: {code-comment-sentence: 1, comment-caps: 1, comment-history: 1}
     src/desktop/home.ts: {code-comment-budget: 20, code-comment-sentence: 29, comment-caps: 22, comment-history: 1}
     src/desktop/keybindings-dom.test.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1, comment-history: 1, provenance: 1}
@@ -219,7 +219,7 @@ proofread:
     src/desktop/keybindings.ts: {code-comment-budget: 5, code-comment-sentence: 9, comment-caps: 7}
     src/desktop/launcher-live-dom.test.ts: {code-comment-budget: 3, code-comment-sentence: 2, comment-caps: 2}
     src/desktop/layoutPrefs.ts: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 3}
-    src/desktop/main.ts: {banner: 1, code-comment-budget: 121, code-comment-sentence: 138, comment-caps: 84, comment-history: 14}
+    src/desktop/main.ts: {banner: 1, code-comment-budget: 120, code-comment-sentence: 132, comment-caps: 79, comment-history: 13}
     src/desktop/modal.ts: {code-comment-budget: 2, code-comment-sentence: 4}
     src/desktop/page.ts: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 6}
     src/desktop/panel.ts: {code-comment-budget: 2, code-comment-sentence: 3}
@@ -273,7 +273,7 @@ proofread:
     src/lib/install.ts: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 7}
     src/lib/notifications-dom.test.ts: {code-comment-sentence: 2}
     src/lib/notifications.test.ts: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2, comment-history: 1}
-    src/lib/notifications.ts: {banner: 1, code-comment-budget: 17, code-comment-sentence: 29, comment-caps: 46, comment-history: 2, provenance: 1}
+    src/lib/notifications.ts: {banner: 1, code-comment-budget: 17, code-comment-sentence: 21, comment-caps: 23}
     src/lib/persist.test.ts: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     src/lib/persist.ts: {code-comment-budget: 4, code-comment-sentence: 10, comment-caps: 11}
     src/lib/qr.ts: {banner: 4, code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 1}

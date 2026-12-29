@@ -106,12 +106,11 @@ func axpy(dst []float64, k float64, x []float64) {
 	}
 }
 
-// batchPairs shuffles pairs and cuts them into batches of up to size in which no
-// query or doc repeats, so no in-batch negative is secretly a positive. A pair that
-// would repeat one waits for the next batch it fits. A batch of fewer than two pairs
-// has no negative and is dropped, as is a pair whose query and doc bag the same; the
-// count of dropped pairs is returned. Copies of one upsampled pair that are still
-// waiting when the rest run out can only go one to a batch, so they are what drops.
+// batchPairs shuffles pairs into batches of at most size. Defer repeated queries
+// or documents to the next compatible batch to avoid false negatives.
+//
+// Count and drop matching query and document bags and batches without a
+// negative. Leftover copies of one upsampled pair form such singletons.
 func batchPairs(rng *rand.Rand, pairs []Pair, size int) ([][]Pair, int) {
 	if len(pairs) == 0 {
 		return nil, 0

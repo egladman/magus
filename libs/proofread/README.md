@@ -1,8 +1,7 @@
 # proofread
 
-proofread checks writing against rules for its audience. The first argument
-selects a kind of text. For example, a guide needs steps a reader can follow,
-while a reference page needs terms a reader can look up.
+Choose the text kind with the first argument. Proofread checks guides
+for steps readers can follow and reference pages for terms they can look up.
 
 ## Try it
 

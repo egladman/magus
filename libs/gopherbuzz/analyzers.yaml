@@ -117,7 +117,7 @@ proofread:
     bytecode_cache.go: {code-comment-budget: 6, code-comment-sentence: 6}
     bytecode_cache_test.go: {code-comment-sentence: 1}
     bytecode_test.go: {code-comment-budget: 39, code-comment-sentence: 48, comment-caps: 34, comment-history: 2}
-    checker.go: {banner: 2, code-comment-budget: 118, code-comment-sentence: 135, comment-caps: 95, comment-first-person: 2, comment-history: 1, provenance: 3}
+    checker.go: {banner: 2, code-comment-budget: 117, code-comment-sentence: 132, comment-caps: 93, comment-first-person: 2, comment-history: 1, provenance: 3}
     checker_members.go: {code-comment-budget: 3, code-comment-sentence: 3}
     checker_members_test.go: {code-comment-sentence: 1, provenance: 1}
     checker_test.go: {banner: 5, code-comment-budget: 38, code-comment-sentence: 41, comment-caps: 16, comment-history: 6, provenance: 3}
@@ -163,14 +163,14 @@ proofread:
     std/io.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 1}
     std/io.go: {code-comment-budget: 3, code-comment-sentence: 1, comment-caps: 1}
     std/math.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 3, comment-history: 2, provenance: 1}
-    std/os.buzz: {code-comment-budget: 2, code-comment-sentence: 5, comment-caps: 6, comment-history: 1}
+    std/os.buzz: {code-comment-budget: 2, comment-caps: 1}
     std/os.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     std/os_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     std/serialize.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 2, comment-first-person: 1}
     std/serialize_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     std/std.go: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 3}
     std/std_test.go: {code-comment-budget: 4, code-comment-sentence: 3, comment-caps: 2}
-    std/testing.buzz: {code-comment-budget: 2, code-comment-sentence: 7, comment-caps: 5, comment-history: 2}
+    std/testing.buzz: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     token/token.go: {code-comment-budget: 9, code-comment-sentence: 10, comment-caps: 7, comment-history: 1}
     token/token_test.go: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 8, comment-first-person: 1}
     types/types.go: {code-comment-budget: 13, code-comment-sentence: 18, comment-caps: 10, comment-history: 1}
@@ -184,7 +184,7 @@ proofread:
     vm/ffi.go: {banner: 1, code-comment-budget: 14, code-comment-sentence: 16, comment-caps: 3, comment-first-person: 2}
     vm/ffi_log.go: {code-comment-budget: 6, code-comment-sentence: 11, comment-caps: 6}
     vm/ffi_log_test.go: {code-comment-sentence: 2, comment-caps: 3, comment-history: 1}
-    vm/ffi_mem.go: {banner: 1, code-comment-budget: 10, code-comment-sentence: 15, comment-caps: 6, comment-first-person: 2, comment-history: 3}
+    vm/ffi_mem.go: {banner: 1, code-comment-budget: 10, code-comment-sentence: 11, comment-caps: 6, comment-first-person: 1, comment-history: 3}
     vm/ffi_mem_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
     vm/ffi_pin.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/ffi_pin_tinygo.go: {code-comment-budget: 1, code-comment-sentence: 1}
@@ -215,8 +215,8 @@ proofread:
     vm/stdlib.go: {code-comment-budget: 1, code-comment-sentence: 1}
     vm/stdlib_test.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 1, comment-history: 2}
     vm/typeval.go: {code-comment-budget: 4, code-comment-sentence: 7, comment-caps: 8}
-    vm/value.go: {banner: 7, code-comment-budget: 28, code-comment-sentence: 35, comment-caps: 23, comment-history: 4}
-    vm/value_nanbox.go: {code-comment-budget: 6, code-comment-sentence: 7, comment-first-person: 1}
+    vm/value.go: {banner: 7, code-comment-budget: 26, code-comment-sentence: 35, comment-caps: 23, comment-history: 3}
+    vm/value_nanbox.go: {code-comment-budget: 6, code-comment-sentence: 5}
     vm/value_safe.go: {code-comment-budget: 2, code-comment-sentence: 4}
     vm/value_test.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 2}
     vm/vm.go: {banner: 2, code-comment-budget: 55, code-comment-sentence: 58, comment-caps: 19, comment-first-person: 3, comment-history: 5}

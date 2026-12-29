@@ -11,23 +11,19 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 )
 
-// VCSDriver is one version control backend: git, Mercurial, Sapling, Jujutsu, or the
-// unsupported stand-in. It is the sum of the groups below; a caller that needs one
-// group takes that group, or declares its own interface with the methods it calls.
+// VCSDriver groups the capabilities of one backend. Callers can accept a
+// smaller interface. Every driver implements every method. Unsupported
+// methods return *VCSUnsupportedError with the backend and capability
+// before running anything.
 //
-// Every driver implements every capability. A backend that cannot answer one returns a
-// *VCSUnsupportedError naming itself and the capability from each of that capability's
-// methods, before running anything. Callers call and handle the error rather than
-// type-asserting, so a missing capability is a value a caller can report, never a
-// silent false.
+// dir may be anywhere in the checkout. root names its top level. Paths use
+// forward slashes and are relative to the repository, with these exceptions.
 //
-// A parameter named dir is any directory inside the checkout, one named root is the
-// checkout's top level, and every path argument and result is repo-relative with
-// forward slashes. The exceptions: the path filters of Dirty, DirtyFiles, DirtyDiff,
-// TrackedFiles, IgnoredFiles and RangeDiff are the backend's pathspecs, relative to
-// dir; CheckoutProvisioner's dir names a checkout outside the repository;
-// CheckoutLister and CheckoutReporter return absolute checkout roots; Bundler's file is
-// an absolute path.
+//   - Dirty, DirtyFiles, DirtyDiff, TrackedFiles, IgnoredFiles and RangeDiff
+//     accept backend pathspecs relative to dir.
+//   - CheckoutProvisioner's dir names an external checkout.
+//   - CheckoutLister and CheckoutReporter return absolute checkout roots.
+//   - Bundler takes an absolute file path.
 type VCSDriver interface {
 	VCSIdentity
 	WorkingCopyReporter

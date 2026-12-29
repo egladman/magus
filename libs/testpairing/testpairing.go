@@ -47,17 +47,11 @@ drives never left main either.
 
 Pairing a test file with its source file is testpair's job, not this one's.`
 
-// buildSuffixes are trailing segments the Go build system reads as a constraint
-// rather than part of the name, so rawconn_linux_test.go still pairs with
-// rawconn.go.
-//
-// Every entry is a GOOS or GOARCH from `go tool dist list` on Go 1.26, plus
-// `unix`, which go/build honors in a //go:build line but never in a file name,
-// so a _unix.go file carries its constraint as a tag. An earlier version
-// also carried `generic`, `other`, `stub`, `posix`, and `asm` because they read
-// like build tags. None is one, and each made resolver_generic_test.go beside
-// resolver.go silently exempt. Nobody reports a linter for staying quiet, so a
-// suffix earns its place only when the toolchain acts on it.
+// buildSuffixes lists Go 1.26 platforms from `go tool dist list` so
+// rawconn_linux_test.go pairs with rawconn.go. The extra unix suffix requires a
+// //go:build tag because go/build ignores it in filenames. Exclude generic,
+// other, stub, posix and asm. Otherwise resolver_generic_test.go could silently
+// pair with resolver.go.
 var buildSuffixes = []string{
 	"aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js",
 	"linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows",

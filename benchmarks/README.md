@@ -1,8 +1,7 @@
 # magus benchmarks
 
-[bench.sh](bench.sh) measures build tools on generated workspaces.
-Start with a dry run in this directory to see which commands the harness
-compares.
+[bench.sh](bench.sh) compares build tools on generated workspaces.
+From this directory, preview the commands before running the comparison.
 
 ```sh
 BENCH_DRY_RUN=1 ./bench.sh go 8

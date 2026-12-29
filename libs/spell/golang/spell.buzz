@@ -5,20 +5,9 @@ import "path";
 
 export fun mgs_getName() > str { return "go"; }
 
-// **/*.txtar is here because a testscript archive IS a Go test input: it is the
-// standard behavior-test format in this ecosystem (cmd/go's own tests, and anything
-// using rogpeppe/go-internal/testscript), and `go test` reads it at run time.
-// Without it a .txtar was unclaimed - editing one invalidated no cache key and pulled
-// no project into the affected set, so a CI run keyed on `magus affected` could not
-// see a behavior test change at all, and a stale pass would replay from cache.
-//
-// The assembly and cgo globs are here for the SAME reason, found the same way: `go build`
-// compiles .s/.S/.c/.h as part of a package, so they are Go source in every sense that
-// matters, but nothing claimed them. In this workspace that left gopherbuzz's JIT entry
-// trampolines and its AArch64 flushICache - hand-written machine code, the most
-// timing-sensitive thing here - invisible to the cache and the affected set. Editing the
-// instruction-cache maintenance sequence would have replayed a cached pass over changed
-// machine code.
+// Include testscript archives read by Go tests and assembly and cgo files
+// compiled by the Go toolchain. Omitting them hides changes from affected runs
+// and allows stale cache hits.
 export fun mgs_listRequiredGlobs() > [Path] {
     return [Path{value = "**/*.go"}, Path{value = "**/*.txtar"},
         Path{value = "**/*.s"}, Path{value = "**/*.S"},
@@ -27,57 +16,23 @@ export fun mgs_listRequiredGlobs() > [Path] {
 }
 
 
-// `go version` prints the host platform (`go1.26.0 linux/amd64`). Asking for `patch`
-// extracts the version and sheds it, so two machines running the same tool agree on a
-// key. It narrows nothing anyone reasons about.
-// Shedding `go version`'s GOOS/GOARCH suffix is only safe because the cache manifest
-// carries its own platform field (see internal/cache/manifest.go) and refuses to replay
-// across platforms; that suffix was otherwise the ONLY thing putting platform into the key.
+// Key Go through the patch version. The cache manifest already checks the
+// platform printed by `go version` (`go1.26.0 linux/amd64`). Go 1.26 makes
+// `gofmt -d` exit 1 on drift. Projects can set a ceiling with their tools field.
+// A global config bound would affect unrelated workspaces.
 //
-// govulncheck declares an OBSERVE probe and NO version probe. Its verdict comes from the
-// Go vulnerability DATABASE, and `-version` reports that database's last-modified date
-// alongside the Go and scanner versions, so the whole output is what has to key a
-// govulncheck run: extracting a semver would take the Go version, printed first, and
-// throw the database date away, leaving a newly published CVE unable to invalidate a
-// cached pass.
+// Observe scanners only on targets that use them. A version probe would
+// invalidate unrelated builds and tests. Neither scanner has a known minimum
+// version.
 //
-// It declares that argv ONLY as an observation, because a version probe runs for every
-// project and lands in every target's key. MEASURED 2026-09-20: `build` in a project that
-// never composes the op was keyed on "DB updated: 2026-09-16 18:00:43 +0000 UTC", so each
-// database publication invalidated every build, test and lint entry in every Go project.
-// The scoped observation carries the same four lines to the targets that DO drive the op,
-// which is the whole reason it was declared, so nothing that should invalidate stops
-// invalidating. Version probes stay the wrong channel for a fact that moves on a clock.
+// Keep all of `govulncheck -version`. The first version names Go and omits the
+// database timestamp that invalidates cached passes after a CVE publication.
+// There is no version gate or entry in `magus describe tools`. The scanner
+// fetches https://vuln.go.dev each run. Workspaces can choose a local copy with
+// `-db file://...` (https://go.dev/security/vuln/database).
 //
-// Nothing is lost to the version window: govulncheck declares no bounds (see below), so
-// its probe fed no gate. What it did feed is `magus describe tools`, which no longer
-// reports a govulncheck line.
-//
-// There is no update arm, because there is nothing to refresh: govulncheck fetches from
-// https://vuln.go.dev on every run and caches nothing locally. It CAN be pointed at a
-// local copy (`-db file://...`, https://go.dev/security/vuln/database, read 2026-09-10),
-// but which copy is a workspace's decision, not this spell's, so the offline default that
-// trivy gets is not available here.
-//
-// `supported` on go is a MINIMUM ONLY, and deliberately has no ceiling. It says what
-// these ops need to function, not which Go a repo has
-// qualified. 1.26 is where gofmt -d began to exit 1 on drift. A ceiling here
-// would be this spell deciding that nobody may run a newer Go, which is a workspace's
-// call: the `tools` key on magus\project is where that goes, and the two are intersected.
-// On the project and NOT in magus.yaml, deliberately, because config merges a user-global
-// tier beneath the workspace and a bound living there would gate every workspace on one
-// machine from a file nobody else reads. types/project.go states the rule.
-//
-// golangci-lint is observed, not probed: a version probe keys every target
-// in the project, so a linter upgrade invalidated every go-test entry, and only the
-// golangci-lint op reads the binary. `version --debug` is observed rather than
-// `--version`: it lists the Go toolchain the linter was built with and the checksum of
-// every linter compiled in, so two builds that print one version still key apart, and
-// a swapped binary never replays the old binary's findings.
-//
-// golangci-lint and govulncheck declare no window. Neither has a version below which
-// the ops are known to break, and inventing one to look thorough would fail builds over
-// a bound nobody verified.
+// Use `golangci-lint version --debug` to distinguish builds with the same
+// version by toolchain and embedded linter checksums.
 export fun mgs_getTools() > {str: Tool} {
     return {
         "go": Tool{probe = Command{bin = "go", args = ["version"]}, key = VersionKey{upTo = VersionComponent.patch},

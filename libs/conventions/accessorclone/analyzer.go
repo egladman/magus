@@ -76,16 +76,13 @@ type loaded struct {
 	excused map[Entry]string
 }
 
-// New returns the analyzer configured by opts. It reports an exported function
-// or method of an exported type that returns a slice or map held by its
-// receiver or a package-level variable, whole or resliced, unless the module's
-// analyzers.yaml excuses it. It also reports an entry whose accessor is fixed
-// or gone.
+// New checks exported functions and exported methods on exported types for
+// returning receiver or package slices and maps, including reslices. Only
+// accessorclone entries in the module's analyzers.yaml exempt accessors. Fixed
+// or removed accessors trigger stale-entry reports.
 //
-// A module with no analyzers.yaml, or one with no accessorclone key, excuses
-// nothing. New errors on an unreadable or malformed file, an unknown field, an
-// entry naming a file that does not exist, an accessor listed twice, or an exit
-// with no reason.
+// Reject unreadable or malformed settings, unknown fields, missing source files,
+// duplicate accessors and exits without reasons.
 func New(opts Options) (*analysis.Analyzer, error) {
 	l, err := load(opts)
 	if err != nil {

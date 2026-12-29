@@ -533,17 +533,9 @@ func (s *session) rowWidth() int {
 	return w - 1
 }
 
-// reposition keeps track of where the prompt line is after a redraw, asking the
-// terminal only when it has to.
-//
-// It has to exactly once. Every later move is ARITHMETIC: the block is redrawn
-// from where the old one started, so the prompt lands `newLines-oldLines` rows
-// away, clamped to the last row when growing pushed the screen up.
-//
-// The round trip it avoids is a full RTT over ssh, and the block changes height
-// on any keystroke that filters past the visible rows, so querying per redraw
-// put an RTT of lag on most of the typing, on the connection where lag is
-// already the problem.
+// reposition queries the terminal once. Redraws start at the same position, so
+// the prompt moves by newLines-oldLines. Clamp to the last row when growth
+// scrolls the screen.
 //
 // optimization: derive the prompt row instead of asking the terminal for it.
 //

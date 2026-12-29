@@ -1,18 +1,18 @@
 namespace kustomize;
 
-// kustomize: read a kustomization the way `kustomize build` does, without the binary, and
-// draw the Kubernetes objects it builds as a magus/diagram.
+// Draw Kubernetes objects with magus/diagram without installing the kustomize
+// binary.
 //
 //     import "../libs/kustomize/kustomize" as kustomize;
 //
 //     final objects = kustomize\build("../deploy/kustomize/overlays/dev");
 //     final f = kustomize\diagram(objects, id: "k8s", title: "The dev overlay");
 //
-// The build covers what a diagram needs and refuses the rest by name: resources and bases
-// (recursively), namespace, namePrefix, nameSuffix, labels, commonLabels,
-// commonAnnotations, configMap and secret generators, images, JSON6902 patches, and
-// strategic-merge patches that touch no drawn field. A generated object keeps its plain
-// name: kustomize appends a content hash, which would move the diagram on every edit.
+// Build supports recursive resources and bases, namespace, namePrefix,
+// nameSuffix, labels, commonLabels, commonAnnotations, configMap and secret
+// generators, images and JSON6902 patches. Strategic merges must leave drawn
+// fields untouched. Other features fail by name. Omit content hashes to keep
+// generated names stable across edits.
 
 import "result";
 import "std";

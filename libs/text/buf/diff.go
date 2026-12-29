@@ -216,8 +216,8 @@ func splitLines(b []byte) [][]byte {
 
 var lineSeed = maphash.MakeSeed()
 
-// intern numbers the distinct lines of a and b from 0 and returns each side's numbers
-// and the count of distinct lines.
+// intern assigns distinct lines zero-based IDs and returns both ID sequences and
+// the distinct count.
 //
 // optimization: an open-addressed table over line hashes instead of map[string]int.
 // measured: BenchmarkFormatterDiff/1MiB -17% sec/op, -46% allocs/op (benchstat, n=10).

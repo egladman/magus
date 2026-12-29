@@ -1,13 +1,11 @@
 # Benchmark arms
 
-An arm is the setup the agent receives for a trial. For example, the
-full setup includes magus hooks and skills. The control gives the agent
-the same fixture and binary without those integrations.
+Each arm configures a trial. The full arm adds magus hooks and skills.
+The control uses the same fixture and binary without them.
 
-Each arm has two scripts. `provision.sh` prepares a disposable worktree
-and writes its environment. `probe.sh` checks that the intended setup is
-present. Provisioning clears existing agent configuration, so use only
-a benchmark worktree.
+Use a disposable benchmark worktree. `provision.sh` clears existing
+agent configuration and writes the environment. Run `probe.sh` to
+verify the setup.
 
 Read [the controls](controls.md) before changing a switch. Keep the model,
 prompt, fixture revision, and budget fixed between arms.

@@ -77,39 +77,21 @@ func claimStalePruneStamp(ctx context.Context, stamp, keep string, c Config) {
 	}
 }
 
-// Prune deletes whole invocation files whose newest fact is older than retain, then the
-// oldest of what remains past defaultMaxFiles (10000), sparing the newest agentFileFloor
-// files that hold loaded agent events.
+// Prune deletes whole invocation files whose newest fact predates the retention
+// window, then the oldest files beyond defaultMaxFiles (10000). It protects the
+// newest agentFileFloor files with loaded agent events. Schema 1 uses line
+// timestamps too. Keep undated, unreadable or concurrently changed files. Never
+// truncate an append-only file.
 //
-// A schema-1 file ages like any other, by the timestamps its lines carry. A file with no
-// dated line is never deleted, since nothing says how old it is.
+// Nonpositive retain disables pruning. A missing store needs no cleanup. Invalid
+// options return joined [*OptionError] values before deletion. Listing and
+// deletion failures return joined [*StoreError] values. [Open] sends errors to
+// [Config.PruneErrors] so recording can continue. Cancellation returns ctx.Err()
+// unchanged.
 //
-// Deleting is all it does: an invocation file is append-only or absent, and a truncated
-// file would be a third state no reader expects. A retain of zero or less disables
-// pruning.
-//
-// It returns a [*StoreError] for a store it could not list and for each file it chose but
-// could not delete, joined; a store that does not exist has nothing to prune. A failure
-// deletes nothing it did not mean to: a file it cannot read or that changed since it was
-// read is kept. [Open] hands the error to [Config.PruneErrors] rather than return it, so
-// housekeeping cannot lose a fact. An option refused is an *[OptionError], joined, and
-// prunes nothing.
-//
-// # Ties
-//
-// A group of records the caller pairs, such as a request raised in one invocation's file
-// and answered in another's, straddles files that age out at different times; deleting
-// one changes what a reader sees. The options' [Tie] closes that with two rules decidable
-// from the store alone:
-//
-//  1. Every file naming a group the Tie holds is exempt, at any age.
-//  2. A group's records are deleted as a unit: if any file naming a group is not up for
-//     deletion, every file naming it is exempt.
-//
-// Rule 2 delays a file rather than pinning it: the younger sibling ages out too, and then
-// both go. Rule 1 pins for as long as the Tie holds the group.
-//
-// It returns ctx.Err() as is once ctx is done.
+// [Tie] keeps related records together across files, such as a request and its
+// answer. A held group protects every file naming it. Otherwise all files naming
+// a group must qualify before any can be deleted.
 func Prune(ctx context.Context, dir string, retain time.Duration, opts ...Option) error {
 	c, err := Config{}.applied(opts)
 	if err != nil {

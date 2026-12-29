@@ -16,8 +16,8 @@ proofread:
     cmd/proofread-train/round_redact.go: {code-comment-sentence: 1}
     cmd/proofread-train/round_sample.go: {code-comment-sentence: 2, comment-caps: 1}
     cmd/proofread-train/round_score.go: {comment-caps: 3}
-    cmd/proofread-train/round_test.go: {code-comment-budget: 1, comment-caps: 9}
-    wordclass/perceptron.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    wordclass/sentences.go: {code-comment-budget: 1, comment-caps: 1}
+    cmd/proofread-train/round_test.go: {code-comment-budget: 1}
+    wordclass/perceptron.go: {code-comment-sentence: 1}
+    wordclass/sentences.go: {comment-caps: 1}
     wordclass/train.go: {code-comment-sentence: 1, comment-caps: 2}
     wordclass/train_test.go: {code-comment-sentence: 1}

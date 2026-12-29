@@ -38,13 +38,8 @@ import (
 // Host-specific flags, tool names and verdict presentation belong in the caller so the CLI
 // hook, MCP and tests can share the same decision rules.
 
-// Dependencies are the workspace facts the rules cannot resolve for themselves: they depend on the
-// caller's loaded config and on plumbing that belongs to the CLI. Passed rather than
-// discovered, so a rule can be graded against a fixture workspace and so the guard never
-// grows a second config read of its own.
-//
-// A nil member is a caller that cannot answer, and every rule that needs it falls silent
-// rather than guessing.
+// Dependencies supplies workspace facts from the caller's config or a test
+// fixture. Rules skip checks that need a nil dependency.
 type Dependencies struct {
 	// Inspect opens the workspace at root. An empty root means the caller's own: the one
 	// the hook process runs in, or the one a verb loaded with --root, which the caller may

@@ -18,15 +18,13 @@ namespace diagram;
 //             .edgesFromGraph();
 //     }
 //
-// A box takes a Dir, a group takes a list of them, and an actor nobody's code holds takes an
-// external(). Edges come from the records: imports and declared calls between drawn
-// boxes. The only hand-drawn edges are flowIn, flowOut and flowAcross, and each has an
-// actor at one end. Coverage is by set: every directory scope() names is drawn or
-// excepted, so a package joining a layer joins its group or fails the diagram.
+// Pass one Dir to a box, several to a group and external() for an outside actor.
+// Imports and declared calls supply edges. Manual flowIn, flowOut and flowAcross
+// edges require an actor. Draw or except every directory in scope() so new
+// packages cannot disappear silently.
 //
-// The module imports magus for the Dir, Layer and RefsResult record types and calls no
-// host function: the diagram hands it the records, so it never reaches into a workspace,
-// and a test builds them as map literals.
+// Callers supply Dir, Layer and RefsResult records. Tests can use map literals
+// because the module calls no host functions.
 //
 // The design system these diagrams follow is cathrynlavery/diagram-design (MIT),
 // https://github.com/cathrynlavery/diagram-design: its palette, role treatments, zones,

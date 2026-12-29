@@ -1,8 +1,7 @@
 # Agent benchmarks
 
-Does an agent solve more tasks or spend fewer tokens when it has the
-magus integration? Run the same model on the same [tasks](tasks/) with
-different [worktree setups](arms/).
+Compare solved tasks and token use across [worktree setups](arms/).
+Keep the model and [tasks](tasks/) fixed.
 
 ## Run a pilot
 

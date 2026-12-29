@@ -10,52 +10,15 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-// CheckRequiredVersion checks the running build against the workspace's declared floor
-// (magus.yaml required_version) and returns MGS1021 when the build is too old.
+// CheckRequiredVersion reports MGS1021 for a malformed constraint or a release
+// outside magus.yaml's required_version. Check before evaluating the magusfile.
+// An older binary can check a version even when it cannot explain an unknown
+// module (`import "xml": module not found`).
 //
-// This is the only ward an OLD binary can enforce, and that asymmetry is the whole
-// reason it exists. When a magusfile reaches for a host module or a project key
-// added after the running binary was built, the binary that reports the failure is
-// the old one: it cannot look up which release introduced the thing it does not
-// have, because it has never heard of that release. The failure therefore surfaces
-// wherever the magusfile happened to touch it first (`import "xml": module not
-// found`), which reads like a typo rather than an out-of-date tool. A declared
-// floor is a claim the old binary CAN evaluate, so it must be checked before the
-// magusfile is evaluated at all.
-//
-// Both arguments tolerate being absent, in opposite directions and for different
-// reasons:
-//
-//   - constraint == "" is a workspace that declares no floor. Most workspaces, and
-//     every one written before this existed.
-//   - running == "" is a caller that never supplied a version: a bare library
-//     caller of magus.Open, or a test. It has no version to be too old, so there is
-//     nothing to compare and the check passes. Same escape hatch the server
-//     adoption gate uses.
-//
-// A DEV BUILD also passes, in either spelling: the unstamped sentinel ("unknown") and
-// the git-describe form a source build carries ("v0.3.0-286-gabc123"). Both are newer
-// than the release they name, and blocking one against a floor the working tree itself
-// just raised is exactly backwards.
-//
-// The describe form used to be compared, and that made a floor for an UNRELEASED feature
-// unarmable. `git describe` says "286 commits past v0.3.0", but semver parses that as the
-// prerelease 0.3.0-286-gabc123, which orders BELOW 0.3.0, the opposite of what the
-// string means. Stripping the prerelease recovers 0.3.0, so a floor naming the release
-// that will first carry the feature rejected every build made before that release was
-// tagged, including the source-path builds CI uses to exercise a magusfile change at the
-// commit that introduces it. The floor could only be raised AFTER the release, which is
-// precisely when it is no longer the thing anyone needed protecting from.
-//
-// Exempting it is not a hole. A source build is compiled FROM the workspace it then runs,
-// so it cannot lack a feature that workspace's magusfile uses; they are the same commit.
-// The binary a floor exists to catch is one built somewhere else and shipped: a release.
-// types.IsDevMagusVersion is the same test the drift classifier uses, so "what counts as
-// a dev build" has one answer.
-//
-// A malformed constraint is an error rather than a silent pass. A floor nobody can
-// parse protects nobody, and failing loudly on it is what keeps a typo from
-// reading as "no floor declared".
+// Skip the check if either argument is empty or the build is a development
+// version ("unknown" or "v0.3.0-286-gabc123"). Semver reads the git describe
+// suffix as a prerelease, even though the build is 286 commits past v0.3.0.
+// Source builds must be able to exercise a feature before its first release.
 func CheckRequiredVersion(constraint, running string) *types.DiagnosticError {
 	if constraint == "" || running == "" || types.IsDevMagusVersion(running) {
 		return nil

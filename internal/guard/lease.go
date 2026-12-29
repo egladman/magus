@@ -447,25 +447,15 @@ func denyLeaseGate(ctx context.Context, deps Dependencies, actingLease, command 
 // denyRuleWorkerCheckOnly names the refusal of any target but a bound row's own check.
 const denyRuleWorkerCheckOnly denyRuleName = "worker-check-only"
 
-// denyWorkerCheckOnly refuses a bound worker every `magus run` and `magus affected` but its
-// row's check, a slice of the work that check composes, a dependency install, the targets
-// declaring writes in its write paths, and the generators of an output its write paths
-// regenerate outside them that no other live lease holds, or refuses nothing. Two
-// worktrees share no cache key, so a second run of some other target only doubles the load.
+// denyWorkerCheckOnly limits a worker's run and affected commands to its
+// check, parts of that check, dependency installs, product builds and targets
+// that write within its lease. A generator may refresh outputs beyond those
+// paths if the worker's inputs regenerate them and no other lease holds them.
+// rowJudge applies the same rules to briefs and checks writes under rw.
 //
-// A slice passes because it is the iteration the check exists to end in: `go-test . --
-// -run X` under a `test .` check runs a part of the check's own work, and refusing it sent
-// workers to a raw `go test` that nothing graded at all. An install passes because a fresh
-// worktree can run nothing, its check included, until its dependencies are there. Every
-// other run it lets through, the check included, is held to the write paths under the rw
-// charm. rowJudge decides all of it, so a brief is refused exactly when its worker would be.
-// A product build passes too: it links where no hook runs (ADR 0045).
-//
-// Silent where there is nothing to hold the run to: no lease, no live row, the checkout's
-// integrator, which builds, regenerates and gates there, the gate itself for the holder of a
-// `job fork --checkout` row in its own checkout, or a row declaring no check at
-// all, which denyLeaseGate already answers for the gate. Every other verb, and a run that only reports (--plan,
-// --dry-run, --graph, --help), passes.
+// Reporting commands pass. This restriction needs a live lease with a check
+// and exempts the checkout's integrator. A worker in its own forked checkout
+// may run the gate. denyLeaseGate handles rows without a check.
 func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, command string) denial {
 	if actingLease == "" {
 		return denial{}

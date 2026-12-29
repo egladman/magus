@@ -8,9 +8,9 @@ proofread:
   # count may only fall.
   baseline:
     magusfile.buzz: {doc-path: 3}
-    pairing.go: {code-comment-budget: 3, code-comment-sentence: 5}
-    pairing_test.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    pairing.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    pairing_test.go: {code-comment-sentence: 1}
     plugin/plugin.go: {code-comment-budget: 1, code-comment-sentence: 2}
     plugin/plugin_test.go: {code-comment-budget: 3, code-comment-sentence: 4}
-    testpairing.go: {code-comment-budget: 3, code-comment-sentence: 10}
+    testpairing.go: {code-comment-budget: 3, code-comment-sentence: 9}
     testpairing_test.go: {code-comment-sentence: 2}

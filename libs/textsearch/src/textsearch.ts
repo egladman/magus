@@ -235,10 +235,8 @@ export interface QueryPart {
   wildcard: boolean;
 }
 
-// describeQuery walks the parsed AST and returns the interpreted parts in order, so a UI can
-// show a user how their typed query was understood (field scoping, exclusions, phrases,
-// wildcards). Returns [] for an empty/unparsable query. Reached through the createTextSearch
-// factory (describeQuery method), not imported directly by any consumer.
+// describeQuery returns scopes, exclusions, phrases and wildcards in query order
+// for the factory's UI callers. Empty or invalid queries yield [].
 function describeQuery(raw: string): QueryPart[] {
   const parts: QueryPart[] = [];
   const walk = (node: QueryNode | null, neg: boolean): void => {

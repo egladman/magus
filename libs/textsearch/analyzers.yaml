@@ -8,5 +8,5 @@ proofread:
   # count may only fall.
   baseline:
     magusfile.buzz: {doc-path: 3}
-    src/textsearch.test.ts: {code-comment-budget: 3, code-comment-sentence: 2, comment-caps: 2}
-    src/textsearch.ts: {code-comment-budget: 4, code-comment-sentence: 4, comment-caps: 4}
+    src/textsearch.test.ts: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2}
+    src/textsearch.ts: {code-comment-budget: 3, code-comment-sentence: 3, comment-caps: 4}

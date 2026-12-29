@@ -145,18 +145,11 @@ func flagsForMode(flags []command.Flag, mode string) []command.Flag {
 	return out
 }
 
-// writeBinder emits the typed struct and the Bind function for one command.
+// writeBinder emits a typed flag struct and Bind function. Derive fields from
+// flag names so removed flags break callers at compile time.
 //
-// A struct of typed fields rather than a name-keyed lookup, because the hand-written
-// binding it replaces already had typed destinations (a local var per flag, passed
-// to fs.BoolVar and friends), and a lookup would have made every read site worse to
-// buy nothing. The field names are derived from the flag names, so the struct is the
-// flag list: adding a flag to the registry adds a field, and removing one breaks
-// every read of it at compile time instead of leaving a silently-always-false bool.
-// binder names the emitted type and function ("affected plan"); constCommand
-// names the command whose constants its flags resolve to ("affected"). They
-// differ only for a sub-mode: a mode binds a subset of ONE command's flags, so
-// --base is a single FlagAffectedBase however many modes accept it.
+// A sub-mode binder ("affected plan") binds a subset of constCommand
+// ("affected"). All modes share one FlagAffectedBase for --base.
 func writeBinder(b *bytes.Buffer, cmdPath, constCommand string, flags []command.Flag) error {
 	if len(flags) == 0 {
 		return nil

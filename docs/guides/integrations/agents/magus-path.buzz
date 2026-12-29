@@ -1,67 +1,29 @@
-// magus guard hook: judges ONE file path an agent is about to write.
+// Use `magus buzz -s magus-path.buzz` for a separate file-edit hook.
+// Shipped harnesses send writes to magus-command.buzz with the whole event.
+// Use `-s` to keep Buzz advisories off stderr. No shell or jq is required.
 //
-// Companion to magus-command.buzz, for a host config that wires its file-editing tool
-// apart from the rest. The shipped harnesses do not: they wire magus-command.buzz to every
-// tool, and it judges a write by the shape of the whole event. It needs neither jq nor a
-// POSIX shell.
+// Pass `-- --agent-name <host>` explicitly. The harness spell supplies
+// host capabilities. A session id identifies the activity record.
+// The event's checkout determines which binary judges the write.
+// A declared output can be overwritten on regeneration. Let magus
+// decide the verdict and refuse writes it cannot judge.
 //
-// Run it as `magus buzz -s magus-path.buzz`; see magus-command.buzz for why `-s` is
-// load-bearing. It imports no magus Buzz module
-// and no spell, so the workspace stays closed and the script starts in about
-// 10ms instead of paying roughly 700ms per tool call.
+// Use the same overrides as magus-command.buzz.
 //
-// The declared-output rule here is the one guard rule that is not a heuristic:
-// magus reads every target's DECLARED outputs, so a generated file is generated
-// by definition and an edit to it would be overwritten by the next run.
+//   HOST_EVENT_PATH, HOST_TOOL_PATH, HOST_SESSION_PATH, HOST_AGENT_PATH,
+//   HOST_TRANSCRIPT_PATH, HOST_CWD_PATH  select fields by dot path
+//   HOST_RESPONSE, HOST_ASK_BRANCH, HOST_ADVISE_BRANCH  customize replies
+//   __MAGUS_NO_ADVISE  suppress advice on hosts without a context channel
+//   __MAGUS_BIN  locate a binary outside PATH
+//   __MAGUS_UNAVAILABLE_RESPONSE  reply when magus is missing
+//   __MAGUS_FAILED_RESPONSE  reply when magus cannot judge
+//   __MAGUS_UNREADABLE_RESPONSE  reply when the write never arrived
 //
-// That rule ADVISES rather than blocks. magus denies only what cannot be undone;
-// a hand-edited generated file is wasteful, not destructive, since regenerating
-// erases it. So it explains that the edit will be overwritten and lets the agent
-// correct itself, rather than treating it as unable to learn. An unclaimed
-// path gets no advisory: one fired on a guess trains the reader to ignore it.
-// No magus to ask refuses the write.
-//
-// HOST_RESPONSE renders BOTH arms even though the rules shipping today only
-// advise. That is deliberate, and it is why the arm predates any rule that fires it.
-// These files are COPIED into a reader's config and never self-correct, so a
-// deny arm added at the same time as the first denying rule would fail OPEN on
-// every already-installed copy: the deny renders empty, magus exits non-zero,
-// and the tail below reads empty-output-plus-nonzero as a broken guard and exits
-// 0, which every host takes as allow. Shipping the arm first gives installed
-// copies a window to update against a rule that is not yet firing.
-//
-// A host with no file-write hook still gets the command rules; it just misses
-// this one. That is a coverage difference to record, not a reason to skip it.
-//
-// `-- --agent-name <host>` and HOST_SESSION_PATH work exactly as they do in
-// magus-command.buzz: the host name is REQUIRED on this script's argv, and both are
-// attribution recorded on the activity event, never an input to the verdict. magus reads
-// whether the host's wiring sees a skill load from that host's harness spell.
-//
-// Every knob this file reads, each meaning what its magus-command.buzz twin means:
-//
-//   HOST_EVENT_PATH, HOST_TOOL_PATH, HOST_SESSION_PATH, HOST_AGENT_PATH, HOST_TRANSCRIPT_PATH,
-//   HOST_CWD_PATH    dot-paths into the event; the tool name is what decides whether the
-//                    whole envelope goes rather than one field selected out of it
-//   HOST_RESPONSE, HOST_ASK_BRANCH, HOST_ADVISE_BRANCH  the reply template and its arms
-//   __MAGUS_NO_ADVISE  render an advise as nothing, for a host with no context channel
-//   __MAGUS_BIN      the binary, when it is not on PATH
-//   __MAGUS_UNAVAILABLE_RESPONSE  what to print when magus cannot be found
-//   __MAGUS_FAILED_RESPONSE  the same, for a magus found but unable to judge
-//   __MAGUS_UNREADABLE_RESPONSE  what to print when the write never arrived
-//
-// NOTHING here may raise. Claude Code reads hook exit 2 as a BLOCK whose message
-// comes from stderr, so an uncaught Buzz error would refuse a write with a stack
-// trace as its reason. Every call that can fail is caught.
-//
-// Coverage declaration, machine-read by the host-parity gate; see the longer
-// note in magus-command.buzz. It records what HOST_RESPONSE RENDERS, not
-// which rules currently fire, so deny=model is true the moment the arm exists.
-//
-// No rule asks on a file write today. The arm exists for the same reason the deny arm did
-// before its first rule: an installed copy never self-corrects. Claude Code prompts on it;
-// Codex does not support a hook ask and no Codex rule prompts for a write, so there it
-// renders as a deny.
+// Catch failures because Claude Code displays stderr as a block on exit 2.
+// Installed copies do not update themselves. Keep all verdict branches
+// even when no current rule uses them. Coverage records what the template
+// can deliver. Claude Code prompts on an ask. Codex denies it because
+// no rule prompts for a write.
 // magus-guard-template: magus.guard-template/v1alpha1
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=claude-code input=path deny=model advise=model defer=none ask=human
 
@@ -89,8 +51,7 @@ final DENY_HEAD = `{{if eq .decision "deny"}}{"hookSpecificOutput":{"hookEventNa
 final DEFER_AND_ADVISE_TAIL = `{{else if eq .decision "advise"}}{{else if eq .decision "defer"}}`;
 
 
-// What magus's own decoder tests to tell an envelope from a bare path. `\{` escapes the
-// interpolation a lone brace would open.
+// Match the decoder's envelope prefix and escape the interpolation brace.
 final ENVELOPE_PREFIX = "\{";
 
 
@@ -120,7 +81,7 @@ fun judge(guard: Guard, extra: [str]) > result\Result::<proc\ExecResult> {
 
 final UNKNOWN_FLAG = "flag provided but not defined";
 
-// rejectedFlag is magus-command.buzz's: only a flag the binary predates is asked again.
+// Retry only after an unknown flag error.
 fun rejectedFlag(result: proc\ExecResult?) > bool {
     return result != null
         and result!.code != 0
@@ -134,8 +95,7 @@ fun adviseBranch() > str {
     return hook\envOr("HOST_ADVISE_BRANCH", fallback: ADVISE_DEFAULT);
 }
 
-// warn names the file: a host reports a hook's stderr with the entry's matcher at best
-// and nothing at all at worst, and a reader with several entries needs to know which.
+// Identify the hook because the host may display only stderr.
 fun warn(message: str) > void {
     io\stderr.write("magus-path.buzz: {message}\n") catch void;
 }
@@ -143,9 +103,7 @@ fun warn(message: str) > void {
 // The host this entry is wired into; see AGENT_NAME_FLAG in magus-command.buzz.
 final AGENT_NAME_FLAG = "--agent-name";
 
-// readAgentName reads the host off this script's argv, and reports every other argument.
-// An empty host is not defaulted: `magus shell` refuses installed glue that names no host
-// (MGS3024). A misconfigured entry must not block work, and must not be invisible either.
+// Warn on extra arguments. Leave an absent host empty to trigger MGS3024.
 fun readAgentName(args: [str]) > str {
     final parsed = flags\parse(args, switches: [<str>], valued: [AGENT_NAME_FLAG]) catch null;
     if (parsed == null) { return ""; }
@@ -164,8 +122,7 @@ fun main(args: [str]) > void {
     final agentPath = hook\envOr("HOST_AGENT_PATH", fallback: "agent_id");
     final transcriptPath = hook\envOr("HOST_TRANSCRIPT_PATH", fallback: "transcript_path");
 
-    // The event is read first, as magus-command.buzz reads it: the binary is the one in the
-    // checkout the event's cwd names.
+    // Resolve the binary in the event's checkout.
     final raw = io\stdin.readAll() catch null;
     final event = json\parse(raw ?? "") catch null;
 
@@ -182,28 +139,24 @@ fun main(args: [str]) > void {
         return;
     }
 
-    // A payload that opens like an envelope but does not parse is a TRUNCATED one, not a
-    // path. Judged as text it matches no rule and passes; see magus-command.buzz.
+    // Refuse truncated envelopes. Treating them as paths could bypass the rules.
     if (raw == null or (event == null and raw!.startsWith(ENVELOPE_PREFIX))) {
         io\stdout.write(hook\envOr("__MAGUS_UNREADABLE_RESPONSE", fallback: UNREADABLE_DEFAULT)) catch void;
         return;
     }
     final session = hook\field(event, dotPath: sessionPath);
-    // Forwarded for the reason magus-command.buzz forwards it: a selected path carries no
-    // subagent id of its own.
+    // A selected path alone loses the subagent's identity.
     final agent = hook\field(event, dotPath: agentPath);
     final transcript = hook\field(event, dotPath: transcriptPath);
 
-    // Codex is the host the entry names, exactly as magus-command.buzz decides it. No
-    // Codex rule prompts for a write, so there an ask renders as a deny.
+    // Use the configured host to decide whether an ask can prompt.
     final isCodex = agentName == "codex";
     var askBranch = env\get("HOST_ASK_BRANCH") catch "";
     if (askBranch == "") {
         if (isCodex) { askBranch = ASK_CODEX; } else { askBranch = ASK_CLAUDE; }
     }
 
-    // Only a reply assembled here claims --renders-ask: a HOST_RESPONSE the reader wrote
-    // gets a deny from magus rather than an ask it may render as nothing.
+    // Only built-in replies guarantee support for --renders-ask.
     var response = env\get("HOST_RESPONSE") catch "";
     var rendersAsk = [<str>];
     if (response == "") {
@@ -218,13 +171,7 @@ fun main(args: [str]) > void {
     }
     final marked = hook\unloadedTemplate(response);
 
-    // Attribution is BEST EFFORT; the verdict is not. --agent-name, --session and --agent postdate
-    // the current magus release, and an older binary rejects the unknown flag outright,
-    // printing usage to stderr and exiting non-zero, which leaves the host with no verdict
-    // rather than an unattributed one. Try with attribution, fall back to the call this
-    // script made before it existed.
-    //
-    // Only that refusal is asked again: see rejectedFlag.
+    // Retry without attribution only if the binary rejects a flag.
     final attributed = mut [<str>];
     foreach (word in ["--agent-name", agentName, "--transport", "buzz", "--session", session, "--agent", agent, "--transcript", transcript]) {
         attributed.append(word);
@@ -245,8 +192,7 @@ fun main(args: [str]) > void {
     var trail = "";
     if (judged.trail.len() > 0) { trail = judged.trail.join("\n") + "\n"; }
 
-    // A defer and a broken guard both render nothing; see magus-command.buzz for why
-    // telling them apart matters. Every call here is a write, so it is refused.
+    // Empty output means defer only on success. Refuse an unjudged write.
     if (result == null or (result!.code != 0 and hook\trimTrailingNewlines(result!.stdout) == "")) {
         var why = "it could not be run";
         if (result != null) { why = "it printed no error (exit code {result!.code})"; }

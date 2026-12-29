@@ -24,10 +24,9 @@ type token struct {
 	spaceAfter bool
 }
 
-// readSentences reads every sentence with at least one word. It skips comments
-// other than the text, multiword token ranges ("1-2 don't") and empty nodes
-// ("8.1"): the words under a range carry the tags. A word line without 10
-// columns is an error.
+// readSentences requires ten columns per word and skips wordless sentences. Keep
+// text comments and tagged words, skipping other comments, multiword ranges
+// ("1-2 don't") and empty nodes ("8.1").
 func readSentences(r io.Reader) ([]sentence, error) {
 	var (
 		out []sentence

@@ -35,15 +35,12 @@ const codeWord = "`code`"
 
 func maskSpans(s string) string { return anySpan.ReplaceAllString(s, " "+codeWord+" ") }
 
-// Measure returns the metrics of text read as kind. Only prose is measured,
-// read as [JudgeText] reads it for the rules: a Markdown kind drops front
-// matter, fenced and indented code, tables, HTML, link targets, URLs, what a
-// platform wrote and headings, and a titled kind's first line is a sentence of
-// its own. A doc comment, a message, help text and a tool description are
-// plain text that drops indented code and URLs alone. Each code span counts as
-// one word of one syllable, since a span inflates the grade when its
-// identifiers are counted as words. A sentence ends at a word closing with
-// '.', '!' or '?', or at the end of its paragraph or list item.
+// Measure follows [JudgeText] for prose. Markdown also excludes headings. Titles
+// count as separate sentences. Plain text drops only indented code and URLs.
+//
+// Count a code span as one monosyllable so identifiers do not inflate the grade.
+// A sentence ends at a word ending in '.', '!' or '?', or at a paragraph or list
+// item boundary.
 func Measure(text string, kind Kind) Metrics { return measure(readKind(text, kind)) }
 
 // readKind returns the paragraphs and list items of text read as the built-in

@@ -15,12 +15,12 @@ proofread:
     rankeval/metrics.go: {code-comment-sentence: 1}
     rankeval/qrels.go: {code-comment-budget: 1, code-comment-sentence: 2}
     rankeval/replay.go: {code-comment-sentence: 1}
-    rankeval/report.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 1, comment-history: 2}
+    rankeval/report.go: {code-comment-budget: 2, code-comment-sentence: 4, comment-caps: 1, comment-history: 2}
     rankeval/report_test.go: {code-comment-sentence: 1}
     rankeval/results.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 3}
     rankeval/significance.go: {code-comment-budget: 10, code-comment-sentence: 13, comment-caps: 3}
     rankeval/significance_test.go: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1}
-    search.go: {code-comment-budget: 3, code-comment-sentence: 3}
+    search.go: {code-comment-budget: 2, code-comment-sentence: 2}
     search_test.go: {code-comment-budget: 9, code-comment-sentence: 17, comment-caps: 8, doc-path: 1}
     table.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 1}
     table_test.go: {code-comment-sentence: 3}

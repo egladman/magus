@@ -29,17 +29,13 @@ type tokenKey struct {
 	realm, service, scope string
 }
 
-// authorize returns the Authorization value for scope, one or more space-separated
-// "repository:<name>:<actions>" (Reference.scope), on ref's registry, or "" when the
-// registry asks for none.
+// authorize returns the registry Authorization value or "" if none is required.
+// Scope contains space-separated "repository:<name>:<actions>" entries
+// (Reference.scope). Even public pulls can require an anonymous token after /v2/
+// returns 401.
 //
-// Anonymous pull of a PUBLIC repository still goes through the token flow: the
-// registry answers an unauthenticated /v2/ with 401 and expects the client to come
-// back with a token it hands to anybody. So "no credentials" is not "no token".
-//
-// The challenge is cached per registry and each token per (realm, service, scope), so
-// a push that uploads several blobs asks once. An expired token is dropped by forget when
-// a request answers 401.
+// Cache challenges by registry and tokens by realm, service and scope across
+// blob uploads. On 401, forget discards the expired token.
 func (c *Client) authorize(ctx context.Context, ref Reference, scope string) (string, error) {
 	ch, err := c.challenge(ctx, ref.endpoint())
 	if err != nil {

@@ -1381,39 +1381,15 @@ function draw() {
     }
   }
 
-  // Two emphasis layers, COMPOSED rather than one overriding the other:
-  //   scope     - matchSet, set by the query box, a view, or local-graph focus. What the user
-  //               asked to see. Out-of-scope nodes fade and their edges are skipped.
-  //   highlight - the selected or hovered node. A spotlight that ADDS its own neighborhood on
-  //               top of the scope, reaching outside it when the clicked node is not a match.
-  // The highlight must never suppress the scope: a selection left over from an earlier click
-  // would otherwise cancel the emphasis of every view and query run after it, so a chain the
-  // result line reports would not be the thing drawn on the canvas.
-  // An INK BUDGET for edges. Per-edge alpha is the wrong unit on a dense graph: the reader sees
-  // accumulated ink, and 6050 edges at 0.14 each composite to a solid wall long before the tenth
-  // one overlaps. Scaling alpha down as the edge count rises keeps the TOTAL roughly constant, so
-  // overlap starts encoding something instead of destroying it - where many edges run together the
-  // bundle darkens and reads as a trunk, where few do the line stays faint. That is the standard
-  // treatment for a hairball (Gephi and Cytoscape both draw dense graphs this way), and it is the
-  // cheap half of edge bundling: the ink concentrates on the shared paths without routing them.
+  // Selection and hover add neighbors to the query scope. Keep all matches
+  // visible even when the highlighted node falls outside that scope.
   //
-  // The reference count is MEASURED, not chosen. Rasterizing this graph's 6050 edges at fit zoom
-  // and counting how many strokes touch each pixel gives the overdraw distribution: 11.0% of the
-  // canvas takes ink at all, and among those pixels the depth is 2 at the median, 6 at p90, 17 at
-  // p99, 30 at p99.9, and 92 at the worst. Accumulated opacity at depth d is 1 - (1 - a)^d, so
-  // asking that the p99 pixel land at 0.9 - full-black reserved for the real trunks, nothing below
-  // them saturating - solves to a = 0.127. Against the resting base alpha of 0.3 that is a
-  // multiplier of 0.4, and 0.4 * 6050 is where the reference below comes from.
-  //
-  // One measurement calibrates the whole curve, because overdraw scales with edge count at a fixed
-  // viewport: a 2400-edge graph has roughly p99 = 7, which the same rule leaves at full 0.3 and
-  // which composites to 0.91 there. So the linear law lands on the same target at both ends rather
-  // than only at the one that was measured.
-  //
-  // Clamped at 1 so a graph below the reference is untouched - it has no overdraw to budget for -
-  // and floored so that a graph past ~16k edges still leaves a trace instead of vanishing.
-  // Re-measure with the raster count if the node radii, the line width, or the default zoom change;
-  // all three move the depth distribution and none of them move this constant.
+  // Reduce opacity as edges overlap. At fit zoom with 6050 edges, the 99th
+  // percentile pixel among those touched had 17 strokes. To reach 90%
+  // opacity there, 1 - (1 - alpha)^17 = 0.9 gives alpha ≈ 0.127. With base
+  // alpha 0.3, a multiplier near 0.4 gives a reference of 0.4 × 6050 ≈ 2400.
+  // Clamp the multiplier to preserve sparse graphs and keep dense ones visible.
+  // Measure again if node radii, line width or default zoom change.
   const EDGE_INK_REFERENCE = 2400;
   const edgeInk = Math.min(1, Math.max(0.15, EDGE_INK_REFERENCE / Math.max(1, graph.links.length)));
   const highlight = selected || hoverId;

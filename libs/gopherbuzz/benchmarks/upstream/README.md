@@ -1,8 +1,8 @@
 # Comparing Buzz interpreters
 
-The suite runs each [program](programs/) in two processes, one for
-gopherbuzz and one for upstream Buzz. Elapsed time includes startup.
-Use the [VM benchmarks](../) to isolate execution time.
+Each [program](programs/) runs in separate gopherbuzz and upstream Buzz
+processes. Timings include startup. Use the [VM benchmarks](../) to isolate
+execution time.
 
 Build gopherbuzz with `magus run buzz-build libs/gopherbuzz`.
 Set `GOPHERBUZZ_BIN` and `GOPHERBUZZ_UPSTREAM_DIR` if the

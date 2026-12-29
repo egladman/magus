@@ -4037,29 +4037,10 @@ func charmedTarget(target string, charms []string) string {
 	return fmt.Sprintf("%s:%s", target, strings.Join(charms, ","))
 }
 
-// attributeRun gives a run an invocation identity when nothing upstream gave it one, so
-// the work it dispatches can recognize the resources this run already holds.
-//
-// The CLI's run and affected paths call BeginInvocation, which does this and opens the
-// event journal besides. Every other entry point reaches runResolved without either
-// (`magus x`, the MCP run and run_affected tools, and any embedder calling Run or
-// RunAffected directly), and an anonymous run is not merely unlogged. Ancestry is how a
-// descendant recognizes an ancestor's machine claim and its locks: with an empty
-// ancestors list, a cross-project dispatch takes a SECOND claim against memory the parent
-// already reserved, then queues behind the parent that is blocked waiting for it. That is
-// the deadlock measured on 2026-09-08, reachable from every entry point but the two the
-// CLI covers.
-//
-// Deliberately NOT a journal. The journal is the CLI's to own: it fans out live handlers
-// and session facts this has no way to reproduce, and it has a second half this shape
-// cannot carry at all, since a journal needs its finish, flush and close and all this
-// returns is a ctx. Identity is the half that is a correctness property rather than an
-// observability one.
-//
-// The consequence, and it is accepted: every non-CLI run carries an invocation id that
-// resolves to no journal file, while lock owner records and machine claims record that id. A
-// reader who follows one there finds nothing, and the id is still doing its job, which is
-// to let a descendant recognize this run's claims.
+// attributeRun supplies an invocation ID when the caller skipped BeginInvocation.
+// Children need that ancestry to reuse the parent's locks and machine claim.
+// Otherwise a child can queue for memory held by the parent waiting for it.
+// The ID can appear in owner records without a corresponding CLI journal.
 func attributeRun(ctx context.Context) context.Context {
 	if recorder.InvocationIDFromContext(ctx) != "" {
 		return ctx

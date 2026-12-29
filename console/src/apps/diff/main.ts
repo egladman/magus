@@ -1,27 +1,10 @@
-// main.ts - the console's Diff app.
+// The Diff app ranks changes by impact and folds generated files. Paint
+// the patch first, then add annotations as they arrive. Agents can suggest
+// changes over MCP. Only the reader navigates the shared server session.
 //
-// A magus review is not a text diff. The server already knows which changed files are
-// generated, how widely each changed symbol is referenced, whether any of it is public API,
-// and what coverage was observed - so this app spends the reader's attention in
-// CONSEQUENCE order rather than alphabetical order, and folds away the files a target
-// rewrote. On magus's own tree that routinely halves the number of files anyone has to read.
-//
-// Three things it is built around:
-//
-//  1. VIRTUALIZED. The scroll space is a spacer sized to the summed row heights and only the
-//     rows intersecting the viewport exist as elements, so a ten-thousand-line diff costs what
-//     a hundred-line one does. Declared row heights and no wrapping follow from that.
-//  2. TWO-PHASE. The patch paints immediately; the annotations decorate it when they land.
-//     Holding a readable diff behind the slower overlay would trade the thing the reader
-//     wants for the thing they have not asked for yet.
-//  3. PAIRED. Everything here reads and writes a session the server owns, which an agent
-//     joins over MCP. The agent can see where the reader is and suggest; only the reader
-//     navigates.
-//
-// KEYBOARD FIRST, MOUSE COMPLETE. Every action is a registered command (so it appears in the
-// command bar and the Actions app, and can be rebound) AND has a click target. The
-// single-letter keys are handled on the scroll container rather than as global chords on
-// purpose: a bare "v" must not fire while someone is typing in another app.
+// The virtual scroller sums row heights to position visible rows. Wrapping
+// would invalidate those offsets. Give each command a click target and keep
+// single-letter shortcuts on the scroller so typing elsewhere stays safe.
 
 import {
   fromWire,

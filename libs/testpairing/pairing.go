@@ -200,16 +200,10 @@ func matchesAny(patterns []string, name string) bool {
 	})
 }
 
-// sourceNames returns the base names of dir's non-test Go files with the .go
-// suffix trimmed, so resolver.go yields "resolver". An unreadable directory
-// yields no names: a cgo or overlay path outside the module, or a directory
-// removed between package load and analysis, is reported as unpaired rather than
-// failing the whole run.
-//
-// The listing comes off disk rather than out of the pass because the pass does
-// not always hold the answer: an external test package is loaded with none of
-// the package's source files, and a source file a build constraint excludes is
-// in no pass on this platform yet still pairs.
+// sourceNames lists non-test Go files without the extension (resolver.go yields
+// "resolver"). Read from disk because external tests and build constraints can
+// hide valid siblings from the pass. Treat unreadable directories, including
+// vanished, cgo or overlay paths, as unpaired.
 func sourceNames(dir string) map[string]bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

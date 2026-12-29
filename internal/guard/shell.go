@@ -40,43 +40,17 @@ import (
 // live workspace state lives beside its own reader instead (internal/guard/lease.go). The
 // file-write rules are in internal/guard/write.go.
 //
-// HOW LONG A DENY MAY BE: three lines. The first is the replacement command; the rest
-// are facts the reader cannot discover by trying again. That is the whole budget.
-//
-// It is a budget because a refusal is read under interruption, by someone who wanted to
-// run something else, and length is what makes it skimmed instead of read. Everything
-// these messages used to carry and no longer do was true and still cost more than it
-// returned: why magus is better, what the guard also catches, which skill to load, what
-// is still allowed. A reader who needs the argument can find the rule; a reader who needs
-// the command needs it in the first line. An advisory (Context) may run longer, since
-// nothing was blocked and the reader chose to keep going.
+// Keep denials to three lines. Give the replacement command first, then
+// facts the reader cannot learn by retrying. Advisories may run longer.
 
-// ShellVerdict classifies one shell command line. Deny blocks the call with a
-// reason the model sees; Context lets it proceed and injects a reminder.
+// ShellVerdict blocks a command with Deny or lets it proceed with Context.
+// Rule identifies each denial and any advisory that repeats in full.
+// Kind names a once-per-session advisory. On repeats, show only the command
+// in Brief or stay silent if Brief is empty.
 //
-// Kind names an advisory that is held to one firing per session (internal/guard/advisory.go).
-// It is empty for the advisories that correct the command in front of the reader, where
-// a second firing reports a second mistake rather than repeating a standing fact, and it
-// is always empty on a deny: a refusal explains itself every time it refuses, and Judge
-// alone decides how briefly (denial.go).
-//
-// Brief is what Kind ships on a repeat firing, and it is empty for a kind that
-// should go quiet instead. It names the command and nothing else, because a repeat
-// is read by someone who already declined the full text once.
-//
-// Rule NAMES the rule, on either arm. It is set on every deny, and an advisory sets it
-// when it wants to be nameable WITHOUT being held: naming and holding are separable, and
-// conflating them is how enrolling three VCS advisories to give them names quietly turned
-// them from every-time into once-per-session. An advisory that sets Kind is named by it
-// and needs no Rule; one that sets Rule alone speaks every time and still reports itself.
-//
-// Next is a deny's remedy, the complete command the rule computed from the refused line,
-// and Lead the one line that replaces Deny when Judge serves it. Deny stays whole on its
-// own: a remedy the acting role may not run is dropped, and the reader then needs the
-// prose that names the lever.
-//
-// demoted marks an advisory that is a deny the workspace set to advise; see
-// Dependencies.grade.
+// When Judge can offer the remedy in Next, Lead replaces Deny. Keep Deny
+// self-contained because the acting role may lack permission to run Next.
+// demoted marks a denial that Dependencies.grade reduced to an advisory.
 type ShellVerdict struct {
 	Deny string
 	// Why is the rationale, kept only behind the stored verdict's ref; Deny or Context is
@@ -100,9 +74,7 @@ func (v ShellVerdict) withRemedy(lead string, next ...types.NextStep) ShellVerdi
 	return v
 }
 
-// RuleName is the name this verdict reports, preferring the marker kind when it has one:
-// a held advisory's kind IS its name, and a rule set beside it would be a second spelling
-// of the same thing.
+// advisoryName uses the marker kind when present, otherwise the rule name.
 func (v ShellVerdict) advisoryName() string {
 	if v.Kind != "" {
 		return string(v.Kind)

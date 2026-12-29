@@ -24,13 +24,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPullAnonymouslyFromGHCR is the one test that proves the anonymous path against a
-// REAL registry, which is the half of this package a unit test cannot speak to: whether
-// ghcr.io hands a token to a caller with no credentials, and whether the blob GET
-// survives the redirect to wherever it actually stores bytes.
-//
-// It is opt-in. `MAGUS_OCI_LIVE=1` runs it; every other run skips, so the gate never
-// depends on a third party being up or on this machine having a network.
+// TestPullAnonymouslyFromGHCR checks anonymous token issuance and redirected
+// blob downloads against ghcr.io. Set `MAGUS_OCI_LIVE=1` to opt in. Other runs
+// need no network.
 func TestPullAnonymouslyFromGHCR(t *testing.T) {
 	if os.Getenv("MAGUS_OCI_LIVE") == "" {
 		t.Skip("set MAGUS_OCI_LIVE=1 to reach ghcr.io")

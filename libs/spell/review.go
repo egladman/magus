@@ -1,39 +1,13 @@
 package spell
 
-// The review contract: the reserved function names a spell exports to connect a workspace to
-// wherever its changes are discussed.
+// A selected spell can implement any subset of these review operations. Look up
+// each name on demand so a missing capability leaves other operations available.
+// Only the spell knows the vendor API. GitHub reviews can run locally, so their
+// spell is separate from the runner-only Actions provider.
 //
-// A fourth CONTRACT beside the cache, CI and secret ones, detected the same way: by reserved
-// function name on a spell a magusfile selected. It is not a new subsystem.
-//
-// Whether it rides on the same spell as the other three is up to the vendor. For GitHub it does
-// not: spells/github/actions is inert outside a CI runner by design, and a review happens on a
-// laptop, so the review ops live in spells/github/review and that workspace imports two spells.
-// A vendor whose contracts share a runtime would carry all four in one.
-//
-// magus knows nothing about GitHub. It calls these four names, and the spell talks to whatever
-// host it was written for over ordinary HTTP: `spells/github/actions` already does exactly
-// that for the Actions cache, with `import "http"` and a bearer token. No vendor CLI has to be
-// installed for a review to work, which is the difference between a token and a binary.
-//
-// # Why publishing is a batch
-//
-// PublishReviewContract takes every draft at once rather than one comment per call. Self-review
-// is a pass: you read, you accumulate remarks, and only then do you decide the whole thing is
-// worth sending. A per-comment call would publish the first thought before the fifth one had
-// changed your mind about it, and it would turn one outward-facing act (which is what needs
-// confirming) into a series of small ones nobody confirms individually.
-//
-// # Why reading is separate from publishing
-//
-// ReviewThreadsContract exists so a reader never leaves for the browser to find out what a colleague
-// said. It is the one contract function that makes magus depend on a host being reachable, so
-// it is deliberately its own name: a workspace with no credential, or no pull request open,
-// still publishes nothing and reads nothing, and every other op works exactly as before.
-//
-// A spell may implement a SUBSET. Each op is looked up by name at the moment it is called, so a
-// missing one is a capability that provider lacks rather than a broken spell, with nothing to
-// declare either way.
+// Read threads independently of publication. Publish all drafts in one batch so
+// the author can revise the entire review before confirming a single outward
+// action.
 const (
 	// FindReviewContract reports the review open for a branch, or nothing when there is none.
 	// A branch with no pull request is the ordinary state, not an error.

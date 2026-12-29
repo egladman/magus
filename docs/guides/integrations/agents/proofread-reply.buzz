@@ -1,69 +1,36 @@
-// proofread-reply hook: judges the reply an agent ends its turn with and hands the findings
-// back so the next step can fix them.
+// Wire `magus buzz -s proofread-reply.buzz -- --agent-name <host>`
+// to the host's stop event. Use `-s` to suppress Buzz advisories.
+// Get proofread from https://github.com/egladman/magus/releases.
+// The hook runs `proofread agent-reply --stdin -o json` and returns
+// up to five findings. It exits 0 and carries no guard verdict.
 //
-// Run it as `magus buzz -s proofread-reply.buzz -- --agent-name <host>`; see
-// magus-command.buzz for why `-s` is load-bearing. It imports no magus module and no spell,
-// so the workspace stays CLOSED, and it needs only the proofread release binary:
-// https://github.com/egladman/magus/releases
+//   claude-code  Wire Stop and UserPromptSubmit. Stop queues findings
+//                for the next prompt's additionalContext because sending
+//                context at Stop would start a visible turn.
+//   codex        Stop returns {"decision": "block", "reason": ...}.
+//                Codex resumes once with the reason as a prompt.
+//   cursor       stop returns {"followup_message": ...}. Cursor starts
+//                another turn subject to loop_limit. Read transcript_path
+//                for the last assistant text since the user's message.
+//   opencode     On root session idle, opencode-plugin.ts sends the Codex
+//                envelope (last_assistant_message, stop_hook_active).
+//                It forwards {"prompt": ...} via session.promptAsync.
 //
-// Wire it to your host's stop event. It reads the reply, runs `proofread agent-reply --stdin
-// -o json` over it, and hands back at most 5 findings in the shape the named host takes:
+// Skip continuations (stop_hook_active or positive loop_count), incomplete
+// turns, unreadable events and empty replies. Report unknown hosts and
+// miswired tool events on stderr.
 //
-//   claude-code  Stop: nothing, since Stop context starts a turn
-//                the person sees answered. The findings wait in a
-//                store for the next UserPromptSubmit, which hands them
-//                over as additionalContext. Wire both events.
-//   codex        Stop: {"decision": "block", "reason": ...}. Codex continues the turn with
-//                the reason as a new prompt, once: the next Stop carries stop_hook_active.
-//   cursor       stop: {"followup_message": ...}. Cursor submits it as another turn. It
-//                cannot block, and the hook's loop_limit caps the chain.
-//   opencode     {"prompt": ...}. OpenCode has no stop hook; opencode-plugin.ts calls this on a
-//                root session's idle event, with the codex envelope (last_assistant_message,
-//                stop_hook_active), and sends the prompt back with session.promptAsync.
+// A missing or stale binary, exit 2 or invalid JSON leaves the reply
+// unjudged. Report the fix once per session via Claude Code context or
+// stderr. Codex Stop lacks a private channel, so omit the notice there.
 //
-// Cursor's stop event carries no reply, so the hook reads it from the conversation's
-// transcript_path: the last assistant message that has text, stopping at the last user
-// message. A host this file has no shape for is named on stderr and answered with nothing,
-// and so is an event that is a tool call rather than a stop: the hook is wired to the wrong
-// event.
-//
-// It prints nothing when
-//
-//   - the stop is already a continuation (stop_hook_active on claude-code and codex,
-//     loop_count above 0 on cursor), because the findings this hook handed back are what
-//     started it, and judging that reply would loop;
-//   - the message is empty, the envelope is unreadable, or the turn did not complete;
-//   - proofread finds nothing.
-//
-// A proofread that is missing, stale, exits 2 or prints unreadable JSON
-// judged nothing. That gets one notice per session naming the binary and its
-// fix. claude-code gets it as additionalContext, which only the agent reads.
-// codex prints none, since its Stop output has no such field. Else stderr.
-// The reply is never blocked. It always exits 0.
-//
-// In a checkout of magus the proofread it builds judges, checked for
-// staleness by that checkout's own proofread module.
-//
-// Arguments:
-//
-//   --agent-name HOST  REQUIRED: the host this entry is wired into, the harness spell's own
-//                      name. Without it nothing is judged and MGS3024 goes to stderr
-//   --decisions FILE   a JSON decisions table passed to proofread as --decisions:
+//   --agent-name HOST  required harness spell name (MGS3024 if missing)
+//   --decisions FILE   overrides __PROOFREAD_DECISIONS. Supply JSON of the form
 //                      {"rules": {"<rule>": "deny" | "advise" | "off"},
-//                      "minimums": {"agent-reply": N}}. It must set the agent-reply
-//                      minimum, or proofread judges nothing. Keep it to those two keys:
-//                      proofread refuses a "paths" glob that matches no file argument,
-//                      and a reply is read from stdin
-//   --proofread PATH   the proofread binary, ahead of the environment and PATH
-//
-// Override:
-//
-//   __PROOFREAD_BIN        path to the binary, ahead of PATH
-//   __PROOFREAD_DECISIONS  the decisions file, when --decisions is not given
-//
-// NO magus-guard-coverage line, for the reason magus-checkpoint.buzz has none: this file
-// carries no verdict on any input.
-//
+//                      "minimums": {"agent-reply": N}}. The minimum is required.
+//                      Omit "paths" because stdin supplies no file to match.
+//   --proofread PATH   overrides __PROOFREAD_BIN, then the checkout build
+//                      checked for staleness, then proofread on PATH.
 // magus-guard-template: magus.guard-template/v1alpha1
 
 import "io";
@@ -83,8 +50,7 @@ final CODEX = "codex";
 final CURSOR = "cursor";
 final OPENCODE = "opencode";
 
-// MINIMUM is the grade a reply is held to when no decisions file is given: the review-reply
-// minimum in magus's own hack/policy/proofread.buzz, where every reply people wrote grades 100.
+// Use this grade only without a decisions file.
 final MINIMUM = 100;
 
 // MAX_FINDINGS caps the findings handed back for one reply, in proofread's order.
@@ -101,8 +67,7 @@ fun knownHost(host: str) > bool {
     return host == CLAUDE_CODE or host == CODEX or host == CURSOR or host == OPENCODE;
 }
 
-// Stop is what this hook reads of a stop envelope: the reply, and whether the agent is
-// already continuing because a stop hook handed it something.
+// Track continuations so a follow-up cannot trigger another review.
 object Stop {
     reply: str,
     again: bool,
@@ -132,8 +97,7 @@ fun textOf(content: any?) > str {
     return texts.join("\n\n");
 }
 
-// lastAssistantText is the last assistant message with text in a JSONL transcript, or ""
-// when the last user message comes first: a turn that has said nothing yet has no reply.
+// Stop at the latest user message so an empty turn cannot reuse a previous reply.
 fun lastAssistantText(transcript: str) > str {
     if (transcript == "") { return ""; }
     final lines = (fs\readFile(transcript) catch "").split("\n");
@@ -152,8 +116,7 @@ fun lastAssistantText(transcript: str) > str {
     return "";
 }
 
-// readCursorStop reads Cursor's stop. loop_count above 0 means a follow-up message started
-// this turn, and a status other than completed means there is no finished reply to judge.
+// Only completed Cursor turns have a finished reply. A positive loop_count marks a follow-up.
 fun readCursorStop(doc: {str: any}) > Stop {
     final looped = (std\parseDouble(hook\field(doc, dotPath: "loop_count")) ?? 0.0) > 0.0;
     final status = hook\field(doc, dotPath: "status");
@@ -197,9 +160,8 @@ fun parseFindings(stdout: str) > [Finding]? {
 final WORKSPACE_MODULE = "libs/proofread/proofread.buzz";
 final WORKSPACE_BINARY = "libs/proofread/gen/proofread";
 
-// STALE_SCRIPT asks the checkout's proofread module whether its build is
-// stale: the check judgeRunner makes, never a copy of it.
-// Each line carries a prefix: magus buzz drops a line printed empty.
+// Use the checkout's own staleness check. Prefix each line because
+// magus buzz drops empty lines.
 final STALE_SCRIPT = `import "std"; import "./libs/proofread/proofread" as p; std\print("build:" + p\build); std\print("stale:" + p\whyStale("libs/proofread"));`;
 
 final RELEASE_FIX = "Install proofread from https://github.com/egladman/magus/releases, "
@@ -213,8 +175,7 @@ object Proofreader {
     fix: str = "",
 }
 
-// proofreader is the --proofread path, else __PROOFREAD_BIN, else the build a
-// checkout of magus links, else proofread on PATH.
+// Explicit paths take priority over the checkout build and PATH.
 fun proofreader(flagged: str, root: str) > Proofreader {
     var named = flagged;
     if (named == "") { named = hook\envOr("__PROOFREAD_BIN", fallback: ""); }
@@ -262,8 +223,7 @@ object Judgment {
     failure: str = "",
 }
 
-// judge runs bin over reply. With no decisions file it grades the reply
-// against MINIMUM; a decisions file sets the agent-reply minimum itself.
+// A decisions file must supply its own agent-reply minimum.
 fun judge(bin: str, decisions: str, reply: str) > Judgment {
     final argv = mut ["agent-reply", "--stdin", "-o", "json"];
     if (decisions != "") {
@@ -287,9 +247,7 @@ fun judge(bin: str, decisions: str, reply: str) > Judgment {
     return Judgment{ found = found! };
 }
 
-// noticeReply tells the agent, once per session, that replies go unjudged.
-// The reply stays unblocked. Codex has no field only the agent reads, so it
-// prints nothing there and takes no once-mark.
+// Codex lacks a private channel. Leave its notice marker unset.
 fun noticeReply(host: str, event: str, session: str, why: str, fix: str) > str {
     if (host == CODEX) { return ""; }
     if (!hook\noticeOnce(session, family: "proofread-reply", file: "proofread-reply.buzz")) { return ""; }
@@ -447,8 +405,7 @@ fun isPrompt(input: str) > bool {
     return hook\field(doc, dotPath: "hook_event_name") == "UserPromptSubmit";
 }
 
-// output is what the hook prints for stop, or "" for a reply made while continuing, an
-// empty reply, or one with nothing to advise.
+// Return no advice for continuations, empty replies or clean reviews.
 fun output(stop: Stop, host: str, judged: fun (reply: str) > [Finding]) > str {
     if (stop.again or stop.reply.trim() == "") {
         return "";
@@ -460,8 +417,7 @@ fun output(stop: Stop, host: str, judged: fun (reply: str) > [Finding]) > str {
     return shaped(host, text: text);
 }
 
-// unannounced keeps the findings of rules the session has not been told, and marks
-// each as told. A reply whose every finding repeats yields none, so nothing is sent.
+// Report each rule only once per session.
 fun unannounced(found: [Finding], session: str) > [Finding] {
     final fresh = mut [<Finding>];
     final told = mut {<str: bool>};
