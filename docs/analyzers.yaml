@@ -58,7 +58,7 @@ proofread:
     engine/discovery.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 2}
     engine/feeds.buzz: {code-comment-sentence: 1}
     engine/gates.buzz: {code-comment-budget: 16, code-comment-sentence: 17, comment-caps: 9, comment-first-person: 1, comment-history: 6, doc-path: 2}
-    engine/meta.buzz: {code-comment-budget: 4, code-comment-sentence: 12, comment-caps: 4, comment-first-person: 1, comment-history: 2}
+    engine/meta.buzz: {code-comment-sentence: 5}
     engine/nav.buzz: {code-comment-budget: 21, code-comment-sentence: 21, comment-caps: 16, comment-first-person: 1, comment-history: 3, doc-path: 1}
     engine/page.buzz: {code-comment-budget: 25, code-comment-sentence: 22, comment-caps: 6, comment-first-person: 1, doc-path: 4}
     engine/pwa.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 3, comment-first-person: 1, comment-history: 1}

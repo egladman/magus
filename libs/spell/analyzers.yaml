@@ -30,14 +30,13 @@ proofread:
     golang/golangci.buzz: {code-comment-sentence: 1}
     golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     golang/spell.buzz: {code-comment-budget: 14, code-comment-sentence: 19, comment-caps: 9, comment-history: 2}
-    claude-code/mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
-    claude-code/harness/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
-    codex/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
-    cursor/harness/spell.buzz: {code-comment-budget: 4, code-comment-sentence: 5, doc-path: 1, provenance: 1}
+    claude-code/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 16, provenance: 1}
+    codex/harness/spell.buzz: {code-comment-budget: 8, code-comment-sentence: 9, doc-path: 1}
+    cursor/harness/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, doc-path: 1, provenance: 1}
     opencode/harness/runtime/lib/hook.buzz: {code-comment-budget: 8, code-comment-sentence: 13, comment-caps: 2, comment-history: 1, provenance: 2}
     opencode/harness/runtime/magus-buzz-check.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 2}
     opencode/harness/runtime/magus-observe.buzz: {code-comment-budget: 5, code-comment-sentence: 10, comment-caps: 7}
-    opencode/harness/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, code-comment-sentence: 1, comment-caps: 3}
+    opencode/harness/runtime/magus-reclaim-disk.buzz: {code-comment-budget: 1, comment-caps: 2}
     opencode/harness/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 3, comment-history: 1}
     latex/spell.buzz: {code-comment-sentence: 1}
     lifecycle.go: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 5}

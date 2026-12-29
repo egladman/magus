@@ -32,7 +32,6 @@ proofread:
     magusfile.buzz: {doc-path: 3}
     nameoutput/analyzer_test.go: {comment-history: 1}
     namewords/analyzer.go: {code-comment-sentence: 1}
-    namewords/analyzer_test.go: {code-comment-sentence: 1}
     plugin/plugin_test.go: {code-comment-sentence: 1}
     providerio/analyzer.go: {code-comment-budget: 2, code-comment-sentence: 4}
     providerio/analyzer_test.go: {code-comment-sentence: 2, comment-history: 1}
