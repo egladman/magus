@@ -252,12 +252,32 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 		calls.Attach(sess)
 	}
 	addProfileObserver(ctx, sess)
-	lateErr, err := r.installHost(ctx, sess, src.Code, scriptOut)
+	var sibling *scriptSibling
+	hostCode := src.Code
+	if o.Test {
+		sibling, err = testSibling(src.Name, src.Code)
+		if err != nil {
+			return err
+		}
+		if sibling != nil {
+			hostCode += "\n" + sibling.code
+		}
+	}
+	lateErr, err := r.installHost(ctx, sess, hostCode, scriptOut)
 	if err != nil {
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
-	stampScriptSource(sess, src.Name)
 	enableScriptCoverage(sess, cov)
+	if sibling != nil {
+		sibling.prepare(sess)
+		stampScriptSource(sess, sibling.path)
+		if err := sess.Exec(ctx, sibling.code); err != nil {
+			return scriptExecError(sibling.path, err, lateErr)
+		}
+		r.printWarnings(ctx, sess, sibling.path)
+		sibling.activate(sess)
+	}
+	stampScriptSource(sess, src.Name)
 	stopExec := r.phase("buzz.exec")
 	err = sess.Exec(ctx, src.Code)
 	stopExec()

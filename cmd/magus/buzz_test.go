@@ -1484,6 +1484,47 @@ func (s *BuzzRunnerTestSuite) test(profile string, paths ...string) (string, err
 	return out, err
 }
 
+func (s *BuzzRunnerTestSuite) TestSameNamespaceSibling() {
+	writeBuzz(s.T(), s.dir, "pair.buzz", `namespace pair;
+fun local() > int {
+    return 42;
+}`)
+	path := writeBuzz(s.T(), s.dir, "pair_test.buzz", `namespace pair;
+import "std";
+test "private" {
+    std\assert(local() == 42, message: "private");
+}`)
+	profile := filepath.Join(s.dir, "lcov.info")
+	out, err := s.test(profile, path)
+	s.Require().NoError(err)
+	s.Contains(out, `ok    test "private"`)
+	data, err := os.ReadFile(profile)
+	s.Require().NoError(err)
+	s.Contains(string(data), "pair.buzz\n")
+	s.Contains(string(data), "DA:3,1")
+	s.Contains(string(data), "pair_test.buzz\n")
+}
+
+func (s *BuzzRunnerTestSuite) TestSiblingTestsRunOnlyWhenNamed() {
+	prod := writeBuzz(s.T(), s.dir, "forms.buzz", `namespace forms;
+import "std";
+object Value { n: int, }
+fun read(v: Value) > int { return v.n; }
+test "inline" { std\assert(false, message: "production test ran twice"); }`)
+	test := writeBuzz(s.T(), s.dir, "forms_test.buzz", `namespace forms;
+import "std";
+test "sibling" {
+    std\assert(read(Value{n = 42}) == 42, message: "private object");
+}`)
+	out, err := s.test("", test)
+	s.Require().NoError(err)
+	s.Contains(out, `ok    test "sibling"`)
+	s.NotContains(out, `test "inline"`)
+	out, err = s.test("", prod)
+	s.Require().Error(err)
+	s.Contains(out, `FAIL  test "inline"`)
+}
+
 func (s *BuzzRunnerTestSuite) TestEveryScriptRunsItsTests() {
 	out, err := s.test("", s.script("a.buzz", "true"), s.script("a_test.buzz", "true"))
 	s.Require().NoError(err)

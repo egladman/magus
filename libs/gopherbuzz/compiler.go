@@ -89,6 +89,8 @@ type CompileOptions struct {
 	// qualified by the namespace it declares.
 	home  *declHome
 	homes map[*ast.ObjectDecl]*declHome
+	// skipSibling counts statements already emitted in the production chunk.
+	skipSibling int
 }
 
 // CompileWith compiles prog under opts. See CompileOptions. Pass the zero
@@ -136,7 +138,7 @@ func CompileWith(prog *ast.Program, opts CompileOptions) (*vmpackage.Chunk, erro
 			c.declareType(od)
 		}
 	}
-	for _, s := range prog.Stmts {
+	for _, s := range prog.Stmts[opts.skipSibling:] {
 		if err := c.compileStmt(s); err != nil {
 			return nil, err
 		}
