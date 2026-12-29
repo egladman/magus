@@ -736,6 +736,19 @@ func (s *ConformanceBaseRemoteSuite) overwrite(key string, data []byte) {
 	s.Require().NoError(os.WriteFile(found[0], data, 0o600))
 }
 
+func (s *ConformanceBaseRemoteSuite) TestMeasureBeforeBuzzEntryPointExclusionsIsIgnored() {
+	m := s.reader()
+	old, ok := parseConformanceKey(filepath.Base(s.entry(m)))
+	s.Require().True(ok)
+	old.version = "magus.base.measure.v1alpha2"
+	s.plant(old.file(), s.pub, s.seed, s.planted(old.file()))
+
+	cold := s.measure(m)
+	s.False(isPlanted(cold))
+	s.Equal(cold, s.measure(m))
+	s.Contains(s.logs.String(), "reusing the kept conformance measure of base")
+}
+
 func (s *ConformanceBaseRemoteSuite) TestASignedMeasureIsUsed() {
 	m := s.reader()
 	entry := s.entry(m)
