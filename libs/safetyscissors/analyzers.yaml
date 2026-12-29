@@ -11,7 +11,7 @@ proofread:
     budget/claim.go: {code-comment-sentence: 2}
     budget/limiter.go: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 2}
     budget/limiter_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1, comment-first-person: 3}
-    budget/machine.go: {code-comment-budget: 7, code-comment-sentence: 16, comment-history: 1}
+    budget/machine.go: {code-comment-budget: 7, code-comment-sentence: 13, comment-history: 1}
     budget/machine_test.go: {code-comment-budget: 1, code-comment-sentence: 5, comment-caps: 1}
     budget/memory.go: {code-comment-budget: 1, code-comment-sentence: 4}
     budget/seat.go: {code-comment-budget: 1, code-comment-sentence: 1, comment-history: 1}
@@ -65,11 +65,11 @@ proofread:
     sandbox/landlock_linux.go: {comment-caps: 1}
     sandbox/lease.go: {code-comment-sentence: 1}
     session/config.go: {comment-history: 2}
-    session/fold.go: {code-comment-budget: 3, code-comment-sentence: 6}
+    session/fold.go: {code-comment-budget: 3, code-comment-sentence: 4}
     session/fold_test.go: {code-comment-sentence: 3, comment-history: 1}
     session/id.go: {code-comment-budget: 1}
     session/lock.go: {code-comment-budget: 2, code-comment-sentence: 2}
-    session/rotate.go: {code-comment-budget: 5, code-comment-sentence: 7}
+    session/rotate.go: {code-comment-budget: 5, code-comment-sentence: 4}
     session/rotate_test.go: {code-comment-sentence: 3, comment-history: 2}
     session/session.go: {code-comment-budget: 14, code-comment-sentence: 22, comment-caps: 1}
     session/session_test.go: {code-comment-sentence: 6, comment-caps: 5}

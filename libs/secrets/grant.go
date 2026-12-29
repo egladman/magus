@@ -6,26 +6,14 @@ import (
 	"strings"
 )
 
-// Grant declares one credential and the single destination it may be sent to. It is what
-// [Resolver.OpenEndpoint] takes: the resolver binds a loopback URL, a child process is
-// pointed at that instead of the real API, and the forwarder attaches the credential on
-// the way upstream. The child never holds it.
+// Grant limits a credential to one destination. [Resolver.OpenEndpoint] routes a
+// child's requests through a loopback URL and attaches the credential upstream.
+// The child never receives the value, but it can spend the credential on any
+// request the grant permits.
 //
-// It exists for the case [Resolver.Read] cannot serve. A read hands the value to the
-// caller, which is fine when the consumer is the caller's own code: the value is known to
-// be a credential and masked out of everything recorded. It is not fine when the consumer
-// is a SUBPROCESS that decides at runtime what to do and can be induced to print its own
-// environment. There is nothing to redact in another process.
-//
-// The host is ROUTING, not matching: the forwarder has to know where to send.
-//
-// What it removes is the credential's presence in whatever consumes it. What it does NOT
-// remove is that consumer's ability to SPEND the credential within this grant's scope: a
-// child pointed at the loopback endpoint can issue any request the grant permits. It stops
-// exfiltration, not use. Both sentences belong together wherever this is described.
-//
-// Always [Grant.Normalize] a grant before storing or matching one. The comparison rules
-// below assume canonical fields.
+// Use [Resolver.Read] only for trusted callers that can mask the value. A child
+// could expose its environment. The host determines routing. Call
+// [Grant.Normalize] before storing or comparing grants.
 type Grant struct {
 	// Ref is the credential reference, resolved through the resolver's selected provider
 	// exactly as [Resolver.Read] resolves one. Never parsed: an environment variable name

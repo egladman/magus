@@ -3239,25 +3239,9 @@ func hasErasedType(t types.Type) bool {
 	return false
 }
 
-// resolveNamedArgs reorders a call's labeled arguments (upstream Buzz's
-// `f(a: 1, b: 2)` syntax) into the callee's declared parameter order, so the
-// compiler and VM only ever see positional calls. Positional arguments fill
-// parameter slots left to right and must precede named ones; every problem —
-// an unknown or duplicate label, a label colliding with a positional slot, a
-// missing parameter — is a checker error at the call site.
-// bindTypeArgToName passes a call's explicit `::<T>` spelling to a callee that
-// declares a `typeName: str` parameter, when the call itself left that slot empty.
-//
-// gopherbuzz ERASES type arguments, so a generic assertion helper cannot inspect
-// `T` at run time the way upstream's can. But the spelling is known STATICALLY:
-// the parser already captures it onto CallExpr.TypeArg, so a helper can opt into
-// receiving it by name. That is what lets upstream source written as
-// `t.assertOfType::<int>(value)` run here unchanged against a signature of
-// `assertOfType(value: any, typeName: str, ...)`.
-//
-// Deliberately keyed on the exact parameter name: this is an opt-in convention, not
-// a general rule about type arguments, and a callee that wants nothing to do with it
-// does not declare one.
+// bindTypeArgToName supplies T's spelling to a vacant typeName: str slot.
+// Gopherbuzz erases types at runtime. Helpers opt in by exact name and type.
+// For example, t.assertOfType::<int>(value) receives "int".
 func (c *checker) bindTypeArgToName(v *ast.CallExpr, ft *types.FuncType) {
 	if v.TypeArg == "" {
 		return
@@ -3288,6 +3272,9 @@ func (c *checker) bindTypeArgToName(v *ast.CallExpr, ft *types.FuncType) {
 	v.ArgNames = append(v.ArgNames, "typeName")
 }
 
+// resolveNamedArgs puts calls like f(a: 1, b: 2) in parameter order.
+// Positional arguments fill the first slots. Report unknown labels,
+// duplicate assignments and missing arguments here.
 func (c *checker) resolveNamedArgs(v *ast.CallExpr, ft *types.FuncType) {
 	c.bindTypeArgToName(v, ft)
 	// A call with no labels still needs this pass when the callee declares

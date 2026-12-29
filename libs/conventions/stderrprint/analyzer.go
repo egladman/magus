@@ -67,14 +67,13 @@ type AllowEntry struct {
 	Reason string `json:"reason"`
 }
 
-// New returns the analyzer configured by opts. It reports a write to os.Stderr from
-// fmt.Fprint, Fprintf, Fprintln, io.WriteString or the Write methods, and os.Stderr
-// handed to a function of [Options.CalleePackages], anywhere but help and allowed
-// files: results belong on stdout, and every other stderr line on the log display,
-// where the verbosity flags, redaction and -o jsonl reach it.
+// New flags os.Stderr writes through fmt.Fprint, Fprintf, Fprintln,
+// io.WriteString and Write methods, plus passing it to [Options.CalleePackages].
+// Only help and allowed files are exempt. Send results to stdout and diagnostics
+// through logging for verbosity, redaction and -o jsonl.
 //
-// New errors on a malformed usage pattern or glob, when nothing could ever be help, and
-// on an allow entry with no reason or no file it matches.
+// Reject malformed usage patterns or globs and allowances without a reason or
+// matching file.
 func New(opts Options) (*analysis.Analyzer, error) {
 	if opts.UsagePattern == "" && len(opts.UsageFields) == 0 {
 		return nil, errors.New("stderrprint: no usage-pattern or usage-fields, so no help could print")

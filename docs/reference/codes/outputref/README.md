@@ -13,11 +13,9 @@ than one run, or has expired.
 
 ## Codes
 
-- [MGS8001](MGS8001.md): the ref is well-formed but no stored output exists for
-  it; it aged out of the cache, or the ref is mistyped.
-- [MGS8002](MGS8002.md): a shortened ref prefix matches more than one stored
-  output, so the lookup is ambiguous.
-- [MGS8003](MGS8003.md): `magus query output` was given an argument that is not a
-  well-formed `ref<hex>` id, so it cannot name a stored output.
-- MGS8005: a replayed log names paths outside the checkout that replays it. The notice
-  form names paths under the producing checkout; the error form reports without failing the run.
+- [MGS8001](MGS8001.md): no stored output matches this valid ref.
+  Check for a typo or an expired cache entry.
+- [MGS8002](MGS8002.md): the prefix matches multiple outputs. Use a longer prefix.
+- [MGS8003](MGS8003.md): `magus query output` received a malformed ref.
+- MGS8005: a replayed log names paths outside the current checkout.
+  A notice identifies paths under the original checkout. An error leaves the run result unchanged.

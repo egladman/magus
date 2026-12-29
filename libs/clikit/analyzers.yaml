@@ -12,7 +12,7 @@ proofread:
     command/run.go: {code-comment-budget: 1, code-comment-sentence: 3}
     configuration/configuration.go: {code-comment-sentence: 1}
     exit/exit.go: {code-comment-budget: 1, code-comment-sentence: 1}
-    generate/binders.go: {code-comment-budget: 9, code-comment-sentence: 15, comment-caps: 5}
+    generate/binders.go: {code-comment-budget: 9, code-comment-sentence: 12, comment-caps: 4}
     generate/binders_test.go: {code-comment-sentence: 1, comment-caps: 2}
     generate/completion.go: {code-comment-budget: 1, code-comment-sentence: 1}
     generate/completion_test.go: {code-comment-sentence: 1}

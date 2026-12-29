@@ -1,41 +1,10 @@
-// split.ts - the one adjustable dimension of the Big Picture canvas: how much width the left stack
-// (the verdict and the run timeline) takes from the live-activity column beside it.
+// The Big Picture split gives the verdict and timeline a whole number of
+// the grid's twelve columns. Snapping keeps both stacks wide enough.
+// Store only that width and its schema version so panels can change.
 //
-// ONE knob, snapped to whole grid columns, and that restraint is the design rather than a shortcut.
-// A freeform drag would let the canvas be dragged into states the layout cannot honor - fractional
-// columns, a panel too narrow to render its content, the bin-packing this mode exists for quietly
-// undone - on an app that is usually being looked at rather than used. Snapping to a column
-// boundary means every reachable state is one the grid already knows how to lay out, so there is no
-// such thing as a broken arrangement to get stuck in.
-//
-// == Forward compatibility: persist INTENT, never layout ==
-//
-// The tempting thing to store is the arrangement: which panel sits where, how wide each one is. It
-// is also the thing that breaks the first time a panel is added or removed, because a saved
-// arrangement is a claim about a set of panels that no longer exists - and it breaks silently, for
-// exactly the users who have been around long enough to have customized anything.
-//
-// So what is stored is a single integer: how many of the twelve columns the left stack should get.
-// It says what the operator WANTED, not what the layout happened to be when they wanted it. Add a
-// panel, remove one, re-cut the bottom row entirely, and the preference still means the same thing
-// and still applies. Nothing about the panel set is in storage, so nothing about the panel set can
-// invalidate it.
-//
-// Two further rules make that safe:
-//
-//   1. A SCHEMA VERSION rides along, and a value that does not match the version this code
-//      understands is discarded rather than migrated or coerced. Discarding costs one operator one
-//      re-drag; guessing at the meaning of a value written by different code costs a broken canvas
-//      that no amount of dragging fixes.
-//   2. Every read is RANGE-CHECKED against the constraints in force right now. lib/persist's cell
-//      falls back only when JSON.parse throws, so a value that is well-formed but nonsense - a 40
-//      written when the range was wider, a string, a null - would otherwise sail through and be
-//      handed to CSS. Bounds are code, not storage, so tightening them later automatically retires
-//      any preference that no longer fits.
-//
-// The net contract: storage can only ever move the split within a range this build considers valid,
-// or be ignored. There is no stored value that can produce a layout this code would not itself
-// draw.
+// Discard unknown versions. Validate every read against the current bounds.
+// The persistence cell catches malformed JSON, but 40, a string or null
+// can parse successfully and still be invalid for CSS.
 
 import {
   bigPictureSplitCell as splitCell,

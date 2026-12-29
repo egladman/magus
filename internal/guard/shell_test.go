@@ -44,40 +44,25 @@ func TestEvaluateBashGuard(t *testing.T) {
 
 	tests := []struct {
 		command string
-		// rule is the deny the command must earn, compared whole: the rule that fired
-		// plus what it fired on. A non-zero value is what makes a row a deny row, so
-		// there is no opt-out: a row that denies while declaring no rule lands on the
-		// pass-silently assertion below and fails.
-		//
-		// The identity is compared rather than the reason, which is prose written for
-		// the reader: asserting on a substring of it could not distinguish two rules
-		// that share a sentence, and rewording one churned the table.
+		// Compare the rule and operand. Different rules can share wording.
+		// A zero value means the command must pass.
 		rule    denyRule
 		context string // "" for none, else a substring the context must carry
-		// denySays and denyOmits are the exception to the rule above: the scope note is
-		// not a rule identity, it is prose whose PRESENCE is the contract, so it is
-		// asserted as a substring on both sides.
+		// For scope notes, the presence or absence of the text is the contract.
 		denySays  string
 		denyOmits string
 	}{
 		{command: "git stash", rule: wholeTree("git stash")},
 		{command: "git stash push -u", rule: wholeTree("git stash")},
 		{command: "cd /repo && git stash", rule: wholeTree("git stash")},
-		// Restoring a stash used to be treated as safe. It is not, in a repository with
-		// more than one worktree: the stash stack is per-REPOSITORY, so an unqualified
-		// pop takes whatever sits at stash@{0} (often another checkout's work) and
-		// drops the entry once it applies. Naming the entry is the deliberate form.
-		// The rule is the SHARED-STACK one, not the whole-tree one: an unqualified
-		// restore is refused for taking whichever entry sits at stash@{0}.
+		// Worktrees share stash@{0}. Require an explicit entry so a pop
+		// cannot take and discard another checkout's work.
 		{command: "git stash pop", rule: sharedStash("pop")},
 		{command: "git stash apply", rule: sharedStash("apply")},
 		{command: "git stash drop", rule: sharedStash("drop")},
 		{command: "git stash pop stash@{2}"},
 		{command: "git stash apply stash@{0}"},
-		// A PATH-SCOPED push moves only what it names, so the whole-tree reason
-		// does not reach it. This is also the bootstrap-deadlock escape CLAUDE.md
-		// documents (shelve the one hunk an old binary rejects, build, restore),
-		// which this rule denied, putting the documented answer out of reach.
+		// A pathspec limits the stash to files that block a bootstrap build.
 		{command: "git stash push -- magusfile.buzz"},
 		{command: "git stash push -m wip -- spells/github/actions/spell.buzz"},
 		// Naming nothing still stashes everything, pathspec-less flags included.

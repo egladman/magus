@@ -1,8 +1,8 @@
 # Changelog fragments
 
-Add a file under [unreleased](unreleased/) when a change affects users.
-A breaking change or a change to a public API covered by
-[the release rules](../magusfiles/release/changelog.buzz) requires one.
+Document user-facing changes in [unreleased](unreleased/).
+[Release rules](../magusfiles/release/changelog.buzz) require a fragment
+for breaking changes and covered public API changes.
 
 Name the file after the branch. Use one group per file and keep each
 entry within 60 words. Start with a bold headline, indent continuation

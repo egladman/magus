@@ -22,19 +22,12 @@ type baseline struct {
 	Counts map[string]map[string]int `json:"counts"`
 }
 
-// applyBaseline returns the findings in out past the counts the baseline at
-// path holds, and with prune rewrites it to this run's counts. An empty path
-// returns out unchanged.
+// applyBaseline skips the first N findings per file and rule in output order.
+// Unlisted pairs have zero allowance. An empty path bypasses filtering.
 //
-// A file's findings of one rule, in the order out lists them, are tolerated up
-// to the baseline's count for that file and rule, and the rest are the excess
-// the run reports: a text that grew a new finding at its end reports that one,
-// and a file or rule the baseline does not name reports every finding. A count
-// is a ceiling, so a file that improved reports nothing until -prune lowers it.
-//
-// With prune the baseline is rewritten to this run's counts and the result is
-// empty, since a run that resets the ceiling has nothing new to report. A
-// missing baseline file is created by prune and is an error without it.
+// Pruning writes current counts and returns no findings. Only prune can create a
+// missing baseline. Otherwise a missing file is an error and improvements leave
+// ceilings unchanged.
 func applyBaseline(path string, prune bool, out []finding) ([]finding, error) {
 	if path == "" {
 		if prune {

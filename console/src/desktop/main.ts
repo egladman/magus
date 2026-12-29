@@ -554,29 +554,16 @@ export function startConsole(
   const ws = workspaceStore();
   const mounts = new Map<string, Mounted>(); // tabId -> its mounted tile + status bar
 
-  // The launcher is the outlet's EMPTY STATE, not a tab: one element appended straight into the
-  // content outlet as a sibling of the tab panes, shown only when no tab is active (show(null)),
-  // hidden the moment a tab activates. Clicking a card opens that app as a real tab. It gets its
-  // own default status bar (identical to what the old home tab supplied: a "not connected" dot and a
-  // hidden Demo chip) so the footer stays populated at zero tabs.
-  // launchDemo opens every app in the server-free demo: it sets the shared #demo fragment each
-  // app reads when it activates, then opens them as tabs (Dashboard last so its live-updating demo
-  // is the active tab).
-  //
-  // An app derives its demo mode from the fragment (wantsDemo) exactly ONCE, when it activates -
-  // there is no in-shell hashchange listener that re-reads it, and open() below is single-instance, so
-  // re-opening an app that is ALREADY mounted just re-focuses its tab (activateTab) and never
-  // re-activates it. So setting #demo and calling open() cannot flip an already-open app into demo:
-  // it keeps whatever mode it read at mount (its non-demo empty state), the reported bug. Guarantee a
-  // clean slate first - close every open tab - so all four demo apps then mount FRESH with #demo in
-  // the fragment, the one path that reliably enters demo mode. In the normal launcher flow the workspace
-  // is already empty (the launcher only shows at zero tabs), so this is a no-op there.
+  // Apps read #demo only when mounted. Reopening a tab just focuses it,
+  // so close existing tabs first and open Dashboard last to leave it active.
   const launchDemo = (): void => {
     history.replaceState(null, "", location.pathname + location.search + "#demo");
     for (const t of [...ws.get().tabs]) closeTabById(t.id);
     for (const id of ["logs", "graph", "activity", "dashboard"]) open(id);
     notifications.seedDemo(); // populate the history panel for the offline demo (history tier only)
   };
+  // The launcher shares the outlet with tab panes and supplies its own
+  // status bar when no tab is active.
   const launcher = buildLauncher(APPS, open);
   launcher.hidden = true;
   outlet.append(launcher);

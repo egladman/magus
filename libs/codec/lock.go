@@ -31,24 +31,13 @@ func (e *LockHeldError) Error() string {
 		" the lock is an OS file lock and is released the moment its holder exits", e.Path, e.Wait)
 }
 
-// WithLock runs fn while holding an exclusive OS file lock on path, creating path's
-// directory and the lock file as needed.
+// WithLock creates the directory and lock file as needed and runs fn only under
+// an exclusive advisory lock on path. The kernel releases it on exit. Calls
+// exclude each other even in one process, so fn must never reacquire it.
 //
-// An OS lock rather than a marker file: the kernel drops it when the holder exits, so a
-// killed process never leaves the lock behind. Advisory: it serializes callers of
-// WithLock on the same path and nothing else. Two acquisitions in one process exclude
-// each other too, so a test with two stores stands in for two processes. It is not
-// reentrant: fn must not take the same lock.
-//
-// The lock is flock(2) on unix and a one-byte LockFileEx at offset zero on Windows, the
-// locks github.com/gofrs/flock takes, so a holder through either excludes the other.
-//
-// The wait is bounded by wait and by ctx, whichever ends first; ctx shortens the wait
-// and never lengthens it. The error says which ended it, because a caller cancelled by
-// its own deadline and a caller blocked by a stuck holder have different problems: a
-// wait that ran out is a *[LockHeldError].
-// A zero wait tries once, for a caller that skips its work rather than repeat what the
-// holder is doing. fn does not run when the lock is not acquired.
+// The lock matches github.com/gofrs/flock on Unix (flock) and Windows
+// (LockFileEx on byte zero). Wait until ctx ends or wait expires, whichever
+// comes first. Expiry returns a [*LockHeldError]. Zero wait tries once.
 func WithLock(ctx context.Context, path string, wait time.Duration, fn func() error) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("lock %s: %w", path, err)

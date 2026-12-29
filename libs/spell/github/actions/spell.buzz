@@ -1,31 +1,22 @@
 namespace github\actions;
 
-// GitHub integration spell for magus. Provides a remote cache provider over the
-// GitHub Actions Cache, written as an ordinary magus spell. Wire it in a magusfile:
+// Register the GitHub Actions cache in a magusfile.
 //
 //   import "spells/github/actions" as github
 //   magus\cache.remote(github)
 //
-// It carries two more contracts further down, each wired the same way: a CI provider
-// (magus\ci.provider) and a secret provider (magus\secret.provider). Three contracts, one
-// runtime.
-//
-// The spell never asks whether it is running under Actions. Wiring it IS the statement
-// that it is, so a workspace wires each contract only when its caller asks, under a
-// setting the workflow sets:
+// The same spell provides CI and secrets through magus\ci.provider and
+// magus\secret.provider. Enable each contract explicitly with a workflow
+// setting.
 //
 //   if (os\env("CI_PROVIDER") == "github-actions") { magus\ci.provider(github); }
 //
 // See docs/design/judgment/told-never-guessed.md.
 //
-// The REVIEW contract for this vendor lives in spells/github/review instead, and the split is
-// the runtime rather than the vendor: every op here checks for the Actions token first, which
-// is right for a cache that only exists on a runner and would leave a review permanently inert
-// on the laptop where reviews happen. A workspace wanting both imports both.
+// Use spells/github/review for local reviews. Operations here require an Actions
+// token.
 //
-// magus knows nothing about GitHub Actions: it speaks only the generic spell
-// contract. It exports the cache contract, provider ops the remote-cache subsystem
-// detects by name and calls with the work-unit Target and an ArtifactRequest:
+// The cache operations take a Target and an ArtifactRequest.
 //
 //   get_artifact(target, req)   download into req.path; ok=hit, !ok=miss
 //   has_artifact(target, req)   stored? without downloading

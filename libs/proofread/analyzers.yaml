@@ -19,7 +19,7 @@ proofread:
     catalog.go: {code-comment-budget: 1, code-comment-sentence: 2}
     changelog.go: {code-comment-budget: 1, code-comment-sentence: 1}
     changelog_test.go: {doc-path: 1}
-    cmd/proofread/baseline.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    cmd/proofread/baseline.go: {code-comment-budget: 1}
     cmd/proofread/format.go: {code-comment-budget: 3, code-comment-sentence: 4}
     cmd/proofread/hook.go: {code-comment-budget: 1}
     cmd/proofread/hook_test.go: {code-comment-sentence: 1}
@@ -59,7 +59,7 @@ proofread:
     kinds_test.go: {doc-path: 1}
     list.go: {code-comment-budget: 3, code-comment-sentence: 7}
     magusfile.buzz: {code-comment-budget: 2, comment-history: 1, doc-path: 3}
-    metrics.go: {code-comment-budget: 2, code-comment-sentence: 4}
+    metrics.go: {code-comment-budget: 1, code-comment-sentence: 3}
     prefilter.go: {code-comment-budget: 2, code-comment-sentence: 2}
     prefilter_test.go: {code-comment-sentence: 1}
     proofread.buzz: {code-comment-sentence: 3, comment-caps: 1}
@@ -82,9 +82,9 @@ proofread:
     skill_test.go: {comment-history: 1}
     slop.go: {code-comment-budget: 11, code-comment-sentence: 18, doc-path: 1, provenance: 1}
     slop_test.go: {doc-path: 4}
-    suppress.go: {code-comment-budget: 1, code-comment-sentence: 2}
+    suppress.go: {code-comment-budget: 1}
     terse.go: {code-comment-budget: 2, code-comment-sentence: 3, provenance: 1}
-    text.go: {code-comment-budget: 8, code-comment-sentence: 14}
+    text.go: {code-comment-budget: 8, code-comment-sentence: 12}
     text_test.go: {code-comment-sentence: 5, doc-path: 1}
     tone.go: {code-comment-budget: 15, code-comment-sentence: 26, comment-caps: 2, doc-path: 1}
     tone_test.go: {doc-path: 4, provenance: 13}

@@ -1,47 +1,23 @@
 namespace agentpolicy\branches;
 
-// The rules for publishing a branch: push-authority and branch-name.
+// Only the main session can push or run `gh pr create`. Reject leased workers,
+// spawned callers and callers without a session. Attribution fails closed
+// because a later hook cannot undo publication.
 //
-// push-authority: only the main session publishes. A caller a lease binds, or one magus saw
-// spawned, is refused every push and every `gh pr create`, whatever the name. A caller magus
-// cannot attribute at all (the host reported no session) is refused too. Every other rule
-// fails open on a missing fact; this one fails closed, because a push is the one act that
-// leaves the machine and that no later hook can take back.
+// Check the published name in git push, hg push -B, sl push --to, jj git push -b
+// and the head of `gh pr create`. Among 372 merged heads without
+// a slash, 98% met the word limit and 99% met the length limit. See the checks below for the spelling restrictions.
 //
-// branch-name: the name a push publishes, in every tool magus drives (git push, hg push -B,
-// sl push --to, jj git push -b), and the head `gh pr create` opens from. A name is a short
-// topic in lowercase words joined by `-`, so it is refused for:
-//   type-prefix: a `<type>/` from the conventional commit types. The subjects carry the type.
-//   namespace: any other `<word>/`, which this repository's flat branch list never used.
-//   generated-id: a word that is a hash or a random id, which names no part of the code.
-//   date: a year, a month or a day, which names when, never what.
-//   case, underscore, character: anything but lowercase letters, digits, `-` and `.`.
-//   length: more than maxWords words or maxChars characters.
-//   topic: no word naming what the branch touches.
-//   coverage: the name relates to under half of the topics the branch adds.
-//   theme: over maxNarrow topics and no name word relates to most of them.
-// The bounds come from the 372 merged pull requests whose head carried no `/` (as of
-// 2026-09-30): characters p50 17, p90 24, p95 26, p99 29, max 34; 98.7% are at most 28
-// characters and 98.1% at most 4 words.
+// Match words from changed paths against the name by spelling, stem or synonym.
+// A topic miss alone advises once per session. It missed 86 of 344 otherwise
+// valid names, including startup-latency, generate-race and sandbox-composed-grants.
 //
-// The topic is read from the branch's own diff against the base (vcs\changedFiles): the
-// directories and file names it touches, split into words. A name word relates to them when
-// it is one of them, shares a stem with one, or is a synonym declared below. Over the 428
-// merged pull requests' own diffs, 86 of the 344 names the mechanical rules pass (25%) miss
-// their topic, most of them good names (startup-latency, generate-race, sandbox-composed-
-// grants), so a topic miss alone advises, once per session, and the mechanical rules deny.
+// Count added changelog fragments as topics, falling back to commit subjects.
+// Coverage below half advises through maxAdvised topics and denies beyond it.
+// Above maxNarrow, require a name word that relates to most topics.
 //
-// A topic the branch adds is a changelog fragment it adds, else a commit
-// subject. theme denies, and coverage denies past maxAdvised topics.
-//
-// Replayed over merged pull requests (2026-11-07), coverage fails 13 of 123
-// one-fragment branches and 2 of 25 with two, most of them good names. So a
-// miss on up to maxAdvised topics advises, once per session.
-//
-// Each refusal names every failed rule with its evidence and serves a name built from the
-// one pushed, or, when nothing of it survives, from the diff's words. A branch the remote
-// already has is an update: it is judged once per session, so the rename is served and the
-// update then goes through.
+// Report every failure and suggest a name from the proposed words or the diff.
+// Judge updates to an existing remote branch once per session so a retry can proceed.
 
 import "std";
 import "magus";

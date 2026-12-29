@@ -665,19 +665,14 @@ func fieldPath(parts []pathPart) string {
 // maxDepth is the nesting both libraries refuse past.
 const maxDepth = 10000
 
-// scanner reads JSON text and refuses what encoding/json/v2 refuses by default: a
-// repeated name within an object, invalid UTF-8 (an escaped lone surrogate included),
-// and anything but whitespace after the value. Both builds run it, so its refusals and
-// their offsets are the same in each.
+// scanner gives both builds the same rejection offsets for duplicate names,
+// invalid UTF-8, lone surrogate escapes and trailing non-whitespace. With a
+// target it checks Go array lengths. strict rejects unknown members and caseOnly
+// rejects case-only matches. likeV2 zeroes non-nullable targets on null.
 //
-// Given a target type it also walks the target and refuses, as v2 does, an array whose
-// length is not its Go array's. strict refuses a member the target does not declare,
-// caseOnly refuses a member that matches a field only when case is ignored, and likeV2
-// does what v2 does on decode and encoding/json does not: it sets a non-nullable target to
-// its zero value on null. With canon set it appends the input to out in the form
-// encoding/json/v2 writes: no whitespace and each string escaped the v2 way.
-// sawReplacement records a \ufffd escape, which encoding/json also writes in place of an
-// invalid byte.
+// canon appends compact JSON with v2 string escapes to out. sawReplacement
+// tracks a \ufffd escape because encoding/json also substitutes it for invalid
+// bytes.
 type scanner struct {
 	data       []byte
 	pos        int

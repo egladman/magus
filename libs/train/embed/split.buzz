@@ -182,13 +182,13 @@ fun subdivide(items: [Item], dealt: {str: str}, langTotal: {str: int}) > {str: s
     return piece;
 }
 
-// plan deals the items' groups (holdout's deal, with each link merging its two files'
-// groups), subdivides the groups over 3% of a language's bytes, and holds groups out in
-// sha256(salt + group) order until each language has 10% of its bytes. A link still merges
-// the pieces of two copies. A group that would take a language past 12% waits for a smaller
-// one; a group still over 3% of any language's bytes, one file or a linked set, is never
-// held out, and its files lend their last lines to the dev set. Every other train group lends
-// them when its dev bucket is 0 of 16.
+// plan merges linked groups as in holdout, then splits groups above 3% of a
+// language's bytes. Linked copies stay together. Hold out groups in sha256(salt
+// + group) order toward 10% per language. Skip groups that would exceed 12% in
+// favor of smaller ones.
+//
+// Groups still above 3% stay in training and lend file endings to dev. Other
+// training groups lend endings only in dev bucket 0 of 16.
 export fun plan(items: [Item], links: [[str]]) > [Placed] {
     final paths: mut [str] = mut [];
     foreach (it in items) {

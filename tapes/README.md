@@ -1,7 +1,6 @@
 # Terminal recordings
 
-The README animation comes from a recorded CLI session. Edit
-[the session script](core-loop.session.sh) to change the commands.
+To change the README animation, edit [the CLI session](core-loop.session.sh).
 For the interactive recording, edit [showcase.go](../cmd/magus-termcast/showcase.go).
 
 Run the recording target for the session you changed, then regenerate the SVGs.

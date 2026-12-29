@@ -6,26 +6,12 @@ import (
 	"sync"
 )
 
-// Zone is the process's single owner of a terminal's bottom rows, handing out
-// contiguous bands of them as leases.
+// Zone leases contiguous bands of bottom rows from one [region]. A terminal has
+// one set of scroll margins, so independent regions would overwrite each other.
 //
-// EVERY field of a Lease is guarded by this type's mutex, including the ones a
-// Lease method reads about itself. The exit path calls Zone.Close from a signal
-// handler while the run's own goroutines are still painting, so an unlocked
-// read of `released` or `rows` is a live race rather than a theoretical one.
-//
-// It exists because the terminal's scroll margins are ONE GLOBAL SETTING and
-// magus had more than one component setting them: two [region]s at once, each
-// computing row arithmetic from a different height, with only an unconditional
-// ResetScrollMargins on the way out keeping the shell usable. That is a mop, not
-// an owner; it cannot help while the run is still going.
-//
-// So the margins are set here once, by whoever owns the whole zone, and every
-// consumer asks for rows instead of taking the terminal.
-//
-// The corollary is that Zone is the concurrency boundary a region deliberately is
-// not: a region is single-threaded by contract and its consumers here are not, so
-// every region access goes through z.mu.
+// Hold z.mu for every region access and every Lease field, including reads of
+// released and rows. Signal handling can call Zone.Close while other goroutines
+// paint.
 type Zone struct {
 	mu     sync.Mutex
 	w      io.Writer

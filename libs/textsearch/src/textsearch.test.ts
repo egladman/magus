@@ -1,9 +1,7 @@
-// textsearch.test.ts - the shared full-text search engine (textsearch.ts). runSearch,
-// getPositiveTerms, and the createTextSearch factory are pure and DOM-free, so they run
-// directly under node. This pins the Datadog-style grammar (AND, -exclude, field:scope, quoted
-// phrase, wildcard, ranking), the injected-source factory, and the generic entry type against a
-// tiny in-memory index. describeQuery and buildSnippet are not exported (they are internal to
-// the lib), so they are exercised through the factory's methods. Run: `magus run test libs/textsearch`.
+// Run `magus run test libs/textsearch` under Node without a DOM. The in-memory
+// index exercises AND, -exclude, field:scope, quoted phrases, wildcards and
+// ranking. The factory tests cover injected sources, generic entries and the
+// private describeQuery and buildSnippet helpers.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

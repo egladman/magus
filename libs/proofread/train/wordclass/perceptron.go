@@ -68,9 +68,8 @@ func (p *perceptron) bump(f wordclass.Feature, class uint16, delta int32) {
 	q.weight += delta
 }
 
-// quantize averages every weight and rounds it onto a scale where the largest
-// magnitude is levels. Weights that round to zero are dropped. It fails when
-// no step ran or no weight ever moved, since there is nothing to scale by.
+// quantize averages weights, scales the largest magnitude to levels and drops
+// rounded zeros. It fails without steps or weight changes.
 func (p *perceptron) quantize(levels int) (map[wordclass.Feature][]wordclass.Weight, error) {
 	if p.step == 0 {
 		return nil, errors.New("quantize: no update steps ran, so train for at least one iteration")

@@ -1,126 +1,53 @@
-// magus guard hook: judges ONE tool call an agent is about to make, whatever the tool.
+// Run `magus buzz -s magus-command.buzz` to judge one host event.
+// The hook forwards stdin to `magus shell`, writes the host reply and exits 0.
+// Use `-s` because hosts may treat Buzz advisories on stderr as hook errors.
+// Avoid workspace imports on this per-call path. No shell or jq is required.
 //
-// It needs neither jq nor a POSIX shell, so the file runs unchanged on Windows.
+// Install as `<interpreter> buzz -s <this file> -- --agent-name <host>`.
+// The host splits arguments directly, so a `NAME=value` prefix will not work.
+// Use the harness spell name from `magus describe harness`. Only the argument
+// identifies the host. Omitting it triggers MGS3024. Extra arguments warn on
+// stderr without preventing judgment.
 //
-// Run it as `magus buzz -s magus-command.buzz`. `-s` is load-bearing, not tidiness:
-// without it a BZZ advisory on stderr reads to the host as a hook error, so the glue
-// reports itself broken. It imports no magus Buzz
-// module and no spell, which is what keeps the workspace CLOSED: a script that
-// reads no workspace member starts in about 10ms, where opening one costs
-// roughly 700ms on every tool call.
+// Claude Code supplies the default event and response shapes.
+// Override these dot paths for other envelopes.
+//   HOST_EVENT_PATH  forward just the command instead of the whole event
+//   HOST_TOOL_PATH   identify the tool so MCP calls still pass through whole
+//   HOST_SESSION_PATH  session id for attribution and notices
+//   HOST_AGENT_PATH  subagent id for judging a call under its own job
+//   HOST_TRANSCRIPT_PATH  host session log
+//   HOST_MESSAGE_PATH  user text (default prompt). Without a tool name,
+//                    send text to `magus shell --message` for topic recording
+//   HOST_CWD_PATH    working directory (default cwd). Use ./magus beside
+//                    the nearest enclosing magus.yaml, even in a subproject
 //
-// Contract: reads the host's event as JSON on stdin and feeds the whole event to
-// `magus shell`, which judges the call by its tool's name and the shape of its
-// input: a command line, a file read or write, a search, a spawn. It writes the
-// host's response on stdout and exits 0 either way.
+// Reply settings
 //
-// A hook command is an ARGV, not a shell line: the host splits it and runs the
-// program itself, so a `NAME=value` prefix only means anything where something
-// re-joins and re-parses the string. So this file is wired as a plain
-// `<interpreter> buzz -s <this file> -- --agent-name <host>` and takes one argument:
+//   HOST_RESPONSE    Go template for the host reply
+//   HOST_ADVISE_BRANCH  template branch for advice
+//   HOST_ASK_BRANCH  branch for the host's own approval prompt
+//   __MAGUS_NO_ADVISE  suppress advice if the host rejects context
+//   __MAGUS_BIN  binary path when absent from PATH
+//   __MAGUS_UNAVAILABLE_RESPONSE  reply when magus is missing
+//   __MAGUS_FAILED_RESPONSE  reply when magus cannot judge. The default
+//                    identifies the binary, version and error
+//   __MAGUS_UNREADABLE_RESPONSE  reply when the call never arrived
+//   __MAGUS_NOTICE_WINDOW  notice lifetime in minutes without a session id
 //
-//   -- --agent-name <host>  REQUIRED: the host this entry is wired into, the harness
-//                    spell's own name, which the configuration `magus describe
-//                    harness` prints puts on every command. It is the ONLY place this file
-//                    learns the host: never the event's shape, never the environment,
-//                    never a default. Without it `magus shell` refuses the call
-//                    (MGS3024), so a hand-written config that omits it fails loudly.
-//                    magus reads every other fact about the host from that spell: its
-//                    tool rows, its foreground limits, the release that resumes a stopped
-//                    subagent, and whether its wiring sees a skill load. Any other
-//                    argument is REPORTED on stderr and left out, and the call is judged
-//                    anyway: a misconfigured entry must not block work, and must not be
-//                    silent
+// Reserve MAGUS_* for magus settings. Hook overrides use __MAGUS_*.
 //
-// Everything else is an environment variable, a property of the HOST that it sets once.
+// Catch every failure. Claude Code blocks with stderr on exit 2 and may
+// run the call after other nonzero exits. Without a judgment, refuse even
+// reads on PreToolUse except for the supplied repair. Allow stops to end.
 //
-// Override any of the variables below:
+// Defer leaves approval to the host. Claude Code prompts on an ask.
+// Codex may run the call if a hook emits that decision. Instead, prefix
+// rules in .codex/rules/magus.rules prompt on pushes and selected targets.
+// PermissionRequest can deny a leased worker before that prompt.
+// When no prompt can appear, deny and show the terminal instructions.
 //
-//   HOST_EVENT_PATH  dot-path to the command inside your host's event, for a host whose
-//                    envelope magus does not read: that one string is forwarded instead
-//                    of the whole event. Unset, the whole event goes, which is what lets
-//                    magus judge every tool and not only a shell
-//   HOST_TOOL_PATH   dot-path to the tool name, which keeps an MCP call whole even where
-//                    HOST_EVENT_PATH selects
-//   HOST_SESSION_PATH  dot-path to the session id inside your host's event
-//   HOST_AGENT_PATH  dot-path to the subagent id inside your host's event, so a
-//                    subagent's command is graded under the job it was spawned for
-//                    rather than as its parent
-//   HOST_TRANSCRIPT_PATH  dot-path to your host's own log of this session
-//   HOST_MESSAGE_PATH  dot-path to the text of a message the person typed (default
-//                    prompt, the key Claude Code's envelope uses). An event that names no
-//                    tool and carries a string there is a message rather than a call: it
-//                    goes to `magus shell --message`, which records the
-//                    topics it raises. Its only reply is one systemMessage
-//                    per session when no magus runs
-//   HOST_CWD_PATH    dot-path to the directory the call runs in. The ./magus beside the
-//                    nearest magus.yaml above it judges the call, so a call from a
-//                    subdirectory with its own magusfile.buzz (console/, docs/) still
-//                    uses the root's build (default cwd)
-//   HOST_RESPONSE    Go template rendering your host's reply
-//   HOST_ADVISE_BRANCH  the advise arm of that template
-//   HOST_ASK_BRANCH  the ask arm of that template: the reply that puts the call in
-//                    front of the PERSON through the host's own approval prompt
-//   __MAGUS_NO_ADVISE  set it when the host has no context-injection channel, so
-//                    an advise renders nothing rather than a reply it rejects
-//   __MAGUS_BIN  path to the binary, when it is not on PATH
-//   __MAGUS_UNAVAILABLE_RESPONSE  what to print when magus cannot be found,
-//                    in place of the refusal this file builds
-//   __MAGUS_FAILED_RESPONSE  the same, for a magus that IS found but cannot judge
-//                    the command. Left unset, this file builds one from evidence:
-//                    which binary it resolved, that binary's version, and the
-//                    error it actually printed
-//   __MAGUS_UNREADABLE_RESPONSE  what to print when the call never arrived
-//   __MAGUS_NOTICE_WINDOW  minutes a notice marker survives on a host that reports
-//                    no session id, so one session cannot silence every later one
-//
-// The defaults are Claude Code's event and response shape.
-//
-// The host name and the session are ATTRIBUTION to magus, not policy. magus records them
-// on its activity event so a reader can tell which host produced an observation;
-// neither one can change the verdict, and a host whose event carries no session
-// id records none and is judged exactly the same. The subagent id is the exception:
-// magus grades a subagent it saw spawned under that spawn's job. This file does read the
-// host name for one thing, which reply shape its host can parse, and that is why it must
-// be given.
-//
-// __MAGUS_BIN is deliberately NOT called MAGUS_BIN: the whole MAGUS_* space is
-// magus's own settings, so a variable this template invents must stay
-// out of it rather than look like a setting magus reads.
-//
-// A call no magus judged fails CLOSED. With magus missing, or unable to
-// answer, every PreToolUse call but the repair line is refused, reads
-// included. Each such call also tells the person how to install or build
-// magus, through systemMessage. A stop is let end, since ending is the one
-// act that leaves nothing unjudged behind.
-//
-// NOTHING here may raise. Claude Code reads a non-zero hook exit other than 2 as a
-// non-blocking error and runs the call anyway, and exit 2 BLOCKS with stderr as the
-// message, which would turn a Buzz bug into a refusal the person cannot read. Every
-// call that can fail is caught, and the script ends by writing one reply.
-//
-// The line below declares, per guard input, how much of a verdict this file
-// can carry: model (reaches the agent), human (reaches the person only), or none
-// (not delivered). It is machine-read by the host-parity gate, which fails the
-// build when a decision or input exists in the guard contract that some host
-// was never asked about. Keep it true to what HOST_RESPONSE actually renders.
-//
-// An ask reaches the person on both hosts, by different routes. Claude Code takes
-// permissionDecision "ask" from PreToolUse and prompts. Codex parses that value and does
-// not support it: the hook run is marked failed and the call CONTINUES, so on Codex this
-// file never emits it. There the prompt comes from a rules file the codex harness writes
-// (.codex/rules/magus.rules, a prefix_rule with decision "prompt" on each push verb and
-// on each run of a human_only target), and the PermissionRequest event Codex raises
-// before that prompt reaches this same file, which writes no decision for a call the guard
-// defers or asks, so the person answers Codex's prompt, and denies a leased worker's.
-//
-// The guard never answers yes. A defer is no objection, and this file writes no
-// permission decision for it, so the host's own permission flow decides the call.
-//
-// An ask is the host's own prompt, never the model's question tool.
-// Where no prompt can happen it renders as a deny, never a yes.
-// promptBlocker names those cells. systemMessage tells the person why
-// and what to type at their terminal.
+// Keep the parity rows aligned with the reply template. They record who
+// receives each verdict (model, human or none).
 // magus-guard-template: magus.guard-template/v1alpha1
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=claude-code input=command deny=model advise=model defer=none ask=human
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=codex input=command deny=model advise=model defer=none ask=human
@@ -128,11 +55,8 @@
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=codex input=mcp deny=model advise=model defer=none ask=model
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=claude-code input=path deny=model advise=model defer=none ask=human
 // magus-guard-coverage: api_version=magus.guard-coverage/v1alpha1 host=codex input=path deny=model advise=model defer=none ask=model
-// The mcp and path rows are real: every host wires this file to every tool, so an
-// mcp__magus__* call and a file write reach it as whole events (see hook\wholeEvent), and
-// the same hookSpecificOutput reply it renders for a command carries a deny or an advise on
-// those too. No Codex rule prompts for an MCP call or a write, so there the ask is the deny
-// that names the terminal.
+// Both hosts send whole MCP and write events. Codex has no prefix rule
+// for either, so an ask reaches the model as a denial.
 
 import "std";
 import "flags";
@@ -146,51 +70,37 @@ import "proc";
 import "result";
 import "lib/hook" as hook;
 
-// ADVISE_DEFAULT and the two ask arms are separate strings because a host may
-// replace one arm without replacing the whole reply. A host that REJECTS the
-// context key is worse off than one that ignores it: an unsupported field can
-// make the host mark the hook run failed and continue the call, so an advisory
-// it cannot take disarms the guard rather than merely going unread. No host
-// shipped here is in that position today, since both hosts wired to this file
-// take additionalContext, so __MAGUS_NO_ADVISE has no user and is kept for the
-// one you may wire.
+// Hosts can replace individual template branches. Suppress advice when
+// an unsupported context field would invalidate the entire verdict.
 final ADVISE_DEFAULT = `{{else if eq .decision "advise"}}{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":{{toJson .context}}}}`;
 
 final ASK_CLAUDE = `{{else if eq .decision "ask"}}{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":{{toJson .reason}}}}`;
 
 final ASK_CODEX_PROMPTS = `{{else if eq .decision "ask"}}{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":{{toJson .reason}}}}`;
 
-// A backtick string DOES interpolate: a `{...}` run is evaluated when its contents parse as
-// a Buzz expression, and stays literal only when they do not. Go template braces do not
-// parse, which is the only reason these render verbatim, and a `{name}` fragment would not.
-// So a template is spliced through placeholders rather than
-// concatenated around an open `{{`, which would swallow its closing
-// backtick. Each takes a quoted literal: the text can quote a command.
+// Buzz interpolates valid expressions like `{name}` even inside backticks.
+// Use placeholders with quoted literals so commands can contain quotes
+// and an open `{{` cannot swallow the closing backtick.
 final PERSON_SLOT = "__MAGUS_ASK_PERSON__";
 final AGENT_SLOT = "__MAGUS_ASK_AGENT__";
 final ASK_BLOCKED = `{{else if eq .decision "ask"}}{"systemMessage":{{toJson (print .reason __MAGUS_ASK_PERSON__)}},"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":{{toJson (print .reason __MAGUS_ASK_AGENT__)}}}}`;
 
-// A decision this file does not know is refused, never allowed: the guard contract
-// grows, and a copy older than the growth must not read the new verdict as a defer.
+// Refuse unknown decisions so an older hook cannot silently defer.
 final UNKNOWN_DECISION = `{{else}}{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":{{toJson (print "magus guard returned the decision " .decision ", which this hook does not know, so it refuses the call rather than allow it. Update the hook template from the magus docs.")}}}}{{end}}`;
 
-// A deny's first line is the verdict, for the display both readers see; the rest (next step,
-// details ref) goes to additionalContext, the capture only the agent reads. A host whose
-// harness declares no capture channel is sent the verdict line alone by `magus shell`.
+// Both readers see the verdict line. Only the agent gets the next step
+// and details ref when the host supports additionalContext.
 final DENY_HEAD = `{{if eq .decision "deny"}}{{$r := splitList "\n" .reason}}{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":{{toJson (first $r)}}{{with join (rest $r) "\n"}},"additionalContext":{{toJson .}}{{end}}}}`;
 final DEFER_AND_ADVISE_TAIL = `{{else if eq .decision "advise"}}{{else if eq .decision "defer"}}`;
 
-// A block's reason sends the agent back to work and shows the person, so it carries the
-// first line and additionalContext the rest. An advise lets the stop through, so it goes
-// to systemMessage, which the person reads: Claude Code delivers a stop's
-// additionalContext by continuing the turn, which counts toward its block cap and is a
-// refusal in all but name.
-// Spliced through STOP_EVENT_SLOT: Stop and SubagentStop share it.
+// Share STOP_EVENT_SLOT between Stop and SubagentStop. Show the first
+// line of a block to both readers and send details to the agent.
+// Advice belongs in systemMessage because additionalContext resumes
+// the turn and counts against Claude Code's block limit.
 final STOP_EVENT_SLOT = "__MAGUS_STOP_EVENT__";
 final STOP_REPLY = `{{if eq .decision "deny"}}{{$r := splitList "\n" .reason}}{"decision":"block","reason":{{toJson (first $r)}}{{with join (rest $r) "\n"}},"hookSpecificOutput":{"hookEventName":"__MAGUS_STOP_EVENT__","additionalContext":{{toJson .}}}{{end}}}{{else if eq .decision "advise"}}{"systemMessage":{{toJson .context}}}{{end}}`;
-// Codex's Stop reply takes no hookSpecificOutput, so its block carries the
-// whole reason. Its only other text field, systemMessage, shows the person,
-// so an advise prints nothing there.
+// Codex Stop lacks hookSpecificOutput. Include the full block reason
+// and omit advice because only the person sees systemMessage.
 final STOP_REPLY_CODEX = `{{if eq .decision "deny"}}{"decision":"block","reason":{{toJson .reason}}}{{end}}`;
 
 final PERMISSION_NO_DECISION = `{"hookSpecificOutput":{"hookEventName":"PermissionRequest"}}`;
@@ -201,17 +111,14 @@ final PERMISSION_UNKNOWN = `{{else}}{"hookSpecificOutput":{"hookEventName":"Perm
 // denies an unreadable payload too and leaves this case to its caller.
 final UNREADABLE_DEFAULT = `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"magus guard could not read this call from the host, so nothing was judged. A payload that arrives truncated reads exactly like an empty one, which is why this is blocked rather than cleared. Retry the call."}}`;
 
-// The characters that let one command line become several, or become a different
-// one. A line carrying any of them reaches no Codex prefix rule.
+// These characters can change command boundaries and defeat prefix matching.
 final SHELL_METACHARACTERS = [";", "&", "|", "`", "$", "(", ")", "<", ">", "\\", "\n"];
 
 
-// What magus's own decoder tests to tell an envelope from a bare command line. `\{` escapes
-// the interpolation a lone brace would open.
+// Match the decoder's envelope prefix. Escape the brace to avoid interpolation.
 final ENVELOPE_PREFIX = "\{";
 
-// The host this entry is wired into, the one argument it takes. The file needs it too: it
-// picks the ask arm. magus reads every other fact about the host from its harness spell.
+// The configured host selects the approval template.
 final AGENT_NAME_FLAG = "--agent-name";
 
 // findUp returns the nearest ancestor of start holding relative, or "" when there is none.
@@ -227,9 +134,8 @@ fun findUp(relative: str, start: str) > str {
     return "";
 }
 
-// codexPromptRule names the Codex prefix rule a bare push or magus run reaches, or null.
-// Compound lines, flags before the target and MCP calls reach none, so Codex runs them
-// unprompted. Run rules exist only for needs_approval targets.
+// Only bare pushes and runs of needs_approval targets can match a prefix rule.
+// Compound lines, flags before the target and MCP calls bypass that prompt.
 fun codexPromptRule(line: str) > str? {
     foreach (meta in SHELL_METACHARACTERS) {
         if (line.indexOf(meta) != null) { return null; }
@@ -246,21 +152,16 @@ fun codexPromptRule(line: str) > str? {
     return null;
 }
 
-// codexRuleMissing states why the project's rules file does not carry rule, and "" when
-// it does.
+// Return an empty string only for a matching rule.
 fun codexRuleMissing(event: any?, rule: str) > str {
     final rules = findUp(".codex/rules/magus.rules", start: hook\field(event, dotPath: hook\envOr("HOST_CWD_PATH", fallback: "cwd")));
     if (rules != "") {
-        // A file that is THERE and unreadable is not the same as one that carries no
-        // matching rule, and collapsing the two produced a deny whose stated reason was
-        // false. Named separately so the person is told what to look at.
+        // Distinguish an unreadable file from a missing rule in the repair advice.
         final body = fs\readFile(rules) catch null;
         if (body == null) {
             return "{rules} exists but could not be read, so whether it carries the prompt rule for this call is unknown";
         }
-        // Compared with the spacing removed, so the rule matches however it is
-        // formatted. The leading bracket is what keeps the git rule from being found
-        // inside jj's ["jj", "git", "push"].
+        // Ignore spacing but keep the bracket so git cannot match inside ["jj", "git", "push"].
         final packed = body!.replace(" ", with: "").replace("\t", with: "");
         if (packed.indexOf(rule) != null) { return ""; }
     }
@@ -290,9 +191,8 @@ fun promptBlocker(event: any?, codex: bool, rule: str?) > str {
     return codexRuleMissing(event, rule: rule!);
 }
 
-// callFlags is what a shell command's tool input asked of the host: to run it in the
-// background, and how long to wait on it. The whole event carries both too; these say it
-// where HOST_EVENT_PATH forwards the command alone. JSON numbers parse as double.
+// Preserve background and timeout settings when forwarding only the command.
+// JSON numbers arrive as doubles.
 fun callFlags(event: any?) > [str] {
     final facts = mut [<str>];
     if (hook\dig(event, dotPath: "tool_input.run_in_background") == true) {
@@ -309,15 +209,11 @@ fun callFlags(event: any?) > [str] {
     return facts;
 }
 
-// readAgentName is the host this entry names on its argv, or "" when it names none. Empty is
-// not defaulted: `magus shell` refuses installed glue that names no host (MGS3024). Any
-// other argument is REPORTED on stderr and left out, and the call is judged anyway: a
-// misconfigured entry must not block work, and must not be silent. A host shows a hook's
-// stderr as an error notice, so the person who wrote the entry is the one who reads it.
+// Leave a missing host empty so magus reports MGS3024.
 fun readAgentName(args: [str]) > str {
     final parsed = flags\parse(args, switches: [<str>], valued: [AGENT_NAME_FLAG]) catch null;
     if (parsed == null) {
-        // A valued flag with no value after it. Caught because NOTHING here may raise.
+        // A valued flag may have no following argument.
         warn("could not parse this entry's arguments; the call was judged without them");
         return "";
     }
@@ -333,28 +229,23 @@ fun readAgentName(args: [str]) > str {
     return parsed!.values[AGENT_NAME_FLAG] ?? "";
 }
 
-// warn names the file, because a host reports a hook's stderr with the entry's matcher at
-// best and nothing at all at worst, and a reader with eight entries needs to know which.
+// Identify the hook because the host may display only stderr.
 fun warn(message: str) > void {
     io\stderr.write("magus-command.buzz: {message}\n") catch void;
 }
 
 
-// Guard carries everything one judgment call needs, so the three call sites (the
-// verdict, the unattributed retry, and the stderr capture for the failure notice)
-// cannot drift apart.
+// Keep the same payload across retries.
 object Guard {
     bin: str,
     payload: str,
     response: str,
-    // The event's cwd. The guard reads its workspace, job store and lease binding from
-    // its own working directory, and a host may start hooks in the repository's main
-    // checkout while the session works in a linked worktree.
+    // Use the event's checkout for lease and policy lookup. A hook can
+    // start in the main checkout while the session uses a linked worktree.
     dir: str,
 }
 
-// Every flag rides in `extra`, so the unattributed retry drops them all: a binary too old
-// for one fails BOTH attempts otherwise.
+// Group optional flags so the final retry can drop them together.
 fun judge(guard: Guard, extra: [str]) > result\Result::<proc\ExecResult> {
     final args = mut ["shell"];
     foreach (arg in extra) { args.append(arg); }
@@ -374,10 +265,8 @@ fun judge(guard: Guard, extra: [str]) > result\Result::<proc\ExecResult> {
 // UNKNOWN_FLAG is how magus's flag parser refuses a flag it does not define.
 final UNKNOWN_FLAG = "flag provided but not defined";
 
-// rejectedFlag reports an attempt refused for a flag the binary predates, the one failure
-// that asking with fewer flags recovers. A deny exits non-zero with the verdict on stdout,
-// and a timeout kill or a crash leaves stdout empty too; asking again judges the call a
-// second time, which a host already out of time cannot afford.
+// Retry only a rejected flag. A denial also exits nonzero, and empty
+// stdout may mean a crash or timeout. Neither warrants a second judgment.
 fun rejectedFlag(result: proc\ExecResult?) > bool {
     return result != null
         and result!.code != 0
@@ -388,9 +277,7 @@ fun rejectedFlag(result: proc\ExecResult?) > bool {
 // A person's open advisory, as context for the prompt the person just sent.
 final PROMPT_REPLY = `{{if eq .decision "advise"}}{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":{{toJson .context}}}}{{end}}`;
 
-// recordMessage hands a message the person typed to `magus shell --message`.
-// A failure costs the record, never the message. It returns the reply: an
-// open advisory as context, the notice that no magus ran, or "".
+// Failure to record a topic must never block the user's message.
 fun recordMessage(bin: str, message: str, dir: str, session: str, host: str, attribution: [str]) > str {
     if (bin == "" or !hook\isExecutable(bin)) {
         return hook\unrecordedNotice(bin, session: session, host: host,
@@ -409,16 +296,9 @@ fun recordMessage(bin: str, message: str, dir: str, session: str, host: str, att
     return "";
 }
 
-// failureNotice states WHICH binary went silent, what version it is, and what it
-// actually said, the three facts a reader otherwise spends a session collecting.
-//
-// The stderr comes from the attempt that ALREADY failed rather than a fresh one. Re-running
-// cost a third process inside the host's 10s budget, on the path where the binary is the
-// thing going wrong, so the arm that exists to make a silent failure visible was the
-// likeliest to be killed before writing anything; it also reported whatever a NEW run
-// printed, which is not necessarily what went wrong. WARN lines are dropped because a
-// config the binary is too old to parse warns BEFORE it fails, and that warning is a
-// symptom of the same staleness, not the error.
+// Report the original stderr with the binary and version. Another run
+// could fail differently or exhaust the hook timeout. Skip configuration
+// warnings that precede the error.
 fun failureNotice(guard: Guard, failed: proc\ExecResult?) > str {
     var version = "";
     // In the binary's own directory, or version re-execs into another ./magus.
@@ -446,11 +326,8 @@ fun binDir(bin: str) > str {
     return kept.join("/");
 }
 
-// unjudgedReply answers a call no magus judged. Every event shows the person
-// systemMessage. A PreToolUse call is refused, a read or a handback as much
-// as a write: no policy loaded to say which reads it guards. A
-// PermissionRequest leaves the decision to the person's own prompt. The
-// repair the running magus supplied for root passes: it is the fix the notice names.
+// Without a judgment, show the repair in systemMessage. Only the supplied
+// repair may pass PreToolUse. PermissionRequest still leaves the host prompt open.
 fun unjudgedReply(eventName: str, toolName: str, command: str, verdict: str, fix: str, root: str = "") > str {
     final text = "{verdict}\n{fix}";
     if (eventName == "Stop" or eventName == "SubagentStop") {
@@ -468,9 +345,7 @@ fun unjudgedReply(eventName: str, toolName: str, command: str, verdict: str, fix
     return hook\refusal(verdict, fix: fix);
 }
 
-// askBranch picks the ask arm for the host that sent this event. Only a reply this
-// file assembled may claim --renders-ask; see the header for why Codex never receives
-// permissionDecision "ask".
+// Only built-in replies can promise support for --renders-ask.
 fun askBranch(event: any?, codex: bool, rule: str?, command: str) > str {
     final declared = env\get("HOST_ASK_BRANCH") catch "";
     if (declared != "") { return declared; }
@@ -508,10 +383,7 @@ fun adviseBranch() > str {
     return ADVISE_DEFAULT;
 }
 
-// permissionResponse answers the approval request Codex raises just before its own
-// prompt. No decision object leaves the prompt to the person, which is the answer for
-// every decision but a deny: a defer from the guard is no objection, never the person's
-// consent.
+// Only a denial overrides the Codex prompt. Defer never grants consent.
 fun permissionResponse() > str {
     return PERMISSION_DENY_HEAD + PERMISSION_NO_DECISION
         + `{{else if eq .decision "defer"}}` + PERMISSION_NO_DECISION
@@ -525,9 +397,8 @@ fun main(args: [str]) > void {
     final raw = io\stdin.readAll() catch null;
     final event = json\parse(raw ?? "") catch null;
 
-    // A payload that opens like an envelope but does not parse is a TRUNCATED one, not a
-    // command line. Judged as text it matches no rule and passes, so it is refused here
-    // while its shape still says what it was. The prefix test is magus's own decoder's.
+    // Reject malformed envelopes. Treating truncated JSON as a command
+    // could bypass every rule.
     if (raw == null or (event == null and raw!.startsWith(ENVELOPE_PREFIX))) {
         io\stdout.write(hook\envOr("__MAGUS_UNREADABLE_RESPONSE", fallback: UNREADABLE_DEFAULT)) catch void;
         return;
@@ -539,21 +410,17 @@ fun main(args: [str]) > void {
     final agentPath = hook\envOr("HOST_AGENT_PATH", fallback: "agent_id");
     final transcriptPath = hook\envOr("HOST_TRANSCRIPT_PATH", fallback: "transcript_path");
     final agentName = readAgentName(args);
-    // Overridable alongside the other dot-paths rather than fixed: a host that points
-    // HOST_EVENT_PATH at a field it DOES populate for MCP calls loses the namespace test
-    // otherwise, and gets that field judged as a shell command.
+    // Check the tool independently so a custom command path cannot turn
+    // an MCP call into a shell command.
     final toolPath = hook\envOr("HOST_TOOL_PATH", fallback: "tool_name");
     final rawEvent = hook\wholeEvent(event, dotPath: eventPath, toolPath: toolPath);
-    // A shell command line, which alone has a Codex prompt rule, a background mode and a
-    // timeout: a string at the command field of a call that is not over MCP.
+    // Only shell calls carry command limits and match Codex prompt rules.
     final commandPath = hook\envOr("HOST_EVENT_PATH", fallback: hook\commandPath(event));
     final shellCall = !hook\wholeEvent(event, dotPath: commandPath, toolPath: toolPath);
 
-    // Read BEFORE the availability check below, because the notices that check prints
-    // are held to one firing per session and the session id is what keys them.
+    // Key availability notices by session before looking up the binary.
     final session = hook\field(event, dotPath: sessionPath);
-    // Forwarded for a host whose HOST_EVENT_PATH selects one field out of the envelope:
-    // without it a subagent's command reaches magus looking like its parent's.
+    // A selected command alone loses the subagent's identity.
     final agent = hook\field(event, dotPath: agentPath);
     final transcript = hook\field(event, dotPath: transcriptPath);
     final eventName = hook\field(event, dotPath: "hook_event_name");
@@ -566,9 +433,7 @@ fun main(args: [str]) > void {
         promptRule = codexPromptRule(commandLine);
     }
 
-    // Codex is the host the entry names, never one the event's shape suggests: see
-    // AGENT_NAME_FLAG. An entry that names no host gets MGS3024 from magus, whatever arm
-    // is assembled here.
+    // Use the configured host even if the envelope resembles another host.
     final codex = agentName == "codex";
 
     var response = env\get("HOST_RESPONSE") catch "";
@@ -590,8 +455,7 @@ fun main(args: [str]) > void {
         commandPath: commandPath, toolPath: toolPath);
     final bin = hook\resolveBin(cwd: cwd);
 
-    // A message, by its shape: no tool, and text where HOST_MESSAGE_PATH points. Ahead of the
-    // availability notice, which a message hook would hand the model as context.
+    // Handle messages before availability notices can enter the model's context.
     final message = hook\dig(event, dotPath: hook\envOr("HOST_MESSAGE_PATH", fallback: "prompt")) as? str;
     if (toolName == "" and message != null) {
         io\stdout.write(recordMessage(bin, message: message!, dir: cwd, session: session, host: agentName, attribution: [
@@ -622,25 +486,9 @@ fun main(args: [str]) > void {
     }
     final marked = if (eventName == "PermissionRequest") hook\unloadedOnly(response) else hook\unloadedTemplate(response);
 
-    // Attribution is BEST EFFORT; the verdict is not.
-    //
-    // --agent-name, --session and --agent postdate the current magus release, and this template is
-    // downloaded and run against whatever binary a reader already has. Passing them
-    // unconditionally does not degrade the guard, it BREAKS it: an older binary rejects the
-    // unknown flag, prints its usage to stderr, and exits non-zero, so the host receives no
-    // verdict at all and every deny and advise rule silently stops being enforced.
-    //
-    // Only that refusal is asked again: see rejectedFlag.
-    //
-    // --renders-ask rides the attributed call only. A binary too old for it is too old to
-    // ask, so the retry dropping it loses nothing.
-    //
-    // The call facts are newer than the rest, so a binary that rejects one is asked again
-    // with everything else before it is asked with nothing: dropping them must not also
-    // drop the attribution and the ask.
-    //
-    // --transport buzz names this glue as the caller. magus keeps a deny's full text and
-    // its once-per-session notices per host, transport and session.
+    // On an unknown flag, drop call details first to preserve attribution
+    // and --renders-ask. Only the last retry drops all optional flags.
+    // The host, --transport buzz and session scope notices and denial details.
     final attributed = mut [<str>];
     foreach (word in ["--agent-name", agentName, "--transport", "buzz", "--session", session, "--agent", agent, "--transcript", transcript]) {
         attributed.append(word);
@@ -656,8 +504,7 @@ fun main(args: [str]) > void {
             attributed: attributed, newest: newest));
     final result = judged.result;
 
-    // No binary here loads the tree, so none may judge. The rebuild the fix
-    // names runs; every other call that may change state is refused.
+    // If no binary loads the tree, leave the repair available.
     if (judged.by == "") {
         final refused = unjudgedReply(eventName, toolName: toolName, command: commandLine,
             verdict: hook\unloadedVerdict(judged, what: "call"), fix: fix, root: root);
@@ -666,11 +513,8 @@ fun main(args: [str]) > void {
     }
     final by = Guard{ bin = judged.by, payload = payload, response = response, dir = cwd };
 
-    // A DEFER and a BROKEN GUARD both render nothing, and telling them apart is the whole
-    // point of this block. A defer exits 0 with empty output because there was nothing to
-    // say; a binary that cannot run, too old for `magus shell`, unable to load the
-    // workspace, half-written by a concurrent build, exits non-zero with empty output, and
-    // printing that as a defer silently disables every rule with nothing anywhere saying so.
+    // Empty output means defer only on success. A failing binary can also
+    // produce no output, leaving the call unjudged.
     if (result == null or (result!.code != 0 and hook\trimTrailingNewlines(result!.stdout) == "")) {
         var verdict = failureNotice(by, failed: result);
         if (judged.trail.len() > 0) { verdict = judged.trail.join("\n") + "\n" + verdict; }

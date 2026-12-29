@@ -70,12 +70,9 @@ func init() { //nolint:gochecknoinits // golangci-lint's plugin-module-register 
 	register.Plugin("testloops", plugin("testloops", testloops.New))
 }
 
-// plugin builds a constructor that decodes a settings block straight into the
-// analyzer's own Options, so an option added there cannot be dropped on the
-// way in, and an unknown key is a load error naming the linter.
-//
-// An analyzer with a module option reads the module from the linted tree's
-// go.mod unless the settings name one, and a tree with no go.mod is an error.
+// plugin decodes settings into the analyzer's Options. Unknown keys fail loading
+// and name the linter. Unless configured explicitly, module options require the
+// linted tree's go.mod.
 func plugin[O any](name string, build func(O) (*analysis.Analyzer, error)) register.NewPlugin {
 	return func(raw any) (register.LinterPlugin, error) {
 		settings, err := withTreeModule[O](name, raw)

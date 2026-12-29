@@ -7,9 +7,8 @@ tags: [charms, diagnostics, error codes, MGS6xxx, json-patch, describe, argv]
 
 # Charm diagnostics
 
-A [charm](../../../concepts/charms.md) changes the arguments a target passes
-to a command. If a patch cannot apply, compare the arguments the charm
-expects with the command the target actually runs.
+If a [charm](../../../concepts/charms.md) fails to patch a command,
+compare the expected arguments with those the target passes.
 
 ## Codes
 

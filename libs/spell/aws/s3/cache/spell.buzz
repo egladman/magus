@@ -5,9 +5,7 @@
 //   import "spells/aws/s3-cache" as s3
 //   magus\cache.remote(s3)
 //
-// magus knows nothing about S3: it speaks only the generic spell contract. It
-// exports the cache contract, provider ops the remote-cache subsystem detects by
-// name and calls with the work-unit Target and a typed request:
+// The cache provider exports these operations.
 //
 //   enabled(target, Empty) > Ack         active here?
 //   get_artifact(target, ArtifactRequest)  ok=hit, !ok=miss
@@ -15,24 +13,15 @@
 //   put_artifact(target, ArtifactRequest)  upload req.path; ok=stored
 //   prune(target, PruneRequest)            evict by retention policy
 //
-// All but enabled return a Result. A failed one counts as a failure.
-// It is never read as a miss.
+// Only enabled returns an Ack directly. Other operations return a Result. Treat
+// errors as failures, never cache misses.
 //
-// prune is the maintenance function behind `magus config cache prune --remote`: it walks
-// the bucket through the `listing` fiber — a coroutine that yields one object per
-// resume and transparently fetches the next S3 page when the current one drains,
-// hiding marker pagination behind the generator — then deletes whatever trips the
-// age and/or newest-N bounds (or just reports them on a dry run).
+// `magus config cache prune --remote` pages through objects with the listing
+// fiber and applies age and newest-N limits. A dry run lists candidates without
+// deleting them.
 //
-// Requests are signed with AWS Signature Version 4, composed from primitives that
-// already exist on the bare host modules: crypto.hmacSha256/hmacSha256Hex for the
-// HMAC signing-key chain (its byte-list outputs feed straight back as the next key)
-// and the final hex signature, crypto.hash / crypto.sha256File for the SHA-256
-// hashes, time for the x-amz-date timestamp and parsing object LastModified during
-// prune (Go's time package, so no calendar math here), and http for the byte-level
-// GET/PUT — so everything S3-specific stays out of the Go tree. Path-style
-// addressing is used (https://endpoint/bucket/key), which every S3-compatible
-// store accepts.
+// The spell signs path-style requests (https://endpoint/bucket/key) with AWS
+// Signature Version 4 using the host crypto, time and HTTP modules.
 //
 // Configuration comes from the environment (standard AWS variables plus a bucket):
 //   AWS_ACCESS_KEY_ID       — access key (gates the provider)

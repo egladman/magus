@@ -11,13 +11,9 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 )
 
-// NaN-box encoding: all Buzz values packed into one uint64 word.
-//
-// A 64-bit IEEE 754 double is a quiet NaN when bits 62-51 are all 1 (mask
-// 0x7FF8_0000_0000_0000, named qnanMask). Any uint64 with those bits set is
-// not a valid normal float; we use that space for non-float Buzz types.
-// Normal doubles (including ±Inf) pass through as raw bits; incoming NaNs
-// are canonicalised to a reserved quiet-NaN pattern (nanboxNaN).
+// Each stack value occupies one uint64, so pushes and pops need no GC
+// write barriers. Floats including infinities keep their bits except for
+// NaNs, which use nanboxNaN. Tagged values share the quiet NaN mask.
 //
 // Layout for tagged (non-float) values:
 //   bits 62-51 : qnanMask bits (always set for tagged values)
@@ -35,18 +31,12 @@ import (
 //   4 nanboxNaN  — canonical NaN float (num() returns a standard quiet-NaN bit pattern)
 //   5-7          — reserved
 //
-// Heap fine kinds offset from tagStr (4): fine 0=tagStr, 1=tagList, ….
-// heapFineFits below fails the build once the last heap tag outgrows the field.
+// Heap fine kinds start at tagStr. heapFineFits checks field width at build time.
+// Each slot reuse advances its generation. Stale reads fail until the counter
+// wraps after a multiple of 65,536 reuses. gHeapAlloc panics beyond the
+// 27-bit index limit (134 million slots, over 6 GiB).
 //
-// Generation: a freed slot is reused, so a heap ref carries its slot's
-// generation, and each reuse bumps it. A stale Value's read then fails rather
-// than return the new tenant. The 16 bits came from the index. 27 bits
-// address 134M live objects, over 6 GiB of table. gHeapAlloc panics past that.
-// A stale Value aliases only after an exact multiple of 65,536 reuses.
-//
-// int48 range: ±2^47 ≈ ±140 trillion — sufficient for magus scripting.
-//
-// The stack holds uint64 refs, so pushes and pops need no GC write barriers.
+// Signed int48 spans -2^47 through 2^47-1.
 
 const (
 	qnanMask    = uint64(0x7FF8_0000_0000_0000)

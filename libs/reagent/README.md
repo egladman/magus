@@ -1,8 +1,7 @@
 # reagent
 
-`reagent` holds what magus declares once. Other code is generated from these
-declarations or built on them: mirrors in other languages, wire formats, and the
-records each store writes.
+`reagent` defines shared records and enums for generated language bindings,
+wire formats and storage.
 
 ## What belongs here
 

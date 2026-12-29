@@ -1,8 +1,7 @@
 # Go and its Buzz translation
 
-This suite compares Go functions with the Buzz programs that
-[buzzgen](../../docs/buzzgen.md) produces from them. It measures loading
-a program separately from calling one already in memory.
+Compare Go functions with their [buzzgen](../../docs/buzzgen.md) translations.
+The suite times loading and calling a loaded program separately.
 
 ## Add a workload
 

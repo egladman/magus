@@ -33,15 +33,12 @@ checks on the affected target.
 - [MGS4004](MGS4004.md): potential undeclared dependency.
 - [MGS4005](MGS4005.md): environmental drift.
 - [MGS4006](MGS4006.md): stale generated output.
-- [MGS4007](MGS4007.md): undeclared source modified. Always on, like `MGS4002`,
-  and needs no `--race`: the comparison is between two hashes of the declared
-  source set, which every run computes anyway.
-- [MGS4008](MGS4008.md): a target reading what a target beside it writes, inside
-  one step, with nothing ordering them. Always on and needs no `--race` either,
-  and unlike every other code here it is decided before the run starts: it reads
-  declarations, so it refuses the plan rather than reporting the damage.
-- [MGS4010](MGS4010.md): a target whose key reads a file its own run generates,
-  so it succeeds and is never cached. Always on.
-- [MGS4011](MGS4011.md): a target that wrote a file in its project that no
-  target declares. Always on, and needs no `--race`: the run stamps its
-  project's files before and after.
+- [MGS4007](MGS4007.md): source hashes changed without a declared source update.
+- [MGS4008](MGS4008.md): one target reads a sibling's output in the same
+  step without an ordering constraint. magus rejects the plan before execution.
+- [MGS4010](MGS4010.md): a target generates a file in its own cache key.
+  The run succeeds but cannot populate the cache.
+- [MGS4011](MGS4011.md): a target wrote an undeclared file in its project.
+  magus compares the project's files before and after the run.
+
+MGS4002, MGS4007, MGS4008, MGS4010 and MGS4011 run without `--race`.

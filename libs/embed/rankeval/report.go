@@ -60,13 +60,11 @@ func FileCut(ranked []string, fileOf func(id string) string, k int) []string {
 	return out
 }
 
-// Metrics summarizes the runs of one slice at file granularity, cut at 10 files.
-// Rates and means are over Queries, the runs with at least one relevant file; a run
-// with none counts in Unscorable only. Judged10 is the share of the top 10 files
-// that carry a judgment, over the runs that returned a file. Precision10 is the share
-// of the top 10 files that are relevant, over the same runs: an unjudged file counts
-// as not relevant, and a run that returned nothing counts in ZeroResult only.
-// CondensedNDCG10 scores the list with unjudged files removed (Sakai, SIGIR 2007).
+// Metrics summarizes one slice at ten files. Queries excludes runs without
+// relevant files, counted only in Unscorable. Judged10 and Precision10 average
+// judged and relevant shares over nonempty results. Precision treats unjudged
+// files as irrelevant. Empty results count only in ZeroResult for these rates.
+// CondensedNDCG10 removes unjudged files before scoring (Sakai, SIGIR 2007).
 type Metrics struct {
 	Queries         int           `json:"queries"`
 	Unscorable      int           `json:"unscorable"`

@@ -12,7 +12,6 @@ BENCH_DRY_RUN=1 ./bench.sh
 MAGUS_BIN=~/.local/bin/magus ./bench.sh
 ```
 
-Inspect the dry run before measuring. Change [the setup script](setup.sh)
-or [the overlay](spells/) to alter the fixture. Changes made directly in
-`gen/` disappear when the fixture is rebuilt. See the
+Inspect the dry run before measuring. Edit [setup.sh](setup.sh) or
+[the overlay](spells/) because rebuilding replaces `gen/`. See the
 [dependency graph](dependency-graph.md) for the project layout.

@@ -42,14 +42,10 @@ type Reference struct {
 	Digest digest.Digest
 }
 
-// ParseReference reads "ghcr.io/owner/name/artifact:tag", "...artifact@sha256:<hex>", or
-// both at once. A tag or a digest is required rather than defaulted to "latest": a
-// publish that silently retagged latest because someone omitted a tag is the kind of
-// mistake a registry cannot undo.
-//
-// The tag separator is the last colon AFTER the last path separator, because a registry
-// may carry a port. Cutting on the first colon reads localhost:5000/team/graph:v1 as host
-// "localhost" with the rest as a tag, so a ported registry cannot be addressed at all.
+// ParseReference accepts "ghcr.io/owner/name/artifact:tag",
+// "...artifact@sha256:<hex>" or both. Require a tag or digest to avoid
+// overwriting latest by accident. Only the last colon after the final slash
+// separates the tag, preserving ports in localhost:5000/team/graph:v1.
 func ParseReference(s string) (Reference, error) {
 	ref, err := parseName(s)
 	if err != nil {

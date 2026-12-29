@@ -6,27 +6,20 @@ import (
 	"strings"
 )
 
-// JudgeText runs the rules that apply to kind over text, a Markdown file or
-// a pull request with its title on the first line and its description after
-// it. Front matter, code (fenced, indented and in backticks), tables, HTML
-// comments and tags, link targets and URLs are not prose and are never judged.
-// Neither is what a platform wrote into a Markdown text: a coding agent's or
-// a review bot's footer and summary, a reply the bot wrote whole, the prompt
-// a coding agent quotes, and a checkbox a template left for its author to
-// tick.
-// Findings come in [Rules] order, then in the order their text appears, each
-// with its line in text.
+// JudgeText returns findings in [Rules] order, then source order, with line
+// numbers. Markdown skips front matter, code, tables, HTML tags and comments,
+// link destinations and URLs. It also skips bot replies, summaries and footers,
+// quoted agent prompts and template checkboxes.
 //
-// KindDocComment reads text as a doc comment, by the rules [Judge] applies to
-// one. KindStylesheet reads text as a stylesheet and judges its comments.
-// KindCodeComment reads source in the language [WithLanguage] names.
-// KindDiagnostic judges text as [JudgeMessage] does at its default cap.
-// KindChangeDescription, KindCommitMessage and KindIssue read the first line
-// as a title, a paragraph of its own. KindCommitMessage reads no headings.
-// KindCLIHelp and KindToolDescription read plain text: no Markdown is
-// stripped, only backticks mark a literal. KindReleaseNotes and KindChangelog read Markdown pages.
-// KindSkillTemplate renders text in both of its forms first, and
-// each finding's line is its line in the source.
+// KindDocComment follows [Judge]. KindStylesheet checks comments.
+// KindCodeComment uses [WithLanguage]. KindDiagnostic uses the default
+// [JudgeMessage] cap.
+//
+// KindChangeDescription, KindCommitMessage and KindIssue treat the first line as
+// a separate title paragraph. Commits ignore heading syntax. KindCLIHelp and
+// KindToolDescription use plain text with backtick literals. KindReleaseNotes
+// and KindChangelog use Markdown. KindSkillTemplate checks both renderings and
+// maps findings back to source lines.
 func JudgeText(text string, kind Kind, opts ...Option) []Finding {
 	return judgeText(text, kind, collect(opts))
 }

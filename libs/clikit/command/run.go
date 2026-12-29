@@ -72,15 +72,13 @@ func Execute(ctx context.Context, root Command, args []string, streams Streams, 
 	return exit.Code(err)
 }
 
-// Invoke parses args against root and runs the command they name, returning
-// that command's path and its error.
+// Invoke parses args against root and returns the selected command path and
+// error. Flags precede operands at each level. A matching first operand selects
+// a child. Closed commands and parents without Run require a match.
 //
-// Flags come before operands at each level, as the flag package parses them.
-// A command with Children takes its first operand as a child's name when one
-// matches; with no Run, or Closed, one must match. -h and --help print the
-// command's help to stdout and return flag.ErrHelp. A misuse returns one error
-// naming the command's -h, which exits Usage. A declaration Check refuses, or a
-// command with neither Run nor Children, fails before anything runs.
+// -h and --help print help to stdout and return flag.ErrHelp. Misuse points to
+// -h and exits Usage. Invalid declarations and commands lacking both Run and
+// Children fail before execution.
 func Invoke(ctx context.Context, root Command, args []string, streams Streams, opts ...Option) (string, error) {
 	var o options
 	for _, opt := range opts {

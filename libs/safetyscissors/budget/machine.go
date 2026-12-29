@@ -398,24 +398,14 @@ func (b *Machine) excused(c Claim) map[string]bool {
 	return out
 }
 
-// freeSlot reports whether a claim that does not otherwise fit may be seated anyway. It
-// is GNU Make's jobserver rule: every make instance may run one job without a token, so
-// the bottom of every chain can always run and recursion cannot wedge. The entitlement
-// belongs to the blocked ancestor, and only while nothing under it is running.
+// freeSlot lets a blocked ancestor lend one seat to a descendant when no other
+// descendant is running. This breaks deadlocks between roots waiting for
+// children that cannot fit alongside the other root's claim.
 //
-// Both halves are load-bearing. Make's tokens are unit-sized, so a free job per
-// requester over-admits by a bounded amount; a claim here is megabytes, and a parent
-// fanning four children of 4000 MB would free-seat all four on a 12000 MB machine.
-// Charging the seat to the stalled ancestor caps over-admission at one claim per stalled
-// ancestor. The running-descendant test keeps a fan-out bounded: a child kept out by its
-// own siblings waits for steps that are running (see heldByOthers). The pair this does
-// answer is two independent roots blocked in exec on children that each need more than
-// the other leaves free: each child has an ancestor holding a claim with nothing running
-// beneath it, so each is seated and both finish.
-//
-// Nothing is stored: a released claim stops counting as its ancestor's running
-// descendant. A claim whose ancestors hold nothing gets no seat, and a declaration
-// larger than the whole budget is refused before Request reaches here.
+// Charge the seat to the stalled ancestor, since four children claiming 4000 MB
+// each could oversubscribe a 12000 MB machine. Siblings wait until the running
+// child releases its claim. No ancestor claim means no free seat. Request
+// rejects claims larger than the entire budget first.
 func (b *Machine) freeSlot(ancestors []string) bool {
 	if len(ancestors) == 0 {
 		return false

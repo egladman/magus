@@ -25,13 +25,13 @@ type Hit struct {
 	Score int64
 }
 
-// Search scores every allowed doc against q exactly and returns the best Depth, by
-// score descending, then Doc ascending. It reads every row, split across up to
-// GOMAXPROCS goroutines. Docs with no Vector never come back. Every step is integer
-// and the order total, so the hits are identical on every architecture and for any
-// GOMAXPROCS. A Depth below 1, an Allow of the wrong length or with bits past Len(),
-// or a q of other dims panics; so does a failed read of the rows, which for an index
-// from ReadIndex means its ReaderAt failed.
+// Search returns up to Depth allowed documents with vectors, ordered by
+// descending exact score then ascending Doc. Integer scoring and total ordering
+// give identical hits across architectures and worker counts. Up to GOMAXPROCS
+// goroutines scan all rows.
+//
+// It panics on Depth below one, wrong query dimensions, wrong Allow length, bits
+// beyond Len() or row read failures (including ReadIndex's ReaderAt errors).
 func (ix *Index) Search(q Vector, opts SearchOptions) []Hit {
 	ix.checkSearch(q, opts)
 	return ix.search(q.Q, opts.Allow, opts.Depth, ix.shards())

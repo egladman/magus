@@ -465,12 +465,12 @@ func withDigest(location *url.URL, d digest.Digest) *url.URL {
 	return &u
 }
 
-// PushManifest pushes m.Body to repo's repository by its digest, then under each of
-// tags, and returns the digest the registry confirmed. A registry that sends a
-// Docker-Content-Digest naming anything but the body's digest is an error. With no tags
-// the manifest is addressable by digest only. m's media type is sent as is. A referrer
-// (a manifest with a subject) whose PUT answers without OCI-Subject is also added to
-// the subject's fallback tag index, since that registry has no Referrers API.
+// PushManifest sends m.Body with its media type by digest, then under each tag.
+// Without tags only the digest addresses it. Return the confirmed digest or fail
+// on a mismatched Docker-Content-Digest.
+//
+// If a referrer's PUT lacks OCI-Subject, update the subject's fallback tag index
+// for registries without the Referrers API.
 func (c *Client) PushManifest(ctx context.Context, repo Reference, m RawManifest, tags ...string) (digest.Digest, error) {
 	repo = repo.repository()
 	if m.MediaType == "" {

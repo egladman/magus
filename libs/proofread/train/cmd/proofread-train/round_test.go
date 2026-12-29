@@ -305,10 +305,9 @@ func writeLabeledRound(t *testing.T, dir string, rows []labeled) {
 func TestRoundScoreTalliesAdjudicatedLabels(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "round9")
 
-	// 40 firings: 30 from "big", 34 of them CORRECT in the end. In big, 28
-	// agreed CORRECT, one split adjudicated CORRECT and one agreed WRONG. In
-	// small, 5 agreed CORRECT, one agreed UNSURE (counted WRONG), one split
-	// adjudicated WRONG, and three agreed WRONG.
+	// Of 40 firings, 34 were correct. "big" has 28 agreed correct, one adjudicated
+	// correct and one agreed wrong. "small" has five agreed correct, one unsure
+	// counted wrong, one adjudicated wrong and three agreed wrong.
 	var rows []labeled
 	for range 28 {
 		rows = append(rows, labeled{"big", "CORRECT", "CORRECT", ""})

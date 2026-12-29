@@ -1,8 +1,7 @@
 # Go and Buzz on the same inputs
 
-Each workload has [a Go implementation](workloads.go) and
-[a Buzz implementation](workloads.buzz). Both must return the same answer
-before their timings are useful.
+Check that the [Go](workloads.go) and [Buzz](workloads.buzz) versions of each
+workload agree before comparing timings.
 
 Run the comparison from the repository root.
 

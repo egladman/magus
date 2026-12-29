@@ -40,12 +40,10 @@ type Options struct {
 	// Prefixes mark a message by its opening text, wherever it is built.
 	Prefixes []string `json:"prefixes"`
 
-	// Slog judges the message of every log/slog call, the package's Debug,
-	// Info, Warn and Error functions, their Context forms, and the same methods
-	// on a *slog.Logger, by [proofread.RuleMessageTag] alone: a record names what
-	// logged it with an attribute, never a tag in its text. [Options.Allow]
-	// never exempts one, so a file staged for its other messages cannot hide a
-	// tagged log line.
+	// Slog applies only [proofread.RuleMessageTag] to log/slog Debug, Info, Warn
+	// and Error calls, including Context variants and *slog.Logger methods.
+	// Identify the component with an attribute. [Options.Allow] cannot exempt
+	// tagged log messages.
 	Slog bool `json:"slog"`
 
 	// Rules are the rules reported. Empty reports every message rule.

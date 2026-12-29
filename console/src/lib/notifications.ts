@@ -1,56 +1,16 @@
-// notifications.ts - the console's notification center: a per-session history of noteworthy events
-// with a title-bar bell (a red unseen-dot when an IMPORTANT one is waiting) and a pop-out history
-// panel. In-memory ONLY: nothing is persisted, by explicit decision - a notification is a signal about
-// THIS session's server, not a durable record (the activity trail and the dashboard are the durable,
-// pull views).
+// The shell keeps one session's notifications and toast history in memory.
+// Apps ship in separate bundles, so notify dispatches NOTIFY_EVENT on document
+// to reach the shell's store. Toasts still dismiss on their own schedule.
 //
-// ADMISSION DOCTRINE (the reason this module is deliberately small). A notification is PUSH - it
-// interrupts. It earns that only when all three hold:
-//   1. it needs a human decision or action,
-//   2. it changes what you can trust about the workspace, and
-//   3. it is not already on the app you are looking at.
-// Anything that fails one of those is PULL, and belongs on the dashboard or the activity trail, not
-// here. Do NOT add notifications that merely report progress or restate what an app already shows.
+// Reserve the bell for action the current view misses. The user must reassess
+// a result or unblock someone, such as a reviewer waiting for a reply.
+// Keep routine progress, reconnects and settings changes in silent history.
 //
-// TWO TIERS. The BELL tier lights the unseen-dot; it is reserved for the five things that are genuinely
-// "stop and look" (the `important` opt-in below carries the rest: a share connect, a storage threshold,
-// an author-declared marker):
-//   - an unwatched run/target failure   -> deep-link: the log viewer at the failing ref
-//   - a sandbox denial                  -> deep-link: the activity trail
-//   - server health degraded/down       -> deep-link: the dashboard
-//   - a new comment on your review      -> deep-link: the diff app
-//   - a rule set or toolchain pin nothing declares (MGS1028) -> deep-link: the diff, unclaimed files
-//
-// That last one earns the bell on the first half of the rule: a linter's rules or a pinned tool version
-// that no project declares keys nothing, so the verdict recorded under the OLD rules is still valid in
-// the cache and can replay under the new ones. The run you just watched go green checked something else.
-// An undeclared LICENSE is the same mechanism costing only a wasted rerun, and it is history tier, which
-// is the whole reason the tier is decided per changeset rather than per diagnostic.
-//
-// That last one is a DELIBERATE WIDENING of the rule above it, made 2026-08-26, and it is worth being
-// explicit rather than letting the list quietly grow. Every other entry earns the bell by changing what
-// you can TRUST about the workspace. This one does not: nothing you were relying on became false. It
-// earns the bell on the other half of the rule - it needs a human decision or action - because somebody
-// is WAITING on you, and a question that sits unanswered for a day costs your colleague their day too.
-// Attention spent here is spent on somebody else's behalf, which is the only reason it outranks the
-// reader's quiet.
-//
-// The bar this sets for the next entry: an interruption must be either something you can no longer
-// trust, or somebody blocked on you. "Something happened that concerns you" is not either, and belongs
-// in the history tier.
-// The HISTORY tier is ok/warn-kind and records SILENTLY (no dot): job completions, reconnects, a share
-// created or expired, settings applied. It is there when you go looking, and never interrupts.
-//
-// Every toast (lib/refresh-toast.ts) is recorded here as a side effect, so the panel doubles as a
-// scrollback of the transient toasts you may have missed. Toasts keep their own auto-dismiss timing;
-// this only remembers them.
-//
-// CROSS-BUNDLE WIRING. Each console app (logs, dashboard, activity, ...) is built as its OWN esbuild
-// bundle, dynamically imported by URL, so a module-level singleton here would be a DIFFERENT object in
-// each bundle. The shell therefore owns the one real store; every other bundle raises a notification by
-// dispatching the NOTIFY_EVENT CustomEvent on `document` (see `notify`), which the shell's single
-// listener funnels into that store. This mirrors how the apps already talk to the shell through the
-// shared DOM (the #console-conn status dot, dispatchCommand) rather than through shared module state.
+// Link unwatched failures to their logs, sandbox denials to activity, server
+// trouble to the dashboard and review comments to the diff. For MGS1028,
+// link to unclaimed files. An undeclared rule or tool pin can replay a cached
+// pass under old rules. An undeclared LICENSE only warrants history.
+// See NotifyInput.important for share, storage and author alerts.
 
 import { emptyStateShell } from "../ui/empty-state";
 import { wireMenu } from "../ui/menu";

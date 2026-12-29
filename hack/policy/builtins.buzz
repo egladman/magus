@@ -1,11 +1,8 @@
 namespace agentpolicy\builtins;
 
-// BUILTINS is this repository's own declaration for the compiled guard rules. Every rule
-// with a remedy denies by default (ADR 0013), so the settings left are the line limit
-// read-navigation fires at, which the binary ships no number for, and the background
-// bounds, stated at the binary's own figures so they are easy to find. The figures below
-// are what justified each deny here, kept where a workspace can reread them rather than
-// in the rule's shipped text.
+// ADR 0013 makes denial the default for rules with a remedy. This workspace
+// sets the read limit and repeats the binary's background limits here.
+// The audit figures below explain why these rules apply here.
 export final BUILTINS: {str: any} = {
     // A delegated row's explicit host model must match the tier it records.
     "spawn-names-model": {"decision": "deny"},

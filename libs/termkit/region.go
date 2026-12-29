@@ -17,44 +17,16 @@ const (
 	minUsefulWidth  = 20
 )
 
-// region pins the bottom rows of a terminal as a zone that does not
-// scroll, so what is drawn there stays on screen while ordinary output
-// continues to scroll above. The zone is established with DECSTBM scroll
-// margins.
+// region pins bottom rows with DECSTBM scroll margins. Output scrolls above them
+// with scrollback and selection intact. [Zone] serializes access and leases
+// bands from one region because a terminal has only one set of margins.
 //
-// Callers do not build one directly: [Zone] owns the terminal's bottom rows
-// for the whole process and hands out bands of them as leases. A second
-// region on the same terminal would set its own margins from its own row
-// arithmetic, and the two would overwrite each other.
+// Reserve preserves the cursor relative to existing text. Each paint saves and
+// restores the cursor in one write. The save register is global, so never hold
+// it across calls. Release restores margins without moving the cursor. Even
+// interrupted runs stay on the main screen.
 //
-// The contract is additive, never destructive:
-//   - Scrollback above the region is preserved; selection and copy
-//     still work there.
-//   - Release restores the terminal. A panic or interrupted run leaves
-//     the terminal in its default state, never in an alternate-screen
-//     mode the user cannot escape.
-//   - On any non-TTY (pipe, file, CI log, `script`), every method is inert,
-//     so the caller does not branch. A repainted view replayed line by line
-//     into a pipe would be noise; the caller decides what to print instead.
-//   - THE CALLER'S CURSOR NEVER MOVES. Reserve makes room without
-//     shifting it relative to the caller's own text, every paint saves
-//     and restores it inside one write, and Release does not reposition
-//     it at all.
-//
-// That last property is what lets one type serve a logging caller and an
-// interactive one: neither can tolerate a repaint that parks the cursor in
-// the region (the log lands in the footer, or the user types over their
-// own status line), and neither should need to know the geometry.
-//
-// The corollary is a rule about the cursor-save register: it is a single
-// global slot, so it is taken and released within ONE write and never held
-// across calls. Holding it for the life of the region meant any repaint
-// clobbered the saved position and teardown reinstated the wrong one.
-//
-// The alternate screen buffer is never touched.
-//
-// A region is not safe for concurrent use; [Zone] is the boundary that makes
-// it so, because its consumers are on different threads.
+// On non-TTYs all methods are inert. Callers choose what to print instead.
 type region struct {
 	w      io.Writer
 	probe  Probe

@@ -296,8 +296,8 @@ func (r *rope) replace(s, e int, text string) {
 // maxHeight bounds a tree's height: minItems^maxHeight items is past any text.
 const maxHeight = 12
 
-// replaceInChunk edits the chunk holding [s, e) in place, splitting it in two inside
-// its leaf when it outgrows chunkCap; otherwise it reports false and changes nothing.
+// replaceInChunk edits [s, e) within one chunk and splits it inside its leaf
+// above chunkCap. Failure leaves the chunk unchanged.
 // optimization: write the chunk in place instead of splicing new chunks.
 // measured: BenchmarkInsert/64KiB -78% sec/op, 14 to 0 allocs/op, split -73% B/op (n=10).
 // trade-off: a second edit path beside splice; chunks may shrink to chunkMin/2.

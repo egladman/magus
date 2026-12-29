@@ -58,23 +58,16 @@ func FoldAgentEvents(ctx context.Context, dir string) (Fold, error) {
 	return FoldKind(ctx, dir, KindAgentEvent)
 }
 
-// FoldKind is [ReadAll] narrowed to the records of one kind, with Invocations, Skipped
-// and Legacy counted over the whole store as ReadAll counts them. It is not a pure read:
-// it rewrites the kind's fold cache under dir, mode 0600, whenever the files it folded
-// changed. A kind [ValidFileID] refuses is an [*InvalidIDError], since the kind names the
-// cache file. Whatever kind is folded, a line stamped with the retired group is a
-// [*RetiredGroupError] and a loaded event holding a retired guard decision a
-// [*RetiredDecisionError].
+// FoldKind filters [ReadAll] by kind while counting Invocations, Skipped and
+// Legacy across the store. Invalid cache names return [*InvalidIDError] per
+// [ValidFileID]. Retired groups and loaded retired decisions fail every fold
+// with [*RetiredGroupError] and [*RetiredDecisionError] respectively.
+// Cancellation returns ctx.Err() unchanged.
 //
-// It reads only the files that changed since the last call for that kind. The cache is
-// keyed by each file's name, size, modification time and inode, which suffices because
-// files are append-only or absent, so a store of thousands of invocations costs a
-// listing and one cache read once nothing new is written.
-//
-// The cache is best-effort and never the authority: a missing, torn or undecodable one
-// refolds from the files, and a failed write leaves the next call to refold. Racing
-// writers each replace it whole with a fold correct for the files they listed. It
-// returns ctx.Err() as is once ctx is done.
+// Files only grow or disappear, so name, size, modification time and inode
+// identify unchanged inputs. On change, writers replace the entire per-kind
+// cache under dir (0600) for their own listing. A missing or corrupt cache
+// triggers a refold. Failed writes leave that work for the next call.
 func FoldKind(ctx context.Context, dir, kind string) (Fold, error) {
 	var fold Fold
 	if !ValidFileID(kind) {

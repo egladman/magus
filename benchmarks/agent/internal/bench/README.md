@@ -1,10 +1,9 @@
 # Benchmark analysis
 
-[benchreport](../../cmd/benchreport/) turns existing trial artifacts into
-a Markdown report. From the repository root, run `magus run agent-bench-report .`.
-This reads saved runs without invoking an agent.
+From the repository root, run `magus run agent-bench-report .`.
+[benchreport](../../cmd/benchreport/) creates a Markdown report from
+saved trials without invoking an agent.
 
-When investigating a surprising number, trace it through the three stages.
-`extract` reads a run, `analyze` aggregates the measurements, and `report`
-formats the comparison. [Metric definitions](metrics.md) explain which
-trials count and how uncertainty is estimated.
+To trace a result, follow `extract` for individual runs, `analyze` for
+aggregates, and `report` for formatting. [Metric definitions](metrics.md)
+explain trial selection and uncertainty estimates.

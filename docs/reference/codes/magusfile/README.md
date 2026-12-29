@@ -7,9 +7,8 @@ tags: [magusfile, diagnostics, error codes, MGS1xxx, targets, doctor, authoring]
 
 # Magusfile diagnostics
 
-These codes identify problems in workspace declarations. Start with the
-project and target named in the diagnostic. Run `magus doctor` to check
-the workspace after editing the magusfile.
+Check the project and target named in the diagnostic. After editing
+the magusfile, run `magus doctor` to verify the workspace.
 
 ## Codes
 
@@ -27,4 +26,4 @@ the workspace after editing the magusfile.
 - [MGS1059](MGS1059.md): a target reads through `.magus/workspaces/<name>` and no such workspace is connected.
 - [MGS1060](MGS1060.md): a project source glob reaches into another project's directory.
 - [MGS1061](MGS1061.md): a nested project's `depends_on` names the root project.
-- [MGS1062](MGS1062.md): a cross-project `ctx.needs` whose project `depends_on` does not name.
+- [MGS1062](MGS1062.md): a cross-project `ctx.needs` references a project missing from `depends_on`.

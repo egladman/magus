@@ -1,7 +1,7 @@
 # gopherbuzz benchmarks
 
-Choose the comparison that matches your change. A faster interpreter loop
-can disappear in a measurement that includes process startup.
+Choose a benchmark that isolates your change. Process startup can mask
+a faster interpreter loop.
 
 | Question                                                         | Suite                             |
 | ---------------------------------------------------------------- | --------------------------------- |

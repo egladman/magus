@@ -1,45 +1,11 @@
-// main.ts - the console's Jobs view: the work this server knows about, drawn as the DAG it is.
+// Show Jobs when ListJobs returns work. Otherwise show the live target
+// graph, even if the job service is unavailable. Both views pair an
+// aria-hidden drawing with an ordered list for screen readers.
 //
-// ONE KIND OF THING CALLED A JOB. The server's own maintenance routines and the work an
-// orchestrator hands out are the same shape - a job with a HOLDER - so they are ONE list here
-// (JobService.ListJobs returns both), told apart by the holder on the row rather than by living on
-// two different screens. A catalog job carries a description and the size of what it maintains and
-// can be RUN from its row; a session job carries its criteria, the write paths and the check it was given.
-// Neither is a different view.
-//
-// KIND AND GOALS ARE NEVER DRAWER-ONLY. The holder (server or session), the criteria, and the
-// parent are on the row and the card, truncated where space is tight - the drawer is where the
-// FULL text and the declared postconditions and filed result live, never the only place any of
-// them appear.
-//
-// TWO SOURCES, ONE GRAMMAR. The second tenant is not a job at all, and shares the stage, the
-// accessible twin list, the detail sheet, the state colors and the state marks:
-//
-//  - JOBS (jobs.ts) - what the server holds and what sessions hold, joined here to the live
-//    activity feeds.
-//  - TARGETS (run.ts) - the target DAG the engine resolves for plain human work. Nobody declared
-//    it, so nothing about it can be stale the way a written-down job can, and it FOLLOWS the live
-//    run: the server picks the anchor and the overview line says which way it picked.
-//
-// Which one opens is decided by the data, not by a preference: jobs in hand means there is work to
-// look at, which is the more specific answer. Anything else - no jobs, no service, no answer -
-// hands the view to Targets, which is what a person doing plain work came for.
-//
-// Three decisions worth stating:
-//
-//  1. no_return IS ITS OWN COLOR, and it belongs to jobs ALONE. A job that failed came back and
-//     said so; one that never returned said nothing, and is the only state here that no one else
-//     will report. It is never drawn, counted, or worded as a failure - and the target plan never
-//     invents one, because an engine that resolved a DAG knows what happened to every node in it.
-//  2. THE PICTURE IS NOT WHAT ASSISTIVE TECHNOLOGY READS. The SVG stage is aria-hidden and the node list
-//     beside it is the accessible twin - the same split the graph explorer makes between its canvas
-//     and its node cloud, for the same reason: a laid-out drawing has no reading order.
-//  3. IT POLLS ONLY WHILE IT IS ON SCREEN, and it refreshes the instant it comes back, so a pane
-//     that was hidden never shows a stale picture on its first frame. On screen is a PER-PANE fact,
-//     so the switch that carries it hangs off the mount rather than off the module.
-//
-// Like the activity trail and notes it has no standalone page: activate(host) builds into a console
-// host and returns the controller for that mount.
+// The holder distinguishes runnable server jobs from session assignments.
+// Keep the holder, criteria and parent visible outside the details drawer.
+// Only jobs can report no_return. A missing result counts separately from
+// a reported failure. Each pane polls while visible and refreshes on return.
 
 import { createClient } from "@connectrpc/connect";
 import { ViewerService } from "@wire/viewer/v1alpha1/viewer_pb";

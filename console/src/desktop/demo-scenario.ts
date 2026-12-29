@@ -1,44 +1,11 @@
-// demo-scenario.ts - the ONE fabricated workspace every console app's demo derives from.
+// Every server-free demo uses the same acme workspace and three-hour timeline.
+// After a green run on main, an authkit claims change breaks the identity
+// test and dashboard typecheck while authkit lint passes. Both recover.
+// Later events include a denied generator write and an expired output ref.
 //
-// The console's server-free showcases (logs waterfall, recent-runs tree, activity trail, dashboard,
-// diff, notes) each used to invent their own disjoint fixture. A reader who opened two of them side
-// by side saw contradictions - a Linux-kernel build in the log viewer, unrelated runs in the tree, a
-// third cast of MCP calls in the activity trail, and notes about magus's own cache in a workspace
-// called acme. This module is the single source of truth those apps now share: one plausible product monorepo ("acme") and one scripted three-hour
-// timeline of runs, MCP calls, a background job, a sandbox denial, and VCS insight, so the apps
-// corroborate each other the way a real workspace would.
-//
-// This fixture does the product's FIRST-IMPRESSION work: #demo and the empty state's "See the demo"
-// button are what someone with no server running meets first. So it is written to survive being read
-// closely. The workspace is not a four-project placeholder: it is a twelve-project service monorepo,
-// its captured output is what the real tools actually print (go test package lines, tsc diagnostics
-// with file:line:col, a vite summary replayed out of the cache), and its story holds together when a
-// reader opens two apps and compares them line by line.
-//
-// THE STORY, in the order it happened - one shared-library contract change and its blast radius:
-//   1. ~3h ago   `magus affected ci` sweeps green on main, mostly out of cache. The baseline: this
-//                is what the repo looks like when nothing is wrong.
-//   2. ~100m     an agent asks the graph what services/identity declares; the server then reindexes
-//                symbols after a branch switch - the developer has just checked out the branch
-//                carrying an edit to libs/authkit, the shared token library.
-//   3. ~92m      the agent runs services/identity:test. It FAILS: authkit's claims type stopped
-//                carrying the audience the service's token verifier asserts on.
-//   4. ~88m      libs/authkit lints CLEAN, which is exactly the point - the break is a contract
-//                change, not a lint bug, and no linter was ever going to catch it.
-//   5. ~84m      apps/dashboard:typecheck FAILS too. The same claims change moved a field the web
-//                client reads, so the blast radius is wider than the one service - which is what
-//                the hotspot and co-change lenses below then say in aggregate.
-//   6. ~80m/76m  the fix lands: services/identity:test and apps/dashboard:typecheck both go green.
-//   7. ~40m      services/identity:generate is DENIED a write outside the workspace (its codegen
-//                template still resolved an output path through the module cache).
-//   8. ~18m      the agent asks for an output ref that has already aged out of the store.
-//   9. ~3m       services/identity:build, fresh and green.
-//
-// Everything is a pure function of an injected `now` (epoch ms) with FIXED offsets and NO
-// Math.random - determinism is the point: the same output refs must line up across apps, and
-// the module is directly unit-testable (demo-scenario.test.ts asserts the cross-references hold).
-// It carries NO protobuf or view-model imports: each app's demo.ts maps this plain data into
-// its own wire/view type, which keeps the story here and the transport concerns there.
+// Use fixed offsets from the supplied epoch milliseconds so output refs agree
+// across apps. Keep wire and view types in each app's demo.ts.
+// demo-scenario.test.ts checks the links between fixtures.
 
 const MIN = 60_000;
 

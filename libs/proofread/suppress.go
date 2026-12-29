@@ -64,23 +64,17 @@ type span struct {
 	used     bool
 }
 
-// suppress drops the findings an inline suppression in the judged text covers
-// and reports the suppressions that did not earn their place.
+// suppress removes findings covered by a reasoned suppression. Use "<!--
+// proofread off RULE[,RULE]: REASON -->" in Markdown or "proofread:ignore
+// RULE[,RULE] REASON" in plain text and doc comments.
 //
-// A suppression needs a reason. In Markdown it is
-// "<!-- proofread off RULE[,RULE]: REASON -->", and in a doc comment or plain
-// text "proofread:ignore RULE[,RULE] REASON". Either covers its own line and
-// the line after it. An off comment followed later by "<!-- proofread on -->",
-// or by "<!-- proofread on RULE -->" for some of its rules, instead covers
-// every line up to the on comment. A finding with no line, such as a doc
-// comment's budget, is covered by a suppression of its rule anywhere in the
-// text. A suppression with no reason covers nothing. Backtick spans, double
-// quotes and fenced code blocks hold no suppression, so a page or a doc
-// comment may show the syntax.
+// Both cover their line and the next. A later "<!-- proofread on -->" extends
+// the range up to that marker. "<!-- proofread on RULE -->" closes only the
+// named rule. A suppression anywhere covers line-less findings for its rule.
 //
-// With [RuleSuppressionUnused] on, each suppression with no reason, and each
-// with a rule that matched no finding on its lines, is reported once, at its
-// own line.
+// Ignore syntax inside backticks, double quotes and fenced code. A missing
+// reason covers nothing. [RuleSuppressionUnused] reports each missing reason or
+// unmatched rule once per suppression at its source line.
 func (in input) suppress(found []Finding) []Finding {
 	ds := in.directives()
 	if len(ds) == 0 {

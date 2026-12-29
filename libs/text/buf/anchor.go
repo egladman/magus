@@ -69,9 +69,9 @@ type anchorTree struct {
 	free []uint32
 }
 
-// seek finds the first entry whose position passes at: greater than at, or, with
-// inclusive, equal to it as well. It returns the entry's index and the position and
-// maximum key before it; found is false when no entry passes at.
+// seek finds the first position above at, allowing equality when inclusive. It
+// returns the index and preceding position and maximum key. No match sets found
+// to false.
 func (a *anchorTree) seek(at int, inclusive bool) (idx, prevPos int, prevKey uint64, found bool) {
 	n := a.t.root
 	if n == nil {

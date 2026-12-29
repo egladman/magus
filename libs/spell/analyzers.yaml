@@ -7,7 +7,7 @@ proofread:
   # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
-    aws/s3/cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 15, comment-caps: 17, comment-history: 1, doc-path: 1}
+    aws/s3/cache/spell.buzz: {code-comment-budget: 11, code-comment-sentence: 13, comment-caps: 17, comment-history: 1, doc-path: 1}
     bash/spell.buzz: {code-comment-budget: 2, code-comment-sentence: 4}
     buf/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 8, comment-caps: 4}
     buzz/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 4, comment-caps: 1, comment-history: 1}
@@ -24,12 +24,12 @@ proofread:
     examples/typescript/dev-server.buzz: {code-comment-sentence: 1}
     x/nx/spell.buzz: {code-comment-budget: 5, code-comment-sentence: 2, comment-caps: 6, doc-path: 2}
     git/hooks.buzz: {code-comment-budget: 3, code-comment-sentence: 9, comment-history: 4}
-    github/actions/spell.buzz: {banner: 2, code-comment-budget: 20, code-comment-sentence: 39, comment-caps: 29, doc-path: 4}
-    github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 30, comment-caps: 28, comment-history: 1}
+    github/actions/spell.buzz: {banner: 2, code-comment-budget: 18, code-comment-sentence: 37, comment-caps: 24, doc-path: 4}
+    github/review/spell.buzz: {code-comment-budget: 23, code-comment-sentence: 29, comment-caps: 26, comment-history: 1}
     gitlab/ci/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 4, comment-caps: 1, doc-path: 1}
     golang/golangci.buzz: {code-comment-sentence: 1}
     golang/gomod.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
-    golang/spell.buzz: {code-comment-budget: 15, code-comment-sentence: 33, comment-caps: 22, comment-history: 4, provenance: 2}
+    golang/spell.buzz: {code-comment-budget: 14, code-comment-sentence: 19, comment-caps: 9, comment-history: 2}
     claude-code/mod/spell.buzz: {code-comment-budget: 1, code-comment-sentence: 2, doc-path: 1}
     claude-code/harness/spell.buzz: {code-comment-budget: 10, code-comment-sentence: 17, provenance: 1}
     codex/harness/spell.buzz: {code-comment-budget: 9, code-comment-sentence: 10, doc-path: 1}
@@ -49,7 +49,7 @@ proofread:
     provider.go: {code-comment-budget: 5, code-comment-sentence: 12, comment-caps: 16}
     python/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 10, comment-caps: 3}
     render.go: {code-comment-sentence: 1, comment-history: 1}
-    review.go: {code-comment-budget: 2, code-comment-sentence: 8, comment-caps: 3}
+    review.go: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
     rust/spell.buzz: {code-comment-budget: 3, code-comment-sentence: 7, comment-caps: 2, provenance: 1}
     spell.go: {code-comment-budget: 6, code-comment-sentence: 16, comment-caps: 10, comment-history: 2, doc-path: 1}
     spell_test.go: {code-comment-sentence: 2}

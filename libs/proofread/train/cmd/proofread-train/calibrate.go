@@ -45,12 +45,11 @@ var calibrateCmd = command.Command{
 	},
 }
 
-// runCalibrate replays the labeled cases and prints each rule's precision and
-// recall, or with -gates each rule's shipped default against what that
-// precision supports. With -sample it instead judges one field of each JSON-lines record
-// as -kind and prints each rule's firing rate per value of -group. calibrate
-// round sample, freeze and score run a labeling round, and round pool decides
-// a deny over two (see roundCommand).
+// runCalibrate reports precision and recall from labeled cases. -gates compares
+// shipped defaults with observed precision. -sample judges one JSON Lines field
+// as -kind and reports firing rates by -group. Use round sample, freeze and
+// score for labeling. round pool decides denial across two rounds (see
+// roundCommand).
 func runCalibrate(o *calibrateFlags, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	casesDir, format, sample, kind, field, group, gates := &o.cases, &o.format, &o.sample, &o.kind, &o.field, &o.group, &o.gates
 

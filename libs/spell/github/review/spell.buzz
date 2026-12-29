@@ -1,19 +1,13 @@
 namespace github\review;
 
-// GitHub review spell for magus: connects a workspace to the pull request its changes are
-// discussed on. Wire it in a magusfile:
+// Register the GitHub pull request provider in a magusfile.
 //
 //   import "spells/github/review" as github
 //   magus\review.provider(github)
 //
-// It carries the review contract (spells/review.go) - find_review, review_threads,
-// publish_review, reply_review. magus knows nothing about GitHub: it calls four reserved names
-// and reads what comes back.
-//
-// # Why this is a second GitHub spell
-//
-// spells/github/actions carries three contracts (cache, CI, secret) and this one carries a
-// fourth, so a workspace wanting everything imports BOTH:
+// The provider implements find_review, review_threads, publish_review and
+// reply_review. Reviews can run locally without the runner token required by
+// GitHub Actions. Import both spells to use all four contracts.
 //
 //   import "spells/github/actions" as ghActions
 //   import "spells/github/review"  as ghReview
@@ -21,15 +15,6 @@ namespace github\review;
 //   magus\ci.provider(ghActions)
 //   magus\secret.provider(ghActions)
 //   magus\review.provider(ghReview)
-//
-// Two imports rather than one, because the two run in different PLACES. Every op in
-// github/actions checks for the Actions runtime token first and is inert without it, which is
-// correct for a cache that only exists on a runner - and fatal for a review, which happens on a
-// laptop where no Actions token exists and never will. Folding these four ops into that spell
-// would make them permanently inert in the only place they are used.
-//
-// The directory says which product each speaks to, matching spells/gitlab/ci beside them:
-// vendor, then the product or API the spell talks to.
 //
 // # Enterprise
 //

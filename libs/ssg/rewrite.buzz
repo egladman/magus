@@ -265,14 +265,9 @@ export fun aliasStub(rel: str, csp: str) > str {
 
 // tagCodeTitle wraps the <pre> after a "<!-- magus-code-title: NAME -->" marker in a
 // <figure class="code-block-titled"> with a <figcaption>; drops the marker.
-// tagVersionNote turns "<!-- magus-since: v0.4.0 -->" and "<!-- magus-changed: v0.4.0 -->" into
-// the same chip the frontmatter `since:` badge renders, so one convention covers both.
-//
-// SECTION level, deliberately, where the frontmatter badge is PAGE level. concepts/targets.md
-// long predates the release that changed one behavior inside it, so a page badge reading "New in
-// v0.4.0" would be false; the fact belongs to the section. Before this, those notes were written
-// by hand ("(since v0.4.0)" in a table cell, "changed in v0.4.0" in a heading) and no two looked
-// alike.
+// tagVersionNote renders "<!-- magus-since: v0.4.0 -->" and "<!-- magus-changed:
+// v0.4.0 -->" like the `since:` badge. Place these markers on sections when only
+// part of an older page changed.
 export fun tagVersionNote(html: str) > str {
     return versionNoteMarker(html: versionNoteMarker(html: html, open: "<!-- magus-since:", verb: "New in"),
         open: "<!-- magus-changed:", verb: "Changed in");

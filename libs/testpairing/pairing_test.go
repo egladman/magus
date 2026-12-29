@@ -13,14 +13,10 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
-// TestPairing runs testpair over a package holding every shape the rule decides:
-// exact pairs, a build-suffix pair, a platform family, a source file carrying the
-// same suffix as its test, narrowings, a benchmark file, and the conventional
-// names the standard library exempts, which pair here like any other.
-//
-// concurrency_test.go is an external test package, so its pass holds no source
-// files and the rule only reaches the right answer because the sibling listing is
-// read off disk.
+// TestPairing covers exact pairs, build suffixes, platform families, matching
+// suffixes, narrowings, benchmarks and conventional names without exemptions.
+// concurrency_test.go belongs to an external test package, so only the disk
+// listing reveals its source.
 func TestPairing(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), Pairing, "pairing")
 }

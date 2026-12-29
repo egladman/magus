@@ -51,22 +51,18 @@ export fun extractInlineScripts(html: str) > [str] {
 // connect-src cannot restrict (an `<img src="https://host/?leaked=...">` still fires).
 export final CSP_IMG_SRC_DEFAULT = "'self' data:";
 
-// computeCSP builds one page's Content-Security-Policy meta content. default-src is
-// 'self', not 'none': manifest-src, a same-origin <link rel=prefetch> and the service
-// worker registration all fall back to default-src (via worker-src -> child-src), and
-// 'none' would break the service worker outright. Every directive is then named:
-//   - script-src: 'self' for bundles, then scriptSrc verbatim (a site whose runtime
-//     needs 'wasm-unsafe-eval' passes it), plus one sha256- hash per inline <script> in
-//     inlineScriptFiles. Hashing the files' actual bytes, not a hand-copied constant,
-//     makes "add a script, forget to regenerate" fail loudly in the browser.
-//   - style-src: 'unsafe-inline' because a page may carry a <style> block or a style=""
-//     attribute; CSP has no hash-source for style attributes (only style-src-attr's
-//     not-yet-universal 'unsafe-hashes'), so a per-block hash would leave that uncovered.
-//   - img-src: imgSrc verbatim, CSP_IMG_SRC_DEFAULT unless a page needs more.
-//   - connect-src: 'self' plus loopback wildcards, so a page may reach a local server
-//     and nothing beyond it.
-//   - form-action/object-src/frame-src 'none': no <form>, <object>/<embed>, <iframe>.
-//   - base-uri 'self': nothing sets <base>; pins it against injection anyway.
+// computeCSP builds the page's Content-Security-Policy. Keep default-src 'self'
+// for manifests, same-origin prefetch and service workers (worker-src falls back
+// through child-src).
+//
+// Allow same-origin scripts, verbatim scriptSrc (such as 'wasm-unsafe-eval') and
+// SHA-256 hashes of actual inlineScriptFiles bytes. Styles need 'unsafe-inline'
+// for style attributes as well as blocks. Block hashes alone miss attributes and
+// 'unsafe-hashes' support varies.
+//
+// Use imgSrc verbatim (normally CSP_IMG_SRC_DEFAULT). Limit connections to self
+// and loopback, deny forms, objects and frames, and pin base-uri to self against
+// injection.
 export fun computeCSP(imgSrc: str, scriptSrc: str, inlineScriptFiles: [str]) > str !> any {
     var hashes: mut [str] = mut [<str>];
     foreach (path in inlineScriptFiles) {

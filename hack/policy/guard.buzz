@@ -1,102 +1,35 @@
 namespace agentpolicy;
 
-// This repository's rules for the coding agents that work on it, registered from the root
-// magusfile with magus\guard.command, magus\guard.spawn and magus\guard.write. They are this
-// repository's preference, not a magus default: nothing here is compiled into or shipped
-// with magus. Copy them as a reference for your own repository's policy.
+// The root magusfile registers these local rules with magus\guard.command,
+// magus\guard.spawn and magus\guard.write. The guard keeps the stricter
+// verdict from the working tree and the committed policy. Commit a change
+// before relying on a relaxation.
 //
-// Edits apply at once when they tighten a rule. A loosening waits until it is committed,
-// because the guard runs the committed copy of these files beside the working tree's and keeps
-// the stricter answer.
+// Rules inspect parsed programs, titles and paths. See each module and its
+// tests for decisions, exceptions and examples. The order matters for pushes.
+// Check authority and cadence before verification, then the branch name.
+// hack/dev/land-commits.buzz repeats verification just before publishing.
 //
-// Rules, each keyed on facts the guard hands over (parsed programs, titles, paths), never
-// on prose:
-//   ci-watch (deny): a gh invocation that blocks until CI or the merge queue finishes.
-//   ci-batch-poll (advise once per session): CI status summaries,
-//     not failure artifacts.
-//   ci-log-read (advise once per session): prefer artifacts, leaving raw job diagnostics available.
-//   queue-poll (advise once per session): the merge queue's state read through GitHub.
-//   admin-merge (deny): `gh pr merge --admin`, which lands a pull request past the queue.
-//   pr-watch (deny): a pull request's own state (merged, auto-merge, mergeability) read
-//     again and again, which the host's PR monitor reports as it changes.
-//   auto-merge (deny): `gh pr merge --auto`, or a `gh api` call naming the
-//     enablePullRequestAutoMerge mutation. A person enables auto-merge; disabling it and
-//     reading it stay open.
-//   worker-runs-gate (deny): the gate run by a subagent that is not the checkout's integrator.
-//   detached-push-unqualified (deny): `git push <remote> HEAD:<name>` from a detached HEAD
-//     to a branch the checkout does not know the remote has.
-//   push-authority (deny): a push or `gh pr create` by any caller but the main session, and
-//     by one the host reported no session for.
-//   unplaced-call (deny): a push, pull request call or relink after a cd magus
-//     cannot follow, which the other rules would judge in the wrong checkout.
-//   push-unverified (advise for now; deny once push.buzz advising is false): a push or
-//     `gh pr create` whose commit changed a file, since its
-//     merge base, that a target declares and no passing run in the pushing checkout read as
-//     that commit holds it, and one whose read could not finish. A changed file no target
-//     declares is named and does not block, beside whatever else advises. It runs after
-//     push-authority and the cadence rules, before the branch name rules, and
-//     hack/dev/land-commits.buzz asks it again just before it pushes.
-//   branch-name (deny, or advise on a topic miss alone): a pushed branch or bookmark, or a
-//     pull request's head, that is not a short topic of lowercase words.
-//   foreign-binary (deny): a magus binary built in one checkout of magus run against another.
-//   go-into-checkout (deny): `go -C` into another checkout of magus, the bootstrap aside.
-//   worker-builds-magus (deny): a caller holding a worker lease compiling magus (`go run`,
-//     `go build` or `go install` of cmd/magus, or `magus run go-build` / `build` of the root
-//     project), the bootstrap included. The checkout's integrator builds ./magus once per base
-//     commit and hack/dev/bootstrap-worktree.buzz places it; the integrator and a person build,
-//     and no worker does: no job row pins its build.
-//   brief-builds-magus (deny, spawn): a spawn brief that tells its worker to compile magus. A
-//     line that names the command only to forbid it ("never ...") is not graded, and an
-//     integrate spawn's brief is not either.
-//   worker-bootstrap (deny): the bootstrap run by any subagent but the checkout's integrator;
-//     a worker is placed ./magus instead, and foreign-binary lets the placement script through.
-//   stale-binary (advise once per state): the ./magus answering this hook was built from
-//     sources that have since moved, by the stamp go-build links into it.
-//   stale-write (deny): a magus verb that writes state other checkouts or magus versions
-//     read (init, server start, config set, agent install, agent harness install)
-//     run by a ./magus stale-binary judges stale, or, for state outside the checkout, by one
-//     whose stamped commit is not on the base branch.
-//   spawn-without-job-row (deny, spawn): a spawn whose `<parent>/<role> <job>` title names no
-//     live job row the spawner may hand out; an unreadable job store advises instead.
-//   change-role-spawn-not-isolated (deny, spawn): a code-changing worker sharing a checkout.
-//   commit-subject (deny): a message recorded with -m by git, hg or sl commit, or jj commit
-//     or describe, that carries an attribution or a body, or whose subject breaks the form
-//     its branch takes. The base uses conventional subjects. Other branches
-//     take one lowercase imperative line.
-//   pull-request-text (deny, named): a pull request title, description or review reply,
-//     posted by any forge command its table lists, with a finding proofread in
-//     libs/proofread decides deny under hack/policy/proofread.buzz, a description past
-//     the word budget its diff earns after the lead, or a title the pr-title check would
-//     fail. Advise findings, prose outside the lead, bullets and headed sections, and an
-//     area the diff touches that the description never names are advised once per pull
-//     request.
-//   code-comments (write): a Go comment block the write adds over the owner's budget is
-//     advised, over twice it or above the package clause denied; the first write of a
-//     session adding comments to any code file is advised once.
-//   host-capture (deny): cat, sed, rg, grep, head or tail of a run log or a task
-//     capture. The compiled rule only advises a filter of those files.
-//   host-terminals (deny): creating or reading a directory named terminals. A host
-//     session folder is not a run; magus server status reads the lock.
-//   host-cursor-rules (deny, write): a .mdc file written under a .cursor/rules directory.
-//     This repository delivers Cursor guidance through hooks and skills.
+// Use root-relative imports because `magus buzz -t` resolves them from the
+// working directory. Avoid aliases the root magusfile shadows (github, changelog).
+//
+// Workers leave publishing and gate runs to the main session and integrator,
+// respectively. A person enables auto-merge. Disabling it stays open.
+// Never use `gh pr merge --admin` to bypass the queue. Check the remote
+// branch before pushing `git push <remote> HEAD:<name>` from a detached HEAD.
+//
+// The integrator places ./magus for workers. Workers cannot build it, even
+// during bootstrap. Keep binaries in their own checkouts. See stale.buzz
+// before writing shared state.
+//
+// Two write and access restrictions deserve special care.
 //   sealed-read (deny): a line that reads, lists, copies or searches the sealed proofread
 //     sets under $XDG_CACHE_HOME/proofread/calibration/sealed, however it spells the path.
 //     The labels beside them stay open.
 //   version-bump-once (deny, write): an edit that changes a schema or format counter this
 //     branch already changed against its merge base; the first bump, and a return to the
 //     base value, pass.
-//
-// Each rule lives beside its tests in the file named for what it guards: gh.buzz (the
-// GitHub calls), cadence.buzz (the gate and the push), push.buzz (push-unverified),
-// branches.buzz (push-authority and branch-name), binaries.buzz (foreign-binary and
-// go-into-checkout, with worker-builds-magus run first), builds.buzz (what counts as compiling
-// magus, and both build rules), stale.buzz, spawn.buzz (brief-builds-magus runs there),
-// commits.buzz, pull_requests.buzz,
-// comments.buzz, host.buzz (a run log, and a directory named terminals), sealed.buzz and
-// version-bumps.buzz.
-// helpers.buzz holds the argv parsing they share. Imports are root-relative because `magus buzz -t` resolves an entry
-// file's imports against the working directory, not the file. An alias the root magusfile
-// already binds (github, changelog) shadows the one here, so these avoid them.
+// See the imported modules for each rule's implementation and tests.
 
 import "std";
 import "magus";

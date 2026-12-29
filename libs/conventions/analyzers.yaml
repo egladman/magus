@@ -7,14 +7,14 @@ proofread:
   # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
-    accessorclone/analyzer.go: {code-comment-budget: 1, code-comment-sentence: 3}
+    accessorclone/analyzer.go: {code-comment-sentence: 1}
     accessorclone/analyzer_test.go: {code-comment-sentence: 1}
     asciistrings/analyzer_test.go: {comment-history: 1}
     benchbeside/analyzer.go: {code-comment-sentence: 1}
     clikitmain/analyzer.go: {code-comment-sentence: 2}
     clikitmain/analyzer_test.go: {code-comment-sentence: 1}
     closedswitch/analyzer.go: {code-comment-sentence: 2}
-    diagmsg/analyzer.go: {code-comment-budget: 2, code-comment-sentence: 3}
+    diagmsg/analyzer.go: {code-comment-budget: 1, code-comment-sentence: 2}
     diagmsg/analyzer_test.go: {code-comment-sentence: 1}
     errmsg/analyzer.go: {code-comment-budget: 3, code-comment-sentence: 8, comment-first-person: 1}
     errmsg/analyzer_test.go: {code-comment-sentence: 1}
@@ -33,11 +33,10 @@ proofread:
     nameoutput/analyzer_test.go: {comment-history: 1}
     namewords/analyzer.go: {code-comment-sentence: 1}
     namewords/analyzer_test.go: {code-comment-sentence: 1}
-    plugin/plugin.go: {code-comment-budget: 1, code-comment-sentence: 2}
     plugin/plugin_test.go: {code-comment-sentence: 1}
     providerio/analyzer.go: {code-comment-budget: 2, code-comment-sentence: 4}
     providerio/analyzer_test.go: {code-comment-sentence: 2, comment-history: 1}
-    stderrprint/analyzer.go: {code-comment-budget: 1, code-comment-sentence: 6}
+    stderrprint/analyzer.go: {code-comment-sentence: 4}
     stringjoin/analyzer.go: {code-comment-sentence: 2}
     testisolation/analyzer.go: {code-comment-sentence: 1}
     testisolation/analyzer_test.go: {code-comment-sentence: 1}
