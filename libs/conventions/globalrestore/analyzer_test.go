@@ -96,6 +96,10 @@ func TestLeaksAssignment(t *testing.T) {
 	Mode = "loud"
 }
 
+func TestUnnamed(*testing.T) {
+	Mode = "quiet" // want "TestUnnamed assigns Mode"
+}
+
 func TestLeaksField(t *testing.T) {
 	Cfg.Quiet = true // want "TestLeaksField assigns Cfg"
 }
@@ -117,6 +121,129 @@ func setLoud(t *testing.T) {
 	t.Helper()
 	t.Cleanup(snapshot())
 	Cfg.Quiet = false
+}
+
+func prepare(n int, tb testing.TB) {
+	tb.Helper()
+	tb.Cleanup(snapshot())
+	Other = n
+	tb.Cleanup(func() { Other = 0 })
+}
+
+func TestFixture(t *testing.T) {
+	prepare(1, t)
+	Mode = "quiet"
+	t.Run("child", func(t *testing.T) { Cfg.Level++ })
+	Table["key"] = 1 // want "TestFixture assigns Table"
+}
+
+func TestLateFixture(t *testing.T) {
+	Mode = "quiet" // want "TestLateFixture assigns Mode"
+	prepare(1, t)
+}
+
+func TestLateCleanup(t *testing.T) {
+	Cfg.Level++ // want "TestLateCleanup assigns Cfg"
+	t.Cleanup(snapshot())
+}
+
+func TestConditionalFixture(t *testing.T) {
+	if Other > 0 {
+		prepare(1, t)
+		Mode = "inside"
+	}
+	Mode = "outside" // want "TestConditionalFixture assigns Mode"
+}
+
+func TestUncalledFixture(t *testing.T) {
+	_ = func() { prepare(1, t) }
+	defer prepare(1, t)
+	go prepare(1, t)
+	Mode = "quiet" // want "TestUncalledFixture assigns Mode"
+}
+
+func TestOtherHandle(t *testing.T) {
+	outer := t
+	t.Run("child", func(t *testing.T) {
+		prepare(1, outer)
+		Mode = "quiet" // want "TestOtherHandle subtest assigns Mode"
+	})
+}
+
+func TestChildCleanup(t *testing.T) {
+	t.Run("child", func(t *testing.T) {
+		prepare(1, t)
+		Mode = "child"
+	})
+	Mode = "parent" // want "TestChildCleanup assigns Mode"
+}
+
+func maybe(t *testing.T) {
+	if Other > 0 { return }
+	t.Cleanup(snapshot())
+}
+
+func deferred(t *testing.T) { defer snapshot()() }
+
+func TestSkippedRegistration(t *testing.T) {
+	maybe(t)
+	deferred(t)
+	Mode = "quiet" // want "TestSkippedRegistration assigns Mode"
+}
+
+func reset() func() { return func() { Mode = "" } }
+
+func TestResetIsNotSnapshot(t *testing.T) {
+	t.Cleanup(reset())
+	Mode = "quiet" // want "TestResetIsNotSnapshot assigns Mode"
+}
+
+func TestNestedCleanup(t *testing.T) {
+	t.Cleanup(func() { _ = func() { Mode = "" } })
+	Mode = "quiet" // want "TestNestedCleanup assigns Mode"
+}
+
+func TestIndependentGlobals(t *testing.T) {
+	prev := Mode
+	t.Cleanup(func() { Mode = prev })
+	Cfg.Level++ // want "TestIndependentGlobals assigns Cfg"
+}
+
+func TestSavedAction(t *testing.T) {
+	restore := snapshot()
+	t.Cleanup(func() {
+		if Other > 0 { Other = 0 }
+		restore()
+	})
+	Mode = "quiet"
+}
+
+func TestSkippedAction(t *testing.T) {
+	restore := snapshot()
+	t.Cleanup(func() {
+		if Other > 0 { return }
+		restore()
+	})
+	Mode = "quiet" // want "TestSkippedAction assigns Mode"
+}
+
+func TestReassignedHandle(t *testing.T) {
+	t = new(testing.T)
+	prepare(1, t)
+	Mode = "quiet" // want "TestReassignedHandle assigns Mode"
+}
+
+func TestReassignedSave(t *testing.T) {
+	prev := Mode
+	t.Cleanup(func() { Mode = prev })
+	prev = ""
+	Mode = "quiet" // want "TestReassignedSave assigns Mode"
+}
+
+func TestFieldOnly(t *testing.T) {
+	prev := Cfg.Quiet
+	t.Cleanup(func() { Cfg.Quiet = prev })
+	Cfg.Level++ // want "TestFieldOnly assigns Cfg"
 }
 
 func TestHelpers(t *testing.T) {

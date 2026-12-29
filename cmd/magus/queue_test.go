@@ -408,8 +408,8 @@ func validated(t *testing.T, dir string) {
 
 func dryRun(t *testing.T) {
 	was := globalCfg.DryRun
-	globalCfg.DryRun = true
 	t.Cleanup(func() { globalCfg.DryRun = was })
+	globalCfg.DryRun = true
 }
 
 // A directory is a whole source: apply reads the plan validate wrote into it, and one
