@@ -906,11 +906,50 @@ func docsLintingPages() []*types.Project {
 	}
 }
 
+func (s *lintPostconditionArgsSuite) TestAnImportedInputRequiresTheCheckWithoutBecomingAnOperand() {
+	root := lintProject(".", "**/*.go", "**/*.go")
+	root.TargetInputs[lintTarget] = append(root.TargetInputs[lintTarget], types.InputRef{Project: "kit", Glob: "*.go"})
+	projects := []*types.Project{root, lintProject("kit", "**/*.go")}
+
+	args, _ := s.nested(projects, "main.go", "kit/a.go")
+
+	s.Equal(map[string][]string{".": {"main.go"}, "kit": {"a.go"}}, args)
+	only, _ := s.nested(projects, "kit/a.go")
+	s.Contains(only, ".")
+	s.Empty(only["."], "a dependency alone leaves the parent check unscoped")
+	seen := Observed{projects: projects, sourcesKnown: true, sources: []string{"kit/a.go"}}
+	gate := job.Postcondition{Derived: true, Kind: job.PostconditionKindCheck}
+	s.False(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "."}))
+}
+
+func (s *lintPostconditionArgsSuite) TestRootLintLeavesBroadMatchesToTheOwningLint() {
+	projects := []*types.Project{
+		lintProject(".", "**/*.go", "**/*.go", "shared/**/*.go"),
+		lintProject("kit", "**/*.go"),
+		lintProject("shared", "**/*.go"),
+	}
+	changed := []string{"main.go", "kit/a.go", "shared/b.go"}
+
+	args, _ := s.nested(projects, changed...)
+
+	s.Equal(map[string][]string{
+		".":      {"main.go", "shared/b.go"},
+		"kit":    {"a.go"},
+		"shared": {"b.go"},
+	}, args)
+	seen := Observed{projects: projects, sourcesKnown: true, sources: []string{"kit/a.go"}}
+	root := types.LeaseCheck{Target: "lint", Project: "."}
+	s.Equal(args["."], seen.lintable(root, changed))
+	gate := job.Postcondition{Derived: true, Kind: job.PostconditionKindCheck}
+	s.True(seen.owesNoRun(gate, root))
+	s.False(seen.owesNoRun(gate, types.LeaseCheck{Target: "lint", Project: "kit"}))
+}
+
 func (s *lintPostconditionArgsSuite) TestANestedProjectsFileAndAnUndeclaredMagusfileAreLeftOut() {
 	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/magusfile.buzz", "docs/agents/rules.yaml")
 
 	s.Equal(map[string][]string{"docs": {"x.md"}, "docs/agents": {"rules.yaml"}}, args)
-	s.Contains(notes, "left 2 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
+	s.Contains(notes, "left 2 written file(s) under docs out of its lint postcondition: they are outside its lint scope, judged by the inputs its lint declares")
 }
 
 func (s *lintPostconditionArgsSuite) TestAMagusfileTheLintReadsIsKept() {
@@ -935,14 +974,14 @@ func (s *lintPostconditionArgsSuite) TestAFileOutsideTheLintsInputsIsLeftOutAndS
 	args, notes := s.nested(docsLintingPages(), "docs/x.md", "docs/notes.txt")
 
 	s.Equal([]string{"x.md"}, args["docs"])
-	s.Contains(notes, "left 1 written file(s) under docs out of its lint postcondition: its lint does not read them, judged by the inputs its lint declares")
+	s.Contains(notes, "left 1 written file(s) under docs out of its lint postcondition: they are outside its lint scope, judged by the inputs its lint declares")
 }
 
 func (s *lintPostconditionArgsSuite) TestAProjectWhoseLintReadsNoWrittenFileGetsNone() {
 	args, notes := s.nested(docsLintingPages(), "docs/magusfile.buzz", "cli/a.go")
 
 	s.Equal(map[string][]string{".": {"cli/a.go"}}, args)
-	s.Contains(notes, "left 1 written file(s) under . out of its lint postcondition: its lint does not read them, judged by its project's sources, since its lint declares no inputs")
+	s.Contains(notes, "left 1 written file(s) under . out of its lint postcondition: they are outside its lint scope, judged by its project's sources, since its lint declares no inputs")
 }
 
 // A file outside every input a lint declares raises no lint gate.

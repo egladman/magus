@@ -252,7 +252,12 @@ func derivedCheckPostconditions(ctx context.Context, root string, row job.Job, w
 	// A project whose written files are all declared absent has nothing to lint, and no
 	// args would lint the whole project.
 	lint = slices.DeleteFunc(lint, func(p types.Postcondition) bool {
-		return p.Check.Target == lintTarget && len(p.Check.Args) == 0 && len(filesIn(p.Check.Project, written)) > 0
+		if p.Check.Target != lintTarget || len(p.Check.Args) > 0 || len(filesIn(p.Check.Project, written)) == 0 {
+			return false
+		}
+		// An imported input can require the whole check without supplying an operand.
+		r := newLintReader(ws.Projects, ws.Unavailable, p.Check.Project)
+		return !slices.ContainsFunc(kept, r.importsFile)
 	})
 	tested, goneNotes := absent.withoutGonePackages(root, ws, written)
 	tests, testNotes := testPostconditions(root, row, ws, tested, lint, grade)
@@ -551,7 +556,7 @@ func lintOverWritten(ctx context.Context, root string, row job.Job, ws Workspace
 		r := newLintReader(ws.Projects, ws.Unavailable, g.Project)
 		in := r.read(written)
 		if unread := len(filesIn(r.path, written)) - len(in); unread > 0 {
-			notes = append(notes, fmt.Sprintf("left %d written file(s) under %s out of its lint postcondition: its lint does not read them, judged by %s", unread, r.path, r.judgedBy()))
+			notes = append(notes, fmt.Sprintf("left %d written file(s) under %s out of its lint postcondition: they are outside its lint scope, judged by %s", unread, r.path, r.judgedBy()))
 		}
 		present := slices.DeleteFunc(slices.Clone(in), func(f string) bool { return absent[path.Join(g.Project, f)] })
 		switch left := len(in) - len(present); {
@@ -662,6 +667,8 @@ type lintReader struct {
 	projects []*types.Project
 	globs    []types.Glob
 	declared bool
+	// Imported inputs trigger the check but cannot scope a lint in this project.
+	imports []types.Glob
 	// unknown says why the inputs could not be read. Such a reader reads every file under
 	// path, so its lint is graded stricter, never looser.
 	unknown string
@@ -685,12 +692,26 @@ func newLintReader(projects []*types.Project, unknown, project string) lintReade
 	if len(globs) == 0 {
 		return lintReader{path: project, unknown: fmt.Sprintf("its lint declares no inputs and project %s no sources", project)}
 	}
-	return lintReader{path: project, project: projects[i], projects: projects, globs: globs, declared: declared}
+	r := lintReader{path: project, project: projects[i], projects: projects, globs: globs, declared: declared}
+	if declared {
+		r.globs = globs[:0]
+		for j, ref := range r.project.TargetInputs[lintTarget] {
+			if ref.Project != "" && ref.Project != project {
+				r.imports = append(r.imports, globs[j])
+			} else {
+				r.globs = append(r.globs, globs[j])
+			}
+		}
+	}
+	return r
 }
 
-// reads reports whether the lint reads file, a path from the workspace root. Below the
-// root, a nested project whose own lint reads file takes it, as [byOwningProject] splits
-// gates. The root holds every file ([filesIn]).
+func (r lintReader) importsFile(file string) bool {
+	return slices.ContainsFunc(r.imports, func(g types.Glob) bool { return g.Match(file) })
+}
+
+// reads follows [byOwningProject] for lint operands. A nested project's lint
+// takes a broad match unless the ancestor also names the path.
 func (r lintReader) reads(file string) bool {
 	if !r.holds(file) {
 		return false
@@ -700,9 +721,6 @@ func (r lintReader) reads(file string) bool {
 	}
 	if !slices.ContainsFunc(r.globs, func(g types.Glob) bool { return g.Match(file) }) {
 		return false
-	}
-	if r.path == "." {
-		return true
 	}
 	owner := owningProject(r.projects, file)
 	return owner == r.project || !gatesFile(owner, lintTarget, file) || spellsOutPath(r.project, r.globs, file)

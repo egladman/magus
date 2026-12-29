@@ -162,7 +162,10 @@ func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool
 		return false
 	}
 	if isLintCheck(check) {
-		return len(newLintReader(o.projects, o.projectsUnknown, check.Project).read(o.sources)) == 0
+		r := newLintReader(o.projects, o.projectsUnknown, check.Project)
+		return !slices.ContainsFunc(o.sources, func(file string) bool {
+			return r.reads(file) || r.importsFile(file)
+		})
 	}
 	return len(filesIn(path.Clean(check.Project), o.sources)) == 0
 }
