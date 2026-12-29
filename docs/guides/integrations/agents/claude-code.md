@@ -652,17 +652,28 @@ is handed.
 
 ## The magus mod
 
-The repository is a Claude Code plugin marketplace with one mod in it, `magus`,
-whose source is `docs/guides/integrations/agents/claude-code/mod/`. Add the marketplace once per person:
+The mod is optional. This repository's build and bootstrap install the guard
+without the mod. For Claude Code hooks and skills alone, run
+`magus agent harness install --id claude-code`. The bare
+`magus agent harness install` selects **every** wired provider, including the mod.
 
-```text
-claude plugin marketplace add egladman/magus
+To opt in, run these commands from the workspace root after wiring the mod
+harness described below. This repository already wires it.
+
+```sh
+magus agent harness install --id claude-code-mod
+claude plugin marketplace add . --scope local
+claude plugin install magus@magus --scope local
 ```
 
-From a local checkout, `claude plugin marketplace add <checkout> --scope local` then
-`claude plugin install magus@magus --scope local` does the same.
+The first command installs `.claude-plugin/marketplace.json` and merges the
+project settings. Keep the root `/.claude-plugin/` directory out of version
+control. Each person registers that local catalog and installs the mod with
+Claude Code. The catalog uses a [git-subdir source](https://code.claude.com/docs/en/plugins/create-marketplace)
+to fetch `docs/guides/integrations/agents/claude-code/mod/` from
+`egladman/magus`. Other workspaces need no copy of that directory.
 
-It adds these to a session:
+The mod adds the following features.
 
 - A status line entry that names a magus problem: no binary, a stopped daemon, a
   daemon running another version, or an MCP endpoint that is not serving. The band
@@ -743,8 +754,8 @@ the agent's definition file under `.claude/agents`, then
 read is judged after it starts, by a toast alone in `deny` mode. The mod uses the early-access Claude
 Code plugin API, so a Claude Code update can change what it needs.
 
-A workspace can register the marketplace and turn the mod on for everyone who opens
-it, through an opt-in harness beside the one that wires the guard:
+To offer the mod in another workspace, wire the mod spell beside the guard
+in the root magusfile.
 
 ```buzz
 import "spells/claude-code/mod" as claudeMod;
@@ -754,19 +765,19 @@ magus\harness.provider(claudeMod);
 `magus describe harness claude-code-mod` then prints the two settings it keeps in
 `.claude/settings.json`, `extraKnownMarketplaces.magus` and
 `enabledPlugins["magus@magus"]`, with the command that merges them. Claude Code
-reads the marketplace only once the person trusts the folder. The settings do not
-install the mod: each person runs the line above once, or trusts the folder and
-starts a session, and until then the mod never appears. `magus agent harness verify
-claude-code-mod` and `magus doctor` read what the host records, in the `plugins`
+reads the marketplace only once the person trusts the folder. If the old GitHub
+registration is still present, replace its source with
+`{"source":"directory","path":"."}` in that setting. The installer preserves
+existing settings. `magus agent harness verify --id claude-code-mod` and `magus doctor` read what the host records, in the `plugins`
 directory of `CLAUDE_CONFIG_DIR` (`~/.claude` by default) or in
 `CLAUDE_CODE_PLUGIN_CACHE_DIR` when that is set. The mod counts as installed only
 when `installed_plugins.json` lists `magus@magus` in the user scope, or in a local
 or project scope for this checkout; a cached plugin directory alone no longer
 counts. An install that `.claude/settings.local.json` turns off reads as disabled,
-with the `claude plugin enable` command. An installed mod is current when its
-recorded commit is the HEAD of the marketplace clone `known_marketplaces.json`
-names; an older commit reads as behind, with the `claude plugin update` command,
-and a record that cannot prove either reads as unknown. When the host has never
+with the `claude plugin enable` command. The local catalog fetches the mod from
+a separate source, so the workspace commit cannot prove it is current.
+Verification reports unknown currency. Run `claude plugin update magus@magus`
+to fetch the latest version. When the host has never
 run here (no config directory), the check is skipped. Verify fails while the
 workspace enables the mod and it is not installed; doctor advises on that gap so
 CI is not red for a personal install. A workspace that does not enable the mod is

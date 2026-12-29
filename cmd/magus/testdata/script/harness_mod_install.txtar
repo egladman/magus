@@ -1,0 +1,93 @@
+# The workspace has no copy of the mod. Only the optional harness writes its catalog.
+[windows] skip 'the hook wiring is POSIX sh'
+mkdir spells/codex/harness
+mkdir spells/cursor/harness
+mkdir spells/opencode/harness
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/codex/harness/spell.buzz spells/codex/harness/spell.buzz
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/cursor/harness/spell.buzz spells/cursor/harness/spell.buzz
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/opencode/harness/spell.buzz spells/opencode/harness/spell.buzz
+mkdir spells/claude-code/harness
+mkdir spells/claude-code/mod
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/claude-code/harness/spell.buzz spells/claude-code/harness/spell.buzz
+cp $__MAGUS_TEMPLATES/../../../../libs/spell/claude-code/mod/spell.buzz spells/claude-code/mod/spell.buzz
+env CLAUDE_PROJECT_DIR=$WORK
+env CLAUDE_CONFIG_DIR=$WORK/host
+mkdir host
+
+cp $__MAGUS_TEMPLATES/../../../../magusfiles/build/harness.buzz harness.buzz
+exec magus buzz default.buzz
+exists .magus/harness/hooks/magus-command.buzz
+! exists .claude-plugin
+exec cat .claude/settings.json
+! stdout 'extraKnownMarketplaces|enabledPlugins'
+cp .claude/settings.json hooks.json
+
+env MAGUS_DRY_RUN=1
+exec magus agent harness install --id claude-code-mod
+env MAGUS_DRY_RUN=0
+stdout '\.claude-plugin/marketplace\.json'
+! exists .claude-plugin
+cmp .claude/settings.json hooks.json
+
+exec magus agent harness install --id claude-code-mod
+cp $__MAGUS_TEMPLATES/../../../../.gitignore .gitignore
+exec git init -q
+exec git status --porcelain --untracked-files=all -- .claude-plugin
+! stdout .
+exec cat .claude-plugin/marketplace.json
+stdout '"source": "git-subdir"'
+stdout '"url": "egladman/magus"'
+stdout '"path": "docs/guides/integrations/agents/claude-code/mod"'
+exec cat .claude/settings.json
+stdout 'PreToolUse'
+stdout '"source":\s*"directory"'
+stdout '"magus@magus":\s*true'
+! exists host/plugins/installed_plugins.json
+! exec magus agent harness verify --id claude-code-mod
+stdout 'claude plugin marketplace add \., then claude plugin install magus@magus'
+
+cp .claude-plugin/marketplace.json catalog.json
+cp .claude/settings.json settings.json
+exec magus agent harness install --id claude-code-mod
+! stdout 'marketplace\.json'
+cmp .claude-plugin/marketplace.json catalog.json
+cmp .claude/settings.json settings.json
+
+cp mine.json .claude-plugin/marketplace.json
+! exec magus agent harness install --id claude-code-mod
+stderr 'unrecognized local changes'
+cmp .claude-plugin/marketplace.json mine.json
+
+# Even a conflicting mod installation must not prevent guard updates.
+cp previous.json .claude/settings.json
+exec magus buzz default.buzz
+cmp .claude-plugin/marketplace.json mine.json
+exec cat .claude/settings.json
+stdout 'egladman/magus'
+stdout 'PreToolUse'
+
+-- magus.yaml --
+{}
+-- magusfile.buzz --
+import "magus";
+import "spells/codex/harness" as codex;
+import "spells/cursor/harness" as cursor;
+import "spells/opencode/harness" as opencode;
+import "spells/claude-code/harness" as claude;
+import "spells/claude-code/mod" as claudeMod;
+magus\harness.provider(codex);
+magus\harness.provider(cursor);
+magus\harness.provider(opencode);
+magus\harness.provider(claude);
+magus\harness.provider(claudeMod);
+-- default.buzz --
+import "magus";
+import "./harness" as hostconfig;
+fun main(args: [str]) > void !> any {
+    final installed = hostconfig\installAndVerifyHooks(magus\CommandOptions{});
+    if (installed.error -> err) { throw err.message; }
+}
+-- previous.json --
+{"extraKnownMarketplaces":{"magus":{"source":{"source":"github","repo":"egladman/magus"}}}}
+-- mine.json --
+{"name":"mine"}

@@ -1046,6 +1046,15 @@ func (s *harnessPluginSuite) TestEnabledPluginNobodyInstalledIsUninstalled() {
 	s.True(result.Plugin.Failing())
 }
 
+func (s *harnessPluginSuite) TestMissingLocalMarketplaceNamesItsDirectory() {
+	d := HarnessDescriptor{Settings: []types.Setting{{
+		Key:   []string{"extraKnownMarketplaces", "magus"},
+		Value: map[string]any{"source": map[string]any{"source": "directory", "path": "."}},
+	}}}
+	reason := pluginMissingReason(d, types.Setting{Path: ".claude/settings.json"}, "magus@magus")
+	s.Contains(reason, "claude plugin marketplace add ., then claude plugin install magus@magus")
+}
+
 func (s *harnessPluginSuite) TestCachedPluginWithoutAnInstallRecordIsUninstalled() {
 	s.Require().NoError(os.MkdirAll(filepath.Join(s.pluginsRoot(), "cache", "magus", "magus", "0.1.0"), 0o755))
 	result := s.verify()

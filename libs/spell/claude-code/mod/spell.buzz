@@ -1,12 +1,6 @@
-// The magus Claude Code mod, an opt-in harness. It keeps two settings in
-// .claude/settings.json: the plugin marketplace and the mod switch.
-//
-//   import "spells/claude-code/mod" as claudeMod
-//   magus\harness.provider(claudeMod)
-//
-// Claude Code reads extraKnownMarketplaces only after the person trusts the folder, and
-// enabling a plugin installs it for nobody. Run `claude plugin marketplace add egladman/magus`
-// once. `magus agent harness verify` fails until the plugin is recorded.
+// Install the local marketplace and settings with
+// magus agent harness install --id claude-code-mod. Claude Code fetches the
+// plugin separately when the person installs magus@magus.
 
 import "magus/spell";
 import "assert";
@@ -16,7 +10,27 @@ export fun mgs_getName() > str { return "claude-code-mod"; }
 final SETTINGS_PATH = ".claude/settings.json";
 
 export fun mgs_getHarness() > Harness {
-    return Harness{config = HarnessConfig{path = ""}, guard = "none"};
+    return Harness{
+        config = HarnessConfig{path = ""},
+        guard = "none",
+        assets = [HarnessAsset{path = ".claude-plugin/marketplace.json", content = `{
+  "name": "magus",
+  "description": "Claude Code mods for magus workspaces",
+  "owner": { "name": "egladman" },
+  "plugins": [
+    {
+      "name": "magus",
+      "source": {
+        "source": "git-subdir",
+        "url": "egladman/magus",
+        "path": "docs/guides/integrations/agents/claude-code/mod"
+      },
+      "description": "Binary, guard and server health, jobs, runs, agents and prompt-cache cost warnings"
+    }
+  ]
+}
+`}],
+    };
 }
 
 export fun mgs_getSkills() > HarnessSkills {
@@ -36,7 +50,7 @@ export fun mgs_listUnsupportedHooks() > [HookBinding] {
     foreach (point in [HookPoint.shell, HookPoint.edit, HookPoint.stop, HookPoint.subagentStop, HookPoint.spawn,
                        HookPoint.sessionStart, HookPoint.compact, HookPoint.mcp, HookPoint.attach]) {
         rows.append(HookBinding{point = point, status = BindingStatus.unsupported,
-            reason = "the mod wires the extraKnownMarketplaces and enabledPlugins settings only "
+            reason = "the mod installs a local marketplace and sets extraKnownMarketplaces and enabledPlugins "
                 + "(https://code.claude.com/docs/en/settings); spells/harness/claude-code binds Claude Code's hooks"});
     }
     return rows;
@@ -44,7 +58,7 @@ export fun mgs_listUnsupportedHooks() > [HookBinding] {
 
 export fun mgs_listSettings() > [Setting] {
     return [
-        Setting{path = SETTINGS_PATH, key = ["extraKnownMarketplaces", "magus"], value = {"source": {"source": "github", "repo": "egladman/magus"}}},
+        Setting{path = SETTINGS_PATH, key = ["extraKnownMarketplaces", "magus"], value = {"source": {"source": "directory", "path": "."}}},
         Setting{path = SETTINGS_PATH, key = ["enabledPlugins", "magus@magus"], value = true},
     ];
 }
@@ -63,5 +77,7 @@ test "the settings register the marketplace and enable the mod in Claude Code se
     foreach (s in settings) {
         assert\equal(s.path, want: SETTINGS_PATH, message: "the project settings Claude Code reads");
     }
+    assert\equal(settings[0].value, want: {"source": {"source": "directory", "path": "."}}, message: "register the workspace catalog");
+    assert\equal(mgs_getHarness().assets[0].path, want: ".claude-plugin/marketplace.json", message: "catalog at the workspace root");
     assert\equal(settings[1].key.join(","), want: "enabledPlugins,magus@magus", message: "the install id is <plugin>@<marketplace>");
 }

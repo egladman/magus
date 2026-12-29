@@ -23,13 +23,18 @@ export fun copyGlue(files: [str], source: str, dest: str, write: bool) > result\
     }
 }
 
-// installAndVerifyHooks leaves optional plugins to explicit verification.
+// Choose providers before asking for plans. Planning the optional mod would
+// reject an existing marketplace setting even when installing only guards.
+export final DEFAULT_HARNESSES = ["claude-code", "codex", "cursor", "opencode"];
+export final OPTIONAL_HARNESSES = ["claude-code-mod"];
+
+// OpenCode needs its guard plugin installed. Only hook guards can be verified here.
 export fun installAndVerifyHooks(opts: magus\CommandOptions) > result\Result::<bool> {
     try {
-        _ = magus\harness.install(opts);
-        foreach (plan in magus\describe.harness(opts: opts)) {
-            if (plan.guard == "hooks") {
-                _ = magus\harness.verify(plan.id, opts: opts);
+        foreach (id in DEFAULT_HARNESSES) {
+            _ = magus\cmd("agent", args: ["harness", "install", "--id", id], opts: opts);
+            if (magus\describe.harness(id, opts: opts)[0].guard == "hooks") {
+                _ = magus\harness.verify(id, opts: opts);
             }
         }
         return result\ok::<bool>(true);
@@ -94,6 +99,15 @@ test "a drifted plan names each file and its merge command" {
     assert\isTrue(got.failure.indexOf("cursor") == null, message: "a current host is not named");
     assert\isTrue(got.merges.indexOf("magus describe harness claude-code -o json | magus buzz -e '...'") != null,
         message: "carries the merge command whole");
+}
+
+test "each wired provider has an explicit installation policy" {
+    final declared = DEFAULT_HARNESSES + OPTIONAL_HARNESSES;
+    final plans = magus\describe.harness();
+    assert\equal(plans.len(), want: declared.len(), message: "decide whether new providers should install by default");
+    foreach (plan in plans) {
+        assert\isTrue(declared.indexOf(plan.id) != null, message: "{plan.id} has no installation policy");
+    }
 }
 
 test "no plans is a failure" {

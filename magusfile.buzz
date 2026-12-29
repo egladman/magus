@@ -180,9 +180,6 @@ magus\project({
         "magus.yaml",
         "hack/docs/screenshot.mjs",
         ".agents/loops/*.md",
-        // The repository's Claude Code plugin marketplace; it lists the mod in
-        // docs/guides/integrations/agents/claude-code/mod.
-        ".claude-plugin/marketplace.json",
         // No spell claims these, so a refresh would not invalidate the tests that read them.
         "internal/render/testdata/hosts/**/*.json",
         // Per directory, not **/testdata/**: some testdata files are generate outputs.
@@ -3501,7 +3498,10 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["magusfile.buzz", "magusfiles/build/harness.buzz", "libs/spell/*/harness/**/*.buzz", "libs/spell/claude-code/mod/*.buzz",
                     ".claude/settings.json", ".cursor/hooks.json", ".codex/hooks.json",
                     ".codex/rules/*.rules", "opencode.json"]);
-    final plans = magus\describe.harness();
+    final plans = mut [<magus\HarnessInstallation>];
+    foreach (id in hostconfig\DEFAULT_HARNESSES) {
+        plans.append(magus\describe.harness(id)[0]);
+    }
     final report = hostconfig\stale(plans);
     if (report.failure != "") {
         magus\log.info(report.merges);
@@ -3509,8 +3509,7 @@ export fun harness_drift(ctx: magus\Context, args: [str]) > void !> any {
     }
 }
 
-// Installs every wired harness's host files into the checkout. A clean checkout, such as
-// the queue gate's, has none, and the tests read them.
+// A clean checkout needs the guard harnesses for tests. The Claude Code mod is opt-in.
 export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
     ctx.writesFiles([
         ".claude/magus/tools/*", ".codex/magus/tools/*",
