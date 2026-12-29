@@ -37,16 +37,17 @@ type TermCandidate struct {
 }
 
 // Glossary is an immutable snapshot safe for concurrent review.
+// The zero value is an empty glossary.
 type Glossary struct {
 	terms map[string]*TermCandidate
 }
 
 // Candidates returns the evidence in spelling order. The caller owns
 // the result and all its slices.
-func (t *Glossary) Candidates() []TermCandidate {
-	out := make([]TermCandidate, 0, len(t.terms))
-	for _, key := range slices.Sorted(maps.Keys(t.terms)) {
-		c := *t.terms[key]
+func (g Glossary) Candidates() []TermCandidate {
+	out := make([]TermCandidate, 0, len(g.terms))
+	for _, key := range slices.Sorted(maps.Keys(g.terms)) {
+		c := *g.terms[key]
 		c.Documents = slices.Clone(c.Documents)
 		c.Headings = slices.Clone(c.Headings)
 		c.Symbols = slices.Clone(c.Symbols)
@@ -69,11 +70,11 @@ type TermMatch struct {
 
 // Review reports findings whose entire match is a candidate. Index is
 // zero-based. Even a glossary substitution keeps its decision.
-func (t *Glossary) Review(findings []Finding) []TermMatch {
+func (g Glossary) Review(findings []Finding) []TermMatch {
 	matches := []TermMatch{}
 
 	for i, f := range findings {
-		if c := t.terms[f.Match]; c != nil {
+		if c := g.terms[f.Match]; c != nil {
 			matches = append(matches, TermMatch{i, f.Rule, c.Term, c.Ambiguous || len(c.Variants) > 0})
 		}
 	}
@@ -94,10 +95,10 @@ func authored(source string) bool {
 	return source != "" && !path.IsAbs(source)
 }
 
-// BuildGlossary reads only the supplied evidence. One definition or
+// NewGlossary returns a snapshot of the supplied evidence. One definition or
 // corroborating identifier suffices. Otherwise a candidate needs distinct
 // passages in two documents, or three for a plain single word.
-func BuildGlossary(src GlossarySources) *Glossary {
+func NewGlossary(src GlossarySources) Glossary {
 	terms := make(map[string]*TermCandidate)
 	seen := make(map[string]bool)
 
@@ -124,7 +125,7 @@ func BuildGlossary(src GlossarySources) *Glossary {
 
 	selectTerms(terms)
 
-	return &Glossary{terms: terms}
+	return Glossary{terms: terms}
 }
 
 func appendSource(paths []string, file string) []string {

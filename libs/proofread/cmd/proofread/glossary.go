@@ -63,7 +63,7 @@ func runGlossary(stdin io.Reader, stdout, stderr io.Writer) int {
 		return failure(stderr, err)
 	}
 
-	terms := proofread.BuildGlossary(in.GlossarySources)
+	terms := proofread.NewGlossary(in.GlossarySources)
 	found := proofread.JudgeText(*in.Text, kind, opts...)
 	report := termReport{
 		SymbolsAvailable: in.Symbols != nil,
