@@ -273,6 +273,27 @@ func buzzListBlock(t *testing.T, name string) string {
 	return m[1]
 }
 
+// A module split removes its packages from the root go list ./... selection.
+// Catch a stale prefix before every race shard starts.
+func TestRaceUnitPrefixesStayInRootModule(t *testing.T) {
+	body, err := os.ReadFile("magusfile.buzz")
+	require.NoError(t, err)
+	_, units, ok := strings.Cut(string(body), "final RACE_UNITS = {")
+	require.True(t, ok)
+	units, _, ok = strings.Cut(units, "};")
+	require.True(t, ok)
+	lists := regexp.MustCompile(`(?s)\[(.*?)\]`).FindAllStringSubmatch(units, -1)
+	require.NotEmpty(t, lists)
+	for _, list := range lists {
+		for _, prefix := range quotedString.FindAllStringSubmatch(list[1], -1) {
+			require.True(t, filepath.IsLocal(prefix[1]), "invalid race prefix %q", prefix[1])
+			for dir := prefix[1]; dir != "."; dir = filepath.Dir(dir) {
+				assert.NoFileExists(t, filepath.Join(dir, "go.mod"), "RACE_UNITS claims %s outside the root module", prefix[1])
+			}
+		}
+	}
+}
+
 // TestDocsCheckReadsTheSameDetectionVariables keeps the docs half of the
 // environment-sniffing rule reading the variables this file's half reads.
 func TestDocsCheckReadsTheSameDetectionVariables(t *testing.T) {

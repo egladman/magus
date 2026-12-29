@@ -3107,7 +3107,7 @@ final RACE_UNITS = {
     "guard": ["internal/guard", "internal/agent", "internal/handler", "internal/jobs", "internal/queue"],
     "server": ["internal/server", "internal/graph", "internal/cache", "internal/doctor", "internal/dry",
         "internal/service", "internal/sessions", "internal/spell", "libs"],
-    "interp": ["internal/interp", "internal/workspace", "cmd", "std", "vcs", "types"],
+    "interp": ["internal/interp", "internal/workspace", "cmd", "std", "vcs"],
     "rest": [<str>],
 };
 
