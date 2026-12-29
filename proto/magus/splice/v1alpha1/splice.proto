@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+// Package magus.splice.v1alpha1 describes proposed text changes.
+// Producers can emit ProtoJSON using the original proto field names.
+package magus.splice.v1alpha1;
+
+// Fix proposes one indivisible change. A consumer must validate every edit
+// against the original files before applying any of them. A proposal grants
+// no permission to write.
+message Fix {
+  // The contract version must be "magus.splice/v1alpha1".
+  string api_version = 1;
+  // At least one edit is required.
+  repeated TextEdit edits = 2;
+}
+
+// TextEdit replaces the original bytes in the half-open range [start, end).
+// Both text fields must be present. At least one must be nonempty.
+message TextEdit {
+  // Workspace-relative path with slash separators.
+  string path = 1;
+  // "sha256:" followed by the lowercase hexadecimal SHA-256 digest of the
+  // entire original file, including any trailing newline.
+  string digest = 2;
+  // First position of the range, inclusive.
+  Position start = 3;
+  // Position immediately after the range, exclusive.
+  Position end = 4;
+  // Exact text in the range. For insertion, use "" and equal positions.
+  optional string expected = 5;
+  // New text for the range. For deletion, use "".
+  optional string replacement = 6;
+}
+
+// Position locates a UTF-8 byte boundary in the original file.
+message Position {
+  // One-based line number. Only LF starts a new line.
+  uint32 line = 1;
+  // One-based byte column within the line, counting UTF-8 bytes.
+  uint32 column = 2;
+}
