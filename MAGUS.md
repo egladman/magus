@@ -25,6 +25,7 @@ Start with [Projects](#projects) to find your directory and its key targets.
 - Project: libs/ssg
 - Project: libs/train
 - Project: testdata/latex/onepage
+- Project: types
 
 ## Route by question
 
@@ -65,7 +66,7 @@ magus graph export -o json  # the whole graph
 | project    | `magus query kind=project`    | `magus`, `docs`, `libs/gopherbuzz`                                                                                                                                               |
 | target     | `magus query kind=target`     | `conventions`, `lint`, `catalog-docs-generate`                                                                                                                                   |
 | spell      | `magus query kind=spell`      | `go`, `typescript`, `json`                                                                                                                                                       |
-| op         | `magus query kind=op`         | `go-test`, `go-build`, `go-run`                                                                                                                                                  |
+| op         | `magus query kind=op`         | `go-test`, `go-build`, `go-mod-tidy`                                                                                                                                             |
 | tool       | `magus query kind=tool`       |                                                                                                                                                                                  |
 | charm      | `magus query kind=charm`      | `rw`, `cd`, `integration`                                                                                                                                                        |
 | module     | `magus query kind=module`     | `archive`, `base64`, `buzz`                                                                                                                                                      |
@@ -119,6 +120,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | [libs/xdg](libs/xdg/MAGUS.md)                                               |       8 | `magus query project=libs/xdg`                        | `lint`, `golangci-lint`, `format`                       |
 | [proto](proto/MAGUS.md)                                                     |       6 | `magus query project=proto`                           | `lint`, `generate`, `format`                            |
 | testdata/latex/onepage                                                      |       4 | `magus query project=testdata/latex/onepage`          | `lint`, `build`, `format`                               |
+| types                                                                       |       5 | `magus query project=types`                           | `lint`, `test`, `generate`                              |
 
 ## Project: magus
 
@@ -302,3 +304,13 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `ci`     | Formats, then builds the PDF. |
 | `build`  |                               |
 | `format` |                               |
+
+## Project: types
+
+| Target     | What it does |
+| ---------- | ------------ |
+| `test`     |              |
+| `lint`     |              |
+| `ci`       |              |
+| `tidy`     |              |
+| `generate` |              |

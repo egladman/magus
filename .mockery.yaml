@@ -12,8 +12,8 @@
 #  - A mock only the interface's own package uses lands beside it in mocks_test.go, in
 #    that package: mockery's own default. It never imports the package, so the package's
 #    tests can use it without an import cycle, it never ships in a build, and an
-#    unexported interface needs no exported mock name. types does both for the two
-#    interfaces its own tests mock.
+#    unexported interface needs no exported mock name. types/.mockery.yaml owns the two
+#    mocks used by tests in the types package.
 #
 # Two reasons an interface belongs on this list:
 #
@@ -47,12 +47,6 @@ packages:
       dir: internal/gen/typestest
     interfaces:
       Observer:
-        configs:
-          - {}
-          - &own-package
-            dir: "{{.InterfaceDir}}"
-            pkgname: "{{.SrcPackageName}}"
-            filename: mocks_test.go
       VCSDriver:
       CacheBackend:
       MergeDriverInstaller:
@@ -67,9 +61,6 @@ packages:
       RevisionExporter:
       MergeStarter:
       DepGraphRepository:
-        configs:
-          - {}
-          - *own-package
       WorkspaceReader:
       TargetExpander:
       AffectedComputer:
@@ -99,7 +90,10 @@ packages:
       Runner:
   # Internal, used only by the package's own tests.
   github.com/egladman/magus/internal/dry:
-    config: *own-package
+    config: &own-package
+      dir: "{{.InterfaceDir}}"
+      pkgname: "{{.SrcPackageName}}"
+      filename: mocks_test.go
     interfaces:
       SpellCatalog:
   github.com/egladman/magus/internal/sandbox:

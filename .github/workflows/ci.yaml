@@ -1167,6 +1167,7 @@ jobs:
           path: |
             .magus/coverage*.out
             libs/*/coverage.out
+            types/coverage.out
             coverage/buzz/coverage.txt
             console/coverage.txt
           include-hidden-files: true
