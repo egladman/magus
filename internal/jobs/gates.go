@@ -209,11 +209,29 @@ type ownedGate struct {
 	files []string
 }
 
+// splitTargetSources keeps explicit imports separate from local globs.
+// Rooting the globs alone loses which project each input names.
+func splitTargetSources(p *types.Project, target string) (local, imports []types.Glob, declared bool) {
+	sources, declared := targetSources(p, target)
+	if !declared {
+		return sources, nil, false
+	}
+	local = sources[:0]
+	for i, ref := range p.TargetInputs[target] {
+		if ref.Project != "" && ref.Project != p.Path {
+			imports = append(imports, sources[i])
+		} else {
+			local = append(local, sources[i])
+		}
+	}
+	return local, imports, true
+}
+
 // byOwningProject splits the files v reads by the project gating each.
 // A project whose own target reads a file gates it.
-// v keeps a gate as well when it spells the path out ([spellsOutPath]).
+// v keeps a gate as well when it imports the file or spells out its path.
 func byOwningProject(projects []*types.Project, v types.ChainVisit, written []string) []ownedGate {
-	sources, _ := targetSources(v.Project, v.Target)
+	sources, imports, _ := splitTargetSources(v.Project, v.Target)
 	var out []ownedGate
 	add := func(gate types.ChainVisit, file string) {
 		i := slices.IndexFunc(out, func(o ownedGate) bool { return o.visit.Project == gate.Project })
@@ -224,7 +242,8 @@ func byOwningProject(projects []*types.Project, v types.ChainVisit, written []st
 		out[i].files = append(out[i].files, file)
 	}
 	for _, file := range written {
-		if !slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(file) }) {
+		imported := slices.ContainsFunc(imports, func(g types.Glob) bool { return g.Match(file) })
+		if !imported && !slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(file) }) {
 			continue
 		}
 		owner := owningProject(projects, file)
@@ -235,7 +254,7 @@ func byOwningProject(projects []*types.Project, v types.ChainVisit, written []st
 		gate := v
 		gate.Project = owner
 		add(gate, file)
-		if spellsOutPath(v.Project, sources, file) {
+		if imported || spellsOutPath(v.Project, sources, file) {
 			add(v, file)
 		}
 	}

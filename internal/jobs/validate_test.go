@@ -906,6 +906,18 @@ func docsLintingPages() []*types.Project {
 	}
 }
 
+func (s *lintPostconditionArgsSuite) TestAnImportFromAShorterSiblingKeepsTheConsumerCheck() {
+	consumer := lintProject("longapplication", "**/*.md **/*.ts", "*.ts")
+	consumer.TargetInputs[lintTarget] = append(consumer.TargetInputs[lintTarget], types.InputRef{Project: "kit", Glob: "*.go"})
+	projects := []*types.Project{lintProject(".", "**/*.txt"), consumer, lintProject("kit", "**/*.go")}
+
+	args, _ := s.nested(projects, "longapplication/README.md", "kit/a.go")
+
+	s.Contains(args, "longapplication")
+	s.Empty(args["longapplication"])
+	s.Equal([]string{"a.go"}, args["kit"])
+}
+
 func (s *lintPostconditionArgsSuite) TestAnImportedInputRequiresTheCheckWithoutBecomingAnOperand() {
 	root := lintProject(".", "**/*.go", "**/*.go")
 	root.TargetInputs[lintTarget] = append(root.TargetInputs[lintTarget], types.InputRef{Project: "kit", Glob: "*.go"})

@@ -687,22 +687,11 @@ func newLintReader(ws Workspace, project string) lintReader {
 	if i < 0 {
 		return lintReader{path: project, unknown: fmt.Sprintf("the workspace has no project %q", project)}
 	}
-	globs, declared := targetSources(projects[i], lintTarget)
-	if len(globs) == 0 {
+	globs, imports, declared := splitTargetSources(projects[i], lintTarget)
+	if len(globs) == 0 && len(imports) == 0 {
 		return lintReader{path: project, unknown: fmt.Sprintf("its lint declares no inputs and project %s no sources", project)}
 	}
-	r := lintReader{path: project, project: projects[i], projects: projects, globs: globs, declared: declared}
-	if declared {
-		r.globs = globs[:0]
-		for j, ref := range r.project.TargetInputs[lintTarget] {
-			if ref.Project != "" && ref.Project != project {
-				r.imports = append(r.imports, globs[j])
-			} else {
-				r.globs = append(r.globs, globs[j])
-			}
-		}
-	}
-	return r
+	return lintReader{path: project, project: projects[i], projects: projects, globs: globs, declared: declared, imports: imports}
 }
 
 func (r lintReader) importsFile(file string) bool {
