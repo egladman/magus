@@ -1,5 +1,7 @@
 namespace finding;
 
+import "fix" as fix;
+
 // finding is what an analyzer reports and how the runner prints it.
 
 // Finding is one thing an analyzer reports. The runner sets analyzer, and sets fix
@@ -15,6 +17,7 @@ export object Finding {
     message: str = "",
     fix: str = "",
     url: str = "",
+    suggestion: fix\Fix? = null,
 }
 
 // render is f as two or more lines: `path:line:col: message [analyzer]`, then the

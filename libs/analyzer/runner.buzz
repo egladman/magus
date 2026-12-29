@@ -364,7 +364,7 @@ export fun stamped(a: analyzer\Analyzer, f: finding\Finding) > finding\Finding {
             fix = "Set the analyzer's fix, or the finding's, to what to change." };
     }
     return finding\Finding{ analyzer = a.name, path = f.path, line = f.line, col = f.col, item = f.item,
-        message = f.message, fix = fix, url = f.url };
+        message = f.message, fix = fix, url = f.url, suggestion = f.suggestion };
 }
 
 // run applies each of analyzers to the files of tree its globs match and returns every
