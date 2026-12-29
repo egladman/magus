@@ -1,6 +1,7 @@
 package proofread
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,14 +26,19 @@ func wordRun(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)
 // sentences is n words in sentences of ten, so only a budget on the whole
 // paragraph can fire.
 func sentences(n int) string {
-	return strings.TrimSpace(strings.Repeat("word word word word word word word word word word. ", n/10))
+	lines := make([]string, n/10)
+	for i := range lines {
+		lines[i] = "word word word word word word word word word " + strconv.Itoa(i+1) + "."
+	}
+
+	return strings.Join(lines, " ")
 }
 
 func TestCommentBlockReportsAParagraphOverTheWordBudget(t *testing.T) {
 	cases := []judgeCase{
 		{
 			name: "a block over 250 words",
-			doc:  strings.Repeat("The cache keys a run on what it reads, so an undeclared input replays a stale verdict.\n", 17),
+			doc:  sentences(260),
 			want: []Finding{blockFinding},
 		},
 		{name: "a short block", doc: "The cache keys a run on what it reads. A miss reruns it.\n"},

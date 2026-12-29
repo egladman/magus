@@ -44,6 +44,9 @@ var weights = map[Rule]float64{
 // them a weight; a decisions table still sets any rule it names. Each entry
 // gives its latest round's correct firings over all labeled.
 var unmeasured = map[Rule]bool{
+	RuleFocus:                     true, // no labeled firing yet
+	RuleDigression:                true, // no labeled firing yet
+	RuleProcedure:                 true, // no labeled firing yet
 	RuleSecondPerson:              true, // round 5: no fresh firing
 	RuleChangelogHeading:          true, // round 4: no fresh firing
 	RuleIngTail:                   true, // round 4: 3/17

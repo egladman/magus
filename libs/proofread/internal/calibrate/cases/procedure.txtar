@@ -1,0 +1,13 @@
+Constructed standalone steps for baking and deploying a service.
+-- hit/guide --
+Bake for 30.
+Add a little water.
+Wait until ready.
+Restart it.
+Monitor the rollout for a while.
+-- pass/guide --
+Bake for 30 minutes.
+Add water one tablespoon at a time until the dough holds together.
+Retry once.
+Drain the worker. Restart it.
+Monitor the rollout until all replicas report healthy.

@@ -123,7 +123,7 @@ const (
 // file keeps its own rules' texts beside their checks.
 var ruleTexts = mergeTexts(coreTexts, cssTexts, codeCommentTexts, markupTexts, commitTexts, helpTexts, issueTexts, densityTexts, reviewTexts, reviewKindTexts, suppressTexts,
 	agentReplyTexts, toolTexts, listTexts, voiceTexts, uniformTexts, compactTexts, skillTexts, gradeTexts, triadTexts, nextTexts,
-	roundaboutTexts, sentenceCapTexts, parenthesesTexts)
+	roundaboutTexts, sentenceCapTexts, parenthesesTexts, focusTexts)
 
 func mergeTexts(tables ...map[Rule]ruleText) map[Rule]ruleText {
 	out := map[Rule]ruleText{}
@@ -289,8 +289,11 @@ var coreTexts = map[Rule]ruleText{
 	RuleClaim: {
 		code:      "PRF3001",
 		dimension: DimensionEvidence,
-		catches:   "a measurement, a comparison or a completion with no evidence in its sentence or bullet",
-		why: "A claim a reader cannot check reads as boasting or as a guess. Evidence is a code span naming " +
+		catches:   "an uncited result, a guarantee drawn from a sample or a direction at odds with its figures",
+		why: "Evidence belongs in the same sentence or list item. A bounded trial can support a narrower " +
+			"claim than the conclusion it introduces. A change described as rising or falling must agree " +
+			"with the stated values in the same unit. The check reads the wording only. " +
+			"Evidence is a code span naming " +
 			"a test or command, a link, an issue or commit, or an output ref. It advises: over the last 200 " +
 			"merged pull requests it fired in 21, and about half of those state a setting (\"a 300s " +
 			"bound\") rather than measure. A sentence that states a limit (\"Not measured on Linux\") is " +

@@ -37,6 +37,13 @@ You get `candidates.jsonl`, one proofread finding per line, and `labels-template
 - Most findings in the `agent-reply` kind quote the agent's own earlier work to a person who watched it happen. Do not excuse a finding because the person could have seen the work; excuse it only where the rule's entry says so.
 - Redaction: anything that looked like an email, token or key was replaced with `[REDACTED]`. If the replacement sits inside the match and decides the call, answer UNSURE.
 
+## Local evidence
+
+- For `focus`, compare the marked sentence with its earlier counterpart in the same paragraph or item. A different value, direction, condition, exception or reason makes a repetition finding wrong.
+- For `digression`, name the interruption and what resumes after it. A useful example or consequence belongs in the sequence.
+- For `procedure`, name the missing unit, object or observable stopping point. Read surrounding steps for a clear referent. A short instruction can be complete.
+- For `claim`, check for evidence within the same sentence or list item. For a scope finding, identify both the sample and the broader conclusion. For a direction finding, check both figures, their units and the verb connecting them. Leave the truth of the underlying result open.
+
 ## Agreement
 
 - A rule's labels agree when the two sheets disagree on at most n/10 of its n firings (4 of 40, 2 of 20), or when Krippendorff's alpha (nominal) over the two sheets is at least 0.80.

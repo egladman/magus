@@ -17,6 +17,81 @@ The [user guide](https://eli.gladman.cc/magus/guides/proofread/) covers
 installation, hooks, custom kinds, and rule settings. Use
 `proofread explain <rule>` to see why a rule fired.
 
+## Check a runbook
+
+Save this policy as `decisions.json` and run
+`proofread runbook --decisions decisions.json runbook.md`.
+
+```json
+{
+  "kinds": {
+    "runbook": {
+      "reader": {"format": "markdown"},
+      "rules": {"focus": "advise", "digression": "advise", "procedure": "advise", "claim": "advise"}
+    }
+  }
+}
+```
+
+The first three checks start off on built-in kinds. Set each decision separately.
+The [guide](https://eli.gladman.cc/magus/guides/proofread/) gives examples.
+
+## Compare two short drafts in Go
+
+Fit one model per question and setting. The standalone library collects
+no history and leaves CLI grades unchanged. Keep models outside the repo.
+
+```go
+// Import "github.com/egladman/magus/libs/proofread".
+// Supply selected []proofread.VoiceLabel for one question and setting.
+model, err := proofread.FitVoicePairs(labels, 1, 0.7)
+if err != nil {
+    return err
+}
+pair := proofread.VoicePair{
+    Locale: "en", Setting: "chat",
+    A: "Check the door.", B: "Please check the door.",
+}
+result, err := model.Compare(pair, "more")
+if err != nil {
+    return err
+}
+if result.SuggestB {
+    fmt.Println(pair.B)
+}
+```
+
+[See the working example](personal_example_test.go) with synthetic labels.
+
+| Ask | Set `Source` to | Choose one question |
+| --- | --- | --- |
+| The author | `author` | `preference` |
+| An independent reader | `reader` | `warmth`, `excitement`, `directness` or `blame` |
+
+Use English and separate chat, review and checklist labels. Verify each
+source. Record `A`, `B`, `tie` for both or neither, or `unsure` for missing
+context. Scoring requires six decisive pairs with observed differences.
+This minimum alone says nothing about accuracy. Freeze the fit with
+`encoding/json`. It stores versioned coefficients and counts without drafts.
+
+Here the squared penalty is 1. Advice needs probability 0.7 in the requested
+direction. Choose `more`, `less`, `score` for estimates alone or `off`.
+`ProbabilityA` estimates the chance of choosing A given a decisive choice.
+A missing score means the model abstained. Inspect `Cues` for byte ranges
+and signed log odds. The intent check allows narrow request and punctuation
+edits. Review suggestions for changes of emphasis.
+
+- `DraftRequest("check the door", "noon", "")` starts an editable line.
+  An empty action shows a blank. Keep conditions in the request.
+- `PredictAsides` estimates a count over a future batch. Manually label
+  optional asides `plain` or `parentheses`. Mark code, citations and required
+  conditions `exclude`. Any `unsure` or fewer than ten opportunities
+  withholds the range.
+- `EvaluateVoicePairs` tests later conversations held out in full. Compare
+  unwanted advice and changes of meaning with silence and a fixed phrase
+  list. Check coverage, agreement, Brier score and choices by probability
+  band. Evaluate short replies separately.
+
 ## Findings
 
 The CLI writes a JSON array to standard output. An empty array means the

@@ -1,6 +1,7 @@
 package proofread
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -74,13 +75,31 @@ func protectedSpans(source []string) []Protected {
 // whole: cutting those words would drop a specific the author wrote. Other
 // dimensions ask for evidence, markup or structure, which keep the words.
 func protect(out []Finding, spans []Protected) []Finding {
+	if len(out) == 0 || len(spans) == 0 {
+		return out
+	}
+
+	position := func(a, b Protected) int {
+		if a.Line != b.Line {
+			return cmp.Compare(a.Line, b.Line)
+		}
+
+		return cmp.Compare(a.Column, b.Column)
+	}
+
+	slices.SortFunc(spans, position)
 	for i, f := range out {
 		if f.Column == 0 || ruleTexts[f.Rule].dimension != DimensionEconomy {
 			continue
 		}
 
-		for _, s := range spans {
-			if s.Line == f.Line && f.Column <= s.Column && s.EndColumn <= f.EndColumn {
+		start, _ := slices.BinarySearchFunc(spans, Protected{Line: f.Line, Column: f.Column}, position)
+		for _, s := range spans[start:] {
+			if s.Line > f.EndLine || (s.Line == f.EndLine && s.Column >= f.EndColumn) {
+				break
+			}
+
+			if s.Line < f.EndLine || s.EndColumn <= f.EndColumn {
 				out[i].Protected = append(out[i].Protected, s)
 			}
 		}
