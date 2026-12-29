@@ -693,13 +693,11 @@ func TestGateTagsEveryOutputLineWithTheCommitAndWhatItHolds(t *testing.T) {
 func TestGateStreamsBeforeExitAndKeepsTheFaultTail(t *testing.T) {
 	dir := t.TempDir()
 	log := &gateHandshake{path: filepath.Join(dir, "seen")}
-	hooks := NewHookLog(log)
-	hooks.Stream = true
 	cmd := script(`printf 'ready\nout'
 		while ! test -f seen; do sleep 0.01; done
 		printf 'No space left on device' >&2
 		exit 3`)
-	g := CommandGate(cmd, HookEnv{CriticalFree: math.MaxInt64}, hooks)
+	g := SingleCommandGate(cmd, HookEnv{CriticalFree: math.MaxInt64}, NewHookLog(log))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	res, err := g.Validate(ctx, boxed(t, types.Candidate{Commit: "s", Change: "7", Dir: dir}), hookUnits)

@@ -682,13 +682,23 @@ func notStarted(err error) bool {
 // [unjudgedError]. Each run's output reaches log in one piece once the run ends, so
 // parallel runs never interleave. Each line is tagged with the commit and its change.
 func CommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
-	return commandGate{cmd: cmd, env: env, log: log, saidBrokerOff: &sync.Once{}}
+	return commandGate{cmd: cmd, env: env, log: log.captured, saidBrokerOff: &sync.Once{}}
+}
+
+// SingleCommandGate runs a gate for one change. No other candidate can interleave
+// its output, so each pipe can publish complete lines as they arrive.
+func SingleCommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
+	return commandGate{cmd: cmd, env: env, log: log.prefixed, saidBrokerOff: &sync.Once{}}
+}
+
+func (l *HookLog) prefixed(prefix string) (io.WriteCloser, io.WriteCloser, error) {
+	return l.Prefixed(prefix), l.Prefixed(prefix), nil
 }
 
 type commandGate struct {
 	cmd           Command
 	env           HookEnv
-	log           *HookLog
+	log           func(string) (io.WriteCloser, io.WriteCloser, error)
 	saidBrokerOff *sync.Once
 }
 
@@ -700,20 +710,16 @@ func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units [
 	}
 	prefix := fmt.Sprintf("[%s %s] ", short(cand.Commit), of)
 	tail := &outputTail{max: gateTailBytes}
-	var stdout, stderr io.Writer
-	if g.log != nil && g.log.Stream {
-		// Each pipe drains concurrently and can end with an unfinished line.
-		out, diag := g.log.Prefixed(prefix), g.log.Prefixed(prefix)
-		defer func() { err = errors.Join(err, out.Close(), diag.Close()) }()
-		stdout, stderr = io.MultiWriter(tail, out), io.MultiWriter(tail, diag)
-	} else {
-		out, captureErr := g.log.Captured(prefix)
-		if captureErr != nil {
-			return types.GateResult{}, captureErr
-		}
-		defer func() { err = errors.Join(err, out.Close()) }()
-		stdout = io.MultiWriter(tail, out)
-		stderr = stdout
+	out, diag, err := g.log(prefix)
+	if err != nil {
+		return types.GateResult{}, err
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
+	stdout := io.MultiWriter(tail, out)
+	stderr := stdout
+	if diag != nil {
+		defer func() { err = errors.Join(err, diag.Close()) }()
+		stderr = io.MultiWriter(tail, diag)
 	}
 	argv, err := g.env.gate(ctx, g.cmd, units, "", cand, stdout, stderr)
 	var failed changeFailure
@@ -1015,9 +1021,6 @@ func (f commandFacts) AllUnits(ctx context.Context) ([]string, error) {
 // HookLog interleaves the output of concurrent hooks a whole line at a time, each line
 // tagged with its hook's prefix. A nil *HookLog discards.
 type HookLog struct {
-	// Stream prints gate lines as they arrive instead of grouping by candidate.
-	Stream bool
-
 	mu sync.Mutex
 	w  io.Writer
 }
@@ -1034,20 +1037,17 @@ func (l *HookLog) Prefixed(prefix string) io.WriteCloser {
 	return &prefixed{log: l, prefix: prefix}
 }
 
-// Captured returns a writer holding everything written to it until Close, which writes
-// it to the log in one piece, each line tagged with prefix. Hooks running side by side
-// each capture this way, so one candidate's output never interleaves another's. The
-// capture spools to a file under the temporary directory, since a gate's output can
-// outgrow memory.
-func (l *HookLog) Captured(prefix string) (io.WriteCloser, error) {
+// captured returns one spool for both pipes. Close publishes a candidate's output
+// in one piece. A gate's output can outgrow memory, so it spools to disk.
+func (l *HookLog) captured(prefix string) (io.WriteCloser, io.WriteCloser, error) {
 	if l == nil {
-		return nopCloser{io.Discard}, nil
+		return nopCloser{io.Discard}, nil, nil
 	}
 	f, err := os.CreateTemp("", "mergequeue-hook-*.log")
 	if err != nil {
-		return nil, fmt.Errorf("spool hook output: %w", err)
+		return nil, nil, fmt.Errorf("spool hook output: %w", err)
 	}
-	return &captured{log: l, prefix: prefix, f: f}, nil
+	return &captured{log: l, prefix: prefix, f: f}, nil, nil
 }
 
 type captured struct {
