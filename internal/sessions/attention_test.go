@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/egladman/magus/libs/codec/json"
 	"github.com/egladman/magus/libs/safetyscissors/job"
@@ -234,6 +235,24 @@ func (s *AttentionSuite) TestAttentionReopensAfterADispose() {
 		Answer:     &types.AttentionAnswer{Text: "answered", Time: 200},
 	}, all[0], "raising it again must not hide the answer it was given")
 	assert.False(t, all[1].Closed())
+}
+
+func (s *AttentionSuite) TestDisposeReplaysAfterOpenInTheSameMillisecond() {
+	dir := s.T().TempDir()
+	synctest.Test(s.T(), func(t *testing.T) {
+		id, _, err := OpenRequest(t.Context(), dir, "sess-1", blocked("needs a decision"), session.InvocationStart{})
+		require.NoError(t, err)
+		_, err = DisposeRequest(t.Context(), dir, id, "approved", session.InvocationStart{})
+		require.NoError(t, err)
+
+		fold, err := session.ReadAll(t.Context(), dir)
+		require.NoError(t, err)
+		all := Attention(fold)
+		require.Len(t, all, 1)
+		assert.True(t, all[0].Disposed)
+		assert.Equal(t, all[0].OpenedMs, all[0].DisposedMs)
+		assert.Empty(t, AttentionQueue(fold))
+	})
 }
 
 func (s *AttentionSuite) TestDisposeRequestAnswersTheNewestRaising() {

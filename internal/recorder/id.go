@@ -42,7 +42,13 @@ var invSeq atomic.Uint64
 // NewInvocationID mints an id unique within this process: "inv", a
 // millisecond stamp and a counter. It satisfies journal.ValidInvocationID.
 func NewInvocationID() string {
-	return fmt.Sprintf("inv%s%s", strconv.FormatInt(time.Now().UnixMilli(), 36), strconv.FormatUint(invSeq.Add(1), 36))
+	return invocationID(time.Now().UnixMilli(), invSeq.Add(1))
+}
+
+func invocationID(ms int64, seq uint64) string {
+	// Session replay breaks timestamp ties by id. Pad the counter to the
+	// full base36 width of a uint64 so z sorts before 10 at every rollover.
+	return fmt.Sprintf("inv%s%013s", strconv.FormatInt(ms, 36), strconv.FormatUint(seq, 36))
 }
 
 // invPattern is the shape NewInvocationID mints. A pasted id routes to the
