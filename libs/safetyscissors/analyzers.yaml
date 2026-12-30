@@ -71,7 +71,7 @@ proofread:
     session/lock.go: {code-comment-budget: 2, code-comment-sentence: 2}
     session/rotate.go: {code-comment-budget: 5, code-comment-sentence: 4}
     session/rotate_test.go: {code-comment-sentence: 3, comment-history: 2}
-    session/session.go: {code-comment-budget: 14, code-comment-sentence: 22, comment-caps: 1}
+    session/session.go: {code-comment-budget: 12, code-comment-sentence: 20, comment-caps: 1}
     session/session_test.go: {code-comment-sentence: 6, comment-caps: 5}
     step/step.go: {code-comment-budget: 1}
     tier/assignment.go: {code-comment-sentence: 1}

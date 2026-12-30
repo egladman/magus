@@ -7,4 +7,4 @@ proofread:
   # which lint/code-comments-follow-proofread-rules.buzz holds it to. A
   # count may only fall.
   baseline:
-    magusfile.buzz: {code-comment-budget: 1, doc-path: 1}
+    magusfile.buzz: {doc-path: 1}
