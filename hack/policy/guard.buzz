@@ -623,11 +623,53 @@ fun errorText(e: any) > str {
     return "{e}";
 }
 
+// Only a project can decide which files to send. A path identifies the
+// boundary, but cannot show whether a change crosses it.
+fun analyzerAdvice(path: str, workspace: str, once: fun (key: str) > bool, prior: GuardVerdict) > GuardVerdict {
+    if (workspace == "" or prior.decision != magus\GuardDecision.defer) {
+        return prior;
+    }
+    final prefix = workspace + "/";
+    final rel = if (path.startsWith(prefix)) path.sub(prefix.len(), len: path.len() - prefix.len()) else path;
+    if (!rel.startsWith("libs/analyzer/") or rel.indexOf("/testdata/") != null or rel.indexOf("/fixtures/") != null
+        or rel.indexOf("/gen/") != null or rel.indexOf("/../") != null
+        or !(rel.endsWith(".buzz") or rel.endsWith(".go")) or rel.endsWith("_test.buzz") or rel.endsWith("_test.go") or !once("analyzer-boundary")) {
+        return magus\guard.defer();
+    }
+    return magus\guard.advise("Before editing {rel}, run `./magus query 'kind=docsection id=~docs/design/ consumer'`. "
+        + "Use `./magus explain libs/analyzer/runner.buzz` to find callers. Keep checkout paths and file selection in the caller, project settings in analyzers.yaml. "
+        + "Explicit directories must fail before check selection. Run `./magus buzz -t libs/analyzer/runner_test.buzz`.",
+        opts: {"rule": "analyzer-boundary"});
+}
+
+test "only reusable analyzer code prompts a boundary review" {
+    final first = fun (key: str) > bool => key == "analyzer-boundary";
+    foreach (path in ["libs/analyzer/runner.buzz", "/repo/libs/analyzer/policy.buzz", "libs/analyzer/embed.go", "libs/analyzer/check/rule.buzz"]) {
+        final v = analyzerAdvice(path, workspace: "/repo", once: first, prior: magus\guard.defer());
+        std\assert(v.decision == magus\GuardDecision.advise and v.rule == "analyzer-boundary", message: path);
+    }
+    foreach (path in ["libs/analyzer/runner_test.buzz", "libs/analyzer/testdata/a.buzz", "libs/analyzer/embed_test.go",
+        "libs/analyzer/gen/code.go", "libs/analyzer/fixtures/runner.buzz", "libs/analyzer/../other/runner.buzz",
+        "/other/libs/analyzer/runner.buzz", "libs/analyzers/runner.buzz", "lint/local.buzz"]) {
+        std\assert(analyzerAdvice(path, workspace: "/repo", once: first, prior: magus\guard.defer()).decision == magus\GuardDecision.defer, message: path);
+    }
+    final denied = magus\guard.deny("comment rejected");
+    final kept = analyzerAdvice("libs/analyzer/runner.buzz", workspace: "/repo", once: first, prior: denied);
+    std\assert(kept.decision == magus\GuardDecision.deny and kept.reason == denied.reason, message: "prior denial");
+    final again = fun (key: str) > bool => false;
+    std\assert(analyzerAdvice("libs/analyzer/runner.buzz", workspace: "/repo", once: again, prior: magus\guard.defer()).decision == magus\GuardDecision.defer, message: "repeat");
+}
+
 // judgeWrite is the write rule the root magusfile registers. It reads the file from disk
 // only when the write carries a comment, to tell the comments it adds from the ones it
 // keeps: an edit is applied to the file's text so a comment is graded beside the
 // declaration it documents.
 export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
+    final verdict = checkWrite(req);
+    return analyzerAdvice(req.path, workspace: req.workspace, once: fun (key: str) > bool => magus\guard.once(key), prior: verdict);
+}
+
+fun checkWrite(req: WriteRequest) > GuardVerdict !> any {
     if (req.workspace == "") {
         return magus\guard.defer();
     }

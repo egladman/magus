@@ -135,6 +135,13 @@ can load the workspace skills.
   Go under `internal/`, `cmd/`, `libs/` or `std/`, ask whether it holds in a repository
   that is not magus. If not, it goes in this repository's workspace or behind a
   declaration Go reads.
+- Before changing `libs/analyzer/`, run
+  `./magus query 'kind=docsection id=~docs/design/ consumer'` and trace callers with
+  `./magus explain libs/analyzer/runner.buzz`. Keep checkout paths and file selection
+  in the caller and project settings in its `analyzers.yaml`. Preserve the explicit
+  directory rejection with `./magus buzz -t libs/analyzer/runner_test.buzz`.
+  If focus blocks the [consumer principle](docs/design/principles/magus-is-its-own-first-consumer.md)
+  or [refusals](docs/design/refusals.md), ask the orchestrator to include `docs`.
 - A file in this repository's workspace sits by what reaches it. `magusfiles/` holds
   only what should re-run every target when edited. Guard policy goes in `guard/`, lint
   rules in `lint/`, shared modules beside their owner, run scripts in their skill's
