@@ -61,6 +61,59 @@ A change creating path holding template rendered for it. plan renders the templa
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "result";
+import "splice";
+import "std";
+
+object Case { name: str, fn: str, arg: str, want: str }
+
+// suiteFile loads one template per case, nests them in the suite template and
+// plans the file the suite becomes.
+fun suiteFile(dir: str, cases: [Case]) > result\Result::<splice\Change> {
+    final parts = mut [<splice\Template>];
+    foreach (c in cases) {
+        final values: {str: any} = {
+            "suite": "priceSuite", "test": "Test{c.name}", "pkg": "price",
+            "fn": c.fn, "arg": c.arg, "want": c.want,
+        };
+        final one = splice\template("{dir}/case.go.tmpl", values: values);
+        if (one.error -> err) { return result\Result::<splice\Change>{ error = err }; }
+        parts.append(one.value!);
+    }
+    final values: {str: any} = {
+        "testPkg": "price_test", "importPath": "example.com/shop/price",
+        "suite": "priceSuite", "entry": "TestPriceSuite",
+        "cases": splice\templateJoin(parts, sep: "\n"),
+    };
+    final whole = splice\template("{dir}/suite_test.go.tmpl", values: values);
+    if (whole.error -> err) { return result\Result::<splice\Change>{ error = err }; }
+    return result\Result::<splice\Change>{ value = splice\createFrom("price/price_suite_test.go", template: whole.value!) };
+}
+
+fun main(args: [str]) > void !> any {
+    final cases = [
+        Case{ name = "Round", fn = "Format", arg = "1.499", want = "1.50" },
+        Case{ name = "Zero", fn = "Format", arg = "0", want = "0.00" },
+    ];
+    final file = suiteFile("std/examples/splice", cases: cases);
+    if (file.error -> err) { throw err.message; }
+
+    // plan renders the template; diff refuses a plan that holds a refusal.
+    final plan = splice\plan([file.value!]);
+    final preview = splice\diff(plan);
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+
+    if (args.len() > 0 and args[0] == "apply") {
+        final done = splice\apply(plan);
+        if (done.error -> err) { throw err.message; }
+    }
+}
+```
+
 ### replace
 
 A change replacing old with new in path. opts is a ReplaceOptions: count is once (the default: old must occur exactly once) or every (at least once); syntax is literal (the default) or regex, where old is an RE2 pattern and new expands $1 and ${name}. With every, old inside an occurrence of new is not replaced, so `a -> ab` applies once.
@@ -103,6 +156,22 @@ A change replacing the one occurrence of old in path with template rendered for 
 | `template` | `map[string]any` |          |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final path = "std/examples/splice/render.buzz";
+    final replacement = splice\templateValue("Rounded", encoding: "raw");
+    final change = splice\replaceFrom(path, old: "Round", template: replacement);
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### replaceAcross
 
@@ -259,6 +328,20 @@ A template of static text, with no interpolation.
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final change = splice\createFrom("std/examples/splice/testdata/new/header.go", template: splice\templateText("package price\n"));
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
+
 ### templateValue
 
 A template of one interpolation, written with the named encoding. An int, a double or a bool is written in its string form, as !s writes it. expression names the interpolation in a refusal.
@@ -273,6 +356,21 @@ A template of one interpolation, written with the named encoding. An int, a doub
 
 **Returns:** map[string]any
 
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final name = splice\templateValue("Lint", encoding: "ident", expression: "name");
+    final change = splice\createFrom("std/examples/splice/testdata/new/name.go", template: splice\templateJoin([name, splice\templateText("\n")], sep: ""));
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
+
 ### templateJoin
 
 The templates in parts joined with sep between them. sep is static text, and sep "" is concatenation.
@@ -285,6 +383,21 @@ The templates in parts joined with sep between them. sep is static text, and sep
 | `sep`     | `string` |          |             |
 
 **Returns:** map[string]any
+
+**Example:**
+
+```buzz
+import "splice";
+import "std";
+
+fun main(args: [str]) > void !> any {
+    final names = splice\templateJoin([splice\templateText("Build"), splice\templateText("Test")], sep: ", ");
+    final change = splice\createFrom("std/examples/splice/testdata/new/names.txt", template: splice\templateJoin([names, splice\templateText("\n")], sep: ""));
+    final preview = splice\diff(splice\plan([change]));
+    if (preview.error -> err) { throw err.message; }
+    std\print(preview.value!);
+}
+```
 
 ### render
 

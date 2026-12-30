@@ -191,11 +191,10 @@ func methodSourceLink(meth std.Method) string {
 	return fmt.Sprintf(" - [source](%s)", docs.SourceURL(src))
 }
 
-// readExample reads a per-method example from std/examples/<module>/<method>.buzz
-// (resolved against repoRoot so tests and `go run` both find it). Returns "" if
-// the file is absent or unreadable, so a missing example just skips rendering.
-func readExample(module, method string) string {
-	p := filepath.Join(repoRoot, "std", "examples", module, method+".buzz")
+// readExample uses the declaration name (create_from) for the file.
+// The heading uses the callable Buzz name (createFrom).
+func readExample(module, declarationName string) string {
+	p := filepath.Join(repoRoot, "std", "examples", module, declarationName+".buzz")
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return ""

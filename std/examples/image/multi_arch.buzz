@@ -27,7 +27,7 @@ fun slug(p: image\Platform) > str {
     return "{p.os.value}-{p.architecture.value}";
 }
 
-// go build for p without cgo; see static-go.buzz.
+// go build for p without cgo; see static_go.buzz.
 fun goBuild(p: image\Platform) > result\Result::<bool> {
     final argv: mut [str] = mut [];
     try {

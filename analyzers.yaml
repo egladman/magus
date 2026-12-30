@@ -2177,11 +2177,11 @@ proofread:
     std/env_test.go: {code-comment-sentence: 4, comment-caps: 2, comment-history: 1}
     std/examples.go: {code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 2}
     std/examples/flags/parse.buzz: {code-comment-budget: 1}
-    std/examples/image/extend-base.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    std/examples/image/multi-arch.buzz: {comment-caps: 1}
-    std/examples/image/multi-stage.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 3, doc-path: 1}
-    std/examples/image/node-typescript.buzz: {comment-history: 1}
-    std/examples/image/static-go.buzz: {doc-path: 1}
+    std/examples/image/extend_base.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
+    std/examples/image/multi_arch.buzz: {comment-caps: 1}
+    std/examples/image/multi_stage.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 3, doc-path: 1}
+    std/examples/image/node_typescript.buzz: {comment-history: 1}
+    std/examples/image/static_go.buzz: {doc-path: 1}
     std/examples/term/notify.buzz: {comment-caps: 1}
     std/flags.go: {code-comment-budget: 3, code-comment-sentence: 5, comment-caps: 3}
     std/flags_test.go: {code-comment-sentence: 5, comment-caps: 3}
@@ -2419,7 +2419,7 @@ namewords:
     magusfiles/quality/run-golangci.buzz: [issuesAt, packagesOf, reportOf, runFor]
     probe_test.go: [ProbeMiseGlobalsSuite.keyAt]
     project/focus.go: [FocusAt]
-    std/examples/image/multi-arch.buzz: [assembleFor]
+    std/examples/image/multi_arch.buzz: [assembleFor]
     std/log.go: [LogAt]
     std/vcs.go: [resolveVCSAt, vcsAt]
     vcs/checkouts.go: [madeCheckoutAt]

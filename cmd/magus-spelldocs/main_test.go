@@ -142,6 +142,25 @@ func TestRenderSpellReportsTheDescriptor(t *testing.T) {
 	}
 }
 
+func TestSpellExamplePaths(t *testing.T) {
+	useRepositorySpells(t)
+	ops := make(map[string]string)
+	for name, d := range spell.Builtins() {
+		for op := range d.Ops {
+			path := filepath.Join(spellsDir, "examples", name, exampleFile(op))
+			require.NotContains(t, ops, path, "op %s shares a path with %s", op, ops[path])
+			ops[path] = op
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(spellsDir, "examples", "*", "*.buzz"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, path := range files {
+		require.Contains(t, ops, path)
+		assert.NotEmpty(t, readExample(filepath.Base(filepath.Dir(path)), ops[path]), "%s", path)
+	}
+}
+
 // TestExamplesAreMarkedRunnable pins the recorder marker: without it the block
 // is inert text, and the whole point of the example is that a reader can see the
 // plan a target would produce without the toolchain installed.
@@ -153,8 +172,10 @@ func TestExamplesAreMarkedRunnable(t *testing.T) {
 	body, err := renderSpell(d)
 	require.NoError(t, err)
 
-	require.NotEmpty(t, readExample("go", "go-build"), "this test is pinned to an op that ships an example")
-	assert.Contains(t, body, "### Example\n\n<!-- magus-run-recorder -->\n```buzz\n")
+	ex, err := os.ReadFile(filepath.Join(spellsDir, "examples", "go", "go_build.buzz"))
+	require.NoError(t, err)
+	assert.Contains(t, body, "## go-build\n")
+	assert.Contains(t, body, "### Example\n\n<!-- magus-run-recorder -->\n```buzz\n"+string(ex))
 	assert.Contains(t, body, "\n```\n", "the example block is closed")
 }
 

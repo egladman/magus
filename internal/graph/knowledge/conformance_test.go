@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
 
@@ -599,6 +600,50 @@ func TestConformanceStorePathExport(t *testing.T) {
 		"; the test file and the store's own files do not count")
 }
 
+func TestConformanceFileSplitBuzz(t *testing.T) {
+	t.Parallel()
+
+	ws := testkit.NewWorkspace(t)
+	const main = "fun main(args: [str]) > void {}\n"
+	ws.Write("run.buzz", main)
+	ws.Write("run_batch.buzz", main)
+	ws.Write("run_tools.buzz", "fun helper() > void {}\n")
+	ws.Write("build.buzz", `import "magus";
+magus\project({});
+`)
+	ws.Write("build_all.buzz", `import "magus" as m;
+m\project({});
+`)
+	ws.Write("build_foreign.buzz", `import "other" as magus;
+magus\project({});
+`)
+	ws.Write("build_nested.buzz", `import "magus";
+export fun helper() > void { magus\project({}); }
+`)
+	ws.Write("build_run.buzz", main)
+
+	sh := assembleBuzz(ws.Root())
+	g := mergeAll([]Shard{sh})
+	g.Merge(nil, splitEdges(sh.Nodes, sh.Edges))
+	var measured []string
+	newConformanceIndex(g, types.ConformanceOptions{}).fileSplitSamples(func(_ types.ConformanceMetric, _ types.ConformancePopulation, _ string, item types.ConformanceItem) {
+		measured = append(measured, item.ID)
+	})
+	assert.ElementsMatch(t, []string{"run_tools.buzz", "build_foreign.buzz", "build_nested.buzz", "build_run.buzz"}, measured)
+}
+
+func BenchmarkFileSplitSamples(b *testing.B) {
+	sh := assembleSymbols(".", splitNameSymbols(), nil)
+	g := mergeAll([]Shard{sh})
+	g.Merge(nil, splitEdges(sh.Nodes, sh.Edges))
+	x := newConformanceIndex(g, types.ConformanceOptions{})
+	add := func(types.ConformanceMetric, types.ConformancePopulation, string, types.ConformanceItem) {}
+	b.ReportAllocs()
+	for b.Loop() {
+		x.fileSplitSamples(add)
+	}
+}
+
 func TestConformanceFileSplit(t *testing.T) {
 	t.Parallel()
 
@@ -626,9 +671,8 @@ func TestConformanceFileSplit(t *testing.T) {
 	assert.Equal(t, "internal/r/r_cache.go", row.Violations[0].ID, "r.go with r_tasks.go would pass 1000 lines, so that split is owed")
 }
 
-// splitNameSymbols is two packages whose job.go is past 1500 lines. internal/a has no
-// job_claim.go; internal/b has one, beside a test and a platform build that each name two
-// concepts after job.go.
+// Both roots exceed 1500 lines. Only internal/b has the intermediate
+// job_claim.go beside a test and a platform build.
 func splitNameSymbols() []types.KnowledgeSymbol {
 	const (
 		a, b                    = "/internal/a", "/internal/b"
