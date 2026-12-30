@@ -79,9 +79,8 @@ follow the job, lease and validation steps it gives.
 - Before forking design work, query the principles and ADRs under Conventions.
   Give the job `--read-paths docs/design/refusals.md` and repeat `--read-paths`
   for each applicable principle and ADR using its exact file path. Include the
-  consumer principle for shared libraries. Check the worker can read those
-  files before it designs a change. If focus blocks a read, widen the job's
-  read paths and retry the read.
+  consumer principle for shared libraries. Verify access before design starts.
+  If focus blocks a read, widen the job's read paths and retry.
 - Start delegated jobs at the `routine` tier and name the model explicitly in every spawn.
 - Routine covers mechanical edits, fixtures, docs, inventory and read-only evidence.
 - Use `bulk` for routine work whose scope is too large for routine's context cap; `magus job fork` advises it.
