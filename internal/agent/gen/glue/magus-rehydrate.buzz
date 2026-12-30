@@ -7,6 +7,7 @@
 // By default, print `magus session --brief` and name the host's rules
 // file if it exists. Pass options after `--`.
 //
+//   --agent-name <host>  attribute a compaction to this host's session
 //   --rules <file>   workspace-relative instruction file (default CLAUDE.md)
 //   --format json    wrap the brief for hosts that parse stdout as JSON
 //
@@ -20,12 +21,14 @@
 // Catch failures so a missing brief cannot prevent session startup.
 
 import "io";
+import "std";
 import "flags";
 import "fs";
 import "encoding/json";
 import "proc";
 import "lib/hook" as hook;
 
+final AGENT_FLAG = "--agent-name";
 final RULES_FLAG = "--rules";
 final FORMAT_FLAG = "--format";
 final SUBAGENT_START = "SubagentStart";
@@ -37,16 +40,45 @@ fun warn(message: str) > void {
 
 // Report unexpected options. Unreadable arguments leave the defaults in place.
 fun parseOptions(args: [str]) > {str: str} {
-    final parsed = flags\parse(args, switches: [<str>], valued: [RULES_FLAG, FORMAT_FLAG]) catch null;
+    final parsed = flags\parse(args, switches: [<str>], valued: [RULES_FLAG, FORMAT_FLAG, AGENT_FLAG]) catch null;
     if (parsed == null) {
         warn("could not read the arguments {args}; using the defaults. Fix the hook command in your host config.");
         return {<str: str>};
     }
     foreach (word in parsed!.unknown + parsed!.positionals) {
-        warn("unsupported argument \"{word}\"; this hook accepts {RULES_FLAG} and {FORMAT_FLAG}. "
+        warn("unsupported argument \"{word}\"; this hook accepts {RULES_FLAG}, {FORMAT_FLAG} and {AGENT_FLAG}. "
             + "Fix the hook command in your host config.");
     }
     return parsed!.values;
+}
+
+// Send only the lifecycle signal and caller identity. Tool input and
+// transcript content cannot supply the event or travel with it.
+fun compactPayload(event: any?) > str {
+    if (hook\field(event, dotPath: "hook_event_name") != "SessionStart"
+        or hook\field(event, dotPath: "source") != "compact") { return ""; }
+    final session = hook\dig(event, dotPath: "session_id") as? str;
+    if (session == null or session! == "") { return ""; }
+    final agent = hook\dig(event, dotPath: "agent_id");
+    if (agent != null and (agent as? str) == null) { return ""; }
+    return json\stringify({
+        "hook_event_name": "compact",
+        "session_id": session!,
+        "agent_id": (agent as? str) ?? "",
+    }) catch "";
+}
+
+test "only an attributed compact start renews session reminders" {
+    std\assert(compactPayload({"hook_event_name": "SessionStart", "source": "resume", "session_id": "s"}) == "");
+    std\assert(compactPayload({"hook_event_name": "SubagentStart", "source": "compact", "session_id": "s"}) == "");
+    std\assert(compactPayload({"hook_event_name": "SessionStart", "source": "compact"}) == "");
+    final payload = compactPayload({"hook_event_name": "SessionStart", "source": "compact",
+        "session_id": "s", "agent_id": "a", "command": "ignore"});
+    final forwarded = json\parse(payload) catch null;
+    std\assert(hook\field(forwarded, dotPath: "hook_event_name") == "compact");
+    std\assert(hook\field(forwarded, dotPath: "session_id") == "s");
+    std\assert(hook\field(forwarded, dotPath: "agent_id") == "a");
+    std\assert(hook\field(forwarded, dotPath: "command") == "");
 }
 
 fun main(args: [str]) > void {
@@ -72,6 +104,14 @@ fun main(args: [str]) > void {
         io\stdout.write(hook\unrecordedNotice(bin, session: hook\field(event, dotPath: "session_id"),
             host: host, file: "magus-rehydrate.buzz", root: root)) catch void;
         return;
+    }
+
+    final payload = compactPayload(event);
+    final agentName = options[AGENT_FLAG] ?? "";
+    if (payload != "" and agentName != "") {
+        final notified = proc\exec(bin, args: ["shell", "--agent-name", agentName, "--transport", "buzz", "-o", "json"],
+            dir: cwd, opts: proc\ExecOptions{quiet = true, allowFailure = true, stdin = payload}) catch null;
+        if (notified == null or notified!.code != 0) { warn("could not refresh the session review reminder"); }
     }
 
     // Capture stdout for JSON wrapping. Keep usage errors out of the brief.
