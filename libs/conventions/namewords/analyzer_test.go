@@ -350,8 +350,8 @@ func (s *refusedSuite) TestLocalWordSettings() {
       - packages: [dom/a]
         words: [Row]
 `
-	s.NoError(loadBaseline(s.writePolicy(settings + "        why: reserved for storage\n")).err)
-	s.ErrorContains(loadBaseline(s.writePolicy(settings + "        wyh: reserved for storage\n")).err, "field wyh not found")
+	s.Require().NoError(loadBaseline(s.writePolicy(settings + "        why: reserved for storage\n")).err)
+	s.ErrorContains(loadBaseline(s.writePolicy(settings+"        wyh: reserved for storage\n")).err, "field wyh not found")
 	s.ErrorContains(loadBaseline(s.writePolicy(settings)).err, "why is empty")
 }
 
