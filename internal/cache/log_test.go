@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +178,43 @@ func TestPrettyHandlerPlainOutput(t *testing.T) {
 			slog.Any("args", []string{"test", "./..."}),
 		), "  $ go test ./...")
 	})
+}
+
+func TestGoIndexHint(t *testing.T) {
+	t.Parallel()
+
+	const failure = "src/crypto/tls/auth.go:13:2: open /go src/crypto/mldsa/example_test.go: too many open files in system"
+	for _, tc := range []struct {
+		name string
+		log  string
+		want bool
+	}{
+		{"package load", "# example.org/pkg\n" + failure + "\n" + failure + "\nFAIL\n", true},
+		{"unrelated open", "open /tmp/source.go: too many open files in system", false},
+		{"other file", "main.go:1:2: open /tmp/result.json: too many open files in system", false},
+		{"other cause", "main.go:1:2: open /tmp/source.go: permission denied", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "build.log")
+			require.NoError(t, os.WriteFile(path, []byte(tc.log), 0o600))
+			var buf bytes.Buffer
+			h := newTestHandler(&buf)
+			require.NoError(t, h.Handle(withResolver(t.Context()), buildRecord(
+				"cache.error", slog.String("project", "api"), slog.String("target", "build"),
+				slog.String("error", "go exited 1"), slog.String("log", path),
+				slog.String("ref", "outdeadbeef"),
+			)))
+			out := buf.String()
+			assert.Contains(t, out, "cause: go exited 1")
+			assert.Contains(t, out, "inspect: magus query output outdeadbeef")
+			assert.Contains(t, out, "reproduce: magus run build api")
+			if tc.want {
+				assert.Equal(t, 1, strings.Count(out, "GODEBUG=goindex=0"))
+			} else {
+				assert.NotContains(t, out, "goindex")
+			}
+		})
+	}
 }
 
 // TestPrettyHandlerUsesLabelForDisplay verifies a root project (path ".") renders by

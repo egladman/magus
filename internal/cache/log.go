@@ -25,6 +25,10 @@ import (
 	"github.com/egladman/magus/types"
 )
 
+// Go's package index can retain a transient open error alongside the source
+// metadata. Match a Go import diagnostic, not every process that ran out of files.
+var goIndexOpenError = regexp.MustCompile(`(?m)\.go:[0-9]+:[0-9]+: open [^\r\n]+\.go: too many open files in system\r?$`)
+
 // levelTrace mirrors config.LevelTrace (slog.LevelDebug-4); duplicated here
 // because config imports cache, so cache cannot import config back.
 const levelTrace slog.Level = slog.LevelDebug - 4
@@ -995,7 +999,11 @@ func (h *PrettyHandler) printFailure(ctx context.Context, colorize bool, f failu
 		}
 	}
 	h.printWhy(ctx, colorize, causeIndent, f.why)
-	if full := DiskFullCause(fileTail(logPath, failureLogTail), ".", diskFullFloor); full != "" {
+	tail := fileTail(logPath, failureLogTail)
+	if goIndexOpenError.MatchString(tail) {
+		h.printf(ctx, "  Go may have cached an earlier open-file error. Once file pressure subsides, retry with GODEBUG=goindex=0 to bypass the package index for one run (append ,goindex=0 if GODEBUG is set).\n")
+	}
+	if full := DiskFullCause(tail, ".", diskFullFloor); full != "" {
 		h.printf(ctx, "  %s\n", full)
 	}
 	if ref != "" {
