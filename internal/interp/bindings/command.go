@@ -279,10 +279,8 @@ func runnerRefs(ctx context.Context, opts commandOpts) map[string]string {
 			refs[k] = v
 		}
 	}
-	// Only a held seat grants slots. A step outside one gets no ref at all, so naming
-	// $MAGUS_SLOTS there is refused by unknownRunnerRef instead of expanding to 0.
-	if n := budget.SlotsHeld(ctx); n > 0 {
-		refs[spawn.SlotsEnvVar] = strconv.Itoa(n)
+	if width, ok := slotWidth(ctx); ok {
+		refs[spawn.SlotsEnvVar] = width
 	}
 	for k, v := range opts.refs {
 		refs[k] = v
@@ -309,11 +307,23 @@ func opEnv(ctx context.Context, tgt spells.Op, opts commandOpts) (map[string]str
 	return env, nil
 }
 
+// Plans trace the command before the runner grants a seat. Keep its width
+// symbolic in both argv and the environment until execution.
+func slotWidth(ctx context.Context) (string, bool) {
+	if types.Tracing(ctx) {
+		return "$" + spawn.SlotsEnvVar, true
+	}
+	if n := budget.SlotsHeld(ctx); n > 0 {
+		return strconv.Itoa(n), true
+	}
+	return "", false
+}
+
 // slotsEnv returns base plus each of names set to the seat's slots, as a fresh map. It
 // refuses outside a seat, as $MAGUS_SLOTS does, and refuses a name base already sets.
 func slotsEnv(ctx context.Context, op string, names []string, base map[string]string) (map[string]string, error) {
-	n := budget.SlotsHeld(ctx)
-	if n < 1 {
+	width, ok := slotWidth(ctx)
+	if !ok {
 		return nil, fmt.Errorf("op %q: slotsEnv %q is set only while the step holds a seat, and this one holds none", op, names)
 	}
 	env := make(map[string]string, len(base)+len(names))
@@ -322,7 +332,7 @@ func slotsEnv(ctx context.Context, op string, names []string, base map[string]st
 		if _, exists := env[name]; exists {
 			return nil, fmt.Errorf("op %q: slotsEnv %q collides with env already set for this op", op, name)
 		}
-		env[name] = strconv.Itoa(n)
+		env[name] = width
 	}
 	return env, nil
 }
