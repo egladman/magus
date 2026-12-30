@@ -5,7 +5,6 @@ go 1.27
 require (
 	github.com/egladman/magus/libs/proofread v0.1.0
 	github.com/egladman/magus/libs/text v0.1.0
-	github.com/golangci/plugin-module-register v0.1.2
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/mod v0.44.0
 	golang.org/x/tools v0.54.0

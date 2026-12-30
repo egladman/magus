@@ -2,6 +2,13 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+errmsg:
+  settings:
+    allow:
+      - file: diagnostics.go
+        rule: error-newline
+        reason: "A coded diagnostic renders its see line for a person. The diagmsg analyzer checks it."
+
 proofread:
   # file: {rule: count} of the code-comment deny findings a file still holds,
   # which lint/code-comments-follow-proofread-rules.buzz holds it to. A

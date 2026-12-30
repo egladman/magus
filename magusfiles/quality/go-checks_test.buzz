@@ -1,0 +1,23 @@
+import "assert";
+import "go-checks" as checks;
+import "libs/analyzer/finding" as finding;
+
+test "the workspace runs the native checks including mandatory test pairing" {
+    final names = mut [<str>];
+    foreach (a in checks\checks()) {
+        assert\equal(names.indexOf(a.name), want: null, message: "one registration for {a.name}");
+        names.append(a.name);
+    }
+    assert\equal(names.len(), want: 29, message: "all Go checks");
+    assert\equal(names.indexOf("testpair") != null, want: true, message: "test files always need a pair");
+}
+
+test "Go selection separates module settings, typed baselines and wasm files" {
+    final driver = checks\driver(fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]
+        => [finding\Finding{ path = files[0], message = "{passes.size()} {baselines.size()} {environment["GOOS"] ?? "host"}" }]);
+    final checked = driver.run("libs/gopherbuzz", files: ["libs/gopherbuzz/a.go", "libs/gopherbuzz/wasm/b.go"],
+        passes: {"namewords": {<str: any>}, "stutter": {<str: any>}, "errmsg": {<str: any>}, "diagmsg": {<str: any>}},
+        baselines: {"stutter": ["x"], "namewords": ["y"]});
+    assert\equal(checked[0].message, want: "2 1 host", message: "host");
+    assert\equal(checked[1].message, want: "2 1 wasip1", message: "wasm");
+}

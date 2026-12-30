@@ -1140,9 +1140,9 @@ jobs:
       - name: Install the agent harnesses (hooks, skills, harness configs)
         run: magus agent harness install
 
-      # The root's lints and suites run the go modules, node packages and gen/custom-gcl
+      # The root's lints and suites run the Go modules and Node packages
       # this installs and links.
-      - name: Install project dependencies (go modules, node packages, custom-gcl)
+      - name: Install project dependencies (Go modules and Node packages)
         run: magus run install --no-default-charms .
 
       - name: Measure every other suite's coverage

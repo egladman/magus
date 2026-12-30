@@ -16,9 +16,9 @@ golang runs a project's Go passes together so they share one typed package graph
 
 ### run
 
-run takes workspace-relative files and the selected project's own settings.
+run sends one project's settings and files to the command supplied by the workspace.
 
-**Signature:** `magus/analyzer/golang\run(project, files, passes, baselines, [environment]) -> [finding\Finding]`
+**Signature:** `magus/analyzer/golang\run(project, files, passes, baselines, command, [environment]) -> [finding\Finding]`
 
 | Parameter     | Type              | Optional | Description |
 | ------------- | ----------------- | -------- | ----------- |
@@ -26,6 +26,7 @@ run takes workspace-relative files and the selected project's own settings.
 | `files`       | `[str]`           |          |             |
 | `passes`      | `{str:{str:any}}` |          |             |
 | `baselines`   | `{str:any}`       |          |             |
+| `command`     | `[str]`           |          |             |
 | `environment` | `{str:str}`       | yes      |             |
 
 **Returns:** [finding\Finding]

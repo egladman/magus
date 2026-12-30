@@ -3378,10 +3378,8 @@ export fun build(ctx: magus\Context, args: [str])  > void {
         ctx.needs(go_build);
     }
 }
-// Downloads the root module and parses the shared analyzer scripts. The custom
-// golangci-lint is linked by libs/proofread's custom_gcl.
+// Download the root module and parse the shared analyzer scripts.
 export fun install(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\custom_gcl);
     go["go-mod-download"](ctx);
     ctx.readsFiles(["go.mod", "go.sum", "magusfiles/quality/prose-lint.buzz", "lint/*.mjs"]);
     final analyzed = golangci\checkAnalyzers();
@@ -3409,7 +3407,8 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
         safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
-    ctx.readsFiles(["lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz",
+    ctx.readsFiles(["lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz", "magusfiles/quality/go-checks.buzz",
+                    "libs/analyzer/golang/**/*.go",
                     "libs/spell/**/*.buzz", "hack/**/*.buzz",
                     "hack/README.md",
                     ".github/**/*.buzz",
@@ -3418,7 +3417,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "docs/guides/integrations/agents/package.json", "libs/textsearch/package.json",
                     "**/magusfile.buzz", "console/magusfile.buzz", "docs/magusfile.buzz",
                     "docs/guides/integrations/agents/magusfile.buzz",
-                    "libs/conventions/magusfile.buzz", "libs/proofread/magusfile.buzz",
+                    "libs/analyzer/golang/magusfile.buzz", "libs/conventions/magusfile.buzz", "libs/proofread/magusfile.buzz",
                     "libs/reagent/magusfile.buzz",
                     "libs/safetyscissors/magusfile.buzz", "libs/safetyscissors/README.md", "libs/safetyscissors/assets/*.buzz",
                     "libs/reagent/**/*.go", "libs/reagent/**/*.md",
@@ -3459,13 +3458,13 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "docs/site/diagrams/*.buzz", "libs/diagram/diagram.buzz",
                     "**/*.md", "console/**/*.md", "docs/**/*.md",
                     "docs/guides/integrations/agents/**/*.md",
-                    "libs/conventions/**/*.md", "libs/proofread/**/*.md",
+                    "libs/analyzer/golang/**/*.md", "libs/conventions/**/*.md", "libs/proofread/**/*.md",
                     "libs/diagnostics/**/*.md", "libs/diagram/**/*.md",
                     "libs/gopherbuzz/**/*.md", "libs/testpairing/**/*.md",
                     "libs/textsearch/**/*.md", "libs/scipbuzz/**/*.md", "libs/xdg/**/*.md", "libs/spell/**/*.md", "libs/text/**/*.md", "libs/termkit/**/*.md",
                     "libs/clikit/**/*.md", "libs/kustomize/**/*.md", "libs/safetyscissors/**/*.md", "libs/oci/**/*.md", "libs/secrets/**/*.md", "libs/codec/**/*.md", "libs/scry/**/*.md",
                     "proto/**/*.md",
-                    "**/*_test.go", "libs/conventions/**/*_test.go", "libs/proofread/**/*_test.go",
+                    "**/*_test.go", "libs/analyzer/golang/**/*_test.go", "libs/conventions/**/*_test.go", "libs/proofread/**/*_test.go",
                     "libs/diagnostics/**/*_test.go", "libs/diagram/**/*_test.go",
                     "libs/gopherbuzz/**/*_test.go", "libs/testpairing/**/*_test.go",
                     "libs/scipbuzz/**/*_test.go", "libs/xdg/**/*_test.go", "libs/spell/**/*_test.go", "libs/text/**/*_test.go", "libs/termkit/**/*_test.go",
@@ -3481,7 +3480,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "docs/guides/integrations/agents/**/*.tsx",
                     "**/*.js", "libs/spell/**/*.js", "console/**/*.js", "docs/**/*.js",
                     "**/*.buzz", "console/**/*.buzz", "docs/**/*.buzz",
-                    "docs/guides/integrations/agents/**/*.buzz", "libs/conventions/**/*.buzz",
+                    "docs/guides/integrations/agents/**/*.buzz", "libs/analyzer/golang/**/*.buzz", "libs/conventions/**/*.buzz",
                     "libs/diagnostics/**/*.buzz", "libs/diagram/**/*.buzz", "libs/gopherbuzz/**/*.buzz",
                     "libs/scipbuzz/**/*.buzz", "libs/testpairing/**/*.buzz", "libs/textsearch/**/*.buzz",
                     "libs/xdg/**/*.buzz", "libs/text/**/*.buzz", "libs/clikit/**/*.buzz", "libs/termkit/**/*.buzz", "libs/embed/**/*.buzz",
@@ -3493,7 +3492,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "**/*.yaml", "libs/spell/**/*.yaml", "console/**/*.yaml", "docs/**/*.yaml", "libs/gopherbuzz/**/*.yaml",
                     "docs/guides/integrations/agents/**/*.yaml", "libs/textsearch/**/*.yaml", "libs/train/**/*.yaml",
                     "proto/**/*.yaml",
-                    "**/*.yml", "libs/spell/**/*.yml", "libs/testpairing/**/*.yml",
+                    "**/*.yml", "libs/spell/**/*.yml",
                     "proto/**/*.proto", "**/*.txtar"]);
     // Rules reading magus\graph() unscoped freshen every index.
     // Freshen them all under this lock: the child is refused it (MGS3007).
@@ -3539,25 +3538,21 @@ export fun harness_install(ctx: magus\Context, args: [str]) > void !> any {
     if (installed.error != null) { throw installed.error!.message; }
 }
 
-// golangci-lint over the root module through gen/custom-gcl/custom-gcl, which `install` links; the
-// stock binary the go spell would run cannot read .golangci.yml.
+// Run stock checks against the root module.
 export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum",
-                    "**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "libs/spell/golang/golangci.yml",
-                    "analyzers.yaml"]);
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml",
+                    "libs/spell/golang/golangci.yml", "magusfiles/quality/run-golangci.buzz"]);
     final fixed = golangci\run(".", if (ctx.hasCharm("rw")) ["--fix"] else []);
     if (fixed.error != null) { throw fixed.error!.message; }
 }
 
-// golangci-lint through the binary `install` links, go vet, markdownlint, shellcheck and
+// Stock golangci-lint, go vet, markdownlint, shellcheck and
 // actionlint. govulncheck lives in `security`.
 //
 // Files after `--` scope every tool to them, and only a finding at one of them fails.
 // Format, generate and the wasm build judge the whole tree, so only bare lint
 // runs them.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    // Every branch runs gen/custom-gcl/custom-gcl, and only custom_gcl links it.
-    ctx.needs(proofreadlib\custom_gcl);
     if (args.len() > 0) {
         // The child's conformance ceiling rule reads the base's measure and never makes one.
         ctx.needs(proofreadlib\proofread_build, conformance_base);
@@ -3571,6 +3566,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "libs/reagent/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/clikit/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/codec/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/analyzer/golang/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/conventions/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/diagnostics/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/diagram/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
@@ -3601,9 +3597,9 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
             ctx.needs(golangci_lint);
         }
     }
-    // Not go["golangci-lint"]: that runs the stock binary off PATH. These reads key the
-    // custom linter by content.
-    ctx.readsFiles(["libs/testpairing/.custom-gcl.yml", "analyzers.yaml",
+    ctx.readsFiles(["analyzers.yaml", "magusfiles/quality/go-checks.buzz", "magusfiles/quality/run-golangci.buzz",
+                    "libs/analyzer/golang/**/*.go", "libs/analyzer/golang/go.mod", "libs/analyzer/golang/go.sum",
+                    "libs/conventions/**/*.go", "libs/testpairing/**/*.go", "libs/proofread/**/*.go",
                     "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",

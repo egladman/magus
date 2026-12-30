@@ -4,7 +4,7 @@
 
 Up: [workspace index](../../../MAGUS.md)
 
-Depends on: [libs/conventions](../../conventions/MAGUS.md), [libs/testpairing](../../testpairing/MAGUS.md)
+Depends on: [libs/conventions](../../conventions/MAGUS.md), [libs/proofread](../../proofread/MAGUS.md), [libs/testpairing](../../testpairing/MAGUS.md)
 
 Query: `magus query project=libs/analyzer/golang`
 

@@ -2,6 +2,12 @@ import "assert";
 import "golang" as golang;
 
 test "a project with no selected passes needs no Go installation" {
-    final found = golang\run("missing", files: ["missing/a.go"], passes: {<str: {str: any}>}, baselines: {<str: any>});
+    final found = golang\run("missing", files: ["missing/a.go"], passes: {<str: {str: any}>}, baselines: {<str: any>}, command: [<str>]);
     assert\equal(found.len(), want: 0, message: "no passes");
+}
+
+test "a selected check needs a caller-supplied command" {
+    final found = golang\run(".", files: ["a.go"], passes: {"testpair": {<str: any>}},
+        baselines: {<str: any>}, command: [<str>]);
+    assert\equal(found[0].message, want: "Go analysis requires a command", message: "missing command");
 }
