@@ -481,7 +481,6 @@ proofread:
     lint/code-stays-within-the-conformance-ceiling.buzz: {code-comment-sentence: 4}
     lint/diagnostic-codes-have-docs-pages.buzz: {code-comment-budget: 1, code-comment-sentence: 3}
     lint/diagram-modules-type-check-strictly.buzz: {code-comment-budget: 1, code-comment-sentence: 2}
-    lint/file-name-words-tell-siblings-apart.buzz: {code-comment-budget: 2, code-comment-sentence: 2, comment-history: 1}
     lint/generate-drift-throw-names-the-engine-drift-code.buzz: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
     lint/hack-scripts-parse-argv-with-flags.buzz: {code-comment-budget: 1, code-comment-sentence: 1}
     lint/hack-scripts-start-with-a-verb.buzz: {code-comment-budget: 2, code-comment-sentence: 2, doc-path: 1}
@@ -2684,7 +2683,7 @@ namewords:
     lint/code-comments-follow-proofread-rules.buzz: [movedTo]
     lint/code-stays-within-the-conformance-ceiling.buzz: [fixFor]
     lint/decisions-meet-their-evidence.buzz: [lineOf]
-    lint/file-name-words-tell-siblings-apart.buzz: [groupOf, languagesOf]
+    lint/file_name_patterns.buzz: [groupOf, languagesOf]
     lint/markdown-proofread.buzz: [checkFrom, kindOf]
     lint/no-hand-bound-flags.buzz: [fileAt]
     lint/no-throw.buzz: [entryFor]

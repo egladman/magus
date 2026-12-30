@@ -30,7 +30,7 @@ import "lint/decisions-meet-their-evidence" as decisionsevidence;
 import "lint/diagnostic-codes-have-docs-pages" as codepages;
 import "lint/diagram-imports-are-named" as diagramimports;
 import "libs/analyzer/filename" as filename;
-import "lint/file-name-words-tell-siblings-apart" as filesiblings;
+import "lint/file_name_patterns" as filesiblings;
 import "lint/diagram-modules-type-check-strictly" as diagramcheck;
 import "lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
 import "lint/generators-declare-what-they-read" as generatorsread;
