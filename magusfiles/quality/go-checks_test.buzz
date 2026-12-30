@@ -23,6 +23,19 @@ test "workspace Go selection matches package discovery without hiding gen or the
     assert\equal(found[0].message, want: "libs/analyzer/golang/runner.go,libs/analyzer/golang/gen/a.go", message: "owned sources");
 }
 
+test "scoped Go files belong to the nearest module even when go.mod is outside the scope" {
+    final driver = checks\driver(fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]
+        => [finding\Finding{ message = files.join(",") }]);
+    final parent = "libs/gopherbuzz";
+    final child = "{parent}/benchmarks/comparison";
+    final files = ["{parent}/example_test.go", "{child}/comparison_test.go", "{child}/internal/pkg/pkg.go"];
+    final passes = {"testpair": {<str: any>}};
+    final outer = driver.run(parent, files: files, passes: passes, baselines: {<str: any>});
+    assert\equal(outer[0].message, want: files[0], message: "only parent tests");
+    final inner = driver.run(child, files: files, passes: passes, baselines: {<str: any>});
+    assert\equal(inner[0].message, want: files[1] + "," + files[2], message: "nested tests and packages");
+}
+
 test "Go selection separates module settings, typed baselines and wasm files" {
     final driver = checks\driver(fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]
         => [finding\Finding{ path = files[0], message = "{passes.size()} {baselines.size()} {environment["GOOS"] ?? "host"}" }]);

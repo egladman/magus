@@ -1,5 +1,7 @@
 namespace gochecks;
 
+import "fs";
+import "magus";
 import "result";
 import "./run-golangci" as golangci;
 import "libs/analyzer/analyzer" as analyzer;
@@ -47,7 +49,33 @@ export fun driver(run: fun (project: str, files: [str], passes: {str: {str: any}
         }
         final wasm = "libs/gopherbuzz/wasm/";
         final offset = if (project == ".") 0 else project.len() + 1;
-        final sources = files.filter(fun (i: int, p: str) > bool => golangci\packageFile(p.sub(offset, len: p.len() - offset)));
+        // Scoped requests can omit every go.mod. Check each ancestor once.
+        final sources = mut [<str>];
+        final modules = mut {<str: bool>};
+        try {
+            final root = magus\describe.project().workspace;
+            foreach (file in files) {
+                if (project != "." and !file.startsWith(project + "/")) { continue; }
+                final rel = file.sub(offset, len: file.len() - offset);
+                if (!golangci\packageFile(rel)) { continue; }
+                var dir = if (project == ".") root else root + "/" + project;
+                var nested = false;
+                final parts = rel.split("/");
+                foreach (part in parts.sub(0, len: parts.len() - 1)) {
+                    dir = dir + "/" + part;
+                    if (modules[dir] == null) { modules[dir] = fs\isFile(dir + "/go.mod"); }
+                    if (modules[dir]!) {
+                        nested = true;
+                        break;
+                    }
+                }
+                if (!nested) { sources.append(file); }
+            }
+        } catch (err: any) {
+            return [finding\Finding{ analyzer = "golang", path = project,
+                message = result\caught::<[str]>(err, doing: "discover Go modules").error!.message,
+                fix = "Check that the Go module files are readable." }];
+        }
         final host = sources.filter(fun (i: int, p: str) > bool => !p.startsWith(wasm));
         final result = if (host.len() == 0) [<finding\Finding>] else run(project, files: host, passes: active, baselines: exceptions, environment: env);
         if (host.len() == sources.len()) {
