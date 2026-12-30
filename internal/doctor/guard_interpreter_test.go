@@ -199,15 +199,15 @@ func TestCheckServedScriptsFailsWhenAServedScriptIsGone(t *testing.T) {
 	require.NoError(t, hint.WriteScriptsIndex(r.cacheDir(), hint.ScriptsIndex{Root: root, Serves: map[string][]hint.ScriptServe{
 		"rule:stage-all":  {kept, {Path: "hack/dev/prune-worktrees.buzz", Summary: "prune"}},
 		"event:disk-low":  {{Path: "hack/dev/prune-worktrees.buzz", Summary: "prune"}},
-		"rule:sed-inline": {{Path: "hack/dev/rename-symbol.buzz", Summary: "rename"}},
+		"rule:sed-inline": {{Path: "hack/dev/example-rename.buzz", Summary: "rename"}},
 	}}))
 	assert.Equal(t, check.Check{
 		Name:    servedScriptsCheck,
 		Status:  check.Fail,
 		Message: "the guard's scripts index names 2 script(s) that are gone, so their situations serve nothing",
 		Details: []string{
+			"hack/dev/example-rename.buzz",
 			"hack/dev/prune-worktrees.buzz",
-			"hack/dev/rename-symbol.buzz",
 			"restore each, or rebuild the index without it: " + hint.GraphBuild.With(),
 		},
 	}, r.checkServedScripts())

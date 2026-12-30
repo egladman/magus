@@ -35,7 +35,7 @@ A refusal from this repository's guard, naming why and what to run:
 
 ```text
 `sed -i` reads differently on GNU and macOS; use your editor tool.
-Renaming a symbol from a script? `./magus buzz hack/dev/rename-symbol.buzz -- --symbol <old> --to <new>`
+To preview a symbol rename, plan `splice\rename("Foo", to: "Bar")` and read `splice\diff(plan)`.
 ```
 
 ## Bad

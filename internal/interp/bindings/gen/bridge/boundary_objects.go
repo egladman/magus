@@ -3895,6 +3895,7 @@ func ObjectSpliceChange(v types.SpliceChange, enums ffi.EnumCases) vm.Value {
 		itemsPaths[indexPaths] = vm.StringValue(v.Paths[indexPaths])
 	}
 	out.MapSet("paths", vm.ListValue(itemsPaths))
+	out.MapSet("symbol", vm.StringValue(v.Symbol))
 	out.MapSet("to", vm.StringValue(v.To))
 	out.MapSet("old", vm.StringValue(v.Old))
 	out.MapSet("new", vm.StringValue(v.New))

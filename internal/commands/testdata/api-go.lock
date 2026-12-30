@@ -924,6 +924,7 @@ github.com/egladman/magus/std.SpliceMove func(_ context.Context, path string, to
 github.com/egladman/magus/std.SplicePatch func(_ context.Context, diff string) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SplicePlan func(ctx context.Context, changes []github.com/egladman/magus/types.SpliceChange) (github.com/egladman/magus/types.Plan, error)
 github.com/egladman/magus/std.SpliceRemove func(_ context.Context, path string, opts github.com/egladman/magus/types.RemoveOptions) (github.com/egladman/magus/types.SpliceChange, error)
+github.com/egladman/magus/std.SpliceRename func(_ context.Context, symbol string, to string) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SpliceRender func(ctx context.Context, t github.com/egladman/magus/types.Template, path string) (github.com/egladman/magus/types.Result[string], error)
 github.com/egladman/magus/std.SpliceReplace func(_ context.Context, path string, old string, repl string, opts github.com/egladman/magus/types.ReplaceOptions) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SpliceReplaceAcross func(_ context.Context, paths []string, old string, repl string, opts github.com/egladman/magus/types.ReplaceOptions) (github.com/egladman/magus/types.SpliceChange, error)
@@ -1470,6 +1471,7 @@ github.com/egladman/magus/types.ChangeOptions.Patch field string "json:\"patch\"
 github.com/egladman/magus/types.ChangeOptions.Rev field string "json:\"rev\""
 github.com/egladman/magus/types.ChangePatch const ChangeKind = "patch"
 github.com/egladman/magus/types.ChangeRemove const ChangeKind = "remove"
+github.com/egladman/magus/types.ChangeRename const ChangeKind = "rename"
 github.com/egladman/magus/types.ChangeReplace const ChangeKind = "replace"
 github.com/egladman/magus/types.ChangeRisk type struct
 github.com/egladman/magus/types.ChangeRisk.Base field string
@@ -3255,20 +3257,6 @@ github.com/egladman/magus/types.KnowledgeRelationDefinition.Shapes field []Knowl
 github.com/egladman/magus/types.KnowledgeRelationDefinition.Symmetric field bool "json:\"symmetric,omitempty\" yaml:\"symmetric,omitempty\""
 github.com/egladman/magus/types.KnowledgeRelationDefinitions func() []KnowledgeRelationDefinition
 github.com/egladman/magus/types.KnowledgeRelationFingerprint func() string
-github.com/egladman/magus/types.KnowledgeRenameDefinition const untyped string = "refs --rename replaces a symbol's name at every site its verified occurrences name, after grading every file under the acting lease: every file is written or none is. Its inverse is the same verb with the two names swapped."
-github.com/egladman/magus/types.KnowledgeRenameOutput type struct
-github.com/egladman/magus/types.KnowledgeRenameOutput.APIVersion field APIVersion "json:\"api_version\" yaml:\"api_version\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Applied field bool "json:\"applied\"             yaml:\"applied\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Definition field string "json:\"definition\"     yaml:\"definition\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.FileCount field int "json:\"file_count\"          yaml:\"file_count\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Files field []EditedFile "json:\"files,omitempty\"     yaml:\"files,omitempty\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.From field string "json:\"from\"                yaml:\"from\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Label field string "json:\"label\"          yaml:\"label\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Refused field []Refusal "json:\"refused,omitempty\"   yaml:\"refused,omitempty\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.SiteCount field int "json:\"site_count\"          yaml:\"site_count\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Sites field []EditSpan "json:\"sites,omitempty\"     yaml:\"sites,omitempty\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.Symbol field string "json:\"symbol\"         yaml:\"symbol\""
-github.com/egladman/magus/types.KnowledgeRenameOutput.To field string "json:\"to\"                  yaml:\"to\""
 github.com/egladman/magus/types.KnowledgeResolution type string
 github.com/egladman/magus/types.KnowledgeResolution.String method func() string
 github.com/egladman/magus/types.KnowledgeResolution.Valid method func() bool
@@ -4538,6 +4526,7 @@ github.com/egladman/magus/types.SpliceChange.Ops field []ValueOp "json:\"ops,omi
 github.com/egladman/magus/types.SpliceChange.Path field string "json:\"path,omitempty\"  yaml:\"path,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Paths field []string "json:\"paths,omitempty\" yaml:\"paths,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Recursive field bool "json:\"recursive,omitempty\" yaml:\"recursive,omitempty\""
+github.com/egladman/magus/types.SpliceChange.Symbol field string "json:\"symbol,omitempty\" yaml:\"symbol,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Syntax field MatchSyntax "json:\"syntax,omitempty\" yaml:\"syntax,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Template field Template "json:\"template,omitzero\" yaml:\"template,omitempty\""
 github.com/egladman/magus/types.SpliceChange.To field string "json:\"to,omitempty\" yaml:\"to,omitempty\""

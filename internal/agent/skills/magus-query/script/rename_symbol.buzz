@@ -1,0 +1,31 @@
+// Preview a verified symbol rename. Pass --apply to write the reviewed plan.
+import "flags";
+import "splice";
+import "std";
+
+final USAGE = "rename_symbol.buzz -- --symbol <name-or-id> --to <name> [--apply]";
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--apply", "--help"], valued: ["--symbol", "--to"]);
+    if (parsed.values["--help"] != null) {
+        std\print(USAGE);
+        return;
+    }
+    final symbol = parsed.values["--symbol"] ?? "";
+    final to = parsed.values["--to"] ?? "";
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() > 0 or symbol == "" or to == "") {
+        throw USAGE;
+    }
+    final plan = splice\plan([splice\rename(symbol, to: to)]);
+    final preview = splice\diff(plan);
+    if (preview.error != null) {
+        throw preview.error!.message;
+    }
+    std\print(preview.value!);
+    if (parsed.values["--apply"] != null) {
+        final applied = splice\apply(plan);
+        if (applied.error != null) {
+            throw applied.error!.message;
+        }
+    }
+}

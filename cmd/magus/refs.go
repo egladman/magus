@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,26 +13,16 @@ import (
 	"github.com/egladman/magus"
 	cliflags "github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/edit"
 	"github.com/egladman/magus/internal/graph/knowledge"
-	"github.com/egladman/magus/internal/guard"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/log/attr"
-	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/textindex"
 	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/internal/workspace/graph"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/clikit/output"
-	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/types"
 )
-
-// refreshesFirst reports whether refs brings the stale symbol indexes up to the tree before
-// it reads them. A rename grades the indexes it reads, so it refreshes too.
-func refreshesFirst(rf *cliflags.RefsFlags) bool {
-	return rf.Refresh
-}
 
 // refsUsage prints the usage block for `magus refs -h`.
 func refsUsage(fs *flag.FlagSet) {
@@ -101,13 +90,12 @@ func refsCommand(ctx context.Context, root string, args []string) error {
 	}
 	env := refsEnv(ctx, root)
 
-	// --rename edits files and --definition/--source read them, so those stay local; the
-	// plain lookup and --occurrences are what a server answers.
+	// Definition and source read files locally. The server answers plain and occurrence lookups.
 	read := knowledge.GraphRead{Input: pos[0], Occurrences: rf.Occurrences}
-	if refreshesFirst(rf) && refreshIndexesNow(ctx, root, "magus refs") {
+	if rf.Refresh && refreshIndexesNow(ctx, root, "magus refs") {
 		return nil
 	}
-	routable := !rf.Refresh && rf.Rename == "" && !rf.Definition && !rf.Source
+	routable := !rf.Refresh && !rf.Definition && !rf.Source
 	var res refsResult
 	var g *knowledge.Graph
 	if !routable || !askServer(ctx, root, readRefs, &read, &res) {
@@ -116,12 +104,6 @@ func refsCommand(ctx context.Context, root string, args []string) error {
 		ws, err := openWorkspaceForRead(ctx, root)
 		if err != nil {
 			return err
-		}
-		if rf.Rename != "" {
-			if g, err = loadRefsGraph(ctx, ws, globalCfg, rf.Refresh, pos[0]); err != nil {
-				return err
-			}
-			return refsRenameCommand(ctx, root, opts, g, pos[0], rf.Rename, globalCfg.DryRun)
 		}
 		stale := findStaleIndexes(ctx, ws)
 		if g, err = loadRefsAnswerGraph(ctx, ws, globalCfg, rf.Refresh, pos[0], stale); err != nil {
@@ -340,154 +322,6 @@ func refsTextCommand(ctx context.Context, root, pattern string, scopeArgs []stri
 	return nil
 }
 
-// renameEmbeddedFields adds the sites of each field embedding the renamed type, which Go
-// names after it, and judges collisions for the type and those fields. ok is false when
-// a field's uses cannot be read.
-func renameEmbeddedFields(ctx context.Context, ws types.WorkspaceRepository, g *knowledge.Graph, id, from, to string, sites []edit.Site) ([]edit.Site, []types.Refusal, bool) {
-	embedded := edit.EmbeddedFields(id, from, g.Resolve(from, 0), func(field string) map[string][]int {
-		lines := map[string][]int{}
-		if refs, ok := g.Refs(field); ok {
-			for _, d := range refs.Defs {
-				lines[d.File] = append(lines[d.File], d.Lines...)
-			}
-		}
-		return lines
-	}, sites)
-	var refused []types.Refusal
-	for _, field := range embedded {
-		uses, ok := graph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), strings.TrimPrefix(field, types.KindSymbol+":"))
-		if !ok {
-			return sites, []types.Refusal{{Reason: fmt.Sprintf("cannot read the uses of embedded field %s", field)}}, false
-		}
-		more, moreRefused := edit.RenameSites(uses.Files, from, to)
-		refused = append(refused, moreRefused...)
-		for _, s := range more {
-			if !slices.Contains(sites, s) {
-				sites = append(sites, s)
-			}
-		}
-	}
-	refused = append(refused, edit.RenameCollisions(append([]string{id}, embedded...), to, g.Resolve(to, 0), func(id string) []string {
-		var files []string
-		if refs, ok := g.Refs(id); ok {
-			for _, d := range refs.Defs {
-				files = append(files, d.File)
-			}
-		}
-		return files
-	}, sites)...)
-	return sites, refused, true
-}
-
-// refsRenameCommand is `magus refs <symbol> --rename <new>`: glue between the graph, the
-// occurrence read, the guard and internal/edit, which owns what a write may do.
-func refsRenameCommand(ctx context.Context, root string, opts output.Options, g *knowledge.Graph, ref, to string, dryRun bool) error {
-	out := types.KnowledgeRenameOutput{
-		Definition: types.KnowledgeRenameDefinition,
-		APIVersion: types.KnowledgeAPIVersion,
-		To:         to,
-	}
-	refuse := func(refused ...types.Refusal) error {
-		out.Refused = refused
-		if opts.Format != outputText && opts.Format != outputName {
-			if err := emitFormatted(opts, out); err != nil {
-				return err
-			}
-		}
-		var reasons strings.Builder
-		for _, r := range refused {
-			reasons.WriteString("\n  " + edit.FormatRefusal(r))
-		}
-		slog.ErrorContext(ctx, "rename refused, nothing written"+reasons.String(), attr.Notice("magus refs"))
-		return exit.Reported(exit.Failure)
-	}
-
-	id, err := edit.ResolveRenameSymbol(ref, edit.RenameCandidates(g, ref), func(id string) bool {
-		refs, ok := g.Refs(id)
-		return ok && len(refs.Defs) > 0
-	})
-	if err != nil {
-		return refuse(types.Refusal{Reason: err.Error()})
-	}
-	refs, _ := g.Refs(id)
-	out.Symbol, out.Label = refs.Symbol, refs.Label
-
-	language := g.SymbolLanguage(id)
-	blind := edit.RenameBlindSpots(id, language, symbolCoverage(ctx, root, id, true))
-
-	ws, err := inspectWorkspace(ctx, root)
-	if err != nil {
-		return err
-	}
-	key := strings.TrimPrefix(id, types.KindSymbol+":")
-	read, probed := graph.SymbolOccurrences(ctx, ws, ws.Root(), globalCfg, slog.Default(), key)
-	if !probed {
-		return refuse(append(blind, types.Refusal{Reason: "cannot read the symbol indexes"})...)
-	}
-	for _, gap := range knowledge.NarrowGaps(read.Unreadable, language) {
-		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
-	}
-	if len(read.Names) > 0 {
-		out.From = read.Names[0]
-	}
-	sites, refused := edit.RenameSites(read.Files, out.From, to)
-	sites, more, ok := renameEmbeddedFields(ctx, ws, g, id, out.From, to, sites)
-	if !ok {
-		return refuse(append(blind, more...)...)
-	}
-	refused = append(refused, more...)
-	importers := knowledge.BuzzImporters(g)
-	readFile := func(file string) ([]byte, error) {
-		return os.ReadFile(filepath.Join(ws.Root(), filepath.FromSlash(file)))
-	}
-	defs := make([]string, 0, len(refs.Defs))
-	for _, d := range refs.Defs {
-		defs = append(defs, d.File)
-	}
-	refused = append(refused, edit.BuzzNameCaptures(to, sites, importers, readFile)...)
-	refused = append(refused, edit.BuzzLabelUses(out.From, defs, sites, importers, readFile)...)
-	if refused = append(blind, refused...); len(refused) > 0 {
-		return refuse(refused...)
-	}
-
-	plan := edit.Resolve(ws.Root(), edit.Request{Sites: sites}, edit.WithGrade(renameGrade(ctx, guardDependencies(ctx, root), ws, dryRun)))
-	if refused := plan.Refused(); len(refused) > 0 {
-		return refuse(refused...)
-	}
-	out.Files, out.Sites = plan.Files(), plan.Spans()
-	out.FileCount, out.SiteCount = len(out.Files), len(out.Sites)
-	if !dryRun {
-		if err := plan.Apply(); err != nil {
-			return err
-		}
-		out.Applied = true
-	}
-
-	switch opts.Format {
-	case outputText:
-	case outputName:
-		names := make([]string, 0, len(out.Files))
-		for _, f := range out.Files {
-			names = append(names, f.Path)
-		}
-		return emitNames(os.Stdout, names)
-	case outputJSON, outputJSONL, outputTemplate, outputYAML:
-		return emitFormatted(opts, out)
-	}
-	verb := "would rename"
-	if out.Applied {
-		verb = "renamed"
-	}
-	fmt.Printf("%s %s to %s: %d site(s) in %d file(s)\n", verb, out.From, out.To, out.SiteCount, out.FileCount)
-	for _, s := range out.Sites {
-		fmt.Printf("  %s:%d:%d\n", s.Path, s.Start.Line, s.Start.Column)
-	}
-	if !out.Applied {
-		fmt.Println("nothing written (--dry-run)")
-	}
-	return nil
-}
-
 // refsResult is what one `magus refs <symbol>` lookup found, built the same way whether a
 // server or the local read answered it.
 type refsResult struct {
@@ -697,7 +531,7 @@ func refsWindowFlagsGiven(fs *flag.FlagSet) (sides, ranged, paged bool) {
 // It runs after refsSourceWindow, so rf.Source counts what implies it.
 func checkRefsInput(rf *cliflags.RefsFlags, fs *flag.FlagSet, pos []string) error {
 	if rf.Text {
-		for _, name := range []string{cliflags.FlagRefsOccurrences, cliflags.FlagRefsDefinition, cliflags.FlagRefsSource, cliflags.FlagRefsRename, cliflags.FlagRefsRefresh, cliflags.FlagRefsOffset} {
+		for _, name := range []string{cliflags.FlagRefsOccurrences, cliflags.FlagRefsDefinition, cliflags.FlagRefsSource, cliflags.FlagRefsRefresh, cliflags.FlagRefsOffset} {
 			if flagGiven(fs, name) {
 				return exit.Usagef("magus refs: --text searches text with no symbol index, so --%s has nothing to act on; drop one of them", name)
 			}
@@ -706,14 +540,12 @@ func checkRefsInput(rf *cliflags.RefsFlags, fs *flag.FlagSet, pos []string) erro
 	}
 	body := rf.Definition || rf.Source && !rf.Occurrences
 	switch {
-	case rf.Rename != "" && (rf.Occurrences || body):
-		return exit.Usagef("magus refs: --rename takes none of --text, --occurrences, --definition, --source")
 	case rf.Definition && rf.Occurrences:
 		return exit.Usagef("magus refs: --definition lists where the body is and --occurrences every site; drop one (--occurrences --source prints each site's lines)")
 	case flagGiven(fs, cliflags.FlagRefsLimit) && !rf.Occurrences:
 		return exit.Usagef("magus refs: --limit cuts --occurrences sites or --text matches, and this list has neither; add --occurrences")
-	case len(pos) > 1 && (rf.Rename != "" || body):
-		return exit.Usagef("magus refs: --rename, --definition and --source take one symbol and no path (got %q); to scope a symbol's sites, use `%s`",
+	case len(pos) > 1 && body:
+		return exit.Usagef("magus refs: --definition and --source take one symbol and no path (got %q); to scope a symbol's sites, use `%s`",
 			pos[1], hint.Refs.With(shellArg(pos[0]), "--occurrences", shellArg(pos[1])))
 	}
 	return nil
@@ -726,16 +558,6 @@ func refsAgain(fs *flag.FlagSet, pos []string, drop ...string) string {
 		again += " " + shellArg(p)
 	}
 	return again
-}
-
-// Use the guard dependencies for the caller's --root. Resolving ws.Root()
-// again can load a second workspace when the caller used a symlink.
-// Dry runs leave the guard trail untouched.
-func renameGrade(ctx context.Context, deps guard.Dependencies, ws types.WorkspaceRepository, dryRun bool) func(string, []byte, []byte) (string, string) {
-	ctx = recorder.ContextWithEntryPoint(ctx, job.EntryPointCLI)
-	return func(rel string, before, after []byte) (string, string) {
-		return guard.GradeEdit(ctx, deps, ws, rel, before, after, guard.EditGrade{DryRun: dryRun})
-	}
 }
 
 // refsOccurrencePage reads the paging flags and trailing paths into a page, and spells

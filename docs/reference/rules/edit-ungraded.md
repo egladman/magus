@@ -1,16 +1,16 @@
 ---
-title: "edit-ungraded: a rewrite a magus process makes itself, as `refs --rename` or a Buzz fs write, that no lease grades"
-description: "A deny rule by default: it refuses a rewrite a magus process makes itself, as `refs --rename` or a Buzz fs write, that no lease grades, and names what to run instead."
+title: "edit-ungraded: a rewrite a magus process makes itself, through splice or a Buzz fs write, that no lease grades"
+description: "A deny rule by default: it refuses a rewrite a magus process makes itself, through splice or a Buzz fs write, that no lease grades, and names what to run instead."
 tags: [guard, rules, edit-ungraded, deny]
 ---
 
 # edit-ungraded
 
-A deny rule by default: it refuses a rewrite a magus process makes itself, as `refs --rename` or a Buzz fs write, that no lease grades, and names what to run instead.
+A deny rule by default: it refuses a rewrite a magus process makes itself, through splice or a Buzz fs write, that no lease grades, and names what to run instead.
 
 ## What it catches
 
-A rewrite a magus process makes itself, as `refs --rename` or a Buzz fs write, that no lease grades.
+A rewrite a magus process makes itself, through splice or a Buzz fs write, that no lease grades.
 
 ## Why
 

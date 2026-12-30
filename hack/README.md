@@ -27,7 +27,6 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 
 | script | effect | cost |
 | --- | --- | --- |
-| [`hack/dev/rename-symbol.buzz`](dev/rename-symbol.buzz) | renames a code symbol at every occurrence the index verifies; dry run by default | needs the code index |
 | [`hack/dev/issue-release.buzz`](dev/issue-release.buzz) | asks which modules to release and by how much, shows the `release` target's dry-run checks as a table, asks once, then runs `release:cd`; every choice is a flag and a missing one fails naming it; `--embedded` is for the imported `releases` module; tags locally and never pushes | one dry run, which builds the release commit in a scratch clone |
 | [`hack/dev/issue-rebuild-advisory.buzz`](dev/issue-rebuild-advisory.buzz) | drafts the advisory that tells every agent session to bring its checkout onto a revision and rebuild `./magus`, and prints the `magus session advise` line, with `--expect` on the bootstrap command, for a person to run at their own terminal; the revision defaults to the local `origin/main` and is never fetched; refuses a reason that would not fit the message limit; posts nothing, since advise needs the terminal a nested magus never has | one commit lookup |
 | [`hack/dev/split-into-branches.buzz`](dev/split-into-branches.buzz) | splits the working change into stacked branches, one per owning project or packed by changed declaration; dry run by default, never pushes | grows with tree size; `--by symbols` also reads the symbol index once per changed symbol |

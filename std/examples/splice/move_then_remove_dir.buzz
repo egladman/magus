@@ -3,7 +3,9 @@ import "std";
 
 fun main(args: [str]) > void !> any {
     final dir = "std/examples/splice/testdata/greeting";
-    final move = splice\move("{dir}/greeting.go", to: "std/examples/splice/testdata/hello/greeting.go");
+    final dest = "std/examples/splice/testdata/hello/greeting.go";
+    final move = splice\move("{dir}/greeting.go", to: dest);
+    final rename = splice\replace(dest, old: "package greeting", new: "package hello");
 
     // Alone, the directory still holds the file, so the plan refuses it by code.
     final early = splice\plan([splice\remove(dir)]);
@@ -13,8 +15,8 @@ fun main(args: [str]) > void !> any {
         }
     }
 
-    // With the move in the same plan, the directory is empty once applied.
-    final plan = splice\plan([move, splice\remove(dir)]);
+    // The edit can name the destination before the move empties the source directory.
+    final plan = splice\plan([rename, move, splice\remove(dir)]);
     final preview = splice\diff(plan);
     if (preview.error -> err) { throw err.message; }
     std\print(preview.value!);

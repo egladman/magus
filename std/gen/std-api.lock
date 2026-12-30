@@ -205,6 +205,7 @@ splice.move
 splice.patch
 splice.plan
 splice.remove
+splice.rename
 splice.render
 splice.replace
 splice.replaceAcross

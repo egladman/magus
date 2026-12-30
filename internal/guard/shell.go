@@ -627,12 +627,6 @@ type pipedMagus struct {
 // `grep -rn`, which answers with less than the piped graph read it was denied.
 var graphReadVerbs = map[string]bool{"refs": true, "query": true, "explain": true, "describe": true}
 
-// renamesSymbol reports `refs --rename` without the global `--dry-run` (or its `-u`
-// short form), the one graph verb that writes.
-func renamesSymbol(args []string) bool {
-	return namesRename(args) && !magusFlag(args, "dry-run", "u")
-}
-
 // authoringInvocation admits reads and the operations that grade their effects separately.
 func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 	if readOnlyInvocation(call, dynamic, magusReadOnly) {
@@ -656,9 +650,8 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 		if len(words) == 0 {
 			return false
 		}
-		// `refs --rename` grades each file it rewrites through judgeEdit.
 		switch words[0] {
-		case "run", "affected", "buzz", "refs":
+		case "run", "affected", "buzz":
 			return true
 		case "job":
 			return len(words) > 1 && (words[1] != "exec" || !slices.Contains(words, "--"))
@@ -675,12 +668,8 @@ func authoringInvocation(call hint.Invocation, dynamic bool) bool {
 	return false
 }
 
-func namesRename(args []string) bool {
-	return magusFlag(args, flags.FlagRefsRename)
-}
-
-// buzzGradedWriterRe finds the fs members std/fs.go asks the edit judge about.
-var buzzGradedWriterRe = regexp.MustCompile(`\bfs\\(?:writeFileAtomic|writeFile|writeLines|appendFile|copyFile|copyDir)\s*\(`)
+// Splice plans and filesystem writes both grade paths in the calling process.
+var buzzGradedWriterRe = regexp.MustCompile(`\b(?:fs\\(?:writeFileAtomic|writeFile|writeLines|appendFile|copyFile|copyDir)|splice\\(?:plan|apply))\s*\(`)
 
 // denyUngradedRewrite refuses a bound caller a rewrite no lease would grade.
 // A hook shares no environment with the process and rewrites no command.
@@ -727,7 +716,6 @@ func denyUngradedRewrite(ctx context.Context, deps Dependencies, actingLease, co
 }
 
 // rewritesThroughGrader reports a magus call that reaches judgeEdit itself.
-// A dry-run rename counts, since it grades the same files.
 // An unreadable program or an imported write reads as no rewrite.
 // The bootstrap scripts are recovery lines: they take no assignment.
 func rewritesThroughGrader(c locatedCall, heredoc, hook, placement string) bool {
@@ -736,12 +724,7 @@ func rewritesThroughGrader(c locatedCall, heredoc, hook, placement string) bool 
 		return false
 	}
 	words := magusSubcommandWords(args)
-	switch {
-	case len(words) == 0:
-		return false
-	case words[0] == "refs":
-		return namesRename(args)
-	case words[0] != "buzz":
+	if len(words) == 0 || words[0] != "buzz" {
 		return false
 	}
 	if script, ok := inlineBuzz(args, heredoc); ok {
@@ -789,38 +772,6 @@ func judgeEdit(ctx context.Context, deps Dependencies, root, rel string, before,
 	return v
 }
 
-// EditGrade says how GradeEdit grades one rewrite.
-type EditGrade struct {
-	// DryRun judges as [Request.DryRun] does.
-	DryRun bool
-	// InRun passes a declared output:
-	// a target run is how one gets made.
-	InRun bool
-}
-
-// GradeEdit grades a whole-file rewrite of rel in ws
-// that a magus process makes itself.
-// It refuses a declared output, then asks judgeEdit.
-// rule and reason are empty on a pass;
-// a declared output is refused with no rule.
-func GradeEdit(ctx context.Context, deps Dependencies, ws types.WorkspaceRepository, rel string, before, after []byte, o EditGrade) (rule, reason string) {
-	output, reason := declaredOutput(ctx, ws, rel)
-	switch {
-	case output && o.InRun:
-		return "", ""
-	case reason != "":
-		return "", reason
-	}
-	v := judgeEdit(ctx, deps, ws.Root(), rel, before, after, o.DryRun)
-	switch v.Decision {
-	case verdict.Deny, verdict.Ask:
-		return v.Rule, strings.TrimSpace(v.Reason)
-	case "", verdict.Defer, verdict.Advise:
-		return "", ""
-	}
-	return v.Rule, fmt.Sprintf("cannot grade edit: unknown decision %q", v.Decision)
-}
-
 // declaredOutput reports a path the workspace declares as an output,
 // with the reason a hand edit of it is refused.
 // A failed classification refuses too:
@@ -854,7 +805,7 @@ func graphReadOnly(cmds []hint.Invocation) bool {
 		if !isMagusInvocation(c) {
 			continue
 		}
-		if !graphReadVerbs[magusSubcommand(c.Args)] || renamesSymbol(c.Args) {
+		if !graphReadVerbs[magusSubcommand(c.Args)] {
 			return false
 		}
 		saw = true

@@ -564,8 +564,6 @@ const (
 	FlagRefsOffset = "offset"
 	// refs: --refresh
 	FlagRefsRefresh = "refresh"
-	// refs: --rename
-	FlagRefsRename = "rename"
 	// refs: --skip-lines
 	FlagRefsSkipLines = "skip-lines"
 	// refs: --source
@@ -1238,7 +1236,6 @@ type RefsFlags struct {
 	Generated   bool   // --[no-]generated
 	Limit       int    // --limit
 	Offset      int    // --offset
-	Rename      string // --rename
 }
 
 // BindRefs registers `magus refs`'s flags on fs and returns the destination.
@@ -1264,7 +1261,6 @@ func BindRefs(fs *flag.FlagSet) *RefsFlags {
 	command.NegatedBoolVar(fs, &f.Generated, FlagRefsGenerated)
 	fs.IntVar(&f.Limit, FlagRefsLimit, 0, "Print at most this many --text matches or --occurrences sites, then say how many there were (0 for all). What piping to head would do, without losing the count or the exit code")
 	fs.IntVar(&f.Offset, FlagRefsOffset, 0, "With --occurrences, skip this many sites first; a cut page prints the next command")
-	fs.StringVar(&f.Rename, FlagRefsRename, "", "Rename the symbol to this name at every verified occurrence, after grading every file under the acting lease; every file is written or none is")
 	return &f
 }
 

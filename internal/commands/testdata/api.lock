@@ -289,7 +289,6 @@ flag refs/no-text
 flag refs/occurrences
 flag refs/offset
 flag refs/refresh
-flag refs/rename
 flag refs/skip-lines
 flag refs/source
 flag refs/text

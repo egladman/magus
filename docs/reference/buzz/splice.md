@@ -2,13 +2,13 @@
 title: splice module
 generated_from: reference/buzz/
 aliases: [modules/splice]
-description: "File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan."
+description: "File changes as values: describe creations, replacements, removals, moves and symbol renames, fill code templates, then plan them under the lease, preview the diff and apply the..."
 tags: [splice, module, stdlib, magusfile]
 ---
 
 # splice
 
-File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.
+File changes as values: describe creations, replacements, removals, moves and symbol renames, fill code templates, then plan them under the lease, preview the diff and apply the plan.
 
 > **Naming convention:** import the module under its bare name (`import "splice"`), reach members with a backslash, and call methods in `camelCase`: `splice\someMethod`.
 
@@ -218,7 +218,7 @@ fun main(args: [str]) > void !> any {
 
 ### move
 
-A change moving the file at path to the path to, keeping its bytes and mode.
+Move the file from path to the destination, keeping its mode. Edits in the same plan can name either path and match the original contents in either order.
 
 **Signature:** `splice\move(path, to) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
@@ -260,6 +260,19 @@ fun main(args: [str]) > void !> any {
     std\print(preview.value!);
 }
 ```
+
+### rename
+
+Rename a symbol by ID or unique name at its verified occurrences. Run at the workspace root. Missing or stale indexes, collisions and unverified sites refuse the plan.
+
+**Signature:** `splice\rename(symbol, to) -> Change` - [source](https://github.com/egladman/magus/blob/main/std/rename.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `symbol`  | `string` |          |             |
+| `to`      | `string` |          |             |
+
+**Returns:** map[string]any
 
 ### patch
 

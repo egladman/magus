@@ -177,7 +177,6 @@ var vocabulary = []concept{
 	{Flag: "remote"},
 	{Flag: "remote-cache-read"},
 	{Flag: "remove"},
-	{Flag: "rename"},
 	{Flag: "renders-ask"},
 	{Flag: "renders-context"},
 	{Flag: "rev"},

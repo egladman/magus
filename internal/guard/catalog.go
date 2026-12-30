@@ -367,7 +367,7 @@ var ruleDocInterpreterScript = types.RuleDoc{
 		"A Buzz program is held to the line it would be typed as: every proc\\exec and proc\\shell a `magus buzz -e` body, stdin heredoc or `magus buzz <script>` file starts, spelled from literals, is judged as that command, so `proc\\exec(\"go\", args: [\"test\", \"./...\"])` meets raw-tool the way `go test ./...` does. " +
 		"That is the guard reading a hooked agent call, not a limit on Buzz: the proc module runs anything, and a command a script starts outside the harness is never judged. " +
 		"A leased worker's inline program, or its script outside the workspace, whose proc\\exec or proc\\shell is spelled from a computed argv is refused, since no rule could read the command; a script in the repository is reviewed in its diff and passes. " +
-		"A file write is judged at the hook when its destination is spelled from literals, and at the write in every case, a computed destination included: fs\\writeFile, writeFileAtomic, writeLines, appendFile and the copy methods grade a rewrite of an existing workspace file the way `refs --rename` grades its edits: a declared output is refused, and the lease, claim and policy verdicts are the Edit tool's.",
+		"A file write is judged at the hook when its destination is spelled from literals, and at the write in every case, a computed destination included: fs\\writeFile, writeFileAtomic, writeLines, appendFile and the copy methods grade a rewrite of an existing workspace file the way splice grades its edits: a declared output is refused, and the lease, claim and policy verdicts are the Edit tool's.",
 }
 
 var ruleDocConflictCommit = types.RuleDoc{
@@ -817,7 +817,7 @@ var ruleDocAgentAuthoring = types.RuleDoc{
 
 var ruleDocEditUngraded = types.RuleDoc{
 	Name:    string(denyRuleEditUngraded),
-	Catches: "a rewrite a magus process makes itself, as `refs --rename` or a Buzz fs write, that no lease grades",
+	Catches: "a rewrite a magus process makes itself, through splice or a Buzz fs write, that no lease grades",
 	Why: "Such a process knows no host session, so it acts under its checkout's record, else the lease its magus.lease BAGGAGE names. A lease merely held in the checkout binds nobody, so a person's process stays unbound. " +
 		"The shell hook refuses a caller bound by its session a line that would rewrite with no claim, and the process itself refuses when the lease store does not read: either way nothing would grade the write, and passing it would make every lease boundary advice. " +
 		"Name the lease on the line: `export BAGGAGE=magus.lease=<id>; magus ...`.",

@@ -27,7 +27,7 @@ import (
 // that read or write the tree return failures in their Result.
 var Splice = Module{
 	Name: "splice",
-	Doc:  "File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.",
+	Doc:  "File changes as values: describe creations, replacements, removals, moves and symbol renames, fill code templates, then plan them under the lease, preview the diff and apply the plan.",
 	Methods: []Method{
 		{
 			Name:    "create",
@@ -73,7 +73,7 @@ var Splice = Module{
 		},
 		{
 			Name:    "move",
-			Doc:     "A change moving the file at path to the path to, keeping its bytes and mode.",
+			Doc:     "Move the file from path to the destination, keeping its mode. Edits in the same plan can name either path and match the original contents in either order.",
 			Args:    []Arg{{Name: "path"}, {Name: "to"}},
 			Returns: []Ret{{Object: "Change"}},
 			Impl:    SpliceMove,
@@ -84,6 +84,13 @@ var Splice = Module{
 			Args:    []Arg{{Name: "json"}},
 			Returns: []Ret{{Object: "Change"}},
 			Impl:    SpliceFix,
+		},
+		{
+			Name:    "rename",
+			Doc:     "Rename a symbol by ID or unique name at its verified occurrences. Run at the workspace root. Missing or stale indexes, collisions and unverified sites refuse the plan.",
+			Args:    []Arg{{Name: "symbol"}, {Name: "to"}},
+			Returns: []Ret{{Object: "Change"}},
+			Impl:    SpliceRename,
 		},
 		{
 			Name:    "patch",
@@ -286,6 +293,8 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	}
 	var denied []types.Refusal
 	var fixes []edit.Site
+	var renamed []edit.Site
+	destinations := make(renameDestinations)
 	readable := make([]types.SpliceChange, 0, len(changes))
 	for _, c := range changes {
 		if err := ctx.Err(); err != nil {
@@ -300,6 +309,15 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 			fixes = append(fixes, sites...)
 			continue
 		}
+		if c.Kind == types.ChangeRename {
+			sites, refused := destinations.renameSites(ctx, root, c.Symbol, c.To)
+			if len(refused) > 0 {
+				denied = append(denied, refused...)
+			} else {
+				renamed = append(renamed, sites...)
+			}
+			continue
+		}
 		if refusal, ok := unreadable(ctx, root, c); ok {
 			denied = append(denied, refusal)
 			continue
@@ -311,11 +329,12 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 		Tracked:   trackedFiles(ctx, root),
 		Removable: func(rel string) string { return removable(ctx, root, rel) },
 	}
-	x := edit.Expand(ctx, root, readable, tree)
-	if len(changes) > 0 && len(readable) == 0 {
-		x.Refused = nil
+	var x edit.Expansion
+	if len(readable) > 0 || len(changes) == 0 {
+		x = edit.Expand(ctx, root, readable, tree)
 	}
 	x.Sites = append(x.Sites, fixes...)
+	x.Sites = append(x.Sites, renamed...)
 	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, RemovesDirs: x.RemovesDirs, Moves: x.Moves, Kept: x.Kept}
 	p := edit.Resolve(root, req, opts(root, x.Moves)...)
 	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
@@ -387,7 +406,7 @@ func leaseGrade(ctx context.Context, written map[string][]byte) func(string, []t
 					return "", err.Error()
 				}
 				// A moved source is removed, so only its name is graded. The destination
-				// takes the source's bytes, so its content is graded too.
+				// is graded on its final contents, including any edits.
 				_, judged := EditJudgeFromContext(ctx)
 				moving := judged && types.ActiveDispatchFromContext(ctx) == nil
 				if moving && sources[rel] && after == nil {
@@ -594,6 +613,14 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 	var b strings.Builder
 	for _, m := range run.plan.Moves() {
 		fmt.Fprintf(&b, "rename from %s\nrename to %s\n", m.From, m.To)
+		before, after := seen[m.From].before, seen[m.To].after
+		if !bytes.Equal(before, after) {
+			patch, err := DiffUnified(ctx, string(before), string(after), m.From, m.To, contextLines)
+			if err != nil {
+				return types.Fail[string](types.Diagnostic{Message: fmt.Sprintf("%s: no diff: %v", m.To, err)}), nil
+			}
+			b.WriteString(patch)
+		}
 		delete(seen, m.From)
 		delete(seen, m.To)
 	}

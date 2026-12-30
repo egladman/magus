@@ -16,7 +16,7 @@ import (
 )
 
 // RegisterSplice builds the "splice" module map and returns it.
-// File changes as values: describe creations, replacements, removals and moves, fill code templates, then plan them under the lease, preview the diff and apply the plan.
+// File changes as values: describe creations, replacements, removals, moves and symbol renames, fill code templates, then plan them under the lease, preview the diff and apply the plan.
 func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 	_ = ctx
 	_ = sess
@@ -136,6 +136,15 @@ func RegisterSplice(ctx context.Context, sess *buzz.Session) vm.Value {
 	m.MapSet("fix", vm.DirectValue("splice.fix", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
 		json := ffi.String(bzArgs, 0)
 		ret0, err := std.SpliceFix(ctx, json)
+		if err != nil {
+			return vm.Null, ffi.Error(err)
+		}
+		return ObjectSpliceChange(ret0, enums), nil
+	}))
+	m.MapSet("rename", vm.DirectValue("splice.rename", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		symbol := ffi.String(bzArgs, 0)
+		to := ffi.String(bzArgs, 1)
+		ret0, err := std.SpliceRename(ctx, symbol, to)
 		if err != nil {
 			return vm.Null, ffi.Error(err)
 		}

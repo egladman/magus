@@ -80,25 +80,34 @@ func (g EditGrader) Judge() std.EditJudge {
 // loadRepairKey marks a write EditGrader found to be of a file the failed load reads.
 type loadRepairKey struct{}
 
-// grade is GradeEdit, held to the files the load reads while the workspace does not load.
-// Nothing can then say whether another file is a declared output.
+// grade restricts repairs to files the failed load reads. When a workspace
+// is available, its output declarations still apply to those repairs.
 func (g EditGrader) grade(ctx context.Context, deps Dependencies, rel string, before, after []byte) (rule, reason string) {
-	o := EditGrade{DryRun: std.IsEditPreview(ctx), InRun: types.ActiveDispatchFromContext(ctx) != nil}
+	inRun := types.ActiveDispatchFromContext(ctx) != nil
 	failure := cmp.Or(g.LoadErr, deps.LoadFailure)
 	var load *interp.LoadError
-	switch {
-	case g.Workspace != nil && (o.InRun || !errors.As(failure, &load)):
-		return GradeEdit(ctx, deps, g.Workspace, rel, before, after, o)
-	case failure == nil:
-		return "", "its workspace is not open, so nothing says whether it is a declared output"
-	case load == nil && !errors.As(failure, &load) || !loadReads(load, filepath.Join(g.Root, filepath.FromSlash(rel))):
-		return "", fmt.Sprintf("this workspace does not load, so only the files its load reads can be written; fix this first, with splice: %s", loadFix(failure, g.Root))
+	failedLoad := errors.As(failure, &load)
+	if g.Workspace == nil || (!inRun && failedLoad) {
+		if failure == nil {
+			return "", "its workspace is not open, so nothing says whether it is a declared output"
+		}
+		if !failedLoad || !loadReads(load, filepath.Join(g.Root, filepath.FromSlash(rel))) {
+			return "", fmt.Sprintf("this workspace does not load, so only the files its load reads can be written; fix this first, with splice: %s", loadFix(failure, g.Root))
+		}
+		ctx = context.WithValue(ctx, loadRepairKey{}, true)
 	}
-	ctx = context.WithValue(ctx, loadRepairKey{}, true)
+	root := g.Root
 	if g.Workspace != nil {
-		return GradeEdit(ctx, deps, g.Workspace, rel, before, after, o)
+		output, reason := declaredOutput(ctx, g.Workspace, rel)
+		switch {
+		case output && inRun:
+			return "", ""
+		case reason != "":
+			return "", reason
+		}
+		root = g.Workspace.Root()
 	}
-	v := judgeEdit(ctx, deps, g.Root, rel, before, after, o.DryRun)
+	v := judgeEdit(ctx, deps, root, rel, before, after, std.IsEditPreview(ctx))
 	switch v.Decision {
 	case "", verdict.Defer, verdict.Advise:
 		return "", ""

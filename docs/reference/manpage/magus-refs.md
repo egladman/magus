@@ -59,16 +59,6 @@ Its exit code is grep's (0 matched, 1 no match, 2 error), not the verdict
 codes the symbol lookup above uses - the two modes answer different
 questions and are not meant to share a contract.
 
---rename \<new\> is the one write: it replaces the symbol's name at every
-site --occurrences verified, and nowhere else. A bare name must resolve
-to exactly one symbol defined in the workspace; pass the symbol ID
-otherwise. Before anything is written, every file is checked and graded
-under the acting lease by the rules a host edit meets: a stale or
-missing index, an unverified site, a declared output, or a guard deny
-refuses the whole rename. Then every file is written or none is. The
-global --dry-run resolves and grades every site and prints them, writing
-nothing. The inverse is the same command with the two names swapped.
-
 ## Options
 
 **--after** *int*
@@ -103,9 +93,6 @@ nothing. The inverse is the same command with the two names swapped.
 
 **--[no-]refresh** (default: off)
 : Re-ingest the SCIP index before answering
-
-**--rename** *string*
-: Rename the symbol to this name at every verified occurrence, after grading every file under the acting lease; every file is written or none is
 
 **--skip-lines** *int*
 : Skip this many lines of each block first; line numbers carry on. Implies --source
@@ -182,18 +169,6 @@ magus refs Open internal/guard --occurrences --context 2
 
 ```sh
 magus refs TODO --text
-```
-
-*Preview a rename*
-
-```sh
-magus refs parseQuery --rename parseTerms --dry-run
-```
-
-*Rename a symbol at every verified site*
-
-```sh
-magus refs parseQuery --rename parseTerms
 ```
 
 ## See Also
