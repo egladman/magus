@@ -19,9 +19,9 @@ import (
 func TestNotesLsByTagListsOpenGapsWithTheirFindLines(t *testing.T) {
 	root := t.TempDir()
 	prev := globalCfg
+	t.Cleanup(func() { globalCfg = prev })
 	globalCfg.Knowledge.Notes.Shared = "notes"
 	globalCfg.Knowledge.Notes.Private = ""
-	t.Cleanup(func() { globalCfg = prev })
 	dir := filepath.Join(root, "notes")
 	require.NoError(t, store.Save(dir, store.Note{
 		Name:    "gap-wait-poll",

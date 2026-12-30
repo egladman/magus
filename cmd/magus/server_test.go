@@ -519,13 +519,13 @@ func useTextLogger(t *testing.T) {
 	t.Helper()
 	prevLog, prevFormat, prevLevel := slog.Default(), globalCfg.Log.Format, globalCfg.Log.Level
 	prevQuiet, prevSilent := global.quiet, global.silent
-	globalCfg.Log.Format, globalCfg.Log.Level = "text", "info"
-	global.quiet, global.silent = false, false
 	t.Cleanup(func() {
 		slog.SetDefault(prevLog)
 		globalCfg.Log.Format, globalCfg.Log.Level = prevFormat, prevLevel
 		global.quiet, global.silent = prevQuiet, prevSilent
 	})
+	globalCfg.Log.Format, globalCfg.Log.Level = "text", "info"
+	global.quiet, global.silent = false, false
 }
 
 // notices returns what the pretty display prints for the records fn logs through
