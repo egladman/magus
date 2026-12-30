@@ -88,7 +88,6 @@ func (r request) run(ctx context.Context, opts *checker.Options) ([]finding, err
 		}
 	}
 	files := make(map[string]string)
-	dirs := make(map[string]bool)
 	for _, path := range r.Files {
 		local, err := filepath.Rel(r.Project, path)
 		if err != nil || !filepath.IsLocal(local) {
@@ -98,12 +97,11 @@ func (r request) run(ctx context.Context, opts *checker.Options) ([]finding, err
 			continue
 		}
 		files[local] = path
-		dirs["./"+filepath.Dir(local)] = true
 	}
-	if len(dirs) == 0 {
+	if len(files) == 0 {
 		return []finding{}, nil
 	}
-	pkgs, err := load(ctx, slices.Sorted(maps.Keys(dirs)), passes, r.Environment)
+	pkgs, err := load(ctx, files, passes, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +117,17 @@ func skipped(path string) bool {
 	return false
 }
 
-func load(ctx context.Context, patterns []string, passes []*analysis.Analyzer, env map[string]string) ([]*packages.Package, error) {
+func load(ctx context.Context, files map[string]string, passes []*analysis.Analyzer, env map[string]string) ([]*packages.Package, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	directories := make(map[string]bool)
+	selected := make(map[string]bool, len(files))
+	for path := range files {
+		directories["./"+filepath.Dir(path)] = true
+		selected[filepath.Join(wd, path)] = true
+	}
 	mode := packages.LoadSyntax
 	for _, a := range passes {
 		if len(a.FactTypes) != 0 {
@@ -130,24 +138,23 @@ func load(ctx context.Context, patterns []string, passes []*analysis.Analyzer, e
 	for key, value := range env {
 		cfg.Env = append(cfg.Env, key+"="+value)
 	}
-	pkgs, err := packages.Load(cfg, patterns...)
+	pkgs, err := packages.Load(cfg, slices.Sorted(maps.Keys(directories))...)
 	if err != nil {
 		return nil, err
 	}
 	if len(pkgs) == 0 {
 		return nil, errors.New("no packages loaded for selected Go files")
 	}
-	// Tests also loads a synthetic main from the Go build cache. A diff-based
-	// analyzer there would ask Git for the merge base outside the checkout.
-	testMains := make(map[string]bool, len(pkgs))
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) != 0 {
 			return nil, pkg.Errors[0]
 		}
-		testMains[pkg.PkgPath+".test"] = true
 	}
+	// Keep whole packages even when build constraints exclude a selected
+	// file. The generated test main owns no requested source.
+	requested := func(path string) bool { return selected[path] }
 	return slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
-		return pkg.Name == "main" && testMains[pkg.PkgPath]
+		return !slices.ContainsFunc(pkg.GoFiles, requested) && !slices.ContainsFunc(pkg.IgnoredFiles, requested)
 	}), nil
 }
 

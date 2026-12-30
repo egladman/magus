@@ -16,6 +16,10 @@ func fixture(t testing.TB) request {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
+		"lib/lib.go":          "package lib\n",
+		"lib.test/main.go":    "package main\nfunc main() {}\n",
+		"other/other.go":      "package other\n",
+		"other/off.go":        "//go:build neverbuilt\n\npackage other\n",
 		"go.mod":              "module example.com/p\n\ngo 1.24\n",
 		"internal/a/a.go":     "package a\nimport _ \"example.com/p/internal/b\"\ntype Hidden struct{}\n",
 		"internal/b/b.go":     "package b\n",
@@ -48,19 +52,27 @@ func fixture(t testing.TB) request {
 func TestLoadOmitsGeneratedTestMain(t *testing.T) {
 	req := fixture(t)
 	t.Chdir(filepath.Join(req.Root, req.Project))
-	pkgs, err := load(t.Context(), []string{"."}, nil, nil)
+	files := map[string]string{
+		"p_test.go": "", "orphan_test.go": "", "lib/lib.go": "", "lib.test/main.go": "", "other/off.go": "",
+	}
+	pkgs, err := load(t.Context(), files, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var internal, external bool
+	var internal, external, command, ignored bool
 	for _, pkg := range pkgs {
 		if pkg.PkgPath == "example.com/p.test" {
 			t.Fatal("generated test main would run outside the checkout")
 		}
+		command = command || pkg.PkgPath == "example.com/p/lib.test" && pkg.Name == "main"
+		ignored = ignored || pkg.PkgPath == "example.com/p/other"
 		for _, file := range pkg.GoFiles {
 			internal = internal || filepath.Base(file) == "p_test.go"
 			external = external || filepath.Base(file) == "orphan_test.go"
 		}
+	}
+	if !command || !ignored {
+		t.Fatalf("missing selected packages: command=%t ignored=%t", command, ignored)
 	}
 	if !internal || !external {
 		t.Fatalf("missing test files: internal=%t external=%t", internal, external)
@@ -142,13 +154,13 @@ func BenchmarkRun(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	pkgs, err := load(b.Context(), []string{".", "./cmd"}, passes, nil)
+	pkgs, err := load(b.Context(), files, passes, nil)
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Run("load", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := load(b.Context(), []string{".", "./cmd"}, passes, nil); err != nil {
+			if _, err := load(b.Context(), files, passes, nil); err != nil {
 				b.Fatal(err)
 			}
 		}
