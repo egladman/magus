@@ -115,7 +115,11 @@ func recordSkillLoad(markers hint.Gate, name string) bool {
 		return false
 	}
 	markers.MarkFired(skillMarker(name))
-	return markers.AlreadyFired(skillMarker(name))
+	loaded := markers.AlreadyFired(skillMarker(name))
+	if loaded && skillNameFromHost(name) == retrospectiveSkill.String() {
+		markers.MarkFired(retrospectiveOffered)
+	}
+	return loaded
 }
 
 // skillGate spans the repository's checkouts, since an agent keeps its context between
@@ -130,6 +134,78 @@ func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate
 	}
 	slog.WarnContext(ctx, "a skill load counts in this checkout alone, as the repository's state directory did not resolve", attr.Error(err), attr.Component("magus shell"))
 	return hint.NewGate(at.cacheDir, who.skillsKey())
+}
+
+var retrospectiveSkill = agent.MustSkill("magus-workspace-rules")
+
+const retrospectiveOffered hint.MarkerKind = "retrospective"
+
+// A compacted context can use another reminder. The durable record of
+// what the agent actually read and all authorization gates stay intact.
+func resetRetrospective(ctx context.Context, markers hint.Gate) {
+	if markers.CacheDir() == "" || markers.Session() == "" {
+		return
+	}
+	path := hint.MarkerPath(markers.CacheDir(), markers.Session(), retrospectiveOffered)
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		slog.WarnContext(ctx, "could not reset the session review reminder", attr.Error(err), attr.Component("magus shell"))
+	}
+}
+
+// A session review is a read. Offer the evidence workflow once per agent,
+// leaving denials, approvals and already loaded skills alone.
+func offerRetrospective(markers hint.Gate, workspace, command string, d Dialect, v *verdict.Judgment) {
+	if v.Decision != verdict.Defer && v.Decision != verdict.Advise {
+		return
+	}
+	if markers.Session() == "" || markers.CacheDir() == "" || !reviewsSession(command, d) {
+		return
+	}
+	load := "load Skill(" + retrospectiveSkill.String() + ")"
+	dest := "<skills-dir>"
+	if file := installedSkillFile(workspace, retrospectiveSkill); file != "" {
+		load += " or read " + file
+		dest = filepath.ToSlash(filepath.Dir(filepath.Dir(file)))
+	}
+	text := fmt.Sprintf("To trace decisions and review guard denials, %s. If scripts are missing, preview the install with `%s %s --force --dry-run`.", load, hint.AgentInstall.String(), dest)
+	if advice := markers.Once(retrospectiveOffered, text); advice != "" {
+		v.Decision = verdict.Advise
+		if v.Context != "" {
+			v.Context += "\n\n"
+		}
+		v.Context += advice
+	}
+}
+
+func reviewsSession(command string, d Dialect) bool {
+	calls, ok := ParseCommandsDialect(command, d)
+	if !ok {
+		return false
+	}
+	for _, call := range calls {
+		if !isMagusInvocation(call) || magusHelpRequest(call.Args) {
+			continue
+		}
+		words := magusSubcommandWords(call.Args)
+		if len(words) >= 3 && words[0] == "session" && words[1] == "show" {
+			return true
+		}
+		if len(words) < 2 || words[0] != "buzz" || magusFlag(call.Args, "check", "e", "t", "test") {
+			continue
+		}
+		// Keep -C when the script is relative to the skill directory.
+		args := call.Args
+		if args[0] != "buzz" {
+			args = words
+		}
+		if file, run := buzzScriptFile(args); run {
+			dir := filepath.Dir(file)
+			if filepath.Base(dir) == "script" && filepath.Base(filepath.Dir(dir)) == retrospectiveSkill.String() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Offer context after grading. A skill load and an offer of more context

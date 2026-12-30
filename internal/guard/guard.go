@@ -852,6 +852,12 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		if req.DryRun && env.NothingToJudge && env.UnjudgedTool == "" {
 			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
 		}
+		if env.NothingToJudge && env.UnjudgedTool == "" && env.Who.Event == string(types.HookPointCompact) {
+			if !req.Observe && !who.conflictingCaller && who.Host != "" && who.Session != "" {
+				resetRetrospective(ctx, hookLocation(ctx, deps).skillGate(ctx, who))
+			}
+			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
+		}
 		if env.LoadedSkill != "" && !req.DryRun {
 			at := hookLocation(ctx, deps)
 			recordSkillLoad(at.skillGate(ctx, who), env.LoadedSkill)
@@ -1301,6 +1307,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			callDir = location.dir
 		}
 		deps.callDir = callDir
+		if persists && preauth == "" {
+			defer func() { offerRetrospective(skills, location.workspace, input, shellD, &judged) }()
+		}
 		v := judgeShellLine(ctx, deps, location, callDir, input, shellD)
 		// Nothing to park on a read-only row; a writer still gets the advice.
 		if v.advisoryName() == string(advisoryCheckpointState) && standing.declared && standing.row.ReadOnly {

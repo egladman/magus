@@ -35,6 +35,85 @@ func (s *SkillGateSuite) deny() string {
 	return denyUntilSkillLoaded(s.markers, true, s.workspace, architectureSkill, "acting", "It carries the layers.")
 }
 
+func (s *SkillGateSuite) TestRetrospectiveRouteFollowsTheOperation() {
+	s.install(".agents/skills", "magus-workspace-rules")
+	offer := func(command string) verdict.Judgment {
+		v := verdict.Judgment{Decision: verdict.Defer}
+		offerRetrospective(s.markers, s.workspace, command, DialectBash, &v)
+		return v
+	}
+	for _, command := range []string{
+		"echo magus session show past", "magus session show --help", "magus session attention",
+		"magus query -- session show", "magus buzz script/trace.buzz",
+	} {
+		s.Equal(verdict.Defer, offer(command).Decision, command)
+	}
+	const script = "magus --root . buzz --record .agents/skills/magus-workspace-rules/script/denials.buzz"
+	for _, decision := range []verdict.Decision{verdict.Ask, verdict.Deny} {
+		original := verdict.Judgment{Decision: decision, Reason: "earlier judgment"}
+		got := original
+		offerRetrospective(s.markers, s.workspace, script, DialectBash, &got)
+		s.Equal(original, got)
+	}
+	s.Equal(verdict.Advise, offer(script).Decision)
+	s.Equal(verdict.Defer, offer(script).Decision)
+
+	s.markers = hint.NewGate(s.markers.CacheDir(), "second-agent")
+	const command = "./magus --root . session show past"
+	got := offer(command)
+	s.Equal(verdict.Advise, got.Decision)
+	s.Contains(got.Context, ".agents/skills/magus-workspace-rules/SKILL.md")
+	s.Contains(got.Context, "agent install .agents/skills --force --dry-run")
+	s.Equal(verdict.Defer, offer(command).Decision)
+
+	s.markers = hint.NewGate(s.T().TempDir(), "another")
+	s.Require().True(recordSkillLoad(s.markers, "magus-workspace-rules"))
+	s.Equal(verdict.Defer, offer(command).Decision)
+}
+
+func (s *SkillGateSuite) TestSessionShowOffersTheSkillOnTheLiveHookOnly() {
+	t := s.T()
+	ctx := WithLocation(withSecrets(t.Context()), t.TempDir(), s.workspace, s.workspace)
+	req := Request{Input: "magus session show previous", Session: "current", DryRun: true}
+	s.NotContains(Judge(ctx, Dependencies{}, req).Context, "magus-workspace-rules")
+	req.DryRun = false
+	got := Judge(ctx, Dependencies{}, req)
+	s.Contains(got.Context, "load Skill(magus-workspace-rules)", got.Reason)
+	s.NotContains(Judge(ctx, Dependencies{}, req).Context, "magus-workspace-rules")
+}
+
+func (s *SkillGateSuite) TestCompactionRenewsOnlyTheCallersReviewReminder() {
+	t := s.T()
+	ctx := WithLocation(withSecrets(t.Context()), t.TempDir(), s.workspace, s.workspace)
+	who := hookAttribution{Host: "codex", Session: "first"}
+	at := hookLocation(ctx, Dependencies{})
+	root := at.skillGate(ctx, who)
+	child := at.skillGate(ctx, hookAttribution{Host: who.Host, Session: who.Session, Agent: "child"})
+	s.Require().True(recordSkillLoad(root, "magus-workspace-rules"))
+	s.Require().True(recordSkillLoad(child, "magus-workspace-rules"))
+	s.Require().True(recordSkillLoad(root, architectureSkill.String()))
+
+	req := Request{Host: who.Host, Input: `{"hook_event_name":"compact","session_id":"first","agent_id":""}`, DryRun: true}
+	Judge(ctx, Dependencies{}, req)
+	s.True(root.AlreadyFired(retrospectiveOffered))
+	req.DryRun = false
+	req.Session = "other"
+	Judge(ctx, Dependencies{}, req)
+	s.True(root.AlreadyFired(retrospectiveOffered))
+	req.Session = ""
+	for range 2 {
+		s.Equal(verdict.Defer, Judge(ctx, Dependencies{}, req).Decision)
+	}
+	s.False(root.AlreadyFired(retrospectiveOffered))
+	s.True(child.AlreadyFired(retrospectiveOffered))
+	s.True(skillLoaded(root, architectureSkill))
+	s.True(skillLoaded(root, retrospectiveSkill))
+	req.Session = who.Session
+	req.Input = "magus session show previous"
+	s.Contains(Judge(ctx, Dependencies{}, req).Context, "magus-workspace-rules")
+	s.NotContains(Judge(ctx, Dependencies{}, req).Context, "magus-workspace-rules")
+}
+
 func (s *SkillGateSuite) TestAnInstalledSkillNamesItsFileToRead() {
 	s.install(".claude/skills", architectureSkill.String())
 	s.Contains(s.deny(), "load Skill(magus-architecture-review) or read .claude/skills/magus-architecture-review/SKILL.md, then retry.")
