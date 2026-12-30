@@ -61,8 +61,8 @@ func (a App) Deliver(name, value string) bool {
 // timer fires while a program loops. Done changes once the time is up, so ask
 // again at each check.
 type deadline struct {
-	context.Context
-	at time.Time
+	value func(key any) any
+	at    time.Time
 }
 
 var ended = func() chan struct{} {
@@ -77,18 +77,17 @@ func (d deadline) Done() <-chan struct{} {
 	if d.Err() != nil {
 		return ended
 	}
-	return d.Context.Done()
+	return nil
 }
 
 func (d deadline) Err() error {
-	if err := d.Context.Err(); err != nil {
-		return err
-	}
 	if time.Now().Before(d.at) {
 		return nil
 	}
 	return context.DeadlineExceeded
 }
+
+func (d deadline) Value(key any) any { return d.value(key) }
 
 // Module is the pine module rendering into dom. It provides the result module
 // too when the session has none, since pine's types name it.
@@ -293,9 +292,9 @@ func (a *app[E]) deliver(ctx context.Context, d delivery) {
 	}
 }
 
-// limited is ctx ending when one event's time is up.
+// limited is ctx ending when one event's time is up. ctx itself must never end.
 func (a *app[E]) limited(ctx context.Context) context.Context {
-	return deadline{Context: ctx, at: time.Now().Add(a.limit)}
+	return deadline{value: ctx.Value, at: time.Now().Add(a.limit)}
 }
 
 // answer calls the program's update through step and starts its effects. Only
