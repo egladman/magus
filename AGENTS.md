@@ -76,6 +76,11 @@ person's decision is final, and a subagent's opinion never outranks it.
 Before your first subagent spawn, read `.agents/skills/magus-multi-agent/SKILL.md` and
 follow the job, lease and validation steps it gives.
 
+- Before forking design work, query the principles and ADRs under Conventions.
+  Give the job `--read-paths docs/design/refusals.md` and repeat `--read-paths`
+  for each applicable principle and ADR using its exact file path. Include the
+  consumer principle for shared libraries. Verify access before design starts.
+  If focus blocks a read, widen the job's read paths and retry.
 - Start delegated jobs at the `routine` tier and name the model explicitly in every spawn.
 - Routine covers mechanical edits, fixtures, docs, inventory and read-only evidence.
 - Use `bulk` for routine work whose scope is too large for routine's context cap; `magus job fork` advises it.
@@ -135,6 +140,13 @@ can load the workspace skills.
   Go under `internal/`, `cmd/`, `libs/` or `std/`, ask whether it holds in a repository
   that is not magus. If not, it goes in this repository's workspace or behind a
   declaration Go reads.
+- Before changing `libs/analyzer/`, run
+  `./magus query 'kind=docsection id=~docs/design/ consumer'` and trace callers with
+  `./magus explain libs/analyzer/runner.buzz`. Keep checkout paths and file selection
+  in the caller and project settings in its `analyzers.yaml`. Preserve the explicit
+  directory rejection with `./magus buzz -t libs/analyzer/runner_test.buzz`.
+  If focus blocks the [consumer principle](docs/design/principles/magus-is-its-own-first-consumer.md)
+  or [refusals](docs/design/refusals.md), ask the orchestrator to add those read paths.
 - A file in this repository's workspace sits by what reaches it. `magusfiles/` holds
   only what should re-run every target when edited. Guard policy goes in `guard/`, lint
   rules in `lint/`, shared modules beside their owner, run scripts in their skill's

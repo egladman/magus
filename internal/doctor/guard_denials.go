@@ -55,7 +55,7 @@ func (r *runner) checkRecurringGuardDenials(ctx context.Context) check.Check {
 		Name:     name,
 		Status:   check.Advice,
 		Evidence: check.EvidenceInferred,
-		Message: fmt.Sprintf("%d guard rule(s) denied the same shape more than once; the friction is real whether the rule is right or the reader is",
+		Message: fmt.Sprintf("%d recurring guard denial pattern(s). Load magus-workspace-rules to review the evidence.",
 			len(recurring)),
 		Details: details,
 	}

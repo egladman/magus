@@ -418,6 +418,30 @@ func TestSkillScriptsInstallDigestAndDrift(t *testing.T) {
 	assert.True(t, catalog.CheckStatuses(context.Background(), root, "test-host")[0].Stale)
 }
 
+func TestRetrospectiveScriptsShipToConsumer(t *testing.T) {
+	const dest = ".agents/skills"
+	const skill = "magus-workspace-rules"
+	root := testkit.NewRepository(t, map[string]string{"magusfile.buzz": "import \"magus\";\n"}).Root()
+	writeTestHarness(t, root)
+	t.Chdir(root)
+	catalog := shippedCatalog()
+	_, _, err := catalog.WriteSkillTree(root, dest, false)
+	require.NoError(t, err)
+	dir := filepath.Join(dest, skill)
+	body, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	require.NoError(t, err)
+	for _, name := range []string{"trace", "tests", "denials", "replay"} {
+		rel := "script/" + name + ".buzz"
+		assert.Contains(t, string(body), "("+rel+")")
+		installed, err := os.ReadFile(filepath.Join(dir, rel))
+		require.NoError(t, err)
+		assert.Contains(t, string(installed), "skill-content: "+catalog.SkillDigest(skill))
+		_, err = buzz.Parse(string(installed))
+		require.NoError(t, err, "parse installed %s", rel)
+		assert.NotContains(t, string(installed), "hack/retro/")
+	}
+}
+
 func TestBundledSkillSections(t *testing.T) {
 	catalog := shippedCatalog()
 	defs, err := catalog.EmbeddedSkills()

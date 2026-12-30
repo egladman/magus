@@ -105,7 +105,7 @@ fun codex_hooks() > [CodexHook] {
         // the brief first (testdata/hosts/codex/session-start.*.schema.json).
         codex_hook("SessionStart", matcher: SESSION_START_MATCHER, script: "magus-rehydrate", flags: codex_rehydrate_flags(),
             status: "magus: briefing the session", points: [HookPoint.sessionStart]),
-        codex_hook("SessionStart", matcher: "compact", script: "magus-rehydrate", flags: codex_rehydrate_flags(), status: "magus: restating this checkout's rules",
+        codex_hook("SessionStart", matcher: "compact", script: "magus-rehydrate", flags: codex_rehydrate_flags() + codex_guard_flags(), status: "magus: restating this checkout's rules",
             points: [HookPoint.compact]),
         // A Stop reply of decision block sends the agent back to work
         // (testdata/hosts/codex/stop.command.output.schema.json).
@@ -464,11 +464,12 @@ test "every hook appears in the entries, so the drift check magus runs passes" {
     }
 }
 
-test "every glue command is a plain argv that names this host, and rehydrate takes none" {
+test "only the compact start needs a host for rehydration" {
     final named = " --agent-name {mgs_getName()}";
     assert\isTrue(codex_glue(codex_guard_command()).endsWith(named), message: "command hook, with the host name its one argument");
     assert\isTrue(codex_glue(codex_checkpoint_command()).endsWith(named), message: "Stop checkpoint");
-    assert\isTrue(codex_rehydrate_command().indexOf("--agent-name") == null, message: "rehydrate reads no host");
+    assert\isTrue(codex_rehydrate_command().indexOf("--agent-name") == null, message: "ordinary starts read no host");
+    assert\isTrue(codex_glue(codex_commands("SessionStart")[1]).endsWith(named), message: "attribute compact starts");
     assert\isTrue(codex_glue(codex_rehydrate_command()).endsWith(" -- --format json --rules AGENTS.md"), message: "SessionStart and SubagentStart need JSON stdout and AGENTS.md");
     foreach (hook in mgs_listHooks()) {
         final cmd = codex_glue(codex_command(hook));

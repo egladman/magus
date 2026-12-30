@@ -90,11 +90,11 @@ The shipped skills name nothing under `hack/`; these do.
      retire-when: magus itself prints a cited timeline for an event -->
 ## 8. A retro starts from the trace
 
-The first step of any retro is `hack/retro/trace.buzz`, not memory. Name one event: a commit,
+The first step of any retro is `.agents/skills/magus-workspace-rules/script/trace.buzz`, not memory. Name one event: a commit,
 a trail record id, a job id, or a path and a time.
 
 ```sh
-magus buzz hack/retro/trace.buzz -- --commit <rev> --trail <checkout holding .magus/activity>
+magus buzz .agents/skills/magus-workspace-rules/script/trace.buzz -- --commit <rev> --trail <checkout holding .magus/activity>
 ```
 
 - Every line cites its record and the command that reopens it.
@@ -107,10 +107,10 @@ magus buzz hack/retro/trace.buzz -- --commit <rev> --trail <checkout holding .ma
      retire-when: magus itself reports test reach, layer and uncovered blocks per symbol -->
 ## 9. Which tests reach a code path, and at which layer
 
-Before judging a symbol's tests, run `hack/retro/tests.buzz` on it, a file, or a package:
+Before judging a symbol's tests, run `.agents/skills/magus-workspace-rules/script/tests.buzz` on it, a file, or a package:
 
 ```sh
-magus buzz hack/retro/tests.buzz -- --symbol <name> [--symbol <name>]... [--profile <coverage profile>]
+magus buzz .agents/skills/magus-workspace-rules/script/tests.buzz -- --symbol <name> [--symbol <name>]... --profile .magus/coverage.hand.out
 ```
 
 - Reach walks `calls` edges toward the symbol only. Never count `magus explain --to` as reach: it walks
@@ -121,14 +121,14 @@ magus buzz hack/retro/tests.buzz -- --symbol <name> [--symbol <name>]... [--prof
 - List each `not recorded:` line in the review as a gap.
 
 <!-- rule: denial-parts-sit-in-their-fields; added: 2026-10-29; origin: agent, unreviewed;
-     evidence: hack/retro/denials.buzz and its tests, landed by integrate-wave-f;
+     evidence: .agents/skills/magus-workspace-rules/script/denials.buzz and its tests, landed by integrate-wave-f;
      retire-when: magus lints say, why and fix of every rule at build time -->
 ## 10. Each denial part sits in its field
 
-Before changing a guard rule's text, or when reviewing denials, run `hack/retro/denials.buzz`:
+Before changing a guard rule's text, or when reviewing denials, run `.agents/skills/magus-workspace-rules/script/denials.buzz`:
 
 ```sh
-magus buzz hack/retro/denials.buzz -- [--trail <checkout>]... [--since <duration>] [--per-rule <n>] [--jsonl]
+magus buzz .agents/skills/magus-workspace-rules/script/denials.buzz -- --policy <file> [--trail <checkout>]... [--since <duration>] [--per-rule <n>] [--jsonl]
 ```
 
 - It counts mechanical faults by kind: `empty-fix`, `fix-not-runnable`, `why-acts`,

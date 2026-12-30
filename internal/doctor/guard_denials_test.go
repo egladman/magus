@@ -46,7 +46,7 @@ func TestCheckRecurringGuardDenialsIgnoresAOneOffDenial(t *testing.T) {
 // TestCheckRecurringGuardDenialsReportsFactsOnly pins the shape this check reports
 // after the agent-improve advice layer was removed: rule, tool, denial count,
 // session count, and later run requests where observed. No destination, no confidence, no
-// advice text; a human reads the facts and decides.
+// proposed fix. The skill guides the review and a human decides.
 func TestCheckRecurringGuardDenialsReportsFactsOnly(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, ".magus")
@@ -64,7 +64,7 @@ func TestCheckRecurringGuardDenialsReportsFactsOnly(t *testing.T) {
 		Name:     "recurring-guard-denials",
 		Status:   check.Advice,
 		Evidence: check.EvidenceInferred,
-		Message:  "1 guard rule(s) denied the same shape more than once; the friction is real whether the rule is right or the reader is",
+		Message:  "1 recurring guard denial pattern(s). Load magus-workspace-rules to review the evidence.",
 		Details:  []string{"raw-tool on shell.command: 3 denial(s) across 1 session(s), later magus run request observed in 1/1 sessions"},
 	}, got)
 }
@@ -89,7 +89,7 @@ func TestCheckRecurringGuardDenialsCountsTwoSessionsWithoutClaimingFollowUp(t *t
 		Name:     "recurring-guard-denials",
 		Status:   check.Advice,
 		Evidence: check.EvidenceInferred,
-		Message:  "2 guard rule(s) denied the same shape more than once; the friction is real whether the rule is right or the reader is",
+		Message:  "2 recurring guard denial pattern(s). Load magus-workspace-rules to review the evidence.",
 		Details: []string{
 			"raw-tool on shell.command: 2 denial(s) across 2 session(s), later magus run request observed in 0/2 sessions",
 			"whole-tree on shell.command: 2 denial(s) across 2 session(s)",

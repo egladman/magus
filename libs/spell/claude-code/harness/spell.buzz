@@ -116,7 +116,7 @@ fun claude_hooks() > [HookCommand] {
         // hook command (code.claude.com/docs/en/hooks, "Persist environment variables").
         claude_hook("SessionStart", matcher: SESSION_PATH_MATCHER, script: "magus-session",
             flags: ["--env-file", "\"$CLAUDE_ENV_FILE\""], points: [HookPoint.sessionStart]),
-        claude_hook("SessionStart", matcher: "compact", script: "magus-rehydrate", flags: [<str>], points: [HookPoint.compact]),
+        claude_hook("SessionStart", matcher: "compact", script: "magus-rehydrate", flags: claude_named(), points: [HookPoint.compact]),
         // The guard reads the session's transcript for background tasks left running.
         claude_hook("Stop", matcher: "", script: "magus-command", flags: claude_named(), points: [HookPoint.stop]),
         claude_hook("Stop", matcher: "", script: "magus-checkpoint", flags: claude_named(), points: RECORDS),
@@ -197,7 +197,7 @@ fun claude_observe_command() > str {
 }
 
 fun claude_rehydrate_command() > str {
-    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-rehydrate", flags: [<str>])), ceilingS: SESSION_TIMEOUT_S - 1, stops: false);
+    return claude_fails_closed(claude_checkout(buzzCommand(HOOK_DIR, glue: GLUE_DIR, script: "magus-rehydrate", flags: claude_named())), ceilingS: SESSION_TIMEOUT_S - 1, stops: false);
 }
 
 fun claude_checkpoint_command() > str {
@@ -651,7 +651,7 @@ test "the glue commands are the plain argv every machine shares" {
     }
     assert\equal(claude_glue(claude_guard_command()), want: head + "magus-command.buzz -- --agent-name claude-code", message: "the guard entry");
     assert\isTrue(claude_glue(claude_session_command()).endsWith("magus-session.buzz -- --env-file \"$CLAUDE_ENV_FILE\""), message: "the file the Bash tool sources");
-    assert\isTrue(claude_rehydrate_command().indexOf("--agent-name") == null, message: "rehydrate reads no host");
+    assert\isTrue(claude_glue(claude_rehydrate_command()).endsWith(" -- --agent-name claude-code"), message: "attribute compact starts");
     assert\isTrue(claude_glue(claude_checkpoint_command()).endsWith(" -- --agent-name claude-code"), message: "Stop checkpoint");
 }
 
