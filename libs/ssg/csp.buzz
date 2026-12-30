@@ -6,7 +6,6 @@ import "crypto";
 import "fs";
 import "io";
 import "encoding/base64";
-import "encoding/hex";
 import "assert";
 
 // fileSha256 reads path and returns its lowercase-hex SHA-256 digest. Single place
@@ -17,13 +16,9 @@ export fun fileSha256(path: str) > str !> any {
     return crypto\hash(crypto\HashAlgorithm.Sha256, data: fs\readFile(path)).hex();
 }
 
-// scriptHash returns a CSP `sha256-<base64>` source for js's exact text (the same bytes
-// a browser hashes against a hash-source script-src). crypto.hash returns raw digest
-// bytes, so .hex() renders the lowercase hex this decodes;
-// CSP hash-sources are base64, so hexDecode back to raw digest bytes before
-// base64-encoding.
-export fun scriptHash(js: str) > str !> any {
-    return "sha256-" + base64\encode(hex\decode(crypto\hash(crypto\HashAlgorithm.Sha256, data: js).hex()));
+// scriptHash encodes the raw SHA-256 digest of the exact script bytes the browser sees.
+export fun scriptHash(js: str) > str {
+    return "sha256-" + base64\encode(crypto\hash(crypto\HashAlgorithm.Sha256, data: js));
 }
 
 // extractInlineScripts pulls the text of every attribute-less `<script>...</script>`
@@ -86,7 +81,7 @@ export fun computeCSP(imgSrc: str, scriptSrc: str, inlineScriptFiles: [str]) > s
 // external script; its only content is one inline <script> that differs per stub, so it
 // cannot share the site-wide hash list. script is the exact text redirectScript(rel)
 // (lib/html.buzz) produces, so the hash always matches what ships.
-export fun cspForRedirectStub(script: str) > str !> any {
+export fun cspForRedirectStub(script: str) > str {
     return "default-src 'none'; script-src '" + scriptHash(script) + "'"
         + "; base-uri 'self'; form-action 'none'; object-src 'none'; frame-src 'none'";
 }
