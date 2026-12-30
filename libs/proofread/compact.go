@@ -50,8 +50,9 @@ var compactTexts = map[Rule]ruleText{
 		dimension: DimensionEconomy,
 		catches: "articles, linking verbs, \"you\", \"please\", \"note that\" and \"instead\" outside code, " +
 			"counted with the tokens dropping them saves",
-		why: "Each of these words is one token in tiktoken o200k and cl100k (Claude's tokenizer is not " +
-			"public), so the saving is counted at one token a word. They are what the deletion-only " +
+		why: "Each of these words is one token in tiktoken o200k and cl100k (" + attributionNames["tokenizer"] +
+			"'s tokenizer is not public), so the saving is counted at one token a word. They are what the " +
+			"deletion-only " +
 			"compressors drop first: LLMLingua-2 (Pan et al., Findings ACL 2024) holds BBH at 70.02 against " +
 			"70.07 at 3x by deleting words alone. An eval over magus tasks ran the skills rewritten to this " +
 			"floor against their short and full forms: the rewrite was shorter than both and passed at least " +
@@ -83,9 +84,9 @@ var compactTexts = map[Rule]ruleText{
 		catches:   "\"!\" or a Unicode symbol standing in for \"not\" or a logic operator",
 		why: "Negated framing was the main failure Elkins and Chun measured (arXiv 2601.09724): some models " +
 			"endorsed an action 80-97% of the time when asked whether it should not be done. MetaGlyph (van " +
-			"Gassen, arXiv 2601.07354) saved 62-81% of tokens with symbols, but Claude Haiku 4.5 read its " +
-			"set-membership symbol right 26% of the time, and the not-equal and therefore signs are 2 tokens " +
-			"each in o200k. " +
+			"Gassen, arXiv 2601.07354) saved 62-81% of tokens with symbols, but " + attributionNames["model"] +
+			" read its set-membership symbol right 26% of the time, and the not-equal and therefore signs " +
+			"are 2 tokens each in o200k. " +
 			"Negation stays a word." + compactEvidence,
 	},
 	RuleCompactLine: {
@@ -104,7 +105,8 @@ var compactTexts = map[Rule]ruleText{
 		dimension: DimensionEconomy,
 		catches: "a compact line that restates an earlier one: half or more of its content words and every " +
 			"negation, condition, scope and order word the same",
-		why: "Anthropic's skill guidance asks for the smallest set of high-signal tokens and one term per " +
+		why: attributionNames["guidance"] +
+			"'s skill guidance asks for the smallest set of high-signal tokens and one term per " +
 			"idea, and a restated line spends its tokens twice. The rewrite of the shipped skills to the " +
 			"floor merged lines like these by hand. A line restates another only when its negation, " +
 			"obligation, scope, condition and order words match too, since those are what a merge must " +

@@ -519,15 +519,12 @@ func itemOpener(text string) (opener, bool) {
 			return opener{}, false
 		}
 
-		switch t.Class {
-		case wordclass.Verb, wordclass.Auxiliary:
+		if isClass(t, wordclass.Verb, wordclass.Auxiliary) {
 			return opener{word: word, class: classVerb, tense: verbTense(t.Penn), past: past}, true
-		case wordclass.Noun, wordclass.ProperNoun, wordclass.Pronoun, wordclass.Determiner, wordclass.Numeral,
-			wordclass.Adjective:
+		}
+		if isClass(t, wordclass.Noun, wordclass.ProperNoun, wordclass.Pronoun, wordclass.Determiner,
+			wordclass.Numeral, wordclass.Adjective) {
 			return opener{word: word, class: classNoun, past: past}, true
-		case wordclass.Adverb, wordclass.CoordinatingConjunction, wordclass.Particle, wordclass.Punctuation,
-			wordclass.SubordinatingConjunction, wordclass.Symbol:
-			return opener{}, false
 		}
 
 		return opener{}, false
