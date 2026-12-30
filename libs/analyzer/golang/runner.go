@@ -109,8 +109,14 @@ func (r request) run(ctx context.Context, opts *checker.Options) ([]finding, err
 }
 
 func skipped(path string) bool {
+	// Go ignores these basenames even in an explicitly named package.
+	// Directory prefixes only affect wildcard discovery.
+	base := filepath.Base(path)
+	if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+		return true
+	}
 	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
-		if part == "testdata" || part == "vendor" || strings.HasPrefix(part, ".") || strings.HasPrefix(part, "_") {
+		if part == "vendor" {
 			return true
 		}
 	}

@@ -40,7 +40,7 @@ func fixture(t testing.TB) request {
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if name != "unselected_unix.go" && !strings.HasPrefix(name, "internal/") {
+		if name != "testdata/invalid.go" && name != "unselected_unix.go" && !strings.HasPrefix(name, "internal/") {
 			selected = append(selected, "child/"+name)
 		}
 	}
@@ -101,6 +101,41 @@ func TestRun(t *testing.T) {
 	again, err := req.run(t.Context(), &checker.Options{Sequential: true})
 	if err != nil || !reflect.DeepEqual(got, again) {
 		t.Fatalf("second run: %+v, %v", again, err)
+	}
+}
+
+func TestExplicitPackageDirectories(t *testing.T) {
+	req := fixture(t)
+	t.Chdir(filepath.Join(req.Root, req.Project))
+	req.Files = nil
+	for _, path := range []string{".tool/a_unix.go", "_tool/b_unix.go", "testdata/tool/c_unix.go"} {
+		req.Files = append(req.Files, "child/"+path)
+		if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("package tool\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := req.run(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, f := range got {
+		paths = append(paths, f.Path)
+	}
+	if !reflect.DeepEqual(paths, req.Files) {
+		t.Fatalf("missing explicit files: %+v", got)
+	}
+}
+
+func TestInvalidExplicitSource(t *testing.T) {
+	req := fixture(t)
+	t.Chdir(filepath.Join(req.Root, req.Project))
+	req.Files = []string{"child/testdata/invalid.go"}
+	if _, err := req.run(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "invalid.go") {
+		t.Fatalf("expected an error from the selected fixture, got %v", err)
 	}
 }
 
