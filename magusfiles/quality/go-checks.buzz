@@ -1,6 +1,7 @@
 namespace gochecks;
 
 import "result";
+import "./run-golangci" as golangci;
 import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/finding" as finding;
 import "libs/analyzer/golang" as golang;
@@ -45,12 +46,14 @@ export fun driver(run: fun (project: str, files: [str], passes: {str: {str: any}
             env["CGO_ENABLED"] = "1";
         }
         final wasm = "libs/gopherbuzz/wasm/";
-        final host = files.filter(fun (i: int, p: str) > bool => !p.startsWith(wasm));
-        final result = run(project, files: host, passes: active, baselines: exceptions, environment: env);
-        if (host.len() == files.len()) {
+        final offset = if (project == ".") 0 else project.len() + 1;
+        final sources = files.filter(fun (i: int, p: str) > bool => golangci\packageFile(p.sub(offset, len: p.len() - offset)));
+        final host = sources.filter(fun (i: int, p: str) > bool => !p.startsWith(wasm));
+        final result = if (host.len() == 0) [<finding\Finding>] else run(project, files: host, passes: active, baselines: exceptions, environment: env);
+        if (host.len() == sources.len()) {
             return result;
         }
-        final guest = files.filter(fun (i: int, p: str) > bool => p.startsWith(wasm));
+        final guest = sources.filter(fun (i: int, p: str) > bool => p.startsWith(wasm));
         return result + run(project, files: guest, passes: active, baselines: exceptions,
             environment: {"GOOS": "wasip1", "GOARCH": "wasm"});
     } };

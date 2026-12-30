@@ -248,7 +248,7 @@ magus\project({
             "skip_cache": "drives the installed agent hosts, whose versions and logins no input glob can key",
             "needs_approval": "drives Claude Code, Codex, Cursor and OpenCode on the person's own logins and spends model tokens on each",
         },
-        "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records; linkFresh relinks only when the linter sources moved"},
+        "install": {"skip_cache": "downloads into the shared module cache, which no cache entry records"},
         "go-build": {
             "skip_cache": "places the development binary and refreshes and verifies its harnesses; a replay would skip those local writes",
             "relinks": "./magus",

@@ -61,8 +61,9 @@ unlisted roles.
 For example, `users.service.spec.ts`, `users.controller.ts`,
 `users_handler_test.go` and `user_list_test.buzz` pass.
 `users.spec.service.ts` reverses the two slots and
-`users.controller.service.ts` uses the same slot twice. The check skips
-`gen` and `testdata` directories and languages absent from settings.
+`users.controller.service.ts` uses the same slot twice. The check uses the configured languages
+and checks every supplied path for those languages, including paths in
+`gen` and `testdata`. The workspace chooses which files to supply.
 
 The native Go `filenames` check also looks for a prefix left without a
 sibling in its package. To check new names and names that lost their last

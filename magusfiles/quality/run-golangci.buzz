@@ -121,6 +121,18 @@ test "root lint leaves a project's module to the project's lint" {
 
 final LIB_ARGS = ["--enable-only", "testifylint"];
 
+// The workspace checks the packages matched by ./... in each module.
+// The reusable runner accepts explicit files, including negative test fixtures.
+export fun packageFile(relative: str) > bool {
+    if (!relative.endsWith(".go")) { return false; }
+    final parts = relative.split("/");
+    foreach (i, part in parts) {
+        if (part.startsWith("_") or part.startsWith(".")) { return false; }
+        if (i + 1 < parts.len() and (part == "testdata" or part == "vendor")) { return false; }
+    }
+    return true;
+}
+
 // packagesOf groups the Go files among files by the module holding them, "." or one of
 // libs, each module's packages relative to it as golangci-lint takes them. golangci-lint
 // stops at a go.mod, so each module runs alone.
@@ -141,7 +153,7 @@ export fun packagesOf(files: [str], libs: [str]) > {str: [str]} {
         final rel = if (module == ".") f else f.sub(module.len() + 1, len: f.len() - module.len() - 1);
         final slash = rel.split("/");
         final dirs = slash.sub(0, len: slash.len() - 1);
-        if (dirs.filter(fun (i: int, d: str) > bool => d == "testdata" or d == "vendor" or d.startsWith("_") or d.startsWith(".")).len() > 0) {
+        if (!packageFile(rel)) {
             continue;
         }
         final pkg = if (dirs.len() == 0) "." else "./" + dirs.join("/");

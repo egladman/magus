@@ -667,7 +667,7 @@ func loadBaseline(dir string) loadedBaseline {
 	}
 	var errs []error
 	if err := validateBanned(p.Settings.Banned); err != nil {
-		errs = append(errs, fmt.Errorf("namewords: %s: %w", l.policy, err))
+		errs = append(errs, fmt.Errorf("validating banned words in %s: %w", l.policy, err))
 	}
 	for file, symbols := range p.Baseline {
 		if !strings.HasSuffix(file, ".go") {
