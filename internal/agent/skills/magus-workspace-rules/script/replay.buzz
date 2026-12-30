@@ -14,8 +14,8 @@ import "time";
 import "vcs";
 import "./trace" as trace;
 
-final USAGE = "usage: magus buzz .agents/skills/magus-workspace-rules/script/replay.buzz -- --candidate <checkout> [--baseline <checkout>] [--trail <checkout>]... [--since <duration>]";
-final HELP = "cost: reads guard trails and job stores, then asks the running magus to judge each replayable command under both checkouts with -u. Commands are never executed.\n{USAGE}\n"
+final USAGE = "usage: magus buzz <skill>/script/replay.buzz -- --candidate <checkout> [--baseline <checkout>] [--trail <checkout>]... [--since <duration>]";
+final HELP = "cost: reads guard trails and both job stores, then starts the running magus once per distinct replayable command, directory and lease on each side with -u. Commands are never executed.\n{USAGE}\n"
     + "--baseline and --trail default to this checkout. --since defaults to 24h. Each side uses its current policy and state. Historical authority cannot be reconstructed.\n"
     + "Prints JSON Lines with a plan, differing verdicts, unavailable evidence, rule summaries and totals.";
 

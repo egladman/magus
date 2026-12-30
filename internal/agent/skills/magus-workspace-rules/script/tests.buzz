@@ -12,9 +12,9 @@ import "std";
 import "time";
 import "vcs";
 
-final USAGE = "usage: magus buzz .agents/skills/magus-workspace-rules/script/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) --profile <Go coverage profile> [--depth <n>] [--limit <n>] [--jsonl]";
+final USAGE = "usage: magus buzz <skill>/script/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) --profile <Go coverage profile> [--depth <n>] [--limit <n>] [--jsonl]";
 final HELP = "cost: one graph neighborhood per symbol, one explain per test found, and a read of the profile and the sources named; writes nothing\n{USAGE}\n"
-    + "Supply a Go coverage profile from this module. --depth bounds the walk up the calls edges (default 4).\n"
+    + "Requires go.mod at the workspace root, indexed Go functions and a coverage profile from that module. --depth bounds the walk up the calls edges (default 4).\n"
     + "--limit caps the tests listed per symbol, nearest first (default 12); the layer counts cover every test found.";
 
 // Sym is one function or method. line and end are 1-based, inclusive.

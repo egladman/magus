@@ -163,3 +163,26 @@ test "the trace command prints a timeline with its event, citation and reopen co
     assert\isTrue(run.stdout.indexOf("tester writes notes.txt") != null, message: run.stdout);
     assert\isTrue(run.stdout.indexOf("[events.jsonl:1 write1]  magus query output write1") != null, message: "citation and reopen");
 }
+
+test "each command runs from the host's custom skill directory" {
+    final root = fs\tempDir("custom-skills");
+    final dir = fs\join(root, name: "my-host/skills/magus-workspace-rules/script");
+    fs\mkdirAll(dir);
+    foreach (name in ["trace", "denials", "replay", "tests"]) {
+        final file = fs\join(dir, name: "{name}.buzz");
+        fs\writeFile(file, content: fs\readFile("internal/agent/skills/magus-workspace-rules/script/{name}.buzz"));
+        final run = magus\cmd("buzz", args: [file, "--", "--help"],
+            opts: magus\CommandOptions{ quiet = true, allowFailure = true });
+        assert\equal(run.code, want: 0, message: "{name}: {run.stderr}");
+        assert\isTrue(run.stdout.indexOf("script/{name}.buzz") != null, message: run.stdout);
+        assert\isTrue(run.stdout.indexOf(".agents/") == null, message: "no host-specific paths");
+        if (name == "denials") {
+            foreach (option in ["--per-rule", "--limit"]) {
+                final invalid = magus\cmd("buzz", args: [file, "--", option, "bad"],
+                    opts: magus\CommandOptions{ quiet = true, allowFailure = true });
+                assert\isTrue(invalid.code != 0 and invalid.stderr.indexOf("positive integer") != null, message: invalid.stderr);
+            }
+        }
+    }
+    fs\removeAll(root);
+}

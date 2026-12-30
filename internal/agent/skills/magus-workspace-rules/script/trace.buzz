@@ -12,7 +12,7 @@ import "std";
 import "time";
 import "vcs";
 
-final USAGE = "usage: magus buzz .agents/skills/magus-workspace-rules/script/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
+final USAGE = "usage: magus buzz <skill>/script/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
 final HELP = "cost: reads the guard trail of each --trail checkout, the job store and, for --commit, up to 100 recent commits; writes nothing\n{USAGE}\n"
     + "--trail defaults to this checkout; repeat it to read several. --since is how far back from the event the trail is read (default 24h).";
 
