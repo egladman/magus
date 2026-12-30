@@ -9,16 +9,16 @@ import "../../magusfiles/quality/prose-lint" as prose;
 
 magus\project({
     "depends_on": ["../proofread"],
-    "sources": ["*.buzz", "*.go", "demo/*", "testdata/*"],
+    "sources": ["*.buzz", "*.go", "*.js", "*.mjs", "demo/*", "testdata/*"],
 });
 
 // build compiles cmd/pine to gen/pine.wasm with stock Go and lays the
 // demo page beside it, so any static file server can serve gen/.
 // wasm_exec.js is copied from the same toolchain, which the loader requires.
 export fun build(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["*.go", "*.buzz", "demo/*", "../../cmd/pine/*.go", "../gopherbuzz/**/*.go",
+    ctx.readsFiles(["*.go", "*.buzz", "pine.js", "demo/*", "../../cmd/pine/*.go", "../gopherbuzz/**/*.go",
                     "../gopherbuzz/**/*.buzz", "../result/*", "../../assets/pico.min.css", "../../go.mod", "../../go.sum"]);
-    ctx.writesFiles(["gen/pine.wasm", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
+    ctx.writesFiles(["gen/pine.wasm", "gen/pine.js", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
                      "gen/bench.html", "gen/bench.buzz"]);
     fs\mkdirAll("gen");
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
@@ -26,6 +26,7 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
             ["build", "-trimpath", "-tags", "buzz_safe", "-ldflags=-s -w", "-o", "libs/pine/gen/pine.wasm", "./cmd/pine"],
             "../..");
     });
+    _ = proc\exec("esbuild", ["pine.js", "--minify", "--outfile=gen/pine.js"], ".");
     final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
     fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", "gen/wasm_exec.js");
     fs\copyFile("../../assets/pico.min.css", "gen/pico.min.css");
@@ -43,9 +44,16 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (checked.error -> e) { throw e.message; }
 }
 
-// ci runs lint, then build.
+// test runs the loading screen in node, against a fake page.
+export fun test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["pine.js", "pine.test.mjs"]);
+    _ = proc\exec("node", ["--test", "pine.test.mjs"], ".");
+}
+
+// ci runs lint, then test, then build.
 export fun ci(ctx: magus\Context, args: [str]) > void {
     ctx.needs(lint);
+    ctx.needs(test);
     ctx.needs(build);
 }
 

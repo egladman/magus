@@ -8,6 +8,14 @@ Start with the [photo capture demo](demo/capture.buzz). Run
 `magus run build libs/pine` and serve the resulting `gen/` directory with a
 static web server. The page loads gopherbuzz as WebAssembly.
 
+A page starts pine with `<script src="pine.js"></script>` in its head, served
+beside `pine.wasm` and `wasm_exec.js`. Until the first view is ready it shows
+the loading screen every pine page has: a tree that grows with the download,
+and a small game. It goes the moment the app is ready. For half a second after
+that, a tap is taken as meant for the game and does nothing. A load that is
+slow or fails says so. A Go host that embeds pine loads no page, so it never
+shows this.
+
 A program can span files. A page names each extra file with
 `<script type="text/buzz" data-module="feed" src="feed.buzz">`, and the
 program writes `import "feed";`.

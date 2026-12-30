@@ -25,6 +25,8 @@ func main() {
 	if err := run(context.Background()); err != nil {
 		report(err)
 	}
+	// pine.js takes its loading screen away when it hears this.
+	js.Global().Get("document").Call("dispatchEvent", js.Global().Get("Event").New("pine:started"))
 	// Returning would end the program and its event callbacks with it.
 	select {}
 }
