@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/egladman/magus/internal/coverage"
+	"github.com/egladman/magus/internal/interp/script"
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/internal/pipe"
 	"github.com/egladman/magus/internal/recorder"
 	"github.com/egladman/magus/internal/report"
 	"github.com/egladman/magus/internal/service"
-	"github.com/egladman/magus/internal/workspace"
 	"github.com/egladman/magus/libs/clikit/exit"
 	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/gopherbuzz"
@@ -252,15 +252,15 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 		calls.Attach(sess)
 	}
 	addProfileObserver(ctx, sess)
-	var sibling scriptSibling
+	var sibling script.Sibling
 	hostCode := src.Code
 	if o.Test {
-		sibling, err = testSibling(src.Name, src.Code)
+		sibling, err = script.LoadTestSibling(src.Name, src.Code)
 		if err != nil {
 			return err
 		}
-		if sibling.path != "" {
-			hostCode += "\n" + sibling.code
+		if sibling.Path != "" {
+			hostCode += "\n" + sibling.Code
 		}
 	}
 	lateErr, err := r.installHost(ctx, sess, hostCode, scriptOut)
@@ -268,14 +268,12 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
 	enableScriptCoverage(sess, cov)
-	if sibling.path != "" {
-		sibling.prepare(sess)
-		stampScriptSource(sess, sibling.path)
-		if err := sess.Exec(ctx, sibling.code); err != nil {
-			return scriptExecError(sibling.path, err, lateErr)
+	if sibling.Path != "" {
+		stampScriptSource(sess, sibling.Path)
+		if err := sibling.Exec(ctx, sess); err != nil {
+			return scriptExecError(sibling.Path, err, lateErr)
 		}
-		r.printWarnings(ctx, sess, sibling.path)
-		sibling.activate(sess)
+		r.printWarnings(ctx, sess, sibling.Path)
 	}
 	stampScriptSource(sess, src.Name)
 	stopExec := r.phase("buzz.exec")
@@ -320,20 +318,9 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 	// not the directory the script lives in, and `import "lib/hook"` has to
 	// follow the script. Stdin and -e have no file to stand beside.
 	if dir := scriptImportDir(name); dir != "" {
-		sess.SetIncludeDirs(append(scriptIncludeDirs(dir), sess.IncludeDirs()...))
+		sess.SetIncludeDirs(append(script.IncludeDirs(dir), sess.IncludeDirs()...))
 	}
 	return sess, nil
-}
-
-// scriptIncludeDirs adds the workspace root after the script's directory, for
-// project-relative imports. The root is FindRoot's: docs/ has its own magusfile
-// and is not the workspace.
-func scriptIncludeDirs(dir string) []string {
-	root, err := workspace.FindRoot(dir)
-	if err != nil || root == dir {
-		return []string{dir}
-	}
-	return []string{dir, root}
 }
 
 func enableScriptCoverage(sess *buzz.Session, cov *buzz.LineCoverage) {

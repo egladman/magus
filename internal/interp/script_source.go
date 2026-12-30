@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egladman/magus/internal/interp/script"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
-	"github.com/egladman/magus/libs/gopherbuzz/token"
 	"github.com/egladman/magus/std"
 )
 
@@ -135,7 +135,7 @@ func scriptReachesMagus(sess *buzz.Session, code string) bool {
 	seen := map[string]bool{}
 	var reaches func(code, dir string) bool
 	reaches = func(code, dir string) bool {
-		for _, path := range scriptImportPaths(code) {
+		for _, path := range script.ImportPaths(code) {
 			p := strings.TrimPrefix(path, "buzz:")
 			if p == "magus" || strings.HasPrefix(p, "magus/") || strings.HasPrefix(p, "spells/") {
 				return true
@@ -152,7 +152,7 @@ func scriptReachesMagus(sess *buzz.Session, code string) bool {
 				}
 				continue
 			}
-			path := findScriptImport(p, dir, sess.IncludeDirs())
+			path := script.FindImport(p, dir, sess.IncludeDirs())
 			if path == "" || seen[path] {
 				continue
 			}
@@ -165,45 +165,4 @@ func scriptReachesMagus(sess *buzz.Session, code string) bool {
 		return false
 	}
 	return reaches(code, "")
-}
-
-// scriptImportPaths lists the paths code's import statements name, or none when code
-// does not lex; the session reports that error itself.
-func scriptImportPaths(code string) []string {
-	toks, err := token.Tokenize(code)
-	if err != nil {
-		return nil
-	}
-	var paths []string
-	for i, t := range toks {
-		if t.Kind != token.Import {
-			continue
-		}
-		for _, next := range toks[i+1:] {
-			if next.Kind == token.String {
-				paths = append(paths, next.Val)
-				break
-			}
-			if next.Kind != token.Ident && next.Kind != token.Comma {
-				break
-			}
-		}
-	}
-	return paths
-}
-
-// findScriptImport resolves p the way the session does for a file import: beside the
-// importing file first, then each include dir.
-func findScriptImport(p, dir string, includeDirs []string) string {
-	dirs := includeDirs
-	if dir != "" {
-		dirs = append([]string{dir}, includeDirs...)
-	}
-	for _, d := range dirs {
-		candidate := filepath.Join(d, p+".buzz")
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate
-		}
-	}
-	return ""
 }

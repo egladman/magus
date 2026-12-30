@@ -267,7 +267,7 @@ command that shows it.{{end}}
 
 ## Placing or renaming a package
 
-`script/propose-restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `{{cmd "buzz"}}`, adding `-- --scope <dir>`.
+`script/propose_restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `{{cmd "buzz"}}`, adding `-- --scope <dir>`.
 
 1. {{if .Full}}Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.{{else}}Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.{{end}}
 2. {{if .Full}}Count its users with `{{cmd "explain"}} dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.{{else}}Count users: `{{cmd "explain"}} dir:<path>`, `imported by` edges. Never guess.{{end}}

@@ -1,5 +1,5 @@
 import "std";
-import "./propose-restructure" as opts;
+import "./propose_restructure" as opts;
 
 fun fixture() > {str: [str]} {
     return {

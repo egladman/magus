@@ -53,7 +53,7 @@ owns the file and which target writes it.
 ./magus describe file docs/assets/gen/diagram-server-socket.svg
 ```
 
-Edit the [diagram definition](https://github.com/egladman/magus/blob/main/docs/site/diagrams/server-socket.buzz)
+Edit the [diagram definition](https://github.com/egladman/magus/blob/main/docs/site/diagrams/server_socket.buzz)
 and run `./magus run diagrams-generate:rw docs`. The generator reads the package
 dependencies from the knowledge graph. Commit the updated SVG and JSON files
 with the definition. CI checks that it can reproduce them.

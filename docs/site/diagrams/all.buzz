@@ -1,59 +1,58 @@
 namespace diagrams;
 
-import "assert";
 import "crypto";
 import "fs";
 import "encoding/json";
 import "magus";
 import "magus/diagram";
 import "result";
-import "site/diagrams/server-http" as serverHttp;
-import "site/diagrams/server-socket" as serverSocket;
-import "site/diagrams/server-jobs" as serverJobs;
-import "site/diagrams/server-share" as serverShare;
-import "site/diagrams/ci-pipeline" as ciPipeline;
-import "site/diagrams/ci-providers" as ciProviders;
-import "site/diagrams/image-build" as imageBuild;
-import "site/diagrams/oci-assembly" as ociAssembly;
+import "site/diagrams/server_http" as serverHttp;
+import "site/diagrams/server_socket" as serverSocket;
+import "site/diagrams/server_jobs" as serverJobs;
+import "site/diagrams/server_share" as serverShare;
+import "site/diagrams/ci_pipeline" as ciPipeline;
+import "site/diagrams/ci_providers" as ciProviders;
+import "site/diagrams/image_build" as imageBuild;
+import "site/diagrams/oci_assembly" as ociAssembly;
 import "site/diagrams/dogfood" as dogfood;
-import "site/diagrams/project-reference" as projectReference;
+import "site/diagrams/project_reference" as projectReference;
 import "site/diagrams/volatility" as volatility;
-import "site/diagrams/commit-generated" as commitGenerated;
-import "site/diagrams/lease-loop" as leaseLoop;
-import "site/diagrams/cache-trust" as cacheTrust;
-import "site/diagrams/diagram-pipeline" as diagramPipeline;
-import "site/diagrams/knowledge-graph" as knowledgeGraph;
-import "site/diagrams/guard-path" as guardPath;
-import "site/diagrams/agent-integration" as agentIntegration;
-import "site/diagrams/buzz-engine" as buzzEngine;
-import "site/diagrams/buzz-compile" as buzzCompile;
-import "site/diagrams/buzz-run" as buzzRun;
-import "site/diagrams/buzz-packages" as buzzPackages;
-import "site/diagrams/merge-queue-risk" as mergeQueueRisk;
-import "site/diagrams/workspace-load" as workspaceLoad;
-import "site/diagrams/inputs-outputs" as inputsOutputs;
+import "site/diagrams/commit_generated" as commitGenerated;
+import "site/diagrams/lease_loop" as leaseLoop;
+import "site/diagrams/cache_trust" as cacheTrust;
+import "site/diagrams/diagram_pipeline" as diagramPipeline;
+import "site/diagrams/knowledge_graph" as knowledgeGraph;
+import "site/diagrams/guard_path" as guardPath;
+import "site/diagrams/agent_integration" as agentIntegration;
+import "site/diagrams/buzz_engine" as buzzEngine;
+import "site/diagrams/buzz_compile" as buzzCompile;
+import "site/diagrams/buzz_run" as buzzRun;
+import "site/diagrams/buzz_packages" as buzzPackages;
+import "site/diagrams/merge_queue_risk" as mergeQueueRisk;
+import "site/diagrams/workspace_load" as workspaceLoad;
+import "site/diagrams/inputs_outputs" as inputsOutputs;
 import "site/diagrams/bootstrap" as bootstrap;
-import "site/diagrams/target-order" as targetOrder;
-import "site/diagrams/agent-orchestration" as agentOrchestration;
-import "site/diagrams/kustomize-architecture" as kustomizeArchitecture;
+import "site/diagrams/target_order" as targetOrder;
+import "site/diagrams/agent_orchestration" as agentOrchestration;
+import "site/diagrams/kustomize_architecture" as kustomizeArchitecture;
 import "site/diagrams/mandate" as mandatediagrams;
-import "site/diagrams/harness-pyramid" as harnessPyramid;
-import "site/diagrams/guard-internals" as guardInternals;
-import "site/diagrams/job-records" as jobRecords;
+import "site/diagrams/harness_pyramid" as harnessPyramid;
+import "site/diagrams/guard_internals" as guardInternals;
+import "site/diagrams/job_records" as jobRecords;
 import "site/diagrams/sandbox" as sandbox;
-import "site/diagrams/symbol-index" as symbolIndex;
-import "site/diagrams/harness-integrations" as harnessIntegrations;
-import "site/diagrams/merge-queue-workflows" as mergeQueueWorkflows;
-import "site/diagrams/ci-cd-split" as ciCdSplit;
-import "site/diagrams/cache-internals" as cacheInternals;
+import "site/diagrams/symbol_index" as symbolIndex;
+import "site/diagrams/harness_integrations" as harnessIntegrations;
+import "site/diagrams/merge_queue_workflows" as mergeQueueWorkflows;
+import "site/diagrams/ci_cd_split" as ciCdSplit;
+import "site/diagrams/cache_internals" as cacheInternals;
 import "site/diagrams/vcs" as vcsBoxes;
 import "site/diagrams/types" as typeRecords;
-import "site/diagrams/language-service" as languageService;
-import "site/diagrams/dry-run" as dryRun;
+import "site/diagrams/language_service" as languageService;
+import "site/diagrams/dry_run" as dryRun;
 import "site/diagrams/sessions" as sessions;
-import "site/diagrams/config-load" as configLoad;
+import "site/diagrams/config_load" as configLoad;
 import "site/diagrams/service" as service;
-import "site/diagrams/bindings-generate" as bindingsGenerate;
+import "site/diagrams/bindings_generate" as bindingsGenerate;
 import "site/diagrams/doctor" as doctor;
 import "site/diagrams/linters" as linters;
 
@@ -195,18 +194,6 @@ fun stamped(svg: str, id: str, stamp: str) > str {
     return svg.sub(0, len: end + 1) + meta + svg.sub(end + 1);
 }
 
-test "the stamp skips an XML declaration" {
-    assert\equal(stamped("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg a=\"1\"><g/></svg>", id: "x", stamp: "s"),
-        want: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg a=\"1\"><metadata>\{\"diagram\":\"x\",\"stamp\":\"s\"}</metadata><g/></svg>",
-        message: "after the root tag");
-}
-
-test "the stamp lands inside the svg element" {
-    assert\equal(stamped("<svg a=\"1\"><g/></svg>", id: "x", stamp: "sha256:0"),
-        want: "<svg a=\"1\"><metadata>\{\"diagram\":\"x\",\"stamp\":\"sha256:0\"}</metadata><g/></svg>",
-        message: "first child of the svg");
-}
-
 // receipt is the JSON beside a diagram's SVGs. It carries no symbol index digest: that moves
 // on every indexed edit anywhere, and the receipt must move only with its diagram.
 fun receipt(run: DiagramRun) > result\Result::<str> {
@@ -223,14 +210,6 @@ fun receipt(run: DiagramRun) > result\Result::<str> {
     } catch (err: any) {
         return result\caught::<str>(err);
     }
-}
-
-test "a receipt counts the claims and records a finding" {
-    final a = receipt(DiagramRun{ id = "x", stamp = "sha256:0", imports = 2, flow = 1 }).value ?? "";
-    assert\isTrue(a.indexOf("\"imports\": 2") != null, message: "claims counted: {a}");
-    assert\isTrue(a.indexOf("symbolIndex") == null, message: "no index digest: {a}");
-    final c = receipt(DiagramRun{ id = "x", findings = ["diagram \"x\": gone"] }).value ?? "";
-    assert\isTrue(a != c, message: "a finding is a change");
 }
 
 // writeDiagrams writes, for every registered diagram, the dark and light pair GitHub loads
@@ -308,21 +287,6 @@ fun prune(dir: str, expected: {str: bool}) > result\Result::<bool> {
     }
 }
 
-test "prune removes an obsolete owned file and leaves the rest" {
-    final dir = fs\tempDir("magus-diagrams-");
-    fs\writeFile(dir + "/diagram-ci-pipeline.svg", content: "current");
-    fs\writeFile(dir + "/diagram-ci-pipeline 3.svg", content: "stale copy");
-    fs\writeFile(dir + "/diagram-gone.json", content: "stale receipt");
-    fs\writeFile(dir + "/not-a-diagram.svg", content: "authored");
-    final pruned = prune(dir, expected: {"diagram-ci-pipeline.svg": true});
-    assert\isTrue(pruned.error == null, message: "prune succeeds");
-    assert\equal(fs\exists(dir + "/diagram-ci-pipeline.svg"), want: true, message: "current diagram remains");
-    assert\equal(fs\exists(dir + "/diagram-ci-pipeline 3.svg"), want: false, message: "stale copy removed");
-    assert\equal(fs\exists(dir + "/diagram-gone.json"), want: false, message: "stale receipt removed");
-    assert\equal(fs\exists(dir + "/not-a-diagram.svg"), want: true, message: "outside the owned prefix remains");
-    fs\removeAll(dir);
-}
-
 // rendered caches pageSvgs' one possible result. Not for speed: on the nanbox build every
 // string a render creates stays pinned for the process's life. See plans/reclaim-the-buzz-heap.md.
 var rendered: {str: str}? = null;
@@ -388,11 +352,6 @@ fun markedIds(md: str) > [str] {
         i = i + 1;
     }
     return ids;
-}
-
-test "a page's markers name its diagrams in order" {
-    assert\equal(markedIds("a <!--diagram:x--> b <!--diagram:y-z-->"), want: ["x", "y-z"], message: "both ids");
-    assert\equal(markedIds("none"), want: [<str>], message: "no marker");
 }
 
 // inlinePageDiagrams swaps any diagram reference on a page for the inline SVG, and points
@@ -461,30 +420,6 @@ fun replacePicture(html: str, needle: str, replacement: str) > str {
     return done.join("");
 }
 
-test "a comment marker and a picture are replaced, an unrelated picture is not" {
-    final page = inlineDiagrams("<p>a</p>\n<!--diagram:x-->\n<p>b</p>", svgById: {"x": "<svg/>"});
-    assert\isTrue(page.indexOf("<figure class=\"magus-diagram-figure\" id=\"diagram-x\"><svg/>") != null and page.indexOf("<!--diagram:x-->") == null, message: "marker");
-    final markup = "<picture><img src=\"assets/gen/core-loop.svg\"></picture><picture><source srcset=\"assets/gen/diagram-x-light.svg\">"
-        + "<img src=\"assets/gen/diagram-x.svg\" alt=\"x\"></picture><p>b</p>";
-    final swapped = inlineDiagrams(markup, svgById: {"x": "<svg/>"});
-    assert\equal(swapped, want: "<picture><img src=\"assets/gen/core-loop.svg\"></picture><figure class=\"magus-diagram-figure\" id=\"diagram-x\"><svg/></figure><p>b</p>",
-        message: "the diagram's picture goes whole, the recording stays");
-}
-
-test "a drill-down link points at the page holding its diagram" {
-    final svg = "<svg><a href=\"#diagram-y\" data-drill=\"y\"><g/></a></svg>";
-    final page = inlineDiagrams("<!--diagram:x-->", svgById: {"x": svg}, hrefs: {"y": "../cache/#diagram-y"});
-    assert\isTrue(page.indexOf("<a href=\"../cache/#diagram-y\" data-drill=\"y\">") != null, message: page);
-}
-
-test "runDiagram counts the claims its diagram draws and records its level" {
-    final f = diagram\of("t", title: "A runs before B").flowAcross(diagram\step("A"), dst: diagram\step("B")).unscoped(why: "a process");
-    final run = runDiagram(diagram\atlas([f]), f: f);
-    assert\equal(run.findings, want: [<str>], message: "it draws");
-    assert\equal(run.flow, want: 1, message: "the hand edge counts");
-    assert\equal(run.level, want: "process", message: "steps derive a process");
-}
-
 // unknownMarkers is the reverse check: a magus:diagram marker naming no diagram means a
 // diagram was renamed or dropped while the code still points at it.
 fun unknownMarkers(diagrams: [diagram\Diagram]) > result\Result::<[str]> {
@@ -520,15 +455,4 @@ fun unknownMarkerFindings(known: {str: bool}, marked: [DiagramMarker]) > [str] {
         }
     }
     return found;
-}
-
-test "a diagram marker naming no diagram is a finding" {
-    final known: {str: bool} = {"server-http": true};
-    final marked = [
-        DiagramMarker{ source = "a.go:3", args = "server-http the guard" },
-        DiagramMarker{ source = "b.go:9", args = "gone" },
-    ];
-    assert\equal(unknownMarkerFindings(known, marked: marked),
-        want: ["b.go:9: marks diagram \"gone\", which no diagram declares"],
-        message: "only the marker naming a missing diagram is reported");
 }

@@ -1,7 +1,7 @@
 # diagram
 
 `magus/diagram` draws architecture diagrams from the workspace graph.
-The [server socket diagram](../../docs/site/diagrams/server-socket.buzz)
+The [server socket diagram](../../docs/site/diagrams/server_socket.buzz)
 shows how a local command reaches the server.
 
 To change what a diagram shows, edit its [definition](../../docs/site/diagrams/).

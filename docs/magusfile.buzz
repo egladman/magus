@@ -520,6 +520,7 @@ export fun buzz_test(ctx: magus\Context, args: [str]) > void !> any {
     _ = magus\cmd("buzz", args: ["-t", "--embedded", "render.buzz"]);
     // The magusfile, not render, imports lib/dictionary, so render's tests never reach it.
     _ = magus\cmd("buzz", args: ["-t", "--embedded", "lib/dictionary.buzz"]);
+    _ = magus\cmd("buzz", args: ["-t", "--embedded", "site/diagrams/all_test.buzz"]);
     final modules = mut ["--check", "--embedded"];
     foreach (dir in ["lib", "engine", "site"]) {
         foreach (mod in fs\glob(dir + "/*.buzz")) {
