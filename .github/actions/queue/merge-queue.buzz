@@ -158,7 +158,7 @@ export fun outputs(ids: [str]) > str {
     return "matrix=" + encode({"include": include}) + "\ncount={ids.len()}\n";
 }
 
-// planArgs passes no --facts: the queue asks this checkout's magus workspace itself.
+// planArgs omits --inspector so the queue queries this checkout's magus workspace.
 export fun planArgs(dir: str, depth: str) > [str] {
     return ["queue", "plan", "--changes", dir + "/changes.json", "--provider", "github", "--depth", depth,
         "--out", dir + "/plan.json"];

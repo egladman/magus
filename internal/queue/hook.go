@@ -170,7 +170,7 @@ type hookCommand struct {
 	Sandbox config.SandboxConfig
 	Spells  map[string]spell.Sandbox
 	// Home and TempDir are the candidate's box (see [types.Candidate]); both empty for a
-	// facts hook, which runs in the base's own checkout with the queue's own.
+	// build inspector, which runs in the base's own checkout with the queue's own.
 	Home, TempDir string
 	// Cache is a directory outside the box its magus keeps its local cache tier in, the
 	// one write the box grants outside itself; empty keeps that tier in the box.
@@ -848,8 +848,8 @@ func CommandRegenerate(cmd Command, hookEnv HookEnv, log *HookLog) types.Regener
 // outputs leaves it unclassified, which is source.
 //
 // A failing command is an error, auto_resolve and classify_edit aside, since the hook reads only the base,
-// never the change's code. Its environment is a gate's under env, less the box: facts
-// run in dir, the base's own checkout, with the queue's home and caches.
+// never the change's code. The inspector runs in the base's checkout under env
+// with the queue's home and caches.
 func NewInspector(cmd Command, dir string, env HookEnv, logger *HookLog) *inspector {
 	return &inspector{cmd: cmd, dir: dir, env: env, logger: logger}
 }
@@ -948,7 +948,7 @@ func (b *inspector) AutoResolvable(ctx context.Context, path string, base, merge
 	// A build tool that answers no auto_resolve settles nothing: the file stays the
 	// author's conflict, as it was before the query existed.
 	if err := b.ask(ctx, "auto_resolve", "auto_resolve", string(in), &ans); err != nil {
-		return fmt.Sprintf("%s: the facts command answered no auto_resolve (%s)", path, err.Error()), false, nil
+		return fmt.Sprintf("%s: the inspector answered no auto_resolve (%s)", path, err.Error()), false, nil
 	}
 	if ans.Verdict == "" {
 		ans.Verdict = path + ": the auto_resolve hook gave no verdict"
@@ -975,7 +975,7 @@ func (b *inspector) ClassifyEdit(ctx context.Context, path string, old, cur []by
 	code := types.ClassifiedPath{Path: path, Tier: types.CarryCode}
 	// Code is the safe side: the path keeps an approval from carrying.
 	if err := b.ask(ctx, "classify_edit", "classify_edit", string(in), &ans); err != nil {
-		code.Why = fmt.Sprintf("the facts command answered no classify_edit (%s)", err.Error())
+		code.Why = fmt.Sprintf("the inspector answered no classify_edit (%s)", err.Error())
 		return code, nil
 	}
 	switch ans.Tier {

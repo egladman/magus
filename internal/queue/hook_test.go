@@ -606,7 +606,7 @@ func TestAHookCannotWriteTheSharedObjectStore(t *testing.T) {
 }
 
 // Every kind of hook takes the same HookEnv: a passthrough name and a fixed assignment
-// reach a gate, a regeneration and a facts hook alike, over the queue's own value.
+// reach a gate, a regeneration and an inspector alike, over the queue's own value.
 func TestEveryHookTakesItsHookEnv(t *testing.T) {
 	t.Setenv("PASSED", "p")
 	t.Setenv("FIXED", "queue")
@@ -632,7 +632,7 @@ func TestEveryHookTakesItsHookEnv(t *testing.T) {
 
 // A hook is usually a nested magus, and landlock domains stack, so the hook gets the
 // declarations of every spell the base loaded: a spell's toolchain variable reaches a
-// gate, which may run the toolchain, and a facts hook, which runs in the base's own
+// gate, which may run the toolchain, and an inspector, which runs in the base's own
 // checkout with the queue's own caches, may write a spell's cache there.
 func TestAHookGetsEverySpellTheBaseLoaded(t *testing.T) {
 	tool, cache := filesystem.ResolveRulePath(t.TempDir()), filesystem.ResolveRulePath(t.TempDir())
@@ -924,9 +924,8 @@ func TestAHookThatCannotStartIsTheMachinesFailure(t *testing.T) {
 	require.ErrorContains(t, err, "gate on `s`")
 }
 
-// facts is a build tool's facts command: the queue appends the fact it asks for, as a
-// person running `facts affected` would type it.
-var facts = script(`case "$1" in
+// The queue appends one query name to the inspector command.
+var inspect = script(`case "$1" in
 	affected) read p; printf '{"count": 1, "matrix": [], "affected": ["%s"], "unbounded_by": ""}' "${p%%/*}";;
 	outputs) echo '{"outputs": ["gen/a", "elsewhere"], "updated": ["docs/b.md", "gen/a"], "maintained": [".gitattributes"]}';;
 	generation) cat > asked; echo '{"units": ["app"], "code": ["app/gen.go"], "unbounded": ""}';;
@@ -942,7 +941,7 @@ func withSecrets(ctx context.Context) context.Context {
 
 func TestInspectorPassesTheQueryAsAnArgument(t *testing.T) {
 	// magus affected --plan prints a shard plan with affected and unbounded_by beside it.
-	got, unboundedBy, err := NewInspector(facts, t.TempDir(), HookEnv{}, nil).Affected(withSecrets(context.Background()), hookChange, []string{"app/main.go"})
+	got, unboundedBy, err := NewInspector(inspect, t.TempDir(), HookEnv{}, nil).Affected(withSecrets(context.Background()), hookChange, []string{"app/main.go"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"app"}, got)
 	assert.Empty(t, unboundedBy)
@@ -963,7 +962,7 @@ func TestInspectorDistinguishesAnUnboundedSetFromAFailedQuery(t *testing.T) {
 	assert.Empty(t, unboundedBy)
 }
 
-// A facts command that answers only "outputs" declares no update and maintains nothing.
+// An inspector that answers only "outputs" declares no update and maintains nothing.
 func TestInspectorReadsAnOutputsOnlyAnswer(t *testing.T) {
 	writes, err := NewInspector(script(`echo '{"outputs": ["gen/a"]}'`), t.TempDir(), HookEnv{}, nil).Classify(withSecrets(context.Background()), []string{"gen/a", ".gitattributes"})
 	require.NoError(t, err)
@@ -974,11 +973,11 @@ func TestInspectorReadsAnOutputsOnlyAnswer(t *testing.T) {
 // merge base's content and the merge; a command that cannot answer it settles nothing.
 func TestInspectorChecksAutoResolution(t *testing.T) {
 	dir := t.TempDir()
-	facts := script(`case "$1" in
+	inspect := script(`case "$1" in
 	auto_resolve) cat > asked; echo '{"auto_resolve": true, "verdict": "CHANGELOG.md: prose (a glob)"}';;
 	*) exit 9;;
 	esac`)
-	verdict, ok, err := NewInspector(facts, dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "CHANGELOG.md", []byte("a\n"), []byte("a\nb\n"))
+	verdict, ok, err := NewInspector(inspect, dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "CHANGELOG.md", []byte("a\n"), []byte("a\nb\n"))
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "CHANGELOG.md: prose (a glob)", verdict)
@@ -989,7 +988,7 @@ func TestInspectorChecksAutoResolution(t *testing.T) {
 	verdict, ok, err = NewInspector(script(`exit 9`), dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "x.go", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, ok)
-	assert.Equal(t, "x.go: the facts command answered no auto_resolve (auto_resolve hook: exited 9)", verdict)
+	assert.Equal(t, "x.go: the inspector answered no auto_resolve (auto_resolve hook: exited 9)", verdict)
 }
 
 // The classify_edit fact is asked with both sides of one path, null where it is absent;
@@ -998,11 +997,11 @@ func TestInspectorChecksAutoResolution(t *testing.T) {
 func TestInspectorClassifiesEdits(t *testing.T) {
 	ctx := withSecrets(context.Background())
 	dir := t.TempDir()
-	facts := script(`case "$1" in
+	inspect := script(`case "$1" in
 	classify_edit) cat > asked; echo '{"tier": "prose", "why": "a glob"}';;
 	*) exit 9;;
 	esac`)
-	got, err := NewInspector(facts, dir, HookEnv{}, nil).ClassifyEdit(ctx, "CHANGELOG.md", nil, []byte("a\n"))
+	got, err := NewInspector(inspect, dir, HookEnv{}, nil).ClassifyEdit(ctx, "CHANGELOG.md", nil, []byte("a\n"))
 	require.NoError(t, err)
 	assert.Equal(t, types.ClassifiedPath{Path: "CHANGELOG.md", Tier: types.CarryProse, Why: "a glob"}, got)
 	asked, err := os.ReadFile(filepath.Join(dir, "asked"))
@@ -1015,13 +1014,13 @@ func TestInspectorClassifiesEdits(t *testing.T) {
 
 	got, err = NewInspector(script(`exit 9`), dir, HookEnv{}, nil).ClassifyEdit(ctx, "x.go", nil, nil)
 	require.NoError(t, err)
-	assert.Equal(t, types.ClassifiedPath{Path: "x.go", Tier: types.CarryCode, Why: "the facts command answered no classify_edit (classify_edit hook: exited 9)"}, got)
+	assert.Equal(t, types.ClassifiedPath{Path: "x.go", Tier: types.CarryCode, Why: "the inspector answered no classify_edit (classify_edit hook: exited 9)"}, got)
 }
 
 func TestInspectorReportsWritesGenerationAndEveryUnit(t *testing.T) {
 	ctx := withSecrets(context.Background())
 	dir := t.TempDir()
-	f := NewInspector(facts, dir, HookEnv{}, nil)
+	f := NewInspector(inspect, dir, HookEnv{}, nil)
 	writes, err := f.Classify(ctx, []string{"gen/a", "src/b", "docs/b.md", ".gitattributes"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]types.Writes{"gen/a": {Output: true, Updated: true}, "docs/b.md": {Updated: true}, ".gitattributes": {Maintained: true}}, writes,
