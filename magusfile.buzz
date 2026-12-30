@@ -3425,7 +3425,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
                     "libs/pine/analyzers.yaml", "libs/conventions/namewords/refused-words.yaml",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
-                    "libs/proofread/internal/calibrate/cases/*.txtar", "libs/proofread/proofread.buzz",
+                    "libs/proofread/attribution.txtar", "libs/proofread/internal/calibrate/cases/*.txtar", "libs/proofread/proofread.buzz",
                     "libs/proofread/testdata/*.css",
                     "libs/proofread/testdata/commit-history.txtar",
                     "libs/diagnostics/magusfile.buzz",
@@ -3600,7 +3600,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["analyzers.yaml", "magusfiles/quality/go-checks.buzz", "magusfiles/quality/run-golangci.buzz",
                     "libs/analyzer/golang/**/*.go", "libs/analyzer/golang/go.mod", "libs/analyzer/golang/go.sum",
                     "libs/conventions/**/*.go", "libs/testpairing/**/*.go", "libs/proofread/**/*.go",
-                    "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
+                    "libs/proofread/attribution.txtar", "libs/**/*.go", "libs/**/go.mod", "libs/**/go.sum"]);
     // Restated because readsFiles replaces the footprint; see `test`.
     ctx.readsFiles(["**/*.go", "**/*.s", "**/*.S", "**/*.c", "**/*.h",
                     "go.mod", "go.sum", "go.work", "go.work.sum", ".golangci.yml", "libs/spell/golang/golangci.yml",

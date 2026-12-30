@@ -71,7 +71,7 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(proofreadlib\proofread_build);
     ctx.readsFiles(["**/*.go", "**/*.S", "**/*.c", "**/*.h", "**/*.s", "**/*.txtar", "testdata/*.txt",
                     "**/*.buzz", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
-                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+                    "go.mod", "**/go.mod", "go.sum", "go.work", "go.work.sum"]);
     ctx.readsFiles(["../../magusfiles/quality/go-checks.buzz", "../analyzer/*.buzz",
                     "../analyzer/golang/go.mod", "../analyzer/golang/go.sum", "../analyzer/golang/**/*.go",
                     "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go",

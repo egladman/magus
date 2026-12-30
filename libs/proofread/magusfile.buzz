@@ -111,7 +111,7 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
     // readsFiles replaces the project baseline. proofread.buzz computes the digest, so a
     // change to it must relink: a replayed digest from the old code would deny every call.
     // The globs leave out train/, its own module, which the binary does not link.
-    ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "internal/wordclass/gen/model.gz",
+    ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "attribution.txtar", "internal/wordclass/gen/model.gz",
                     "internal/calibrate/cases/*.txtar", "go.mod", "go.sum", "proofread.buzz",
                     "../reagent/object/*.go", "../reagent/go.mod", "../reagent/go.sum",
                     "../clikit/command/*.go", "../clikit/configuration/*.go", "../clikit/exit/*.go",
@@ -131,7 +131,7 @@ export fun proofread_build(ctx: magus\Context, args: [str]) > void !> any {
 export fun test(ctx: magus\Context, args: [str]) > void {
     // readsFiles replaces the project baseline, so it names the fixtures the tests read
     // as well as the sources.
-    ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "go.mod", "go.sum", "testdata/**/*",
+    ctx.readsFiles(["*.go", "cmd/**/*.go", "internal/**/*.go", "attribution.txtar", "go.mod", "go.sum", "testdata/**/*",
                     "internal/wordclass/gen/model.gz", "internal/wordclass/testdata/*", "internal/calibrate/cases/*.txtar",
                     "internal/calibrate/testdata/*", "../text/ambiguity/*.go", "../text/go.mod"]);
     ctx.writesFiles(["coverage.out"]);
