@@ -84,12 +84,14 @@ stamped is what the runner reports for f, which a reported: f with a's name and,
 
 run applies each of analyzers to the files of tree its globs match and returns every
 
-**Signature:** `magus/analyzer/runner\run(analyzers, tree) -> result\Result::<Ran>`
+**Signature:** `magus/analyzer/runner\run(analyzers, tree, [driver], [paths]) -> result\Result::<Ran>`
 
 | Parameter   | Type                  | Optional | Description |
 | ----------- | --------------------- | -------- | ----------- |
 | `analyzers` | `[analyzer\Analyzer]` |          |             |
 | `tree`      | `Tree`                |          |             |
+| `driver`    | `analyzer\GoDriver?`  | yes      |             |
+| `paths`     | `[str]`               | yes      |             |
 
 **Returns:** result\Result::<Ran>
 

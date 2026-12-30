@@ -45,6 +45,28 @@ func fixture(t testing.TB) request {
 	}}
 }
 
+func TestLoadOmitsGeneratedTestMain(t *testing.T) {
+	req := fixture(t)
+	t.Chdir(filepath.Join(req.Root, req.Project))
+	pkgs, err := load(t.Context(), []string{"."}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var internal, external bool
+	for _, pkg := range pkgs {
+		if pkg.PkgPath == "example.com/p.test" {
+			t.Fatal("generated test main would run outside the checkout")
+		}
+		for _, file := range pkg.GoFiles {
+			internal = internal || filepath.Base(file) == "p_test.go"
+			external = external || filepath.Base(file) == "orphan_test.go"
+		}
+	}
+	if !internal || !external {
+		t.Fatalf("missing test files: internal=%t external=%t", internal, external)
+	}
+}
+
 func TestRun(t *testing.T) {
 	req := fixture(t)
 	t.Chdir(req.Root)

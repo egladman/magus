@@ -137,12 +137,18 @@ func load(ctx context.Context, patterns []string, passes []*analysis.Analyzer, e
 	if len(pkgs) == 0 {
 		return nil, errors.New("no packages loaded for selected Go files")
 	}
+	// Tests also loads a synthetic main from the Go build cache. A diff-based
+	// analyzer there would ask Git for the merge base outside the checkout.
+	testMains := make(map[string]bool, len(pkgs))
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) != 0 {
 			return nil, pkg.Errors[0]
 		}
+		testMains[pkg.PkgPath+".test"] = true
 	}
-	return pkgs, nil
+	return slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
+		return pkg.Name == "main" && testMains[pkg.PkgPath]
+	}), nil
 }
 
 func analyze(pkgs []*packages.Package, passes []*analysis.Analyzer, files map[string]string, baselines map[string][]exception, opts *checker.Options) ([]finding, error) {
