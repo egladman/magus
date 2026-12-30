@@ -642,6 +642,9 @@ reference/api/pulls/v1alpha1/pulls/
 reference/api/query/
 reference/api/query/v1alpha1/
 reference/api/query/v1alpha1/query/
+reference/api/splice/
+reference/api/splice/v1alpha1/
+reference/api/splice/v1alpha1/splice/
 reference/api/status/
 reference/api/status/v1alpha1/
 reference/api/status/v1alpha1/status/
@@ -688,6 +691,7 @@ reference/buzz/magus/analyzer/
 reference/buzz/magus/analyzer/adapter/
 reference/buzz/magus/analyzer/analyzer/
 reference/buzz/magus/analyzer/finding/
+reference/buzz/magus/analyzer/fix/
 reference/buzz/magus/analyzer/generated-code-lives-in-gen/
 reference/buzz/magus/analyzer/generated-go-packages-name-their-owner/
 reference/buzz/magus/analyzer/golangci/
@@ -1080,6 +1084,7 @@ reference/proofread/dash/
 reference/proofread/date-format/
 reference/proofread/decline-no-reason/
 reference/proofread/deferral-no-link/
+reference/proofread/digression/
 reference/proofread/doc-path/
 reference/proofread/docstub/
 reference/proofread/emphasis/
@@ -1087,6 +1092,7 @@ reference/proofread/empty-request-changes/
 reference/proofread/few-parentheses/
 reference/proofread/filler/
 reference/proofread/first-person/
+reference/proofread/focus/
 reference/proofread/grade/
 reference/proofread/heading-case/
 reference/proofread/hedge/
@@ -1118,6 +1124,7 @@ reference/proofread/nominalizations/
 reference/proofread/nonspecific/
 reference/proofread/option-list/
 reference/proofread/participles/
+reference/proofread/procedure/
 reference/proofread/provenance/
 reference/proofread/repeated-marks/
 reference/proofread/repeated-opener/
@@ -1545,6 +1552,7 @@ tags/filesystem/
 tags/fingerprint/
 tags/fish/
 tags/flags/
+tags/focus/
 tags/footprint/
 tags/forecast/
 tags/fork/

@@ -7,13 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/egladman/magus/internal/edit"
+	splicev1alpha1 "github.com/egladman/magus/proto/gen/go/magus/splice/v1alpha1"
 	"github.com/egladman/magus/types"
 )
 
@@ -73,6 +77,13 @@ var Splice = Module{
 			Args:    []Arg{{Name: "path"}, {Name: "to"}},
 			Returns: []Ret{{Object: "Change"}},
 			Impl:    SpliceMove,
+		},
+		{
+			Name:    "fix",
+			Doc:     "One atomic change from a magus.splice/v1alpha1 Fix in ProtoJSON. Plan checks each relative path, sha256 digest, exact expected text and half-open range of one-based UTF-8 byte positions. Pass empty expected for insertion or empty replacement for deletion. Preview with diff and publish with apply under the lease.",
+			Args:    []Arg{{Name: "json"}},
+			Returns: []Ret{{Object: "Change"}},
+			Impl:    SpliceFix,
 		},
 		{
 			Name:    "patch",
@@ -201,6 +212,51 @@ func SpliceMove(_ context.Context, path, to string) (types.SpliceChange, error) 
 	return types.SpliceChange{Kind: types.ChangeMove, Path: path, To: to}, nil
 }
 
+// SpliceFix is splice\fix. As with a patch, only planning interprets the payload.
+func SpliceFix(_ context.Context, json string) (types.SpliceChange, error) {
+	return types.SpliceChange{Kind: types.ChangeFix, FixJSON: json}, nil
+}
+
+// fixSites derives the paths from the proposal on every plan, including
+// apply. No caller-supplied list of paths can exempt a site from policy.
+func fixSites(ctx context.Context, root, payload string) ([]edit.Site, error) {
+	var fix splicev1alpha1.Fix
+	if err := protojson.Unmarshal([]byte(payload), &fix); err != nil {
+		return nil, fmt.Errorf("decode fix: %w", err)
+	}
+	if fix.ApiVersion != "magus.splice/v1alpha1" {
+		return nil, fmt.Errorf("unsupported fix api_version %q", fix.ApiVersion)
+	}
+	if len(fix.Edits) == 0 {
+		return nil, errors.New("a fix needs at least one edit")
+	}
+	sites := make([]edit.Site, 0, len(fix.Edits))
+	for i, e := range fix.Edits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !fs.ValidPath(e.Path) || e.Path == "." || strings.ContainsAny(e.Path, "\\:\x00\r\n") || !filepath.IsLocal(e.Path) {
+			return nil, fmt.Errorf("fix edit %d: expected a workspace-relative slash path, got %q", i+1, e.Path)
+		}
+		if e.Digest == "" || e.Start == nil || e.End == nil || e.Expected == nil || e.Replacement == nil {
+			return nil, fmt.Errorf("fix edit %d in %s requires digest, start, end, expected and replacement", i+1, e.Path)
+		}
+		if *e.Expected == "" && *e.Replacement == "" {
+			return nil, fmt.Errorf("fix edit %d in %s has no text to replace or insert", i+1, e.Path)
+		}
+		if err := checkRead(ctx, filepath.Join(root, filepath.FromSlash(e.Path))); err != nil {
+			return nil, fmt.Errorf("fix edit %d in %s: %w", i+1, e.Path, err)
+		}
+		sites = append(sites, edit.Site{
+			Path: e.Path, Digest: e.Digest,
+			Start: types.EditPosition{Line: int(e.Start.Line), Column: int(e.Start.Column)},
+			End:   types.EditPosition{Line: int(e.End.Line), Column: int(e.End.Column)},
+			Old:   *e.Expected, New: *e.Replacement,
+		})
+	}
+	return sites, nil
+}
+
 // SplicePatch is splice\patch.
 func SplicePatch(_ context.Context, diff string) (types.SpliceChange, error) {
 	return types.SpliceChange{Kind: types.ChangePatch, Diff: diff}, nil
@@ -229,10 +285,20 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 			{Reason: fmt.Sprintf("no working directory to resolve paths against: %v", err)}}}
 	}
 	var denied []types.Refusal
+	var fixes []edit.Site
 	readable := make([]types.SpliceChange, 0, len(changes))
 	for _, c := range changes {
 		if err := ctx.Err(); err != nil {
 			return editRun{refused: []types.Refusal{{Path: c.Path, Reason: err.Error()}}}
+		}
+		if c.Kind == types.ChangeFix {
+			sites, err := fixSites(ctx, root, c.FixJSON)
+			if err != nil {
+				denied = append(denied, types.Refusal{Reason: err.Error()})
+				continue
+			}
+			fixes = append(fixes, sites...)
+			continue
 		}
 		if refusal, ok := unreadable(ctx, root, c); ok {
 			denied = append(denied, refusal)
@@ -249,6 +315,7 @@ func planEdits(ctx context.Context, changes []types.SpliceChange, opts func(stri
 	if len(changes) > 0 && len(readable) == 0 {
 		x.Refused = nil
 	}
+	x.Sites = append(x.Sites, fixes...)
 	req := edit.Request{Sites: x.Sites, Creates: x.Creates, Removes: x.Removes, RemovesDirs: x.RemovesDirs, Moves: x.Moves, Kept: x.Kept}
 	p := edit.Resolve(root, req, opts(root, x.Moves)...)
 	return editRun{root: root, expansion: x, plan: p, refused: slices.Concat(denied, x.Refused, p.Refused())}
@@ -486,6 +553,16 @@ func editRefused(refused []types.Refusal) types.Diagnostic {
 	}
 }
 
+// spliceLines preserves CRLF and marks a missing final LF so a preview
+// can show a change to line endings alone.
+func spliceLines(body []byte) []string {
+	lines := splitDiffLines(string(body))
+	if len(body) > 0 && body[len(body)-1] != '\n' {
+		lines[len(lines)-1] += "\n\\ No newline at end of file\n"
+	}
+	return lines
+}
+
 // SpliceDiff is splice\diff. It renders the tree as it reads now, so
 // a file changed since the plan diffs as it would be written.
 func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (types.Result[string], error) {
@@ -522,7 +599,7 @@ func SpliceDiff(ctx context.Context, plan types.Plan, opts types.DiffOptions) (t
 	}
 	for _, rel := range slices.Sorted(maps.Keys(seen)) {
 		c := seen[rel]
-		patch, err := DiffUnified(ctx, string(c.before), string(c.after), rel, "edited", contextLines)
+		patch, err := unifiedDiff(spliceLines(c.before), spliceLines(c.after), rel, "edited", contextLines)
 		if err != nil {
 			return types.Fail[string](types.Diagnostic{Message: fmt.Sprintf("%s: no diff: %v", rel, err)}), nil
 		}

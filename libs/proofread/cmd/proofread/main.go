@@ -306,6 +306,7 @@ func failure(stderr io.Writer, err error) int {
 
 // kindOptions are the flags a kind takes.
 type kindOptions struct {
+	fix            bool
 	stdin          bool
 	decisions      string
 	only           string
@@ -333,6 +334,7 @@ var kindOpts kindOptions
 
 // kindFlags are the flags a kind takes.
 var kindFlags = []command.Flag{
+	{Name: "fix", Kind: command.Bool, Default: false, Doc: "propose spelling edits for one Markdown file as JSON without writing it", Target: &kindOpts.fix},
 	{Name: "stdin", Kind: command.Bool, Default: false, Doc: "read the text to judge from stdin", Target: &kindOpts.stdin},
 	{Name: "decisions", Kind: command.String, Doc: "read the decisions table from this `file`, or - for stdin", Target: &kindOpts.decisions},
 	{Name: "only", Kind: command.String, Doc: "judge by these comma-separated `rules` alone", Target: &kindOpts.only},
@@ -370,15 +372,9 @@ func judgeCommand(name string, kind proofread.Kind, operand, summary string) com
 }
 
 func runKind(kind proofread.Kind, o *kindOptions, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	var minimum *int
-
-	if o.minimum != "" {
-		n, err := strconv.Atoi(o.minimum)
-		if err != nil || n < 0 || n > 100 {
-			return failure(stderr, fmt.Errorf("--minimum: want a grade from 0 to 100, not %q", o.minimum))
-		}
-
-		minimum = &n
+	minimum, err := parseMinimum(o.minimum)
+	if err != nil {
+		return failure(stderr, err)
 	}
 
 	// compat(until: no caller passes -anchored, the guard and the docs/guides
@@ -402,11 +398,12 @@ func runKind(kind proofread.Kind, o *kindOptions, args []string, stdin io.Reader
 		return failure(stderr, err)
 	}
 
-	if o.metrics {
-		if declared(kind) {
-			return failure(stderr, fmt.Errorf("--metrics measures the built-in kinds, and %s is declared", kind))
-		}
-
+	switch {
+	case o.fix:
+		return writeFix(kind, o, args, t, stdout, stderr)
+	case o.metrics && declared(kind):
+		return failure(stderr, fmt.Errorf("--metrics measures the built-in kinds, and %s is declared", kind))
+	case o.metrics:
 		return runMetrics(kind, args, stdin, stdout, stderr)
 	}
 
@@ -500,6 +497,53 @@ func runKind(kind proofread.Kind, o *kindOptions, args []string, stdin io.Reader
 
 	if slices.ContainsFunc(out, func(f finding) bool { return f.Decision == proofread.DecisionDeny.String() }) {
 		return exitFindings
+	}
+
+	return exitOK
+}
+
+func parseMinimum(value string) (*int, error) {
+	if value == "" {
+		return nil, nil
+	}
+
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 || n > 100 {
+		return nil, fmt.Errorf("--minimum: want a grade from 0 to 100, not %q", value)
+	}
+
+	return &n, nil
+}
+
+func writeFix(kind proofread.Kind, o *kindOptions, args []string, t table, stdout, stderr io.Writer) int {
+	if len(args) != 1 || o.stdin || !fromFiles(kind, args) {
+		return failure(stderr, errors.New("--fix needs one workspace-relative Markdown file"))
+	}
+
+	if o.format != "json" || o.metrics || o.record || o.baseline != "" || o.prune || o.set || o.only != "" || o.minimum != "" {
+		return failure(stderr, errors.New("--fix takes only a file and optional --decisions"))
+	}
+
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return failure(stderr, err)
+	}
+	defer root.Close()
+
+	name := argumentPath(args[0])
+	data, err := root.ReadFile(name)
+	if err != nil {
+		return failure(stderr, err)
+	}
+
+	fix, err := proofread.SuggestFix(name, string(data), kind,
+		proofread.WithKinds(t.kinds...), proofread.WithDecisions(t.decisionsAt(name)))
+	if err != nil {
+		return failure(stderr, err)
+	}
+
+	if err := json.NewEncoder(stdout).Encode(fix); err != nil {
+		return failure(stderr, err)
 	}
 
 	return exitOK

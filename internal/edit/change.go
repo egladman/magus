@@ -203,6 +203,9 @@ func (x *expander) expand(c types.SpliceChange) {
 	case types.ChangeMove:
 		x.move(c)
 		return
+	case types.ChangeFix:
+		x.refuse(c, "a fix requires read policy checks in splice\\plan")
+		return
 	case types.ChangePatch:
 		x.patch(c)
 		return

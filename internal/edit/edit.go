@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/egladman/magus/types"
 )
@@ -42,6 +43,8 @@ type Site struct {
 	Path       string
 	Start, End types.EditPosition
 	Old, New   string
+	// Digest pins an external fix to the complete original UTF-8 file.
+	Digest string
 }
 
 // Request is every write one plan makes: sites in files that
@@ -247,7 +250,20 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 	ok := true
 	spans := make([]span, 0, len(sites))
 	lines := indexLines(before)
+	original := digest(before)
+	checkedUTF8 := false
 	for _, s := range sites {
+		if s.Digest != "" {
+			if s.Digest != original {
+				p.refuse(types.Refusal{Path: rel, Reason: "fix digest does not match the original file"})
+				return nil
+			}
+			if !checkedUTF8 && !utf8.Valid(before) {
+				p.refuse(types.Refusal{Path: rel, Reason: "fix requires a UTF-8 file"})
+				return nil
+			}
+			checkedUTF8 = true
+		}
 		start, end, reason := lines.byteRange(before, s)
 		if reason != "" {
 			p.refuse(types.Refusal{Path: rel, Line: s.Start.Line, Column: s.Start.Column, Reason: reason})
@@ -275,7 +291,7 @@ func (p *Plan) readFile(rel string, sites []Site) *fileEdit {
 		return nil
 	}
 
-	f := &fileEdit{path: rel, mode: mode, before: before, digestBefore: digest(before)}
+	f := &fileEdit{path: rel, mode: mode, before: before, digestBefore: original}
 	f.after = compose(before, spans)
 	f.digestAfter = digest(f.after)
 	for _, s := range spans {
@@ -384,6 +400,10 @@ func (lines lineOffsets) byteRange(content []byte, s Site) (int, int, string) {
 	end, ok := lines.offset(content, s.End)
 	if !ok || end < start {
 		return 0, 0, fmt.Sprintf("%d:%d is not a position in the file after the start", s.End.Line, s.End.Column)
+	}
+	if s.Digest != "" && ((start < len(content) && !utf8.RuneStart(content[start])) ||
+		(end < len(content) && !utf8.RuneStart(content[end]))) {
+		return 0, 0, "fix positions must be UTF-8 byte boundaries"
 	}
 	if got := string(content[start:end]); got != s.Old {
 		return 0, 0, fmt.Sprintf("holds %q, not %q: the file changed since it was read", got, s.Old)

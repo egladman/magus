@@ -35,9 +35,10 @@ Start the daemon with `magus server start`. See [the console reference](../conso
 
 A package with no service of its own: its types are documented here instead of on a service page, and a service that uses one links to it.
 
-| Package                                         | File                                     |
-| ----------------------------------------------- | ---------------------------------------- |
-| [magus.query.v1alpha1](query/v1alpha1/query.md) | `proto/magus/query/v1alpha1/query.proto` |
+| Package                                            | File                                       |
+| -------------------------------------------------- | ------------------------------------------ |
+| [magus.query.v1alpha1](query/v1alpha1/query.md)    | `proto/magus/query/v1alpha1/query.proto`   |
+| [magus.splice.v1alpha1](splice/v1alpha1/splice.md) | `proto/magus/splice/v1alpha1/splice.proto` |
 
 ## Calling a method without a generated client
 

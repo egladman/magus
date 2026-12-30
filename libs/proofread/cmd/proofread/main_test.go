@@ -151,6 +151,44 @@ func houseTable(t *testing.T, rules ...proofread.Rule) string {
 	return writeFile(t, t.TempDir(), "decisions.json", `{"rules":{`+strings.Join(entries, ",")+`}}`)
 }
 
+func TestRunProposesFixWithoutChangingFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const body = "Start a sub-agent.\n"
+
+	writeFile(t, ".", "page.md", body)
+	table := houseTable(t, proofread.RuleTerms)
+
+	var out, stderr bytes.Buffer
+
+	if code := run([]string{"reference", "--fix", "--decisions", table, "page.md"}, strings.NewReader(""), &out, &stderr); code != exitOK {
+		t.Fatalf("exit %d: %s", code, &stderr)
+	}
+
+	var fix proofread.Fix
+	if err := json.Unmarshal(out.Bytes(), &fix); err != nil || len(fix.Edits) != 1 ||
+		fix.Edits[0].Path != "page.md" || fix.Edits[0].Replacement != "subagent" {
+		t.Fatalf("got %s, %v", &out, err)
+	}
+
+	if data, err := os.ReadFile("page.md"); err != nil || string(data) != body {
+		t.Fatalf("source changed: %q, %v", data, err)
+	}
+
+	writeFile(t, ".", "clean.md", "Clean.")
+	for _, args := range [][]string{
+		{"reference", "--fix", "page.md"},
+		{"reference", "--fix", "--decisions", table, "clean.md"},
+		{"reference", "--fix", "page.md", "clean.md"},
+		{"reference", "--fix", "../page.md"},
+	} {
+		out.Reset()
+		stderr.Reset()
+		if code := run(args, strings.NewReader(""), &out, &stderr); code != exitError || out.Len() != 0 || stderr.Len() == 0 {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, &out, &stderr)
+		}
+	}
+}
+
 func TestRunWritesAFindingForAJudgedDoc(t *testing.T) {
 	in := `[{"node":"n1","source":"a.go","language":"go","name":"Resolve","kind":"function","owner":"","doc":"Resolve returns the path. TBD."}]`
 

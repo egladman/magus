@@ -3,6 +3,7 @@ package bindings
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"log/slog"
 	"os"
@@ -25,12 +26,91 @@ import (
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/testkit"
+	splicev1alpha1 "github.com/egladman/magus/proto/gen/go/magus/splice/v1alpha1"
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"google.golang.org/protobuf/encoding/protojson"
 )
+
+func TestSpliceProofreadFix(t *testing.T) {
+	const path = "docs/page.md"
+	const before = "Start a sub-agent.\n"
+	// Captured from proofread reference --fix with the terms rule denied.
+	const payload = `{"api_version":"magus.splice/v1alpha1","edits":[{"path":"docs/page.md","digest":"sha256:415cc3d2198c47267e14111b3e099fcf62ed39703d4236423fc677ede7795092","start":{"line":1,"column":9},"end":{"line":1,"column":18},"expected":"sub-agent","replacement":"subagent"}]}`
+	checkSpliceFix(t, path, before, "Start a subagent.\n", []byte(payload))
+}
+
+func TestSpliceAnalyzerFix(t *testing.T) {
+	const path = "docs/tools.lock"
+	const before = "# tools\r\nz\r\na\r\n"
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.Mkdir("docs", 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(before), 0o644))
+
+	ctx := t.Context()
+	session := buzz.NewSession(ctx, buzz.WithEmbedded())
+	t.Cleanup(func() { _ = session.Close() })
+	RegisterModules(ctx, session)
+	RegisterMagusNamespace(ctx, session)
+	RegisterSpellDecls(session)
+	require.NoError(t, DeclareMagusTypes(session))
+	result, err := session.Eval(ctx, `
+import "encoding/json";
+import "magus/analyzer/lockfiles-are-sorted" as lockfiles;
+import "magus/analyzer/runner" as runner;
+final run = runner\run([lockfiles\lockfiles()], tree: runner\Tree{ files = ["docs/tools.lock"] });
+try { return json\stringify(run.value!.found[0].suggestion!); } catch (err: any) { return "{err}"; }`)
+	require.NoError(t, err)
+	require.True(t, result.IsString())
+	checkSpliceFix(t, path, before, "# tools\r\na\r\nz\r\n", []byte(result.AsString()))
+}
+
+func checkSpliceFix(t *testing.T, path, before, after string, payload []byte) {
+	t.Helper()
+	var fix splicev1alpha1.Fix
+	require.NoError(t, protojson.Unmarshal(payload, &fix))
+	require.Len(t, fix.Edits, 1)
+	require.Equal(t, path, fix.Edits[0].Path)
+	require.Equal(t, fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(before))), fix.Edits[0].Digest)
+
+	root := t.TempDir()
+	file := filepath.Join(root, path)
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+	require.NoError(t, os.WriteFile(file, []byte(before), 0o644))
+	checkFile := func(want string) {
+		t.Helper()
+		got, err := os.ReadFile(file)
+		require.NoError(t, err)
+		require.Equal(t, want, string(got))
+	}
+	ctx := std.WithCurrentWorkingDirectory(t.Context(), root)
+	change, err := std.SpliceFix(ctx, string(payload))
+	require.NoError(t, err)
+	plan, err := std.SplicePlan(ctx, []types.SpliceChange{change})
+	require.NoError(t, err)
+	require.Empty(t, plan.Refused)
+	preview, err := std.SpliceDiff(ctx, plan, types.DiffOptions{})
+	require.NoError(t, err)
+	require.True(t, preview.IsOk())
+	require.Contains(t, preview.Value, path)
+	checkFile(before)
+
+	applied, err := std.SpliceApply(ctx, plan)
+	require.NoError(t, err)
+	require.True(t, applied.IsOk())
+	checkFile(after)
+
+	stale, err := std.SplicePlan(ctx, []types.SpliceChange{change})
+	require.NoError(t, err)
+	require.NotEmpty(t, stale.Refused)
+	replay, err := std.SpliceApply(ctx, stale)
+	require.NoError(t, err)
+	require.False(t, replay.IsOk())
+	checkFile(after)
+}
 
 func writeMagusfile(t *testing.T, dir, body string) {
 	t.Helper()
@@ -1874,15 +1954,8 @@ std\assert(true, message: "magus imported despite non-self-contained declaration
 	require.NoError(t, err)
 }
 
-// TestDeclarationsWithRealFunctionsAreNotExecuted is the guard for the narrowest
-// part of declareObjectTypes: a declaration source may only run if it is PURELY
-// declarations.
-//
-// Buzz's own io.buzz carries an `export object File` beside a real
-// `export fun runFile`. Executing it flat-merges runFile into the importing
-// scope, and for a magusfile that means magus reads it as a target, which broke
-// every workspace load with "MGS1008: target runFile must receive a magus\Context".
-// Nothing else in the suite caught that; it only showed up running the CLI.
+// Executing io.buzz to declare File would leak runFile into the importing
+// magusfile, where magus would mistake it for a target and refuse the load.
 func TestDeclarationsWithRealFunctionsAreNotExecuted(t *testing.T) {
 	sess := scriptSession(t)
 	require.NoError(t, sess.Exec(context.Background(), `import "io";`))
@@ -1892,12 +1965,8 @@ func TestDeclarationsWithRealFunctionsAreNotExecuted(t *testing.T) {
 		"io.buzz's runFile leaked into the importing scope; a magusfile would read it as a target (MGS1008)")
 }
 
-// TestSourceModuleIsIndistinguishable is the whole point of the Buzz-source
-// module kind: which language implements a stdlib module must be an
-// implementation detail, invisible from everything a user or a tool reads.
-//
-// It walks the places that matter rather than asserting registration, because
-// registration was never the hard part: being SEEN was.
+// Scripts and catalog tools should see the same module regardless of its
+// implementation language.
 func TestSourceModuleIsIndistinguishable(t *testing.T) {
 	// It imports and RUNS like any other module.
 	sess := scriptSession(t)

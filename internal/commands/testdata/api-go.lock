@@ -918,6 +918,7 @@ github.com/egladman/magus/std.Splice var Module
 github.com/egladman/magus/std.SpliceApply func(ctx context.Context, plan github.com/egladman/magus/types.Plan) (github.com/egladman/magus/types.Result[github.com/egladman/magus/types.Applied], error)
 github.com/egladman/magus/std.SpliceCreate func(_ context.Context, path string, content string, opts github.com/egladman/magus/types.CreateOptions) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SpliceDiff func(ctx context.Context, plan github.com/egladman/magus/types.Plan, opts github.com/egladman/magus/types.DiffOptions) (github.com/egladman/magus/types.Result[string], error)
+github.com/egladman/magus/std.SpliceFix func(_ context.Context, json string) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SpliceJSONPatch func(_ context.Context, path string, ops []github.com/egladman/magus/types.ValueOp) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SpliceMove func(_ context.Context, path string, to string) (github.com/egladman/magus/types.SpliceChange, error)
 github.com/egladman/magus/std.SplicePatch func(_ context.Context, diff string) (github.com/egladman/magus/types.SpliceChange, error)
@@ -1457,6 +1458,7 @@ github.com/egladman/magus/types.Change.Files field map[string]string "json:\"fil
 github.com/egladman/magus/types.Change.Patch field string "json:\"patch\""
 github.com/egladman/magus/types.Change.Rev field string "json:\"rev\""
 github.com/egladman/magus/types.ChangeCreate const ChangeKind = "create"
+github.com/egladman/magus/types.ChangeFix const ChangeKind = "fix"
 github.com/egladman/magus/types.ChangeJSONPatch const ChangeKind = "json-patch"
 github.com/egladman/magus/types.ChangeKind type string
 github.com/egladman/magus/types.ChangeKind.String method func() string
@@ -4527,6 +4529,7 @@ github.com/egladman/magus/types.SpliceChange type struct
 github.com/egladman/magus/types.SpliceChange.AllowMissing field bool "json:\"allow_missing,omitempty\" yaml:\"allow_missing,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Count field ReplaceCount "json:\"count,omitempty\"  yaml:\"count,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Diff field string "json:\"diff,omitempty\" yaml:\"diff,omitempty\""
+github.com/egladman/magus/types.SpliceChange.FixJSON field string "json:\"fix_json,omitempty\" yaml:\"fix_json,omitempty\""
 github.com/egladman/magus/types.SpliceChange.Kind field ChangeKind "json:\"kind\"            yaml:\"kind\""
 github.com/egladman/magus/types.SpliceChange.Mode field FileMode "json:\"mode,omitempty\" yaml:\"mode,omitempty\""
 github.com/egladman/magus/types.SpliceChange.New field string "json:\"new,omitempty\"    yaml:\"new,omitempty\""

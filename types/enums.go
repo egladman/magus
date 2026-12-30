@@ -192,7 +192,7 @@ func (v ConformanceMetric) Values() []string { return conformanceMetrics.Strings
 func (v ConformanceMetric) Valid() bool      { return conformanceMetrics.Valid(v) }
 func (v ConformanceMetric) String() string   { return enum.String(v) }
 
-var changeKinds = enum.Set[ChangeKind]{ChangeCreate, ChangeReplace, ChangeRemove, ChangeMove, ChangePatch, ChangeJSONPatch}
+var changeKinds = enum.Set[ChangeKind]{ChangeCreate, ChangeReplace, ChangeRemove, ChangeMove, ChangePatch, ChangeFix, ChangeJSONPatch}
 
 func (v ChangeKind) Values() []string { return changeKinds.Strings() }
 func (v ChangeKind) Valid() bool      { return changeKinds.Valid(v) }

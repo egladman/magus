@@ -1,0 +1,46 @@
+namespace fix;
+
+import "crypto";
+
+// Position counts lines from one at each LF and UTF-8 bytes from one within a line.
+export object Position {
+    line: int,
+    column: int,
+}
+
+// Edit replaces [start, end) in the original workspace file.
+export object Edit {
+    path: str,
+    digest: str,
+    start: Position,
+    end: Position,
+    expected: str,
+    replacement: str,
+}
+
+// Fix proposes all its edits together.
+export object Fix {
+    api_version: str = "magus.splice/v1alpha1",
+    edits: [Edit],
+}
+
+// digest stamps every edit against the original bytes of one file.
+export fun digest(source: str) > str {
+    return "sha256:" + crypto\sha256Hex(source);
+}
+
+// replace derives both positions and the expected bytes from the same snapshot.
+// Offsets are zero-based byte boundaries in source, with stop exclusive.
+export fun replace(path: str, source: str, start: int, stop: int, replacement: str) > Edit? {
+    if (start < 0 or stop < start or stop > source.len()) {
+        return null;
+    }
+    return Edit{ path = path, digest = digest(source),
+        start = position(source, offset: start), end = position(source, offset: stop),
+        expected = source.sub(start, len: stop - start), replacement = replacement };
+}
+
+fun position(source: str, offset: int) > Position {
+    final lines = source.sub(0, len: offset).split("\n");
+    return Position{ line = lines.len(), column = lines[lines.len() - 1].len() + 1 };
+}
