@@ -85,8 +85,8 @@ apply report what would merge and call nothing on the provider.
 **--depth** *int* (default: 3)
 : Candidates of one partition that validate at once
 
-**--facts** *command*
-: command and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers
+**--inspector** *command*
+: command to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root
 
 **--out** *file*
 : file the mergequeue.plan/v1alpha1 document is written to
@@ -101,7 +101,7 @@ apply report what would merge and call nothing on the provider.
 : Name of the configured remote changes and the base are fetched from
 
 **--target** *target* (default: ci)
-: magus target the affected set is computed for; not with --facts
+: magus target for computing affected projects. Cannot be used with --inspector
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root
@@ -111,8 +111,8 @@ apply report what would merge and call nothing on the provider.
 **--env** *names*
 : Comma-separated names of variables passed from this environment to the gate's own magus, as queue gate does
 
-**--facts** *command*
-: command and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers
+**--inspector** *command*
+: command to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root
 
 **--only** *change*
 : Validate this one change; the changes beneath it in its partition are merged under it but not gated
@@ -133,7 +133,7 @@ apply report what would merge and call nothing on the provider.
 : Read the mergequeue.plan/v1alpha1 document from stdin; required
 
 **--target** *target* (default: ci)
-: magus target the affected set is computed for; not with --facts
+: magus target for computing affected projects. Cannot be used with --inspector
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root
@@ -169,8 +169,8 @@ apply report what would merge and call nothing on the provider.
 **--committer** *string*
 : "Name \<email\>" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops
 
-**--facts** *command*
-: command and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers
+**--inspector** *command*
+: command to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root
 
 **--interval** *value* (default: 10s)
 : How often \<source\> is read while following it. Bare numbers are seconds.
@@ -191,7 +191,7 @@ apply report what would merge and call nothing on the provider.
 : Commit status the queue posts; branch protection requires it
 
 **--target** *target* (default: ci)
-: magus target the affected set is computed for; not with --facts
+: magus target for computing affected projects. Cannot be used with --inspector
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root
@@ -210,11 +210,11 @@ apply report what would merge and call nothing on the provider.
 **--[no-]dismiss** (default: off)
 : Dismiss each approval that does not carry, naming what changed since it
 
-**--facts** *command*
-: command and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers
-
 **--head** *commit*
 : commit the change's head must be at; when it moved, nothing is classified or dismissed
+
+**--inspector** *command*
+: command to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root
 
 **--provider** *provider*
 : provider: a built-in name (github) or a .buzz file
@@ -223,7 +223,7 @@ apply report what would merge and call nothing on the provider.
 : Name of the configured remote changes and the base are fetched from
 
 **--target** *target* (default: ci)
-: magus target the affected set is computed for; not with --facts
+: magus target for computing affected projects. Cannot be used with --inspector
 
 **--vcs** *backend* (default: git)
 : Version control backend of the checkout at --root

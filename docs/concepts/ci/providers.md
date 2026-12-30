@@ -90,12 +90,10 @@ that", which is the normal case rather than an error.
 | `group_end({id})`                                                             | bool    | once per failing project |
 | `annotate({level, message, title, code, file, line, end_line, col, end_col})` | bool    | once per failure         |
 | `quote_prefixes()`                                                            | [str]   | once per run, cached     |
+| `quote_substrings()`                                                          | [str]   | once per run, cached     |
 
-Nothing here is called per log line. That is deliberate: crossing into a spell's
-VM for every line of a failing build's output would cost more than the whole
-feature is worth. `quote_prefixes` is the shape that keeps the one per-line job
-affordable: the spell declares its command prefixes once and magus does the
-matching itself.
+magus reads both lists once so it can quote every line of a failing build's
+output without calling the spell for each line.
 
 ### Why the arguments look the way they do
 
@@ -150,8 +148,8 @@ What magus guarantees at the boundary:
   re-take control of a terminal when echoed.
 - **Time-bounded.** Every op runs under a short deadline. A spell that blocks on
   a network call costs one timeout, not the build.
-- **Clamped prefixes.** `quote_prefixes` is capped in count and length, and an
-  empty prefix is rejected: it would match every line.
+- **Bounded command markers.** magus limits the count and length of entries
+  in both lists and drops empty entries.
 
 What magus does **not** guarantee: a spell has every host module,
 including `proc\exec` and `http`. Loading a spell is trusting it, exactly as with a
@@ -162,11 +160,16 @@ output can contain secrets, a hostile provider spell could exfiltrate them.
 
 ### Replayed output is quoted
 
-magus captures a failing process's output and replays it into the job log. Left
-alone, a test printing `::error::` would have the runner execute it, forging
-annotations, or closing a section magus opened. Providers declare their command
-prefixes via `quote_prefixes`, and magus neutralizes matching lines before replay
-by dropping the prefix's first character, leaving text a reader can still read.
+A test can print a command that forges an annotation or closes a group.
+Providers can declare two kinds of command markers to protect replayed logs.
+
+- `quote_substrings` lists markers that work anywhere on a line. magus replaces
+  each match with a space. GitHub Actions recognizes `##[` even after other text.
+- `quote_prefixes` lists markers that work at the start of a line after
+  whitespace. magus drops the first character until no prefix matches.
+  GitHub Actions uses `::` here, so `foo::bar` stays readable.
+
+If either lookup fails, magus withholds that output and retries on the next call.
 
 ## One exception: concurrency
 

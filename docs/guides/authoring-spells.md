@@ -254,12 +254,12 @@ each request and response an object from `magus/spell`. They return data rather 
 
 Four subsystems accept one, and each detects its ops by name:
 
-| Subsystem                                   | Selected with                    | Ops                                                                               |
-| ------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------- |
-| [Remote cache](../concepts/cache/remote.md) | `magus\cache.remote(<spell>)`    | `enabled`, `has_artifact`, `prune` (optional); `get_artifact`, `put_artifact`     |
-| [CI provider](../concepts/ci/providers.md)  | `magus\ci.provider(<spell>)`     | `enabled`, `group_start`, `group_end`, `annotate`, `quote_prefixes`: all optional |
-| [Secrets](../concepts/secrets.md)           | `magus\secret.provider(<spell>)` | `resolve_secret`                                                                  |
-| [Review](../concepts/review.md)             | `magus\review.provider(<spell>)` | `find_review`, `review_threads`, `publish_review`, `reply_review`: any subset     |
+| Subsystem                                   | Selected with                    | Ops                                                                                                    |
+| ------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [Remote cache](../concepts/cache/remote.md) | `magus\cache.remote(<spell>)`    | `enabled`, `has_artifact`, `prune` (optional); `get_artifact`, `put_artifact`                          |
+| [CI provider](../concepts/ci/providers.md)  | `magus\ci.provider(<spell>)`     | `enabled`, `group_start`, `group_end`, `annotate`, `quote_prefixes`, `quote_substrings` (all optional) |
+| [Secrets](../concepts/secrets.md)           | `magus\secret.provider(<spell>)` | `resolve_secret`                                                                                       |
+| [Review](../concepts/review.md)             | `magus\review.provider(<spell>)` | `find_review`, `review_threads`, `publish_review`, `reply_review`: any subset                          |
 
 One spell may carry several of these, and several spells may serve one vendor. Which shape is
 right is decided by RUNTIME, not by the vendor's name: `spells/github/actions` carries the

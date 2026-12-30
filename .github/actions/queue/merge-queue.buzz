@@ -158,7 +158,7 @@ export fun outputs(ids: [str]) > str {
     return "matrix=" + encode({"include": include}) + "\ncount={ids.len()}\n";
 }
 
-// planArgs passes no --facts: the queue asks this checkout's magus workspace itself.
+// planArgs omits --inspector so the queue queries this checkout's magus workspace.
 export fun planArgs(dir: str, depth: str) > [str] {
     return ["queue", "plan", "--changes", dir + "/changes.json", "--provider", "github", "--depth", depth,
         "--out", dir + "/plan.json"];
@@ -182,13 +182,13 @@ final SANDBOX = "--sandbox=required";
 
 // GATE runs in each candidate's box, with no shell. It keys its steps as main's shards
 // do, so it replays what they stored. An inherited finding fails it: its head becomes main.
-final GATE = ["go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"];
-final REGENERATE = candidateMagus("run generate:rw");
+final GATE = ["go", "run", "./cmd/magus", "run", "-v", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"];
+final REGENERATE = candidateMagus("run -v generate:rw");
 
 // validateArgs names no project. The queue adds the change's affected projects to the
 // gate, ahead of its `--`, or --all when that set is no proof. Hooks read main's signed
 // cache through the queue's read-only proxy. The plan arrives on stdin. Each change's
-// stream goes in the directory its artifact uploads.
+// stream goes in the directory its artifact uploads. CI_PROVIDER would print literal commands.
 export fun validateArgs(dir: str, change: str) > [str] {
     return ["queue", "validate", SANDBOX, "--stdin", "--only", change, "--verdicts", dir + "/verdicts/" + change + "/verdicts.jsonl",
         "--regenerate", REGENERATE, "--remote-cache-read", "--"] + GATE;
@@ -500,6 +500,15 @@ fun validate(change: str) > result\Result::<bool> {
             opts: proc\ExecOptions{ stdin = fs\readFile(dir.value! + "/plan.json"), allowFailure = true });
         if (!validated(res.code)) {
             return result\fail::<bool>("queue: validate {change}: exit {res.code}: the gate judged nothing");
+        }
+        // A red verdict is a successful validation step. Signal it separately so
+        // the workflow can announce it after runner commands resume.
+        if (res.code == 1) {
+            final output = need("GITHUB_OUTPUT");
+            if (output.error -> err) {
+                return result\Result::<bool>{ error = err };
+            }
+            fs\appendFile(output.value!, content: "rejected=true\n");
         }
     } catch (err: any) {
         return result\caught::<bool>(err, doing: "queue: validate {change}");
@@ -1572,9 +1581,9 @@ test "outputs render a compact matrix and its count" {
 test "validation hooks are lines a person can run once they name the projects, with caches the queue keeps private" {
     assert\equal(validateArgs("/t/queue", change: "482"), want: ["queue", "validate", "--sandbox=required", "--stdin", "--only", "482",
         "--verdicts", "/t/queue/verdicts/482/verdicts.jsonl",
-        "--regenerate", "go run ./cmd/magus run generate:rw",
+        "--regenerate", "go run ./cmd/magus run -v generate:rw",
         "--remote-cache-read",
-        "--", "go", "run", "./cmd/magus", "run", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"], message: "argv");
+        "--", "go", "run", "./cmd/magus", "run", "-v", "ci:gha,integration", "--no-default-charms", "--", "--inherited=fatal"], message: "argv");
 }
 
 test "a red candidate is a verdict; any other failure judged nothing" {

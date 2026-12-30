@@ -12,8 +12,8 @@ package tree of the magus module. The queue takes magus's version control capabi
 interfaces as they are, narrowed per step, and its `client` package wires magus in: the
 version control backend the checkout names (git today; jj, Mercurial and Sapling refuse
 by name), and each change's affected set and the workspace's declared outputs through
-magus's Go SDK, with the workspace loaded once. Another build tool answers through
-`--facts <command>`.
+magus's Go SDK, with the workspace loaded once. To query another build tool,
+pass `--inspector <command>` to `plan`, `validate`, `apply` or `reviews`.
 
 A change joins the queue when its provider reports merge intent on it. With the built-in
 GitHub provider that is auto-merge enabled on a pull request, or a label made of the
@@ -193,8 +193,8 @@ generated file, a candidate tree or a review proof from a verdict.
   head. Generated files a change carries and its merge leaves alone are its author's
   bytes, merged as they are once the gate's drift check has held them to what their
   generators make.
-- **A hook runs in the base's sandbox.** Every hook (the gate, the regeneration, a
-  `--facts` command) runs under the policy magus builds from the base's `sandbox` config,
+- **A hook runs in the base's sandbox.** Every hook (the gate, the regeneration or
+  the inspector) runs under the policy magus builds from the base's `sandbox` config,
   never a candidate's: its mode raised to at least `best-effort`, its `sandbox.allow`
   entries and its `sandbox.env.passthrough`, and the declarations of every spell the
   base's projects resolved, rooted at the hook's checkout. Every such spell's, not one
@@ -247,7 +247,7 @@ generated file, a candidate tree or a review proof from a verdict.
     `--sandbox`). `MERGEQUEUE_TOKEN`, `GITHUB_TOKEN`, the Actions runtime token and every
     other variable nothing names never reach it. A credential the passthrough names
     reaches every hook: that is the workspace's choice.
-  - A `--facts` command reads only the base, in the base's own checkout, so it runs
+  - The `--inspector` command reads only the base, in the base's own checkout, so it runs
     with the queue's own home and caches and no spell's grants.
   - Everywhere, the hook's program must be one the policy lets run
     ([MGS2007](../reference/codes/sandbox/MGS2007.md)): on `PATH`, in the system and
@@ -406,10 +406,12 @@ magus queue apply --provider github --base main \
 
 Everything after `--` is the check, run as given with no shell in each stacked
 candidate's box, the change's affected projects added before the argv's own `--`. Its
-stdin is `/dev/null`, and each candidate's output reaches stderr in one piece once it
-ends, so parallel candidates never interleave. Setup is the check's own: a target that
-needs installed dependencies declares them, as `ci` does. `--only <id>` reproduces one
-change, building the chain beneath it.
+stdin is `/dev/null`. By default, the queue writes each candidate's output to stderr
+in one piece when the check ends, so parallel candidates never interleave.
+`--only <id>` reproduces one change, builds the chain beneath it and streams each
+complete line as it arrives. The queue flushes the last line from each pipe when
+the check ends, even if it lacks a newline. A target that needs installed
+dependencies declares them, as `ci` does.
 
 | Exit | Meaning                                                                                          |
 | ---- | ------------------------------------------------------------------------------------------------ |
@@ -634,7 +636,7 @@ part of the run.
 
 A hook is a command and its arguments, not a shell line. Validate's gate is the argv after
 `--`, run as it stands. `--regenerate` and
-`--facts` are read once, when the flags are, as sh words: quotes and backslashes group
+`--inspector` are read once, when the flags are, as sh words: quotes and backslashes group
 and escape, and nothing else is shell. A variable, a command substitution, a pipe, `;`,
 `&&`, a redirection, a glob, a comment or a leading `NAME=value` is refused with
 [MGS3026](../reference/codes/sandbox/MGS3026.md); put such a line in a script and point
@@ -649,11 +651,11 @@ run <target> [project...]` takes projects:
 | `validate -- <command>` | the change's affected projects                                    | `/dev/null`                    |
 | `validate --regenerate` | the change's affected projects                                    | the generated paths to rewrite |
 | `apply --regenerate`    | the projects that generate those paths, or every one if unbounded | the generated paths to rewrite |
-| `--facts`               | the fact asked for: `affected`, `outputs`, `generation` or `all`  | what that fact takes           |
+| `--inspector`           | a query such as `affected`, `outputs`, `generation` or `all`      | the query's input              |
 
 A change whose affected set is no proof (unknown, or `unbounded_by` set) gets every
-project instead, spelled as the build tool spells it: `/` for magus, and what the facts
-command answers to `all` for another tool. A change that reaches no project has nothing
+project instead, spelled as the build tool spells it: `/` for magus, and what the inspector
+answers to `all` for another tool. A change that reaches no project has nothing
 to gate and validates green. So `magus run ci --no-default-charms` runs as `magus run ci
 --no-default-charms libs/parser apps/web`, a line a person can run as it stands.
 
@@ -750,7 +752,7 @@ import "magus";
 magus\project({"merge_low_risk": ["testdata/golden/**"]});
 ```
 
-Nothing is opted in by default. `--facts` answers the same question with an
+Nothing is opted in by default. `--inspector` answers the same question with an
 `auto_resolve` query, given the path, the merge base's content and the merge; a command
 that cannot answer it settles nothing. The same files settle the same way in a local
 merge, through magus's [merge driver](../guides/integrations/git.md#auto-resolving-source-files).
@@ -851,7 +853,7 @@ replayed, or that cannot be told apart from another change's, is `code`. When th
 approval does not carry, the change waits with `WAIT_NOT_APPROVED`, its reason naming
 each path that kept it from carrying and its tier.
 
-For another build tool, the `--facts` command answers `classify_edit` for each changed
+For another build tool, the `--inspector` command answers `classify_edit` for each changed
 path: stdin is `{"path", "old", "cur"}`, each side's content or `null` where the path is
 absent, and it answers `{"tier", "why"}`. A failed or unknown answer is `code`.
 
@@ -1243,7 +1245,7 @@ the record.
 Planning admits a change whatever generated files its merge leaves stale: validation
 regenerates them in the candidate and gates the result. Apply kicks it back, with
 `KICK_REGENERATION`, only when the build tool cannot prove main's regeneration runs none
-of the change's code (`--facts generation`) and validation left no `candidate.bundle`
+of the change's code (the inspector's `generation` query) and validation left no `candidate.bundle`
 beside the verdict.
 
 Scripts see Buzz's standard library, magus's `proc` module and a `mergequeue` module whose
@@ -1343,8 +1345,9 @@ command hooks.
 Every merge, check and push is composed in the queue from the capabilities' facts, so
 which merge base a prediction takes, which conflicts are the author's and which
 differences a review need not see are decided once, whatever the version control.
-`CommandFacts` is the `BuildFacts` behind `--facts`, which gets the fact it is asked for
-as its one argument. Asked for `all`, it prints `{"units": [unit]}`, how the build tool
+`queue.NewInspector` adapts the command passed to `--inspector` to the `BuildFacts`
+interface. The queue appends the query name as one argument. Asked for `all`,
+the command prints `{"units": [unit]}`, how the build tool
 names every unit. Asked for `outputs`, with the paths on stdin, the command prints `{"outputs": [path], "updated": [path], "maintained":
 [path]}`: the paths a target writes whole, the ones a target rewrites in place, and the
 ones the build tool rewrites itself on every run. A missing key names none, so a command

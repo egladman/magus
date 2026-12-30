@@ -1,0 +1,10 @@
+import "assert";
+import "magus/spell";
+import "./spell" as actions;
+
+test "runner commands have distinct matching rules" {
+    final prefixes = actions\quote_prefixes(Target{}, req: Empty{}).items;
+    final substrings = actions\quote_substrings(Target{}, req: Empty{}).items;
+    assert\equal(prefixes.join(" "), want: "::", message: "modern commands start a line");
+    assert\equal(substrings.join(" "), want: "##[", message: "legacy commands can follow other text");
+}

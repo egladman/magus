@@ -98,12 +98,8 @@ type Cache struct {
 	writers        writeWindows // running steps, so MGS4011 never blames a peer's write
 	claims         *Claims      // nil when opened without WithClaims, which warnUnclaimed reports
 	unclaimed      sync.Once
-	// annotator folds failure output and raises notices for whichever CI
-	// provider is running the job; Nop off CI, so call sites never branch.
-	// annotateMu serializes a whole failure block (group open, dump, group
-	// close): projects run concurrently, and a peer's output landing between
-	// a group's markers would fold that peer's log into this project's
-	// section.
+	// The pretty handler serializes target groups with progress. Quiet and
+	// structured runs still serialize their own failure dumps here.
 	annotator  annotate.Annotator
 	annotateMu sync.Mutex
 
@@ -450,7 +446,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Cache, error) {
 		log:        newLogger("", slog.LevelInfo),
 		logLevel:   slog.LevelInfo,
 		outputs:    NewOutputStore(dir),
-		// Annotations go to stderr alongside the failure dump they wrap.
+		// The provider writes markers alongside the target logs on stderr.
 		annotator: annotate.Detect(),
 		platform:  runtime.GOOS + "/" + runtime.GOARCH,
 	}
@@ -696,6 +692,9 @@ func (c *Cache) Run(ctx context.Context, s Step, fn func(context.Context) error,
 	// it below.
 	netRec := &httpx.Recorder{}
 	ctx = httpx.WithRecorder(ctx, netRec)
+	if _, human := c.log.Handler().(*PrettyHandler); human && !c.silent && c.logLevel < slog.LevelError && c.annotations().Active() {
+		ctx = context.WithValue(ctx, ciKey{}, c.annotator)
+	}
 
 	rc := &runCtx{step: &s}
 	for _, o := range opts {
@@ -868,7 +867,7 @@ func (c *Cache) replayHit(ctx context.Context, rc *runCtx, s Step, hash string, 
 	// Quiet mode suppresses log replay; passing projects stay silent. Stderr, not
 	// stdout, matching captureRun's miss path: stdout is reserved for structured
 	// output (-o json|yaml|jsonl|template), so a replayed log on stdout corrupted it.
-	if c.logLevel < slog.LevelError && !c.recordsOnly && len(logData) > 0 {
+	if c.logLevel < slog.LevelError && !c.recordsOnly && ctx.Value(ciKey{}) == nil && len(logData) > 0 {
 		_, _ = os.Stderr.Write(c.shownLog(ctx, s.ProjectPath, reproTarget(s), logData, e.manifest.LogRecords))
 	}
 	c.reportReplayedCheckout(ctx, s, e.manifest.Checkout, logData)
@@ -957,6 +956,14 @@ func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn
 	lp := c.logPath(s.ProjectPath, hash)
 	ctx = recorder.WithPermits(types.WithExecCost(ctx))
 	watchOverrun(ctx)
+	if _, human := c.log.Handler().(*PrettyHandler); human && !c.silent {
+		level := slog.LevelDebug
+		if ctx.Value(ciKey{}) != nil {
+			level = slog.LevelInfo
+		}
+		c.log.LogAttrs(ctx, level, "cache.start",
+			slog.String("project", s.ProjectPath), slog.String("target", reproTarget(s)))
+	}
 	// NewContext lets spell bindings (magus.bust_cache) reach the active cache.
 	rawOutput, logged, runErr := c.captureRun(context.WithValue(NewContext(ctx, c), writeWindowKey{}, win), lp, s.ProjectPath, reproTarget(s), fn)
 	c.writers.finish(win)
@@ -975,7 +982,7 @@ func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn
 		c.errs.Add(1)
 		ref := c.recordOutput(ctx, s, hash, "", rawOutput, result, err, false)
 		result.Ref = ref
-		c.log.ErrorContext(ctx,
+		c.log.ErrorContext(c.resultContext(ctx, rawOutput, logged),
 			"cache.error",
 			withWhy(err,
 				slog.String("project", s.ProjectPath),
@@ -1091,7 +1098,7 @@ func (c *Cache) runMiss(ctx context.Context, rc *runCtx, s Step, hash string, fn
 		}
 		c.evictOldest(ctx, c.sizeCap())
 	}
-	c.log.InfoContext(ctx,
+	c.log.InfoContext(c.resultContext(ctx, rawOutput, logged),
 		"cache.miss",
 		append(netAttrs(netRec),
 			slog.String("project", s.ProjectPath),
@@ -2271,6 +2278,11 @@ func LogToStep(ctx context.Context, r slog.Record) (bool, error) {
 		return true, errStepLogEnded
 	}
 	l.buf.Reset()
+	// Only the live display speaks the provider protocol. Keep its command
+	// quoting and annotations out of the retained record.
+	if ctx.Value(ciKey{}) != nil {
+		ctx = context.WithValue(ctx, ciKey{}, nil)
+	}
 	if err := l.h.Handle(ctx, r); err != nil {
 		return true, err
 	}
@@ -2339,7 +2351,8 @@ func (c *Cache) captureRun(ctx context.Context, logPath, projectPath, target str
 	collapse := c.collapse && !c.silent && !quiet
 	// A record-only run withholds in every mode: a raw line on either stream is one no
 	// JSONL reader can parse. The failure is carried by run.target.result and its ref.
-	withhold := quiet || collapse || c.recordsOnly
+	grouped := ctx.Value(ciKey{}) != nil
+	withhold := quiet || collapse || c.recordsOnly || grouped
 
 	// A log-path failure fails the run outright rather than degrading silently:
 	// running fn without capture writers, journal step tagging, or failure-dump
@@ -2434,13 +2447,7 @@ func (c *Cache) captureRun(ctx context.Context, logPath, projectPath, target str
 		}
 	}
 
-	if runErr != nil && !c.recordsOnly {
-		// Under GitHub Actions, fold the dump into a collapsible section and
-		// raise the failure itself as an annotation. The dump is verbose and
-		// belongs behind a fold; the annotation is what reaches the pull
-		// request, so a reviewer sees which target failed without opening the
-		// log at all. Groups are cosmetic elsewhere, so nothing changes for
-		// any other host.
+	if runErr != nil && !c.recordsOnly && !grouped {
 		ann := c.annotations()
 		if ann.Active() {
 			c.annotateMu.Lock()
@@ -2449,13 +2456,7 @@ func (c *Cache) captureRun(ctx context.Context, logPath, projectPath, target str
 			if target != "" {
 				what += " " + target
 			}
-			// Expanded, not folded: a failure is the one thing the reader must
-			// not have to click for. Providers that cannot express an expanded
-			// section leave the output inline instead of hiding it.
-			groupID := "magus-fail-" + what
-			_ = ann.StartGroup(annotate.Group{ID: groupID, Title: "failed: " + what})
 			defer func() {
-				_ = ann.EndGroup(groupID)
 				_ = ann.Annotate(annotate.Annotation{
 					Level:   annotate.LevelError,
 					Title:   "magus: " + what,
@@ -2519,6 +2520,20 @@ func (c *Cache) captureRun(ctx context.Context, logPath, projectPath, target str
 		// `magus query ref...`. It is overwritten on the next run of the same key.
 	}
 	return rawBuf.Bytes(), logged, runErr
+}
+
+// A provider gets the final verdict, including failures after the process
+// exited. The process logger already printed step records, so replay only
+// subprocess bytes. Keep the verbatim log out of the structured attributes.
+func (c *Cache) resultContext(ctx context.Context, data []byte, records []logSpan) context.Context {
+	if ctx.Value(ciKey{}) == nil {
+		return ctx
+	}
+	output, err := logAtLevel(data, records, slog.Level(math.MaxInt))
+	if err != nil {
+		c.log.WarnContext(ctx, "cache.warn", slog.String("msg", "showing the whole target log: "+err.Error()))
+	}
+	return context.WithValue(ctx, ciOutputKey{}, output)
 }
 
 // shownLog is a step's captured log as the console shows it at c's level.

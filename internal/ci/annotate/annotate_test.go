@@ -92,6 +92,19 @@ func TestDefangWithDefusesInjectedCommands(t *testing.T) {
 		"stripping repeats under indentation too")
 }
 
+func TestDefangSubstrings(t *testing.T) {
+	t.Parallel()
+	markers := []string{"##["}
+	assert.Equal(t, "log  endgroup]  error]", DefangSubstrings("log ##[endgroup] ##[error]", markers))
+	assert.Equal(t, "## [", DefangSubstrings("####[[", markers))
+	assert.Equal(t, "foo::bar", DefangSubstrings("foo::bar", markers))
+}
+
+func TestDefangWithRunnerWhitespace(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "ok\r\u2003:error::x", DefangWith("ok\r\u2003::error::x", []string{"::"}))
+}
+
 func TestDefangWithLeavesOrdinaryTextAlone(t *testing.T) {
 	t.Parallel()
 	gh := []string{"::"}

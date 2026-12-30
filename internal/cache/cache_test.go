@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egladman/magus/internal/ci/annotate"
 	"github.com/egladman/magus/internal/hint"
 	"github.com/egladman/magus/internal/proc/spawn"
 	"github.com/egladman/magus/libs/testkit"
@@ -166,6 +167,148 @@ func TestCacheHitReplaysLogToStderrNotStdout(t *testing.T) {
 
 	assert.NotContains(t, stdoutOut, marker, "hit replay must not write to stdout")
 	assert.Contains(t, stderrOut, marker, "hit replay must write to stderr, like the miss path")
+}
+
+type testCI struct {
+	annotate.Nop
+	out *bytes.Buffer
+}
+
+func (*testCI) Active() bool { return true }
+
+func (ci *testCI) StartGroup(g annotate.Group) error {
+	_, err := fmt.Fprintf(ci.out, "open %t %s\n", g.Collapsed, g.Title)
+	return err
+}
+
+func (ci *testCI) EndGroup(id string) error {
+	_, err := fmt.Fprintln(ci.out, "close", id)
+	return err
+}
+
+func (ci *testCI) Annotate(a annotate.Annotation) error {
+	_, err := fmt.Fprintln(ci.out, "annotation", a.Title)
+	return err
+}
+
+func (*testCI) Defang(text string) string {
+	return annotate.DefangWith(text, []string{"::", "##["})
+}
+
+func TestCIConcurrentTargetOutput(t *testing.T) {
+	var out bytes.Buffer
+	root, _, c := newMutableCache(t, WithLogger(slog.New(NewPlainHandler(&out, slog.LevelInfo))))
+	c.annotator = &testCI{out: &out}
+	writeMain(t, root, "package main")
+	ctx := withResolver(t.Context())
+	const count = 6
+	ready := make(chan struct{}, count)
+	release := make(chan struct{})
+	done := make(chan error, count)
+	for i := range count {
+		go func() {
+			step := makeStep(root)
+			step.Target = fmt.Sprintf("test%d", i)
+			step.NoCache = true
+			_, err := c.Run(ctx, step, func(ctx context.Context) error {
+				w, stderr := spawn.OutputWriters(ctx)
+				_, _ = fmt.Fprintln(w, "::error::", step.Target)
+				ready <- struct{}{}
+				<-release
+				_, _ = fmt.Fprint(stderr, "##[endgroup]", step.Target)
+				return nil
+			})
+			done <- err
+		}()
+	}
+	for range count {
+		select {
+		case <-ready:
+		case err := <-done:
+			close(release)
+			t.Fatalf("target exited before producing output: %v", err)
+		case <-time.After(10 * time.Second):
+			close(release)
+			t.Fatal("targets did not run concurrently")
+		}
+	}
+	before := out.String()
+	close(release)
+	for range count {
+		require.NoError(t, <-done)
+	}
+	assert.Equal(t, count, strings.Count(before, "[run]"))
+	assert.NotContains(t, before, "error::")
+	got := out.String()
+	assert.Equal(t, count, strings.Count(got, "open true"))
+	assert.Equal(t, count, strings.Count(got, "[pass]"))
+	assert.NotContains(t, got, "::error::")
+	assert.NotContains(t, got, "##[")
+	for i := range count {
+		name := fmt.Sprintf("test%d", i)
+		assert.Contains(t, got, fmt.Sprintf("open true %[1]s test/pkg\n:error:: %[1]s\n#[endgroup]%[1]s\nclose magus-%[1]s test/pkg\n", name))
+		assert.Contains(t, got, fmt.Sprintf("[pass] %s test/pkg (ran, ", name))
+	}
+}
+
+func TestPlainStartNeedsVerboseOutput(t *testing.T) {
+	var out bytes.Buffer
+	h := NewPlainHandler(&out, slog.LevelInfo)
+	root, _, c := newMutableCache(t, WithLogger(slog.New(h)), WithCollapse(true))
+	c.annotator = annotate.Nop{}
+	writeMain(t, root, "package main")
+	step := makeStep(root)
+	step.Target = "build"
+	step.NoCache = true
+	ctx := withResolver(t.Context())
+	_, err := c.Run(ctx, step, logs(nil))
+	require.NoError(t, err)
+	assert.NotContains(t, out.String(), "[run]")
+
+	out.Reset()
+	h.setLevel(slog.LevelDebug)
+	_, err = c.Run(ctx, step, logs(nil))
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "[run] build test/pkg")
+	assert.NotContains(t, out.String(), "OUTPUT MARKER")
+}
+
+func TestCIResultOutput(t *testing.T) {
+	var out bytes.Buffer
+	root, _, c := newMutableCache(t, WithLogger(slog.New(NewPlainHandler(&out, slog.LevelInfo))), WithCollapse(true))
+	c.annotator = &testCI{out: &out}
+	writeMain(t, root, "package main")
+	ctx := withResolver(t.Context())
+	step := makeStep(root)
+	step.Target = "build"
+	_, err := c.Run(ctx, step, logs(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(out.String(), "OUTPUT MARKER"))
+	assert.NotContains(t, out.String(), "loud", "the process logger already displayed this record")
+
+	out.Reset()
+	result, err := c.Run(ctx, step, logs(nil))
+	require.NoError(t, err)
+	require.True(t, result.Hit)
+	assert.Contains(t, out.String(), "[pass] build test/pkg (cached, ")
+	assert.NotContains(t, out.String(), "OUTPUT MARKER")
+	assert.NotContains(t, out.String(), "[run]")
+	assert.NotContains(t, out.String(), "open true")
+
+	out.Reset()
+	step.NoCache = true
+	_, err = c.Run(ctx, step, func(context.Context) error { return nil })
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "[pass] build test/pkg (ran, ")
+	assert.NotContains(t, out.String(), "open true")
+
+	out.Reset()
+	_, err = c.Run(ctx, step, logs(errors.New("boom")))
+	require.Error(t, err)
+	assert.Equal(t, 1, strings.Count(out.String(), "OUTPUT MARKER"))
+	assert.NotContains(t, out.String(), "open true")
+	assert.NotContains(t, out.String(), "close magus-")
+	assert.Contains(t, out.String(), "annotation magus: build test/pkg")
 }
 
 type logReplaySuite struct {

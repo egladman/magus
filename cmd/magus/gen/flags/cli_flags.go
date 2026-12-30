@@ -434,8 +434,8 @@ const (
 	FlagQueueApplyBase = "base"
 	// queue apply: --committer
 	FlagQueueApplyCommitter = "committer"
-	// queue apply: --facts
-	FlagQueueApplyFacts = "facts"
+	// queue apply: --inspector
+	FlagQueueApplyInspector = "inspector"
 	// queue apply: --interval
 	FlagQueueApplyInterval = "interval"
 	// queue apply: --once
@@ -488,8 +488,8 @@ const (
 	FlagQueuePlanChanges = "changes"
 	// queue plan: --depth
 	FlagQueuePlanDepth = "depth"
-	// queue plan: --facts
-	FlagQueuePlanFacts = "facts"
+	// queue plan: --inspector
+	FlagQueuePlanInspector = "inspector"
 	// queue plan: --out
 	FlagQueuePlanOut = "out"
 	// queue plan: --parallel
@@ -508,10 +508,10 @@ const (
 	FlagQueueReviewsChange = "change"
 	// queue reviews: --dismiss
 	FlagQueueReviewsDismiss = "dismiss"
-	// queue reviews: --facts
-	FlagQueueReviewsFacts = "facts"
 	// queue reviews: --head
 	FlagQueueReviewsHead = "head"
+	// queue reviews: --inspector
+	FlagQueueReviewsInspector = "inspector"
 	// queue reviews: --provider
 	FlagQueueReviewsProvider = "provider"
 	// queue reviews: --remote
@@ -522,8 +522,8 @@ const (
 	FlagQueueReviewsVCS = "vcs"
 	// queue validate: --env
 	FlagQueueValidateEnv = "env"
-	// queue validate: --facts
-	FlagQueueValidateFacts = "facts"
+	// queue validate: --inspector
+	FlagQueueValidateInspector = "inspector"
 	// queue validate: --only
 	FlagQueueValidateOnly = "only"
 	// queue validate: --parallel
@@ -1973,15 +1973,15 @@ func BindQueueLs(fs *flag.FlagSet) *QueueLsFlags {
 
 // QueuePlanFlags are the flags declared for `magus queue plan`.
 type QueuePlanFlags struct {
-	Changes  string // --changes
-	Provider string // --provider
-	Out      string // --out
-	Depth    int    // --depth
-	Parallel int    // --parallel
-	Facts    string // --facts
-	Target   string // --target
-	Remote   string // --remote
-	VCS      string // --vcs
+	Changes   string // --changes
+	Provider  string // --provider
+	Out       string // --out
+	Depth     int    // --depth
+	Parallel  int    // --parallel
+	Inspector string // --inspector
+	Target    string // --target
+	Remote    string // --remote
+	VCS       string // --vcs
 }
 
 // BindQueuePlan registers `magus queue plan`'s flags on fs and returns the destination.
@@ -1992,8 +1992,8 @@ func BindQueuePlan(fs *flag.FlagSet) *QueuePlanFlags {
 	fs.StringVar(&f.Out, FlagQueuePlanOut, "", "`file` the mergequeue.plan/v1alpha1 document is written to")
 	fs.IntVar(&f.Depth, FlagQueuePlanDepth, 3, "Candidates of one partition that validate at once")
 	fs.IntVar(&f.Parallel, FlagQueuePlanParallel, 0, "Changes admitted at once; 0 is one per CPU")
-	fs.StringVar(&f.Facts, FlagQueuePlanFacts, "", "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers")
-	fs.StringVar(&f.Target, FlagQueuePlanTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
+	fs.StringVar(&f.Inspector, FlagQueuePlanInspector, "", "`command` to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root")
+	fs.StringVar(&f.Target, FlagQueuePlanTarget, "ci", "magus `target` for computing affected projects. Cannot be used with --inspector")
 	fs.StringVar(&f.Remote, FlagQueuePlanRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueuePlanVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f
@@ -2008,7 +2008,7 @@ type QueueValidateFlags struct {
 	Parallel        int    // --parallel
 	Env             string // --env
 	RemoteCacheRead bool   // --[no-]remote-cache-read
-	Facts           string // --facts
+	Inspector       string // --inspector
 	Target          string // --target
 	Remote          string // --remote
 	VCS             string // --vcs
@@ -2026,8 +2026,8 @@ func BindQueueValidate(fs *flag.FlagSet) *QueueValidateFlags {
 	fs.StringVar(&f.Env, FlagQueueValidateEnv, "", "Comma-separated `names` of variables passed from this environment to the gate's own magus, as queue gate does")
 	fs.BoolVar(&f.RemoteCacheRead, FlagQueueValidateRemoteCacheRead, false, "Let hooks read magus's remote cache from GitHub Actions through a loopback proxy that forwards lookups with the runner's token and refuses writes. Hooks get a stand-in token. Refused without runner credentials or a trusted key")
 	command.NegatedBoolVar(fs, &f.RemoteCacheRead, FlagQueueValidateRemoteCacheRead)
-	fs.StringVar(&f.Facts, FlagQueueValidateFacts, "", "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers")
-	fs.StringVar(&f.Target, FlagQueueValidateTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
+	fs.StringVar(&f.Inspector, FlagQueueValidateInspector, "", "`command` to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root")
+	fs.StringVar(&f.Target, FlagQueueValidateTarget, "ci", "magus `target` for computing affected projects. Cannot be used with --inspector")
 	fs.StringVar(&f.Remote, FlagQueueValidateRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueValidateVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f
@@ -2064,7 +2064,7 @@ type QueueApplyFlags struct {
 	Committer     string        // --committer
 	App           string        // --app
 	Regenerate    string        // --regenerate
-	Facts         string        // --facts
+	Inspector     string        // --inspector
 	Target        string        // --target
 	Remote        string        // --remote
 	VCS           string        // --vcs
@@ -2083,8 +2083,8 @@ func BindQueueApply(fs *flag.FlagSet) *QueueApplyFlags {
 	fs.StringVar(&f.Committer, FlagQueueApplyCommitter, "", "\"Name <email>\" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops")
 	fs.StringVar(&f.App, FlagQueueApplyApp, "", "`app` whose credential the provider writes with, as the provider names it (github: a GitHub App's slug[:App ID], required). apply refuses to start when the base requires --status-context from another integration (MGS3019)")
 	fs.StringVar(&f.Regenerate, FlagQueueApplyRegenerate, "", "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest.")
-	fs.StringVar(&f.Facts, FlagQueueApplyFacts, "", "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers")
-	fs.StringVar(&f.Target, FlagQueueApplyTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
+	fs.StringVar(&f.Inspector, FlagQueueApplyInspector, "", "`command` to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root")
+	fs.StringVar(&f.Target, FlagQueueApplyTarget, "ci", "magus `target` for computing affected projects. Cannot be used with --inspector")
 	fs.StringVar(&f.Remote, FlagQueueApplyRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueApplyVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f
@@ -2092,15 +2092,15 @@ func BindQueueApply(fs *flag.FlagSet) *QueueApplyFlags {
 
 // QueueReviewsFlags are the flags declared for `magus queue reviews`.
 type QueueReviewsFlags struct {
-	Provider string // --provider
-	Base     string // --base
-	Change   string // --change
-	Head     string // --head
-	Dismiss  bool   // --[no-]dismiss
-	Facts    string // --facts
-	Target   string // --target
-	Remote   string // --remote
-	VCS      string // --vcs
+	Provider  string // --provider
+	Base      string // --base
+	Change    string // --change
+	Head      string // --head
+	Dismiss   bool   // --[no-]dismiss
+	Inspector string // --inspector
+	Target    string // --target
+	Remote    string // --remote
+	VCS       string // --vcs
 }
 
 // BindQueueReviews registers `magus queue reviews`'s flags on fs and returns the destination.
@@ -2112,8 +2112,8 @@ func BindQueueReviews(fs *flag.FlagSet) *QueueReviewsFlags {
 	fs.StringVar(&f.Head, FlagQueueReviewsHead, "", "`commit` the change's head must be at; when it moved, nothing is classified or dismissed")
 	fs.BoolVar(&f.Dismiss, FlagQueueReviewsDismiss, false, "Dismiss each approval that does not carry, naming what changed since it")
 	command.NegatedBoolVar(fs, &f.Dismiss, FlagQueueReviewsDismiss)
-	fs.StringVar(&f.Facts, FlagQueueReviewsFacts, "", "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers")
-	fs.StringVar(&f.Target, FlagQueueReviewsTarget, "ci", "magus `target` the affected set is computed for; not with --facts")
+	fs.StringVar(&f.Inspector, FlagQueueReviewsInspector, "", "`command` to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root")
+	fs.StringVar(&f.Target, FlagQueueReviewsTarget, "ci", "magus `target` for computing affected projects. Cannot be used with --inspector")
 	fs.StringVar(&f.Remote, FlagQueueReviewsRemote, "origin", "Name of the configured `remote` changes and the base are fetched from")
 	fs.StringVar(&f.VCS, FlagQueueReviewsVCS, "git", "Version control `backend` of the checkout at --root")
 	return &f

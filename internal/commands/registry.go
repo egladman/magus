@@ -1936,11 +1936,10 @@ var queueCheckout = []command.Flag{
 	{Name: "vcs", Kind: command.String, Default: "git", Doc: "Version control `backend` of the checkout at --root"},
 }
 
-// queueFacts are the flags choosing who answers what a change affects and which files
-// are generated.
-var queueFacts = []command.Flag{
-	{Name: "facts", Kind: command.String, Doc: "`command` and its arguments, run with no shell and the fact asked for appended, answering what a change affects and which files are generated, for a build tool other than magus; without it the magus workspace at --root answers"},
-	{Name: "target", Kind: command.String, Default: "ci", Doc: "magus `target` the affected set is computed for; not with --facts"},
+// queueInspector selects the build tool that answers the queue's queries.
+var queueInspector = []command.Flag{
+	{Name: "inspector", Kind: command.String, Doc: "`command` to query another build tool for affected projects and generated files. The queue appends the query name and runs the command without a shell. Defaults to the magus workspace at --root"},
+	{Name: "target", Kind: command.String, Default: "ci", Doc: "magus `target` for computing affected projects. Cannot be used with --inspector"},
 }
 
 var queueCommand = command.Command{
@@ -2026,7 +2025,7 @@ the provider reads (github: GITHUB_TOKEN or MERGEQUEUE_TOKEN).
 				{Name: "out", Kind: command.String, Effect: command.EffectLocalWrite, Doc: "`file` the mergequeue.plan/v1alpha1 document is written to"},
 				{Name: "depth", Kind: command.Int, Default: 3, Doc: "Candidates of one partition that validate at once"},
 				{Name: "parallel", Kind: command.Int, Doc: "Changes admitted at once; 0 is one per CPU"},
-			}, queueFacts...), queueCheckout...),
+			}, queueInspector...), queueCheckout...),
 		},
 		{
 			Name:               "validate",
@@ -2059,7 +2058,7 @@ by name: run ` + "`magus run ci`" + ` in the provider's own merge group.`,
 				{Name: "parallel", Kind: command.Int, Doc: "Candidates built or gated at once across every partition; 0 is one per CPU"},
 				{Name: "env", Kind: command.String, Doc: "Comma-separated `names` of variables passed from this environment to the gate's own magus, as queue gate does"},
 				{Name: "remote-cache-read", Kind: command.Bool, Default: false, Doc: "Let hooks read magus's remote cache from GitHub Actions through a loopback proxy that forwards lookups with the runner's token and refuses writes. Hooks get a stand-in token. Refused without runner credentials or a trusted key"},
-			}, queueFacts...), queueCheckout...),
+			}, queueInspector...), queueCheckout...),
 		},
 		{
 			Name:               "gate",
@@ -2111,7 +2110,7 @@ as ` + "`magus run --stdin`" + ` reads a saved shard plan; without it stdin is /
 				{Name: "committer", Kind: command.String, Doc: "\"Name <email>\" committing each update commit, overriding the provider's committer; with neither, a change needing one waits and apply stops"},
 				{Name: "app", Kind: command.String, Doc: "`app` whose credential the provider writes with, as the provider names it (github: a GitHub App's slug[:App ID], required). apply refuses to start when the base requires --status-context from another integration (MGS3019)"},
 				{Name: "regenerate", Kind: command.String, Doc: "The base's regeneration `command`, run with no shell or credential: projects go ahead of its first `--`, files to rewrite on stdin. It runs only where the build tool proves the change misses its code; elsewhere apply checks the rest."},
-			}, queueFacts...), queueCheckout...),
+			}, queueInspector...), queueCheckout...),
 		},
 		{
 			Name:   "reviews",
@@ -2139,7 +2138,7 @@ workspace and the compared commits' contents.
 				{Name: "change", Kind: command.String, Doc: "`id` of the change, as the provider names it (github: the pull request number)"},
 				{Name: "head", Kind: command.String, Doc: "`commit` the change's head must be at; when it moved, nothing is classified or dismissed"},
 				{Name: "dismiss", Kind: command.Bool, Effect: command.EffectSharedWrite, Default: false, Doc: "Dismiss each approval that does not carry, naming what changed since it"},
-			}, queueFacts...), queueCheckout...),
+			}, queueInspector...), queueCheckout...),
 		},
 	},
 	Examples: []command.Example{

@@ -183,13 +183,37 @@ jobs:
       # Candidates are checked out under TMPDIR, outside the workspace mise-action
       # trusts, so the trust list names both; the queue hands it to every hook, and a
       # magus a hook runs passes it on through magus.yaml's sandbox passthrough.
-      - name: Validate #${{ matrix.change }}
+      - id: validate
+        name: "Validate #${{ matrix.change }}"
         env:
           CHANGE: ${{ matrix.change }}
           MAGUS_CACHE_REMOTE_TRUSTED_KEYS: ${{ vars.MAGUS_CACHE_PUBLIC_KEY }}
           TMPDIR: ${{ runner.temp }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}:${{ runner.temp }}:/home/runner/.cache/magus/checkouts
-        run: magus buzz .github/actions/queue/merge-queue.buzz -- validate --change "$CHANGE"
+        run: |
+          # Only the wrapper issues runner commands. Keep the candidate's entire
+          # output, including legacy commands, inside the suspended interval.
+          [[ "$CHANGE" =~ ^[0-9]+$ ]] || exit 1
+          marker=$(cat /proc/sys/kernel/random/uuid)
+          finish() {
+            local status=$?
+            printf '\n::%s::\n::endgroup::\n' "$marker"
+            if (( status != 0 )); then
+              printf '::error::Validation of #%s failed (exit %s)\n' "$CHANGE" "$status"
+            fi
+            exit "$status"
+          }
+          printf '::group::Validate #%s\n' "$CHANGE"
+          trap finish EXIT
+          printf '::stop-commands::%s\n' "$marker"
+          magus buzz .github/actions/queue/merge-queue.buzz -- validate --change "$CHANGE" 2>&1
+
+      - name: Report a red candidate
+        if: steps.validate.outputs.rejected == 'true'
+        env:
+          CHANGE: ${{ matrix.change }}
+        run: |
+          printf '::warning::Candidate #%s failed validation\n' "$CHANGE"
 
       # The directory's contents become the artifact's root: verdicts.jsonl, and
       # <change>.bundle when the regeneration committed anything. A red candidate still

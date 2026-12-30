@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -122,6 +123,23 @@ func queueEvents(t *testing.T, out []byte) []queue.Event {
 		evs = append(evs, e)
 	}
 	return evs
+}
+
+func TestQueueInspectorFlag(t *testing.T) {
+	f := newQueueFixture(t, "", "")
+	for _, verb := range []string{"plan", "validate", "apply", "reviews"} {
+		var help bytes.Buffer
+		err := runQueue(t.Context(), f.root, []string{verb, "--help"}, nil, io.Discard, &help)
+		require.ErrorIs(t, err, flag.ErrHelp, verb)
+		require.Contains(t, help.String(), "--inspector command", verb)
+		require.Contains(t, help.String(), "magus workspace at --root", verb)
+
+		_, err = f.run(t, "", verb, "--facts", "true")
+		require.ErrorContains(t, err, "flag provided but not defined: -facts", verb)
+	}
+
+	_, err := f.run(t, emptyPlan(t, f), "validate", "--stdin", "--inspector", "true", "--target", "ci", "--", "true")
+	require.ErrorContains(t, err, "--target has no effect with --inspector")
 }
 
 // A misuse is refused before anything is opened: the mock expects no call.
@@ -245,7 +263,7 @@ func TestQueueStepsResolvePathsAgainstTheCheckout(t *testing.T) {
 	var changes bytes.Buffer
 	require.NoError(t, queue.WriteChanges(&changes, types.Changes{Base: "main"}))
 
-	out, err := f.run(t, changes.String(), "plan", "--provider", "local.buzz", "--out", "plan.json", "--facts", "true")
+	out, err := f.run(t, changes.String(), "plan", "--provider", "local.buzz", "--out", "plan.json", "--inspector", "true")
 	require.NoError(t, err)
 	evs := queueEvents(t, out)
 	require.Len(t, evs, 1)
@@ -254,7 +272,7 @@ func TestQueueStepsResolvePathsAgainstTheCheckout(t *testing.T) {
 
 	plan, err := os.ReadFile(filepath.Join(f.root, "plan.json"))
 	require.NoError(t, err)
-	_, err = f.run(t, string(plan), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--", "true")
+	_, err = f.run(t, string(plan), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--inspector", "true", "--", "true")
 	require.NoError(t, err)
 	assert.FileExists(t, filepath.Join(f.root, "verdicts", queue.PlanFile))
 	batch, err := (&queue.VerdictDir{Path: filepath.Join(f.root, "verdicts")}).Poll(t.Context())
@@ -262,7 +280,7 @@ func TestQueueStepsResolvePathsAgainstTheCheckout(t *testing.T) {
 	assert.Empty(t, batch.Rejected, "the stream ended, counting no verdict")
 
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
-	_, err = f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--facts", "true", "--once", "verdicts")
+	_, err = f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--inspector", "true", "--once", "verdicts")
 	require.NoError(t, err)
 }
 
@@ -274,7 +292,7 @@ func emptyPlan(t *testing.T, f *queueFixture) string {
 	f.vcs.EXPECT().Checkouts(mock.Anything, f.root).Return(nil, nil).Maybe()
 	var changes bytes.Buffer
 	require.NoError(t, queue.WriteChanges(&changes, types.Changes{Base: "main"}))
-	_, err := f.run(t, changes.String(), "plan", "--provider", "local.buzz", "--out", "plan.json", "--facts", "true")
+	_, err := f.run(t, changes.String(), "plan", "--provider", "local.buzz", "--out", "plan.json", "--inspector", "true")
 	require.NoError(t, err)
 	plan, err := os.ReadFile(filepath.Join(f.root, "plan.json"))
 	require.NoError(t, err)
@@ -290,7 +308,7 @@ func (s *queueValidateEnvSuite) TestAcceptsEnvLikeGate() {
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
 	t.Setenv("TZ", "Australia/Lord_Howe")
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "TZ,MAGUS_LOG_STREAM", "--", "true")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--inspector", "true", "--env", "TZ,MAGUS_LOG_STREAM", "--", "true")
 	s.Require().NoError(err)
 }
 
@@ -298,7 +316,7 @@ func (s *queueValidateEnvSuite) TestRefusesWhatWouldMoveTheBox() {
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "HOME", "--", "true")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--inspector", "true", "--env", "HOME", "--", "true")
 	s.Require().Equal(exit.Usage, exit.Code(err))
 	s.ErrorContains(err, "magus queue validate: --env")
 }
@@ -320,7 +338,7 @@ func (s *queueGateSuite) TestValidateWritesTheStreamToStdoutWithoutVerdicts() {
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
-	out, err := f.run(t, plan, "validate", "--stdin", "--facts", "true", "--", "true")
+	out, err := f.run(t, plan, "validate", "--stdin", "--inspector", "true", "--", "true")
 	s.Require().NoError(err)
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	s.Require().Len(lines, 1, "a plan admitting nothing holds the end record alone")
@@ -338,7 +356,7 @@ func (s *queueGateSuite) TestValidateRefusesANativeQueueByNameAsUnjudged() {
 	plan.NativeQueue = "github"
 	var raw bytes.Buffer
 	s.Require().NoError(queue.WritePlan(&raw, plan))
-	_, err = f.run(t, raw.String(), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--", "magus", "run", "ci")
+	_, err = f.run(t, raw.String(), "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--inspector", "true", "--", "magus", "run", "ci")
 	s.Require().Error(err)
 	s.Equal(validateUnjudged, exit.Code(err))
 	s.ErrorContains(err, `provider "github" builds candidates`)
@@ -385,7 +403,7 @@ func (s *queueValidateEnvSuite) TestRefusesBeforeTheVerdictsDirectoryHoldsAnythi
 	t := s.T()
 	f := newQueueFixture(t, "", "")
 	plan := emptyPlan(t, f)
-	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--facts", "true", "--env", "HOME", "--", "true")
+	_, err := f.run(t, plan, "validate", "--stdin", "--verdicts", "verdicts/verdicts.jsonl", "--inspector", "true", "--env", "HOME", "--", "true")
 	s.Require().Error(err)
 	s.NoFileExists(filepath.Join(f.root, "verdicts", queue.PlanFile))
 	s.NoFileExists(filepath.Join(f.root, "verdicts", "verdicts.jsonl"))
@@ -420,13 +438,13 @@ func TestQueueApplyReadsThePlanFromADirectoryAndRefusesOneWithout(t *testing.T) 
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
 	dryRun(t)
 	validated(t, filepath.Join(f.root, "verdicts"))
-	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--facts", "true", "--once", "verdicts")
+	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--inspector", "true", "--once", "verdicts")
 	require.NoError(t, err)
 	assert.Contains(t, string(out), "dry run: would merge candidate cccccccccccc")
 
 	require.NoError(t, os.Remove(filepath.Join(f.root, "verdicts", queue.PlanFile)))
 	for _, mode := range [][]string{{"--once"}, {"--interval", "10ms"}} {
-		args := append(append([]string{"apply", "--provider", "local.buzz", "--base", "main", "--facts", "true"}, mode...), "verdicts")
+		args := append(append([]string{"apply", "--provider", "local.buzz", "--base", "main", "--inspector", "true"}, mode...), "verdicts")
 		_, err = f.run(t, "", args...)
 		require.ErrorContains(t, err, fmt.Sprintf("magus queue apply: %s holds no plan.json", filepath.Join(f.root, "verdicts")), "%v", mode)
 	}
@@ -479,7 +497,7 @@ func TestQueueApplyFollowsARun(t *testing.T) {
 	f.vcs.EXPECT().Checkouts(mock.Anything, f.root).Return(nil, nil)
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
 	dryRun(t)
-	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--facts", "true", "--interval", "10ms", "run:acme/widgets/runs/7")
+	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--inspector", "true", "--interval", "10ms", "run:acme/widgets/runs/7")
 	require.NoError(t, err)
 	assert.Contains(t, string(out), "dry run: would merge candidate cccccccccccc")
 }
@@ -487,7 +505,7 @@ func TestQueueApplyFollowsARun(t *testing.T) {
 func TestQueueApplyFromARunThatPlannedNothingMergesNothing(t *testing.T) {
 	f := newQueueFixture(t, "", artifactRun(t, nil))
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
-	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--facts", "true", "--interval", "10ms", "run:acme/widgets/runs/7")
+	out, err := f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--inspector", "true", "--interval", "10ms", "run:acme/widgets/runs/7")
 	require.NoError(t, err)
 	evs := queueEvents(t, out)
 	require.Len(t, evs, 1)
@@ -542,13 +560,13 @@ func TestQueueApplyRefusesARunAPullRequestStarted(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(f.provider, []byte(strings.Replace(string(src), `"event": "push", "branchEvent": true`, `"event": "pull_request", "branchEvent": false`, 1)), 0o644))
 	f.vcs.EXPECT().RemoteURL(mock.Anything, f.root, "origin").Return("", nil)
-	_, err = f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--facts", "true", "--once", "run:acme/widgets/runs/7")
+	_, err = f.run(t, "", "apply", "--provider", "local.buzz", "--base", "main", "--workflow", queueWorkflow, "--inspector", "true", "--once", "run:acme/widgets/runs/7")
 	var diag *magustypes.DiagnosticError
 	require.ErrorAs(t, err, &diag)
 	assert.Equal(t, magustypes.QueueRunUntrusted, diag.Code)
 }
 
-// Without --facts, plan asks the magus workspace at the checkout, loaded once in process.
+// Without --inspector, plan asks the magus workspace at the checkout, loaded once in process.
 func TestQueuePlanAsksTheMagusWorkspaceByDefault(t *testing.T) {
 	changes := fmt.Sprintf("[{\"id\": \"1\", \"repo\": \"r\", \"head\": \"%s\", \"base\": \"main\", \"method\": \"squash\", \"fork\": false},\n\t             {\"id\": \"2\", \"repo\": \"r\", \"head\": \"%s\", \"base\": \"main\", \"method\": \"squash\", \"fork\": false}]", queueHead("1"), queueHead("2"))
 	f := newQueueFixture(t, changes, "")
@@ -707,6 +725,10 @@ func TestCIShardsGateInTheBoxTheQueueGatesACandidateIn(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, validate.Run, "queue.yaml runs no validate step")
+	assert.Equal(t, "${{ matrix.change }}", validate.Env["CHANGE"])
+	assert.Contains(t, validate.Run, `validate --change "$CHANGE"`)
+	assert.Contains(t, validate.Run, "::stop-commands::")
+	assert.Contains(t, validate.Run, "trap ")
 	for _, name := range []string{"TMPDIR", "MISE_TRUSTED_CONFIG_PATHS"} {
 		assert.Equal(t, validate.Env[name], step.Env[name], "%s differs from queue.yaml's validate", name)
 	}

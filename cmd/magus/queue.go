@@ -196,25 +196,25 @@ func (e *queueEnv) openProvider(ctx context.Context, spec string) (*provider.Scr
 	return provider.Open(ctx, spec)
 }
 
-// openFacts opens what answers the build tool's side: facts, another build tool's
-// command, else the magus workspace at the checkout, computing affected sets for target.
+// openInspector uses the external command when supplied. Otherwise it opens the
+// magus workspace at the checkout to compute affected sets for target.
 // It also returns the sandbox declaration of every spell the workspace's projects
 // resolved, for the hooks: like the sandbox config they are the base's, so a
 // candidate's spells widen nothing. Another build tool's base loaded no spell.
-func (e *queueEnv) openFacts(ctx context.Context, verb string, targetGiven bool, facts, target string) (types.BuildFacts, map[string]spell.Sandbox, func() error, error) { //nolint:ireturn // types.BuildFacts: *client.Workspace or the --facts command
-	if facts != "" {
+func (e *queueEnv) openInspector(ctx context.Context, verb string, targetGiven bool, inspector, target string) (types.BuildFacts, map[string]spell.Sandbox, func() error, error) { //nolint:ireturn // types.BuildFacts: *client.Workspace or the --inspector command
+	if inspector != "" {
 		if targetGiven {
-			return nil, nil, nil, exit.Usagef("magus queue %s: --target has no effect with --facts", verb)
+			return nil, nil, nil, exit.Usagef("magus queue %s: --target has no effect with --inspector", verb)
 		}
-		cmd, err := queue.ParseCommand("--facts", facts)
+		cmd, err := queue.ParseCommand("--inspector", inspector)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		return queue.CommandFacts(cmd, e.dir, queue.HookEnv{Sandbox: globalCfg.Sandbox}, queue.NewHookLog(e.stderr)), nil, func() error { return nil }, nil
+		return queue.NewInspector(cmd, e.dir, queue.HookEnv{Sandbox: globalCfg.Sandbox}, queue.NewHookLog(e.stderr)), nil, func() error { return nil }, nil
 	}
 	ws, err := client.OpenWorkspace(ctx, e.dir, target)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("open the magus workspace at %s (pass --facts for another build tool): %w", e.dir, err)
+		return nil, nil, nil, fmt.Errorf("open the magus workspace at %s (pass --inspector for another build tool): %w", e.dir, err)
 	}
 	grants := ws.Sandboxes()
 	return ws, grants, ws.Close, nil
@@ -355,12 +355,12 @@ func queuePlan(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer p.Close()
-	bf, _, closeFacts, err := e.openFacts(ctx, "plan", flagGiven(fs, flags.FlagQueuePlanTarget), f.Facts, f.Target)
+	inspector, _, closeInspector, err := e.openInspector(ctx, "plan", flagGiven(fs, flags.FlagQueuePlanTarget), f.Inspector, f.Target)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = closeFacts() }()
-	planner, err := queue.NewPlanner(drv, cl, p, bf)
+	defer func() { _ = closeInspector() }()
+	planner, err := queue.NewPlanner(drv, cl, p, inspector)
 	if err != nil {
 		return err
 	}
@@ -407,12 +407,12 @@ func queueReviews(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer p.Close()
-	bf, _, closeFacts, err := e.openFacts(ctx, "reviews", flagGiven(fs, flags.FlagQueueReviewsTarget), f.Facts, f.Target)
+	inspector, _, closeInspector, err := e.openInspector(ctx, "reviews", flagGiven(fs, flags.FlagQueueReviewsTarget), f.Inspector, f.Target)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = closeFacts() }()
-	report, err := queue.Reviews(ctx, drv, bf, cl, p, queue.ReviewsQuery{
+	defer func() { _ = closeInspector() }()
+	report, err := queue.Reviews(ctx, drv, inspector, cl, p, queue.ReviewsQuery{
 		Base: f.Base, RemoteURL: remote, Change: f.Change, Head: f.Head, Dismiss: f.Dismiss,
 	}, policy)
 	if err != nil {
@@ -491,7 +491,8 @@ type queueValidation struct {
 	// argv is the gate: run in each candidate's box with the units appended.
 	argv []string
 	// target is the one the affected sets are computed for.
-	target, facts   string
+	target          string
+	inspector       string
 	targetGiven     bool
 	remote, vcs     string
 	only            string
@@ -525,7 +526,7 @@ func queueValidate(ctx context.Context, e *queueEnv, args []string) error {
 			return err
 		}
 	}
-	run := &queueValidation{stdin: e.stdin, argv: argv, target: f.Target, targetGiven: flagGiven(fs, flags.FlagQueueValidateTarget), facts: f.Facts,
+	run := &queueValidation{stdin: e.stdin, argv: argv, target: f.Target, targetGiven: flagGiven(fs, flags.FlagQueueValidateTarget), inspector: f.Inspector,
 		remote: f.Remote, vcs: f.VCS, only: f.Only, parallel: f.Parallel, env: f.Env, remoteCacheRead: f.RemoteCacheRead,
 		regenerate: regenerate, events: e.stdout}
 	if f.Verdicts != "" {
@@ -581,11 +582,11 @@ func (r *queueValidation) run(ctx context.Context, e *queueEnv) error {
 	if err != nil {
 		return err
 	}
-	bf, grants, closeFacts, err := e.openFacts(ctx, "validate", r.targetGiven, r.facts, r.target)
+	inspector, grants, closeInspector, err := e.openInspector(ctx, "validate", r.targetGiven, r.inspector, r.target)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = closeFacts() }()
+	defer func() { _ = closeInspector() }()
 	hookEnv.Spells = grants
 	if hookEnv, err = queue.PassEnv(hookEnv, r.env, "validate"); err != nil {
 		return err
@@ -604,7 +605,11 @@ func (r *queueValidation) run(ctx context.Context, e *queueEnv) error {
 		return err
 	}
 	defer cleanup()
-	v, err := queue.NewValidator(drv, cl, queue.CommandGate(r.argv, hookEnv, log), r.out, bf, scratch)
+	gate := queue.CommandGate
+	if r.only != "" {
+		gate = queue.SingleCommandGate
+	}
+	v, err := queue.NewValidator(drv, cl, gate(r.argv, hookEnv, log), r.out, inspector, scratch)
 	if err != nil {
 		return err
 	}
@@ -698,7 +703,7 @@ func queueCacheRead(remote config.CacheRemote, log *queue.HookLog) (*queue.Cache
 
 // queueGate runs its command in a candidate box of HEAD through queue.GateCommit, the
 // path validate's gate takes, with the sandbox and grants validate would give it, read
-// by the same openFacts.
+// by the same openInspector.
 func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 	f, operands, _, err := queueParse(e, "gate", "magus queue gate [flags] -- <command> [args...]", args, flags.BindQueueGate, "command...")
 	if err != nil {
@@ -720,12 +725,12 @@ func queueGate(ctx context.Context, e *queueEnv, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, grants, closeFacts, err := e.openFacts(ctx, "gate", false, "", "ci")
+	_, grants, closeInspector, err := e.openInspector(ctx, "gate", false, "", "ci")
 	if err != nil {
 		return err
 	}
 	// Closed before the gate runs: the gate's magus may share this workspace's cache.
-	if err := closeFacts(); err != nil {
+	if err := closeInspector(); err != nil {
 		return err
 	}
 	env, err := queue.PassEnv(queue.HookEnv{Sandbox: globalCfg.Sandbox, Spells: grants, Cache: e.path(f.Cache)}, f.Env, "gate")
@@ -795,11 +800,11 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 	if err != nil {
 		return err
 	}
-	bf, grants, closeFacts, err := e.openFacts(ctx, "apply", flagGiven(fs, flags.FlagQueueApplyTarget), f.Facts, f.Target)
+	inspector, grants, closeInspector, err := e.openInspector(ctx, "apply", flagGiven(fs, flags.FlagQueueApplyTarget), f.Inspector, f.Target)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = closeFacts() }()
+	defer func() { _ = closeInspector() }()
 	events := queue.NewEvents(e.stdout)
 	var from queue.PlanSource
 	if src.Dir != "" {
@@ -834,7 +839,7 @@ func queueApply(ctx context.Context, e *queueEnv, args []string) error {
 		return err
 	}
 	defer cleanup()
-	a, err := queue.NewApplier(drv, cl, p, from, bf, scratch)
+	a, err := queue.NewApplier(drv, cl, p, from, inspector, scratch)
 	if err != nil {
 		return err
 	}

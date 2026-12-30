@@ -349,7 +349,9 @@ func TestQueueGateKeysLikeTheCIShards(t *testing.T) {
 		if i := slices.Index(argv, "--"); i >= 0 {
 			argv, forwarded = argv[:i], argv[i+1:]
 		}
-		target, err := types.ParseTarget(argv[1])
+		rawTarget, _, ok := splitTargetFromArgs(argv[1:], func(fs *flag.FlagSet) { bindRunFlags(fs, nil) })
+		require.True(t, ok, command)
+		target, err := types.ParseTarget(rawTarget)
 		require.NoError(t, err, command)
 		require.Equal(t, types.TargetCI, target.Name, command)
 		return magus.CharmsForCI(withDefaultCharms(target.Charms, cfg.DefaultCharms, slices.Contains(argv, "--no-default-charms"))), forwarded
