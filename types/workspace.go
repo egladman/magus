@@ -27,6 +27,10 @@ type Workspace struct {
 	// Projects maps project path to *Project.
 	Projects map[string]*Project
 
+	// ImpactOnly records the dependencies added solely by cross-project target
+	// reads. They affect change tracking without ordering same-name targets.
+	ImpactOnly map[string][]string `json:"-" yaml:"-"`
+
 	// VCSOptions holds explicit VCS configuration injected at construction time.
 	VCSOptions VCSOptions
 
@@ -39,6 +43,11 @@ type Workspace struct {
 	// for concurrent callers (the server) — SetGraphObserver is only safe for a sole owner.
 	graphObsMu sync.RWMutex
 	graphObs   Observer
+}
+
+// IsImpactOnly reports whether from depends on to solely through target reads.
+func (w *Workspace) IsImpactOnly(from, to string) bool {
+	return slices.Contains(w.ImpactOnly[from], to)
 }
 
 // SetGraphObserver installs a default graph observer. Pass nil to clear.

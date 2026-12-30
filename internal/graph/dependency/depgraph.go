@@ -7,7 +7,10 @@ import (
 	"github.com/egladman/magus/types"
 )
 
-type engine struct{ g *Graph }
+type engine struct {
+	g      *Graph // project build order
+	impact *Graph // also includes cross-project target reads
+}
 
 func (e *engine) TopoSort() []string {
 	ids := e.g.TopoOrder()
@@ -25,7 +28,7 @@ func (e *engine) ReverseClosure(seeds []string) []string {
 			seedIDs = append(seedIDs, id)
 		}
 	}
-	resultIDs := e.g.ReverseClosure(nil, seedIDs)
+	resultIDs := e.impact.ReverseClosure(nil, seedIDs)
 	out := make([]string, len(resultIDs))
 	for i, id := range resultIDs {
 		out[i], _ = e.g.Path(id)
@@ -52,7 +55,7 @@ func (e *engine) NearCycles(ctx context.Context, maxDepth int) []types.NearCycle
 }
 
 func (e *engine) BlastRadius() map[string]int {
-	rawBR := e.g.BlastRadius()
+	rawBR := e.impact.BlastRadius()
 	out := make(map[string]int, len(rawBR))
 	for id, count := range rawBR {
 		if path, ok := e.g.Path(ID(id)); ok {
@@ -63,7 +66,7 @@ func (e *engine) BlastRadius() map[string]int {
 }
 
 func (e *engine) NCCD() float64 {
-	return e.g.NCCD()
+	return e.impact.NCCD()
 }
 
 func (e *engine) PathsFromSeeds(seeds []string, target string) []types.AffectedPath {
@@ -77,7 +80,7 @@ func (e *engine) PathsFromSeeds(seeds []string, target string) []types.AffectedP
 			seedIDs = append(seedIDs, id)
 		}
 	}
-	rawPaths := e.g.PathsFromSeeds(targetID, seedIDs, nil)
+	rawPaths := e.impact.PathsFromSeeds(targetID, seedIDs, nil)
 	out := make([]types.AffectedPath, len(rawPaths))
 	for i, ap := range rawPaths {
 		chain := make([]string, len(ap.Chain))
@@ -131,7 +134,7 @@ func (e *engine) Nodes() []string {
 // Build constructs the dependency graph for the workspace.
 //
 // The observer from w.GraphObserver() is composed with any WithGraphObserver
-// options. Cycles fail with ErrCycle. An unregistered dependency fails the
+// options. Build order cycles fail with ErrCycle. An unregistered dependency fails the
 // build: every missing dep is collected and returned as *UnregisteredDepError.
 func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) {
 	var initial types.Observer = types.NoopObserver{}
@@ -144,6 +147,7 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 	}
 
 	b := New()
+	var reads [][2]ID
 	var missing []types.UnregisteredDep
 	for _, p := range w.All() {
 		fromID := b.AddNode(p.Path)
@@ -157,6 +161,10 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 				continue
 			}
 			toID := b.AddNode(dep)
+			if w.IsImpactOnly(p.Path, dep) {
+				reads = append(reads, [2]ID{fromID, toID})
+				continue
+			}
 			if err := b.AddEdge(fromID, toID); err != nil {
 				return nil, fmt.Errorf("magus/depgraph: add edge %s -> %s: %w", p.Path, dep, err)
 			}
@@ -167,13 +175,27 @@ func Build(w *types.Workspace, opts ...types.GraphOption) (*types.Graph, error) 
 		return nil, &types.UnregisteredDepError{Missing: missing}
 	}
 
-	g, err := b.Build(WithObserver(cfg.Obs))
+	observer := WithObserver(cfg.Obs)
+	g, err := b.snapshot(observer)
 	if err != nil {
 		return nil, fmt.Errorf("magus/depgraph: build graph: %w", err)
+	}
+	// Both snapshots assign IDs in path order over exactly the same nodes.
+	impact := g
+	if len(reads) > 0 {
+		for _, edge := range reads {
+			if err := b.AddEdge(edge[0], edge[1]); err != nil {
+				return nil, fmt.Errorf("magus/depgraph: add target read: %w", err)
+			}
+		}
+		impact, err = b.snapshot(observer, allowCycles)
+		if err != nil {
+			return nil, fmt.Errorf("magus/depgraph: build impact graph: %w", err)
+		}
 	}
 	projects := make(map[string]*types.Project, len(w.Projects))
 	for k, v := range w.Projects {
 		projects[k] = v
 	}
-	return types.NewGraph(&engine{g}, projects), nil
+	return types.NewGraph(&engine{g: g, impact: impact}, projects), nil
 }

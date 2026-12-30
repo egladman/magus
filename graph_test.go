@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/libs/safetyscissors/tier"
+	"github.com/egladman/magus/libs/testkit"
 	"github.com/egladman/magus/types"
 )
 
@@ -24,6 +25,46 @@ import "project/.." as workspace;
 export fun build(ctx: magus\Context, args: [str]) > void { ctx.needs(workspace.build); }
 `
 )
+
+func TestGraphFoldedReadAgainstBuildOrder(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	w.WriteTree(map[string]string{
+		"magusfile.buzz":     buildAndGen,
+		"web/magusfile.buzz": needsRootBuild,
+	})
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithDependsOn("web"))
+	reg.RegisterProject("web")
+	ws, err := Inspect(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	g, err := ws.Graph()
+	require.NoError(t, err)
+	assert.Equal(t, types.ProjectGraph{
+		Nodes:       []string{"web", "."},
+		DependsOn:   map[string][]string{"web": nil, ".": {"web"}},
+		BlastRadius: map[string]int{".": 2, "web": 2},
+	}, g.View())
+	assert.Equal(t, []string{".", "web"}, g.ReverseClosure([]string{"."}))
+	result, err := ws.AffectedFromPaths(t.Context(), []string{"magusfile.buzz"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{".", "web"}, result.Affected)
+}
+
+func TestRootMagusfileChangeDoesNotAffectPrerequisites(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	w.WriteTree(map[string]string{
+		"magusfile.buzz":     rootBuild,
+		"web/magusfile.buzz": rootBuild,
+	})
+	reg := NewWorkspaceRegistry()
+	reg.RegisterProject(".", WithDependsOn("web"))
+	reg.RegisterProject("web")
+	ws, err := Inspect(t.Context(), w.Root(), WithWorkspaceRegistry(reg), WithSpawnRule(tier.Ceiling))
+	require.NoError(t, err)
+	result, err := ws.AffectedFromPaths(t.Context(), []string{"magusfile.buzz"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"."}, result.Affected)
+}
 
 func TestComposeGraph(t *testing.T) {
 	// A workspace named "magus" so the root display reads as "magus" rather

@@ -78,7 +78,10 @@ func (b *Builder) AddEdge(from, to ID) error {
 // BuildOption configures a Build call.
 type BuildOption func(*buildCfg)
 
-type buildCfg struct{ obs types.Observer }
+type buildCfg struct {
+	obs         types.Observer
+	allowCycles bool
+}
 
 // WithObserver attaches o to the resulting Graph: it observes the build and every
 // top-level query.
@@ -88,10 +91,18 @@ func WithObserver(o types.Observer) BuildOption {
 
 // Build detects cycles (Kahn's algorithm) and returns an immutable Graph. Builder must not be reused.
 func (b *Builder) Build(opts ...BuildOption) (*Graph, error) {
+	return b.snapshot(opts...)
+}
+
+func allowCycles(c *buildCfg) { c.allowCycles = true }
+
+// snapshot copies nodes and edges so adding target reads leaves build order intact.
+func (b *Builder) snapshot(opts ...BuildOption) (*Graph, error) {
 	cfg := &buildCfg{obs: types.NoopObserver{}}
 	for _, o := range opts {
 		o(cfg)
 	}
+
 	start := time.Now()
 	n := int32(len(b.builderPaths))
 	if n == 0 {
@@ -165,8 +176,11 @@ func (b *Builder) Build(opts ...BuildOption) (*Graph, error) {
 		}
 	}
 	if int32(len(topo)) != n {
-		cfg.obs.Observe(types.GraphEvent{Op: types.GraphOpBuild, Err: ErrCycle})
-		return nil, ErrCycle
+		if !cfg.allowCycles {
+			cfg.obs.Observe(types.GraphEvent{Op: types.GraphOpBuild, Err: ErrCycle})
+			return nil, ErrCycle
+		}
+		topo = nil
 	}
 
 	fwdOff, fwdT := buildCSR(fwdMap, n)
@@ -209,7 +223,8 @@ func buildCSR(adj [][]ID, n int32) (off []int32, tgt []int32) {
 	return off, tgt
 }
 
-// Graph is an immutable DAG; all methods are safe for concurrent use.
+// Graph is immutable and safe for concurrent use. Only the internal impact
+// graph can contain cycles, in which case it has no topological order.
 type Graph struct {
 	n        int32
 	idByPath map[string]ID

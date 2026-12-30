@@ -367,7 +367,7 @@ func (m *Magus) applyTargetDepsAndFootprint(ctx context.Context) error {
 	foldedEdges := map[string][]string{}
 	defer func() {
 		m.binaryAnswerTargets, m.driftGateTargets, m.charmReads = binaryAnswerTargets, driftGateTargets, charmReads
-		m.foldedEdges = foldedEdges
+		m.ws.ImpactOnly = foldedEdges
 	}()
 	for _, p := range m.ws.All() {
 		if err := ctx.Err(); err != nil {

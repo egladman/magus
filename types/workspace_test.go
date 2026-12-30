@@ -93,6 +93,13 @@ func TestWorkspaceAllIsSorted(t *testing.T) {
 	assert.Equal(t, []string{"api", "cmd/tool", "web/studio"}, got, "All() must return a deterministic sort")
 }
 
+func TestWorkspaceIsImpactOnly(t *testing.T) {
+	w := &Workspace{ImpactOnly: map[string][]string{"app": {"lib"}}}
+	assert.True(t, w.IsImpactOnly("app", "lib"))
+	assert.False(t, w.IsImpactOnly("lib", "app"))
+	assert.False(t, w.IsImpactOnly("app", "other"))
+}
+
 func TestWorkspaceGet(t *testing.T) {
 	ws := newWorkspace("api")
 
