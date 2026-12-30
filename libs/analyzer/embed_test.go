@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/internal/interp"
@@ -75,7 +76,8 @@ func (s *EmbedSuite) TestASessionImportsTheServedModules() {
 	ctx := s.T().Context()
 	sess, err := interp.NewBuzzReplSession(ctx, s.T().TempDir(), false)
 	s.Require().NoError(err)
-	s.T().Cleanup(func() { s.NoError(sess.Close()) })
+	t := s.T()
+	t.Cleanup(func() { assert.NoError(t, sess.Close()) })
 	s.Require().NoError(sess.DoString(ctx, "import \"magus/analyzer/runner\" as runner;\nimport \"magus/analyzer/support\" as support;\nfinal line = support\\lineAt(\"a\\nb\", off: 2);\n"))
 	line, ok := sess.GetGlobal("line").AsNumber()
 	s.Require().True(ok)

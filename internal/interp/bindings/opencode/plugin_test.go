@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -78,7 +79,8 @@ func (s *pluginSuite) SetupTest() {
 	s.magus = &recorder{stdout: `{"api_version":"safetyscissors.verdict/v1alpha1","decision":"defer"}`}
 	runtime, err := openRuntime(context.Background(), pluginSource, s.magus.invoke)
 	s.Require().NoError(err)
-	s.T().Cleanup(func() { s.NoError(runtime.Close()) })
+	t := s.T()
+	t.Cleanup(func() { assert.NoError(t, runtime.Close()) })
 	s.plugin = newPlugin(s.client, s.magus.invoke, "/repo", runtime)
 }
 

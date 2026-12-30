@@ -365,10 +365,28 @@ func judgeSpawnAt(t *testing.T, root string) verdict.Judgment {
 	return guard.Judge(ctx, guardDependencies(ctx, ""), guard.Request{Input: spawnEnvelope, Host: "claude-code"})
 }
 
-// resetOpenedWorkspaces gives a test its own workspace load and restores the
-// process-wide state afterwards.
+func TestResetOpenedWorkspacesRestoresGlobals(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	globalCfg.DryRun = true
+	global = globalFlags{quiet: true}
+
+	t.Run("child", func(t *testing.T) {
+		resetOpenedWorkspaces(t)
+		assert.False(t, globalCfg.DryRun)
+		assert.False(t, global.quiet)
+		global.silent = true
+	})
+
+	assert.True(t, globalCfg.DryRun)
+	assert.True(t, global.quiet)
+	assert.False(t, global.silent)
+}
+
+// resetOpenedWorkspaces clears workspace loads on entry and exit. Cleanup
+// restores the caller's CLI settings after the final reset clears them.
 func resetOpenedWorkspaces(t *testing.T) {
 	t.Helper()
+	t.Cleanup(snapshotGlobals())
 	savedVersion := version
 	resetStartupSingletons()
 	t.Cleanup(func() {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -29,7 +30,8 @@ func (s *runtimeSuite) SetupSuite() {
 func (s *runtimeSuite) open(invoke invoker) *buzzRuntime {
 	runtime, err := openRuntime(context.Background(), s.source, invoke)
 	s.Require().NoError(err)
-	s.T().Cleanup(func() { s.NoError(runtime.Close()) })
+	t := s.T()
+	t.Cleanup(func() { assert.NoError(t, runtime.Close()) })
 	return runtime
 }
 

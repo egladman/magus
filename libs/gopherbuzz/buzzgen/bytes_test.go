@@ -5,6 +5,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	buzzstd "github.com/egladman/magus/libs/gopherbuzz/std"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -67,7 +68,8 @@ func Probe() int { return int(binary.BigEndian.Uint16([]byte{1, 2})) }
 			s.Run(name+input, func() {
 				sess := buzz.NewSession(s.T().Context())
 				buzzstd.Register(sess)
-				s.T().Cleanup(func() { s.NoError(sess.Close()) })
+				t := s.T()
+				t.Cleanup(func() { assert.NoError(t, sess.Close()) })
 				err := sess.Exec(s.T().Context(), "import \"buffer\";\n"+binarySupport+"\n"+name+"("+input+");")
 				s.ErrorContains(err, "Out of bound list access")
 			})
