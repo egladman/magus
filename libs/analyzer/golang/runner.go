@@ -67,14 +67,30 @@ func Run(ctx context.Context, in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(found)
 }
 
+// A project can be a package inside a larger Go module. Resolve its module
+// before building the passes, whose fact requirements determine the load mode.
+func (r request) module() (string, error) {
+	for dir := filepath.Clean(r.Project); ; dir = filepath.Dir(dir) {
+		path := filepath.Join(r.Root, dir, "go.mod")
+		mod, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) && dir != "." {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		module := modfile.ModulePath(mod)
+		if module == "" {
+			return "", fmt.Errorf("%s declares no module", path)
+		}
+		return module, nil
+	}
+}
+
 func (r request) run(ctx context.Context, opts *checker.Options) ([]finding, error) {
-	mod, err := os.ReadFile("go.mod")
+	module, err := r.module()
 	if err != nil {
 		return nil, err
-	}
-	module := modfile.ModulePath(mod)
-	if module == "" {
-		return nil, errors.New("go.mod declares no module")
 	}
 	passes, err := configured(module, r.Passes)
 	if err != nil {

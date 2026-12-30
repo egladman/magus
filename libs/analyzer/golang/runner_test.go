@@ -3,6 +3,7 @@ package golang
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -101,6 +102,27 @@ func TestRun(t *testing.T) {
 	again, err := req.run(t.Context(), &checker.Options{Sequential: true})
 	if err != nil || !reflect.DeepEqual(got, again) {
 		t.Fatalf("second run: %+v, %v", again, err)
+	}
+}
+
+func TestProjectInsideModule(t *testing.T) {
+	req := fixture(t)
+	req.Project = "child/lib"
+	req.Files = []string{"child/lib/lib.go"}
+	req.Passes = map[string]map[string]any{"hostagnostic": {"hosts": []string{"fixturehost"}}}
+	t.Chdir(filepath.Join(req.Root, req.Project))
+	if err := os.WriteFile("lib.go", []byte("package lib\n// Depends on fixturehost.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := req.run(t.Context(), nil)
+	if err != nil || len(got) != 1 || got[0].Path != req.Files[0] {
+		t.Fatalf("expected a diagnostic in the nested project: %+v, %v", got, err)
+	}
+
+	req.Root = filepath.Join(req.Root, req.Project)
+	req.Project = "."
+	if _, err := req.module(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("module outside the workspace: %v", err)
 	}
 }
 
