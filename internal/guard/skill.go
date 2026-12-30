@@ -136,6 +136,25 @@ func (at location) skillGate(ctx context.Context, who hookAttribution) hint.Gate
 	return hint.NewGate(at.cacheDir, who.skillsKey())
 }
 
+func handleSkillEvent(ctx context.Context, deps Dependencies, req Request, env hookRequest, who hookAttribution) (done, expand bool) {
+	if env.NothingToJudge && env.UnjudgedTool == "" {
+		if req.DryRun {
+			return true, false
+		}
+		if env.Who.Event == string(types.HookPointCompact) {
+			if !req.Observe && !who.conflictingCaller && who.Host != "" && who.Session != "" {
+				resetRetrospective(ctx, hookLocation(ctx, deps).skillGate(ctx, who))
+			}
+			return true, false
+		}
+	}
+	if env.LoadedSkill == "" || req.DryRun {
+		return false, false
+	}
+	recordSkillLoad(hookLocation(ctx, deps).skillGate(ctx, who), env.LoadedSkill)
+	return false, req.ObservesSkillLoads && !req.Observe && (env.Read != "" || env.skillEvent)
+}
+
 var retrospectiveSkill = agent.MustSkill("magus-workspace-rules")
 
 const retrospectiveOffered hint.MarkerKind = "retrospective"
@@ -161,7 +180,7 @@ func offerRetrospective(markers hint.Gate, workspace, command string, d Dialect,
 	if markers.Session() == "" || markers.CacheDir() == "" || !reviewsSession(command, d) {
 		return
 	}
-	load := "load Skill(" + retrospectiveSkill.String() + ")"
+	load := fmt.Sprintf("load Skill(%s)", retrospectiveSkill.String())
 	dest := "<skills-dir>"
 	if file := installedSkillFile(workspace, retrospectiveSkill); file != "" {
 		load += " or read " + file
