@@ -155,26 +155,30 @@ func (o Observed) own(paths []string) []string {
 	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return slices.Contains(o.Inherited, job.CleanPath(p)) })
 }
 
-// owesNoRun reports a check the fork derived whose project holds no source the job
-// changed. A check the row's author declared always owes its run.
+func (o Observed) lintReader(project string) lintReader {
+	return newLintReader(Workspace{Projects: o.projects, Unavailable: o.projectsUnknown}, project)
+}
+
+// owesNoRun reports whether no changed source requires a derived check.
+// A check the row's author declared always owes its run.
 func (o Observed) owesNoRun(gate job.Postcondition, check types.LeaseCheck) bool {
 	if !gate.Derived || gate.Kind != job.PostconditionKindCheck || !o.sourcesKnown {
 		return false
 	}
 	if isLintCheck(check) {
-		return len(newLintReader(o.projects, o.projectsUnknown, check.Project).read(o.sources)) == 0
+		return !slices.ContainsFunc(o.sources, o.lintReader(check.Project).requiresCheck)
 	}
 	return len(filesIn(path.Clean(check.Project), o.sources)) == 0
 }
 
-// lintable is changed less the files under a lint check's project that its lint does not
-// read. Any other check keeps every file.
+// lintable filters only files under the lint project's root for operand eligibility.
+// Any other check keeps every file.
 func (o Observed) lintable(c types.LeaseCheck, changed []string) []string {
 	if !isLintCheck(c) {
 		return changed
 	}
-	r := newLintReader(o.projects, o.projectsUnknown, c.Project)
-	return slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return r.holds(f) && !r.reads(f) })
+	r := o.lintReader(c.Project)
+	return slices.DeleteFunc(slices.Clone(changed), func(f string) bool { return r.holds(f) && !r.acceptsOperand(f) })
 }
 
 // lintUnknown says why a lint check is graded over every file under its project. It is ""
@@ -183,7 +187,7 @@ func (o Observed) lintUnknown(c types.LeaseCheck) string {
 	if !isLintCheck(c) {
 		return ""
 	}
-	if r := newLintReader(o.projects, o.projectsUnknown, c.Project); r.unknown != "" {
+	if r := o.lintReader(c.Project); r.unknown != "" {
 		return "its lint was graded over " + r.judgedBy()
 	}
 	return ""
