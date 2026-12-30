@@ -162,6 +162,37 @@ func (b *browser) ListenKeys(root browserElement, fn func(press KeyPress) bool) 
 	}))
 }
 
+func (b *browser) ListenPage(name string, fn func(detail string)) {
+	b.doc.Call("addEventListener", name, js.FuncOf(func(_ js.Value, args []js.Value) any {
+		detail := ""
+		if d := args[0].Get("detail"); d.Type() == js.TypeString {
+			detail = d.String()
+		}
+		fn(detail)
+		return nil
+	}))
+}
+
+func (b *browser) Announce(name, detail string) {
+	init := js.Global().Get("Object").New()
+	init.Set("detail", detail)
+	b.doc.Call("dispatchEvent", js.Global().Get("CustomEvent").New(name, init))
+}
+
+func (b *browser) Now() int {
+	return int(js.Global().Get("performance").Call("now").Float())
+}
+
+func (b *browser) After(delay int, fn func()) {
+	var cb js.Func
+	cb = js.FuncOf(func(js.Value, []js.Value) any {
+		cb.Release()
+		fn()
+		return nil
+	})
+	js.Global().Call("setTimeout", cb, delay)
+}
+
 // typing reports whether target takes typed text.
 func typing(target js.Value) bool {
 	switch target.Get("tagName").String() {

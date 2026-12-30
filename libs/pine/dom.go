@@ -17,6 +17,17 @@ type DOM[E Element[E]] interface {
 	// data-on-keydown element under root answered. When fn reports it used
 	// the press, the browser's own handling of it is cancelled.
 	ListenKeys(root E, fn func(press KeyPress) bool)
+	// ListenPage calls fn with the detail of each custom event named name
+	// that a script dispatches on the document.
+	ListenPage(name string, fn func(detail string))
+	// Announce dispatches a custom event on the document. A program that
+	// lists the same event hears it after the current update.
+	Announce(name, detail string)
+	// Now reports milliseconds since the page loaded and never runs backwards.
+	Now() int
+	// After calls fn once, delay milliseconds from now, and returns at once.
+	// A delay below zero counts as zero.
+	After(delay int, fn func())
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
 	// Upload posts the file and returns at once. It calls report for each

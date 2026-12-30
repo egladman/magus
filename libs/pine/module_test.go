@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/std"
@@ -25,11 +26,18 @@ var captureSource string
 //go:embed testdata/loader.buzz
 var loaderSource string
 
+//go:embed testdata/clock.buzz
+var clockSource string
+
+//go:embed testdata/faulty.buzz
+var faultySource string
+
 var backPhoto = File{ID: 7, Name: "back.jpg", Size: 100, MIME: "image/jpeg"}
 
 type ProgramSuite struct {
 	suite.Suite
-	rec *Recorder
+	rec  *Recorder
+	opts []Option
 }
 
 func TestProgramSuite(t *testing.T) {
@@ -38,6 +46,7 @@ func TestProgramSuite(t *testing.T) {
 
 func (s *ProgramSuite) SetupTest() {
 	s.rec = NewRecorder()
+	s.opts = nil
 }
 
 // run executes a program and returns what its main raised.
@@ -45,7 +54,7 @@ func (s *ProgramSuite) run(source string) error {
 	ctx := context.Background()
 	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection())
 	std.Register(sess)
-	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, Module[*recorded](s.rec)))
+	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, Module(s.rec, s.opts...)))
 	s.Require().NoError(sess.Exec(ctx, source))
 	_, err := sess.CallValue(ctx, sess.GetGlobal("main"), []vm.Value{vm.ListValue(nil)})
 	return err
@@ -276,6 +285,128 @@ func (s *ProgramSuite) TestLoaderInputKeydownCarriesTheKey() {
 	s.Require().NoError(s.rec.Dispatch("app", "input[0]", "keydown", Event{Key: "Escape"}))
 
 	s.Contains(s.rec.HTML("app"), `value="coat"`)
+}
+
+func (s *ProgramSuite) TestClockTicksAgainEachTimeItIsAnswered() {
+	s.mount(clockSource)
+
+	s.rec.Advance(99)
+	s.Contains(s.rec.HTML("app"), "0 at 0")
+	s.rec.Advance(1)
+	s.Contains(s.rec.HTML("app"), "1 at 100")
+	s.rec.Advance(600)
+	s.Contains(s.rec.HTML("app"), "3 at 600")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestEveryEventCarriesThePagesClock() {
+	s.mount(clockSource)
+
+	s.rec.Advance(70)
+	s.click("button[0]")
+
+	s.Contains(s.rec.HTML("app"), "0 at 70")
+}
+
+func (s *ProgramSuite) TestATimerMayFireAfterItsUpdatesLimit() {
+	s.opts = []Option{WithEventLimit(100 * time.Millisecond)}
+	s.mount(clockSource)
+	s.rec.Advance(100)
+
+	time.Sleep(120 * time.Millisecond)
+	s.rec.Advance(250)
+
+	s.Contains(s.rec.HTML("app"), "2 at 350")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestClockHearsAScriptOnThePage() {
+	s.mount(clockSource)
+
+	s.Require().NoError(s.rec.DispatchPage("clock:set", "12"))
+
+	s.Contains(s.rec.HTML("app"), "heard 12.")
+	s.Require().ErrorContains(s.rec.DispatchPage("clock:other", "12"), "nothing listens")
+}
+
+func (s *ProgramSuite) TestClockHearsItsHostUntilItStopsListing() {
+	mounted := map[string]App{}
+	s.opts = []Option{WithMounted(func(rootID string, a App) { mounted[rootID] = a })}
+	s.mount(clockSource)
+
+	s.True(mounted["app"].Deliver("clock:set", "12"))
+	s.Contains(s.rec.HTML("app"), "heard 12.")
+	s.False(mounted["app"].Deliver("clock:other", "12"))
+
+	s.click("button[2]")
+
+	s.False(mounted["app"].Deliver("clock:set", "13"))
+	s.Require().NoError(s.rec.DispatchPage("clock:set", "14"))
+	s.Contains(s.rec.HTML("app"), "heard 12.")
+	s.False(App{}.Deliver("clock:set", "15"))
+}
+
+func (s *ProgramSuite) TestClockAnnouncesItsReset() {
+	s.mount(clockSource)
+	s.Require().NoError(s.rec.DispatchPage("clock:set", "12"))
+
+	s.click("button[1]")
+
+	s.Equal([]Announcement{{Name: "clock:reset", Detail: "now"}}, s.rec.Announced())
+	s.Contains(s.rec.HTML("app"), "heard none.")
+}
+
+func (s *ProgramSuite) TestARaisingUpdateKeepsTheLastView() {
+	s.mount(faultySource)
+	before := s.rec.HTML("app")
+
+	s.click("button[1]")
+
+	s.Equal(before, s.rec.HTML("app"))
+	s.Require().Len(s.rec.Errors(), 1)
+	s.Require().ErrorContains(s.rec.Errors()[0], "pine: update")
+
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "count 2")
+}
+
+func (s *ProgramSuite) TestARaisingViewKeepsTheLastOne() {
+	s.mount(faultySource)
+	before := s.rec.HTML("app")
+
+	s.click("button[3]")
+
+	s.Equal(before, s.rec.HTML("app"))
+	s.Require().Len(s.rec.Errors(), 1)
+	s.Require().ErrorContains(s.rec.Errors()[0], "pine: view")
+
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "count 2")
+}
+
+func (s *ProgramSuite) TestAStuckUpdateEndsAtTheHostsLimit() {
+	s.opts = []Option{WithEventLimit(50 * time.Millisecond)}
+	s.mount(faultySource)
+	before := s.rec.HTML("app")
+
+	start := time.Now()
+	s.click("button[2]")
+
+	s.GreaterOrEqual(time.Since(start), 50*time.Millisecond)
+	s.Equal(before, s.rec.HTML("app"))
+	s.Require().Len(s.rec.Errors(), 1)
+	s.Require().ErrorIs(s.rec.Errors()[0], context.DeadlineExceeded)
+
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "count 1")
+}
+
+func (s *ProgramSuite) TestModuleRefusesALimitNothingCouldMeet() {
+	sess := buzz.NewSession(context.Background())
+	s.Require().ErrorContains(
+		sess.Provide(buzz.ModuleEnv{Ctx: context.Background()}, Module(s.rec, WithEventLimit(0))),
+		"the event limit is 0s",
+	)
 }
 
 func (s *ProgramSuite) TestLoaderSendsAPhotoAsTheWholeBody() {

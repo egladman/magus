@@ -14,7 +14,7 @@ export enum On { click, input, change, keydown }
 // Capture picks the camera a file input opens on a phone.
 export enum Capture { none, environment, user }
 
-export enum EffectKind { upload, preview, send }
+export enum EffectKind { upload, preview, send, after, announce }
 
 // Method is a request's HTTP method; its value is the name on the wire.
 export enum<str> Method { get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
@@ -41,6 +41,15 @@ export object Key::<G> {
     name: str,
     msg: G,
     typing: bool = false,
+}
+
+// Hosted answers an event from outside the program's own page: one its Go
+// host delivers, or a custom event a script dispatches on the document.
+// The payload arrives as event.value. A detail that is not a string arrives
+// empty.
+export object Hosted::<G> {
+    name: str,
+    msg: G,
 }
 
 export object Node::<G> {
@@ -113,36 +122,45 @@ export object Event {
     // response is what a sent Request got back.
     response: Response? = null,
     error: result\Diagnostic? = null,
+    // at is when the page got the event, in milliseconds since the page
+    // loaded. It never runs backwards.
+    at: int = 0,
 }
 
 // Effect is work the host does after update returns. Build one with
-// upload, preview or send.
+// upload, preview, send, after or announce.
 export object Effect::<G> {
     kind: EffectKind,
     file: File? = null,
     url: str = "",
     field: str = "",
     request: Request? = null,
+    // delay is an after effect's wait in milliseconds.
+    delay: int = 0,
+    // event and detail name and fill the custom event an announce dispatches.
+    event: str = "",
+    detail: str = "",
     progress: G? = null,
-    done: G,
-    failed: G,
+    done: G? = null,
+    failed: G? = null,
 }
 
 // Program is one interface. init receives the root element's data-
 // attributes, keyed without the prefix. start returns effects to run once
 // the first view is on the page, such as loading its data. update changes
 // model in place and returns the effects to run. keys returns the key
-// presses the page answers, read after every update.
+// presses and hosted the host events to answer, read after every update.
 export object Program::<M, G> {
     init: fun (flags: {str: str}) > M,
     start: fun (model: M) > [Effect::<G>] = fun (model: M) > [Effect::<G>] => [],
     update: fun (model: M, msg: G, event: Event) > [Effect::<G>],
     view: fun (model: M) > Node::<G>,
     keys: fun (model: M) > [Key::<G>] = fun (model: M) > [Key::<G>] => [],
+    hosted: fun (model: M) > [Hosted::<G>] = fun (model: M) > [Hosted::<G>] => [],
 }
 
 /// @private
-extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, step: any) > str;
+extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, hosted: any, step: any) > str;
 
 export fun attr(name: str, value: str) > Attr {
     return Attr{ name = name, value = value };
@@ -151,6 +169,11 @@ export fun attr(name: str, value: str) > Attr {
 // key answers the key named name with msg, except while the person types.
 export fun key::<G>(name: str, msg: G) > Key::<G> {
     return Key::<G>{ name = name, msg = msg };
+}
+
+// hosted answers the host event named name with msg.
+export fun hosted::<G>(name: str, msg: G) > Hosted::<G> {
+    return Hosted::<G>{ name = name, msg = msg };
 }
 
 export fun text::<G>(content: str) > Node::<G> {
@@ -277,6 +300,18 @@ export fun send::<G>(req: Request, done: G, failed: G) > Effect::<G> {
     return Effect::<G>{ kind = EffectKind.send, request = req, done = done, failed = failed };
 }
 
+// after delivers done once delay milliseconds have passed. Return another
+// from the update that answers it to keep a clock running.
+export fun after::<G>(delay: int, done: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.after, delay = delay, done = done };
+}
+
+// announce dispatches the custom event named event on the document, where a
+// script on the page can answer it. Nothing comes back.
+export fun announce::<G>(event: str, detail: str) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.announce, event = event, detail = detail };
+}
+
 // withProgress returns effect answering each step of its upload with
 // progress, carrying event.loaded and event.total.
 export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
@@ -286,6 +321,9 @@ export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
         url = effect.url,
         field = effect.field,
         request = effect.request,
+        delay = effect.delay,
+        event = effect.event,
+        detail = effect.detail,
         progress = progress,
         done = effect.done,
         failed = effect.failed,
@@ -310,6 +348,7 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
         start: fun () > [Effect::<G>] => program.start(held[0]),
         render: fun () > Node::<G> => program.view(held[0]),
         keys: fun () > [Key::<G>] => program.keys(held[0]),
+        hosted: fun () > [Hosted::<G>] => program.hosted(held[0]),
         step: fun (
             msg: G,
             value: str,
@@ -326,6 +365,7 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
             body: str,
             headers: {str: str},
             failure: str,
+            at: int,
         ) > [Effect::<G>] {
             final files = mut [<File>];
             foreach (i, id in ids) {
@@ -352,6 +392,7 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
                     status = status,
                     response = response,
                     error = error,
+                    at = at,
                 },
             );
         },

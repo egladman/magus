@@ -15,6 +15,10 @@ type Recorder struct {
 	flags     map[string]map[string]string
 	listeners map[*recorded]map[string]func(string, Event)
 	keys      map[*recorded]func(KeyPress) bool
+	page      map[string][]func(detail string)
+	announced []Announcement
+	now       int
+	timers    []timer
 	files     map[int]bool
 	pending   map[int]func(UploadState)
 	uploads   []UploadRequest
@@ -24,6 +28,17 @@ type Recorder struct {
 	steps     map[int]func(loaded, total int)
 	errs      []error
 	ops       []string
+}
+
+// Announcement is a custom event a program dispatched on the document.
+type Announcement struct {
+	Name   string
+	Detail string
+}
+
+type timer struct {
+	due int
+	fn  func()
 }
 
 // recorded is one element or text node of a Recorder's page.
@@ -45,6 +60,7 @@ func NewRecorder() *Recorder {
 		flags:     map[string]map[string]string{},
 		listeners: map[*recorded]map[string]func(string, Event){},
 		keys:      map[*recorded]func(KeyPress) bool{},
+		page:      map[string][]func(detail string){},
 		files:     map[int]bool{},
 		pending:   map[int]func(UploadState){},
 		answers:   map[int]func(Response){},
@@ -134,6 +150,43 @@ func (r *Recorder) PressKey(rootID string, press KeyPress) (bool, error) {
 	return fn(press), nil
 }
 
+// Announced lists the custom events programs dispatched, oldest first.
+func (r *Recorder) Announced() []Announcement { return slices.Clone(r.announced) }
+
+// DispatchPage dispatches a custom event on the document, as a script on the
+// page would. It fails when no program ever listed name.
+func (r *Recorder) DispatchPage(name, detail string) error {
+	if len(r.page[name]) == 0 {
+		return fmt.Errorf("pine: nothing listens for page event %q", name)
+	}
+	for _, fn := range r.page[name] {
+		fn(detail)
+	}
+	return nil
+}
+
+// Advance moves the page's clock on by ms, calling each After whose delay
+// ends in that time, in order. One set along the way counts too.
+func (r *Recorder) Advance(ms int) {
+	target := r.now + ms
+	for {
+		next := -1
+		for i, t := range r.timers {
+			if t.due <= target && (next < 0 || t.due < r.timers[next].due) {
+				next = i
+			}
+		}
+		if next < 0 {
+			break
+		}
+		t := r.timers[next]
+		r.timers = slices.Delete(r.timers, next, next+1)
+		r.now = t.due
+		t.fn()
+	}
+	r.now = target
+}
+
 // Errors lists what the runtime reported, oldest first.
 func (r *Recorder) Errors() []error { return slices.Clone(r.errs) }
 
@@ -211,6 +264,23 @@ func (r *Recorder) Listen(root *recorded, event string, fn func(key string, ev E
 
 func (r *Recorder) ListenKeys(root *recorded, fn func(press KeyPress) bool) {
 	r.keys[root] = fn
+}
+
+func (r *Recorder) ListenPage(name string, fn func(detail string)) {
+	r.page[name] = append(r.page[name], fn)
+}
+
+func (r *Recorder) Announce(name, detail string) {
+	r.announced = append(r.announced, Announcement{Name: name, Detail: detail})
+	for _, fn := range r.page[name] {
+		fn(detail)
+	}
+}
+
+func (r *Recorder) Now() int { return r.now }
+
+func (r *Recorder) After(delay int, fn func()) {
+	r.timers = append(r.timers, timer{due: r.now + max(delay, 0), fn: fn})
 }
 
 func (r *Recorder) Send(req Request, progress func(loaded, total int), report func(Response)) {

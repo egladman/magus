@@ -19,9 +19,84 @@ const LabelWASM = "wasm"
 // events are the DOM events a handler can name, matching the On enum.
 var events = []string{"click", "input", "change", "keydown"}
 
+// DefaultEventLimit is how long an update or a redraw may run when the host
+// sets no WithEventLimit.
+const DefaultEventLimit = time.Second
+
+// Option changes how a Module runs the programs it mounts.
+type Option func(*settings)
+
+type settings struct {
+	limit   time.Duration
+	mounted func(rootID string, a App)
+}
+
+// WithEventLimit stops an update that runs longer than limit, and likewise the
+// redraw after it. The page keeps its last view. Mounting has no limit of its
+// own. The module refuses to bind with a limit that is not positive.
+func WithEventLimit(limit time.Duration) Option {
+	return func(s *settings) { s.limit = limit }
+}
+
+// WithMounted calls fn with each program once it is on the page, so the host
+// can send it events.
+func WithMounted(fn func(rootID string, a App)) Option {
+	return func(s *settings) { s.mounted = fn }
+}
+
+// App is a mounted program as its host reaches it. The zero App answers nothing.
+type App struct {
+	hear func(name, value string) bool
+}
+
+// Deliver answers the Hosted event called name, value arriving as event.value.
+// It reports false when the program does not list name now. It returns once the
+// page is redrawn, or at once when called during another event, which it then
+// follows. Call it from the goroutine that drives the DOM.
+func (a App) Deliver(name, value string) bool {
+	return a.hear != nil && a.hear(name, value)
+}
+
+// deadline is a context that ends by the clock: a page has one thread, so no
+// timer fires while a program loops. Done changes once the time is up, so ask
+// again at each check.
+type deadline struct {
+	context.Context
+	at time.Time
+}
+
+var ended = func() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}()
+
+func (d deadline) Deadline() (time.Time, bool) { return d.at, true }
+
+func (d deadline) Done() <-chan struct{} {
+	if d.Err() != nil {
+		return ended
+	}
+	return d.Context.Done()
+}
+
+func (d deadline) Err() error {
+	if err := d.Context.Err(); err != nil {
+		return err
+	}
+	if time.Now().Before(d.at) {
+		return nil
+	}
+	return context.DeadlineExceeded
+}
+
 // Module is the pine module rendering into dom. It provides the result module
 // too when the session has none, since pine's types name it.
-func Module[E Element[E]](dom DOM[E]) buzz.Module {
+func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
+	set := settings{limit: DefaultEventLimit}
+	for _, opt := range opts {
+		opt(&set)
+	}
 	return buzz.Module{
 		Name:   ModulePath,
 		Labels: []string{LabelWASM},
@@ -29,13 +104,16 @@ func Module[E Element[E]](dom DOM[E]) buzz.Module {
 			if dom == nil {
 				return errors.New("pine: Module needs a DOM")
 			}
+			if set.limit <= 0 {
+				return fmt.Errorf("pine: the event limit is %s, want more than 0", set.limit)
+			}
 			if !s.HasModuleDecls(result.ModulePath) {
 				s.SetModuleDecls(result.ModulePath, result.Source)
 			}
 			s.SetModuleDecls(ModulePath, Source)
 			s.SetPrivateNatives(ModulePath, map[string]vm.Value{
 				"PineMount": vm.DirectValue("pine.PineMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-					return mount(ctx, s, dom, args)
+					return mount(ctx, s, dom, set, args)
 				}),
 			})
 			return nil
@@ -48,25 +126,29 @@ type app[E Element[E]] struct {
 	sess     *buzz.Session
 	dom      DOM[E]
 	root     E
+	limit    time.Duration
 	render   vm.Value
 	keyed    vm.Value
+	listed   vm.Value
 	step     vm.Value
 	tree     *node[E]
 	snap     snapshotter[E]
 	handlers map[string]vm.Value
 	keys     []binding
+	hosted   []binding
+	// hear answers a hosted event for the life of the page.
+	hear func(name, value string) bool
+	// listening names the custom events the page is already subscribed to.
+	listening map[string]bool
 	// view pins the tree the handlers came from, which only this struct holds
-	// between events. bound does the same for the keys.
+	// between events. bound does the same for the keys and hosted events.
 	view     *vm.Pin
-	bound    *vm.Pin
+	bound    []*vm.Pin
 	queue    []delivery
 	draining bool
-	// failed stops a program whose update or view raised: its model and the
-	// page may disagree.
-	failed bool
 }
 
-// binding is one Key value from the program's keys.
+// binding is one Key or Hosted value the program lists.
 type binding struct {
 	name   string
 	msg    vm.Value
@@ -89,14 +171,16 @@ type delivery struct {
 	state    UploadState
 	response *Response
 	failure  string
+	// at is when the page got the event, before any wait in the queue.
+	at int
 }
 
-// mount backs PineMount(rootId, init, start, render, keys, step). It answers
-// "" or why the page cannot hold the program; a raising init, start, view or
-// keys is returned as raised.
-func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], args []vm.Value) (vm.Value, error) {
-	if len(args) != 6 || !args[0].IsString() {
-		return vm.Null, errors.New("pine: PineMount takes (rootId, init, start, render, keys, step)")
+// mount backs PineMount(rootId, init, start, render, keys, hosted, step). It
+// answers "" or why the page cannot hold the program; a raising init, start,
+// view, keys or hosted is returned as raised.
+func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set settings, args []vm.Value) (vm.Value, error) {
+	if len(args) != 7 || !args[0].IsString() {
+		return vm.Null, errors.New("pine: PineMount takes (rootId, init, start, render, keys, hosted, step)")
 	}
 	root, flags, err := dom.Root(args[0].AsString())
 	if err != nil {
@@ -105,16 +189,29 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], args 
 	// Events arrive long after the call that mounted returns.
 	ctx = context.WithoutCancel(ctx)
 	a := &app[E]{
-		sess:   s,
-		dom:    dom,
-		root:   root,
-		render: args[3],
-		keyed:  args[4],
-		step:   args[5],
+		sess:      s,
+		dom:       dom,
+		root:      root,
+		limit:     set.limit,
+		render:    args[3],
+		keyed:     args[4],
+		listed:    args[5],
+		step:      args[6],
+		listening: map[string]bool{},
+	}
+	a.hear = func(name, value string) bool {
+		for _, h := range a.hosted {
+			if h.name == name {
+				a.deliver(ctx, delivery{msg: h.msg, event: Event{Value: value}})
+				return true
+			}
+		}
+		return false
 	}
 	// The page keeps these for its life, so the pins are never released.
 	s.Pin(a.render)
 	s.Pin(a.keyed)
+	s.Pin(a.listed)
 	s.Pin(a.step)
 	given := vm.NewMap()
 	for k, v := range flags {
@@ -147,15 +244,15 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], args 
 			return vm.Null, err
 		}
 	}
+	if set.mounted != nil {
+		set.mounted(args[0].AsString(), App{hear: a.hear})
+	}
 	return vm.StringValue(""), nil
 }
 
 // press delivers the message of the first key binding p matches, and
 // reports whether there was one.
 func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
-	if a.failed {
-		return false
-	}
 	for _, b := range a.keys {
 		if b.matches(p) {
 			a.deliver(ctx, delivery{msg: b.msg, event: Event{Key: p.Key}})
@@ -166,11 +263,10 @@ func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 }
 
 // deliver runs update for d and redraws. A delivery made while another is
-// being answered waits its turn, so update never re-enters.
+// being answered waits its turn, so update never re-enters. An update that
+// raised may have changed half the model, so its result is not drawn.
 func (a *app[E]) deliver(ctx context.Context, d delivery) {
-	if a.failed {
-		return
-	}
+	d.at = a.dom.Now()
 	d.hold = a.sess.Pin(d.msg)
 	a.queue = append(a.queue, d)
 	if a.draining {
@@ -178,40 +274,32 @@ func (a *app[E]) deliver(ctx context.Context, d delivery) {
 	}
 	a.draining = true
 	defer func() { a.draining = false }()
+	stale := false
 	for len(a.queue) > 0 {
 		next := a.queue[0]
 		a.queue = a.queue[1:]
 		err := a.answer(ctx, next)
 		next.hold.Release()
 		if err != nil {
-			a.fail(err)
-			return
+			a.dom.Report(err)
 		}
+		stale = err != nil
 	}
-	if err := a.draw(ctx); err != nil {
-		a.fail(err)
+	if stale {
+		return
+	}
+	if err := a.draw(a.limited(ctx)); err != nil {
+		a.dom.Report(err)
 	}
 }
 
-// fail replaces the page's content with the error and stops the program.
-func (a *app[E]) fail(err error) {
-	a.failed = true
-	for _, d := range a.queue {
-		d.hold.Release()
-	}
-	a.queue = nil
-	a.dom.Report(err)
-	if a.tree != nil {
-		a.root.RemoveChild(0)
-		a.tree = nil
-	}
-	alert := a.dom.CreateElement("p")
-	alert.SetAttr("role", "alert")
-	alert.Append(a.dom.CreateText(err.Error()))
-	a.root.Append(alert)
+// limited is ctx ending when one event's time is up.
+func (a *app[E]) limited(ctx context.Context) context.Context {
+	return deadline{Context: ctx, at: time.Now().Add(a.limit)}
 }
 
-// answer calls the program's update through step and starts its effects.
+// answer calls the program's update through step and starts its effects. Only
+// the call is limited: an effect may answer long after it.
 func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	ids := make([]vm.Value, len(d.event.Files))
 	names := make([]vm.Value, len(d.event.Files))
@@ -232,7 +320,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	}
 	start := time.Now()
 	defer func() { a.timed("update", start) }()
-	effects, err := a.sess.CallValue(ctx, a.step, []vm.Value{
+	effects, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
 		d.msg,
 		vm.StringValue(d.event.Value),
 		vm.StringValue(d.event.Key),
@@ -248,6 +336,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		vm.StringValue(body),
 		headers,
 		vm.StringValue(d.failure),
+		vm.IntValue(int64(d.at)),
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)
@@ -268,8 +357,20 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 		return errors.New("pine: update returned a value that is not an Effect")
 	}
 	done, failed := f["done"], f["failed"]
-	if kind == "send" {
+	switch kind {
+	case "send":
 		return a.send(ctx, effect, f)
+	case "after":
+		// The timer fires long after this call's result is replaced.
+		held := a.sess.Pin(effect)
+		a.dom.After(int(f["delay"].AsInt()), func() {
+			defer held.Release()
+			a.deliver(ctx, delivery{msg: done})
+		})
+		return nil
+	case "announce":
+		a.dom.Announce(f["event"].AsString(), f["detail"].AsString())
+		return nil
 	}
 	file := fields(f["file"])
 	if !file["id"].IsInt() {
@@ -412,27 +513,49 @@ func (a *app[E]) draw(ctx context.Context) error {
 	return a.bind(ctx)
 }
 
-// bind reads the program's key bindings for the model as it now stands.
+// bind reads the keys and host events the program answers for the model as it
+// now stands.
 func (a *app[E]) bind(ctx context.Context) error {
-	v, err := a.sess.CallValue(ctx, a.keyed, nil)
+	keys, keysHeld, err := a.bindings(ctx, "keys", a.keyed)
 	if err != nil {
-		return fmt.Errorf("pine: keys: %w", err)
+		return err
+	}
+	hosted, hostedHeld, err := a.bindings(ctx, "hosted", a.listed)
+	if err != nil {
+		keysHeld.Release()
+		return err
+	}
+	for _, p := range a.bound {
+		p.Release()
+	}
+	a.keys, a.hosted, a.bound = keys, hosted, []*vm.Pin{keysHeld, hostedHeld}
+	for _, h := range hosted {
+		if a.listening[h.name] {
+			continue
+		}
+		a.listening[h.name] = true
+		a.dom.ListenPage(h.name, func(detail string) { a.hear(h.name, detail) })
+	}
+	return nil
+}
+
+// bindings calls list, the program's function called name, and pins what it
+// returned.
+func (a *app[E]) bindings(ctx context.Context, name string, list vm.Value) ([]binding, *vm.Pin, error) {
+	v, err := a.sess.CallValue(ctx, list, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("pine: %s: %w", name, err)
 	}
 	items := v.ListItems()
-	keys := make([]binding, 0, len(items))
+	found := make([]binding, 0, len(items))
 	for _, item := range items {
-		k := fields(item)
-		if !k["name"].IsString() {
-			return errors.New("pine: keys returned a value that is not a Key")
+		f := fields(item)
+		if !f["name"].IsString() {
+			return nil, nil, fmt.Errorf("pine: %s returned a value that names no event", name)
 		}
-		keys = append(keys, binding{name: k["name"].AsString(), msg: k["msg"], typing: k["typing"].IsBool() && k["typing"].AsBool()})
+		found = append(found, binding{name: f["name"].AsString(), msg: f["msg"], typing: f["typing"].IsBool() && f["typing"].AsBool()})
 	}
-	a.keys = keys
-	if a.bound != nil {
-		a.bound.Release()
-	}
-	a.bound = a.sess.Pin(v)
-	return nil
+	return found, a.sess.Pin(v), nil
 }
 
 // fields reads an object instance into a map by field name. Anything else

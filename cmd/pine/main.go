@@ -46,6 +46,9 @@ func run(ctx context.Context) error {
 		}
 	}
 	mods = append(mods, pine.Module(pine.Browser()))
+	if err := addModules(sess); err != nil {
+		return err
+	}
 	env := buzz.ModuleEnv{Ctx: ctx, Out: consoleWriter{}}
 	if err := sess.Provide(env, mods...); err != nil {
 		return err
@@ -61,12 +64,32 @@ func run(ctx context.Context) error {
 	return err
 }
 
+// addModules makes each <script type="text/buzz" data-module="name"> a module
+// the program imports by that name.
+func addModules(sess *buzz.Session) error {
+	scripts := js.Global().Get("document").Call("querySelectorAll", `script[type="text/buzz"][data-module]`)
+	for i := range scripts.Length() {
+		script := scripts.Index(i)
+		source, err := scriptText(script)
+		if err != nil {
+			return err
+		}
+		sess.SetModuleDecls(script.Call("getAttribute", "data-module").String(), source)
+	}
+	return nil
+}
+
 // programSource returns the page's Buzz program.
 func programSource() (string, error) {
-	script := js.Global().Get("document").Call("querySelector", `script[type="text/buzz"]`)
+	script := js.Global().Get("document").Call("querySelector", `script[type="text/buzz"]:not([data-module])`)
 	if !script.Truthy() {
 		return "", errors.New(`the page has no <script type="text/buzz">`)
 	}
+	return scriptText(script)
+}
+
+// scriptText returns a script element's source, inline or by src.
+func scriptText(script js.Value) (string, error) {
 	if src := script.Call("getAttribute", "src"); src.Truthy() {
 		return pine.FetchText(src.String())
 	}

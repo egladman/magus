@@ -1,0 +1,41 @@
+import "pine";
+
+enum Msg { ok, broken, stuck, hidden }
+
+object Model {
+    count: int = 0,
+    hidden: bool = false,
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+    model.count = model.count + 1;
+    model.hidden = msg == Msg.hidden;
+    if (msg == Msg.broken) {
+        model.count = [1, 2][5];
+    }
+    while (msg == Msg.stuck) {
+        model.count = 0;
+    }
+    return [];
+}
+
+fun view(model: Model) > pine\Node::<Msg> {
+    final shown = if (model.hidden) [1, 2][5] else model.count;
+    return pine\div::<Msg>([], children: [
+        pine\button::<Msg>([], click: Msg.ok, children: [pine\text::<Msg>("count {shown}")]),
+        pine\button::<Msg>([], click: Msg.broken, children: [pine\text::<Msg>("Break update")]),
+        pine\button::<Msg>([], click: Msg.stuck, children: [pine\text::<Msg>("Hang update")]),
+        pine\button::<Msg>([], click: Msg.hidden, children: [pine\text::<Msg>("Break view")]),
+    ]);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{
+        init = fun (flags: {str: str}) > Model { return mut Model{}; },
+        update = update,
+        view = view,
+    });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}
