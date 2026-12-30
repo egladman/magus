@@ -679,30 +679,27 @@ func notStarted(err error) bool {
 
 // CommandGate is a [types.Gate] running cmd with the units appended in each candidate's
 // box, its stdin /dev/null. Exit 0 is green and any other status red, except an
-// [unjudgedError]. Each run's output reaches log in one piece once the run ends, so
+// [unjudgedError]. Each run's output reaches logger in one piece once the run ends, so
 // parallel runs never interleave. Each line is tagged with the commit and its change.
-func CommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
-	return commandGate{cmd: cmd, env: env, log: log.captured, saidBrokerOff: &sync.Once{}}
+func CommandGate(cmd Command, env HookEnv, logger *HookLog) *commandGate {
+	return &commandGate{cmd: cmd, env: env, logger: logger}
 }
 
 // SingleCommandGate runs a gate for one change. No other candidate can interleave
 // its output, so each pipe can publish complete lines as they arrive.
-func SingleCommandGate(cmd Command, env HookEnv, log *HookLog) commandGate {
-	return commandGate{cmd: cmd, env: env, log: log.prefixed, saidBrokerOff: &sync.Once{}}
-}
-
-func (l *HookLog) prefixed(prefix string) (io.WriteCloser, io.WriteCloser, error) {
-	return l.Prefixed(prefix), l.Prefixed(prefix), nil
+func SingleCommandGate(cmd Command, env HookEnv, logger *HookLog) *commandGate {
+	return &commandGate{cmd: cmd, env: env, logger: logger, live: true}
 }
 
 type commandGate struct {
 	cmd           Command
 	env           HookEnv
-	log           func(string) (io.WriteCloser, io.WriteCloser, error)
-	saidBrokerOff *sync.Once
+	logger        *HookLog
+	live          bool
+	saidBrokerOff sync.Once
 }
 
-func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (res types.GateResult, err error) {
+func (g *commandGate) Validate(ctx context.Context, cand types.Candidate, units []string) (res types.GateResult, err error) {
 	g.saidBrokerOff.Do(func() { slog.InfoContext(ctx, brokerOffInBox, attr.Notice(""), attr.Component("magus queue")) })
 	of := "base"
 	if cand.Change != "" {
@@ -710,16 +707,20 @@ func (g commandGate) Validate(ctx context.Context, cand types.Candidate, units [
 	}
 	prefix := fmt.Sprintf("[%s %s] ", short(cand.Commit), of)
 	tail := &outputTail{max: gateTailBytes}
-	out, diag, err := g.log(prefix)
-	if err != nil {
-		return types.GateResult{}, err
-	}
-	defer func() { err = errors.Join(err, out.Close()) }()
-	stdout := io.MultiWriter(tail, out)
-	stderr := stdout
-	if diag != nil {
-		defer func() { err = errors.Join(err, diag.Close()) }()
+	var stdout, stderr io.Writer
+	if g.live {
+		out, diag := g.logger.Prefixed(prefix), g.logger.Prefixed(prefix)
+		defer func() { err = errors.Join(err, diag.Close(), out.Close()) }()
+		stdout = io.MultiWriter(tail, out)
 		stderr = io.MultiWriter(tail, diag)
+	} else {
+		spool, spoolErr := g.logger.captured(prefix)
+		if spoolErr != nil {
+			return types.GateResult{}, spoolErr
+		}
+		defer func() { err = errors.Join(err, spool.Close()) }()
+		stdout = io.MultiWriter(tail, spool)
+		stderr = stdout
 	}
 	argv, err := g.env.gate(ctx, g.cmd, units, "", cand, stdout, stderr)
 	var failed changeFailure
@@ -816,8 +817,8 @@ func CommandRegenerate(cmd Command, hookEnv HookEnv, log *HookLog) types.Regener
 	}
 }
 
-// CommandFacts is [types.BuildFacts] from cmd, run in dir, for a build tool that has no
-// Go implementation. The fact asked for is appended to cmd as one argument, and cmd
+// NewInspector runs cmd in dir to answer the queue's [types.BuildFacts] queries.
+// The queue appends the query name to cmd as one argument, and cmd
 // prints one JSON object answering it; other keys are ignored, so a build tool's richer
 // structured output can be the answer as it stands.
 //
@@ -849,27 +850,27 @@ func CommandRegenerate(cmd Command, hookEnv HookEnv, log *HookLog) types.Regener
 // A failing command is an error, auto_resolve and classify_edit aside, since the hook reads only the base,
 // never the change's code. Its environment is a gate's under env, less the box: facts
 // run in dir, the base's own checkout, with the queue's home and caches.
-func CommandFacts(cmd Command, dir string, env HookEnv, log *HookLog) commandFacts {
-	return commandFacts{cmd: cmd, dir: dir, env: env, log: log}
+func NewInspector(cmd Command, dir string, env HookEnv, logger *HookLog) *inspector {
+	return &inspector{cmd: cmd, dir: dir, env: env, logger: logger}
 }
 
-type commandFacts struct {
-	cmd Command
-	dir string
-	env HookEnv
-	log *HookLog
+type inspector struct {
+	cmd    Command
+	dir    string
+	env    HookEnv
+	logger *HookLog
 }
 
-func (f commandFacts) ask(ctx context.Context, query, label, stdin string, answer any) error {
-	stderr := f.log.Prefixed(fmt.Sprintf("[%s] ", label))
+func (b *inspector) ask(ctx context.Context, query, label, stdin string, answer any) error {
+	stderr := b.logger.Prefixed(fmt.Sprintf("[%s] ", label))
 	defer stderr.Close()
 	res, err := runHook(ctx, hookCommand{
-		Command: f.cmd,
+		Command: b.cmd,
 		Args:    []string{query},
-		Dir:     f.dir,
-		Sandbox: f.env.Sandbox,
-		Spells:  f.env.Spells,
-		Env:     f.env.Fixed,
+		Dir:     b.dir,
+		Sandbox: b.env.Sandbox,
+		Spells:  b.env.Spells,
+		Env:     b.env.Fixed,
 		Stdin:   stdin,
 		Stderr:  stderr,
 		Capture: true,
@@ -883,7 +884,7 @@ func (f commandFacts) ask(ctx context.Context, query, label, stdin string, answe
 	return nil
 }
 
-func (f commandFacts) Affected(ctx context.Context, c types.Change, paths []string) ([]string, string, error) {
+func (b *inspector) Affected(ctx context.Context, c types.Change, paths []string) ([]string, string, error) {
 	if len(paths) == 0 {
 		return []string{}, "", nil
 	}
@@ -895,7 +896,7 @@ func (f commandFacts) Affected(ctx context.Context, c types.Change, paths []stri
 		Affected    []string `json:"affected"`
 		UnboundedBy string   `json:"unbounded_by"`
 	}
-	if err := f.ask(ctx, "affected", "affected #"+c.ID, stdin, &ans); err != nil {
+	if err := b.ask(ctx, "affected", "affected #"+c.ID, stdin, &ans); err != nil {
 		return nil, "", err
 	}
 	if ans.Affected == nil && ans.UnboundedBy == "" {
@@ -904,7 +905,7 @@ func (f commandFacts) Affected(ctx context.Context, c types.Change, paths []stri
 	return ans.Affected, ans.UnboundedBy, nil
 }
 
-func (f commandFacts) Classify(ctx context.Context, paths []string) (map[string]types.Writes, error) {
+func (b *inspector) Classify(ctx context.Context, paths []string) (map[string]types.Writes, error) {
 	out := map[string]types.Writes{}
 	// A path the hook cannot be asked about stays unclassified, which is source: its
 	// conflicts are the author's, and a review sees it.
@@ -917,7 +918,7 @@ func (f commandFacts) Classify(ctx context.Context, paths []string) (map[string]
 		Updated    []string `json:"updated"`
 		Maintained []string `json:"maintained"`
 	}
-	if err := f.ask(ctx, "outputs", "outputs", stdin, &ans); err != nil {
+	if err := b.ask(ctx, "outputs", "outputs", stdin, &ans); err != nil {
 		return nil, err
 	}
 	mark := func(answered []string, set func(*types.Writes)) {
@@ -935,7 +936,7 @@ func (f commandFacts) Classify(ctx context.Context, paths []string) (map[string]
 	return out, nil
 }
 
-func (f commandFacts) AutoResolvable(ctx context.Context, path string, base, merged []byte) (string, bool, error) {
+func (b *inspector) AutoResolvable(ctx context.Context, path string, base, merged []byte) (string, bool, error) {
 	in, err := json.Marshal(map[string]string{"path": path, "base": string(base), "merged": string(merged)})
 	if err != nil {
 		return "", false, err
@@ -946,7 +947,7 @@ func (f commandFacts) AutoResolvable(ctx context.Context, path string, base, mer
 	}
 	// A build tool that answers no auto_resolve settles nothing: the file stays the
 	// author's conflict, as it was before the query existed.
-	if err := f.ask(ctx, "auto_resolve", "auto_resolve", string(in), &ans); err != nil {
+	if err := b.ask(ctx, "auto_resolve", "auto_resolve", string(in), &ans); err != nil {
 		return fmt.Sprintf("%s: the facts command answered no auto_resolve (%s)", path, err.Error()), false, nil
 	}
 	if ans.Verdict == "" {
@@ -955,7 +956,7 @@ func (f commandFacts) AutoResolvable(ctx context.Context, path string, base, mer
 	return ans.Verdict, ans.AutoResolve, nil
 }
 
-func (f commandFacts) ClassifyEdit(ctx context.Context, path string, old, cur []byte) (types.ClassifiedPath, error) {
+func (b *inspector) ClassifyEdit(ctx context.Context, path string, old, cur []byte) (types.ClassifiedPath, error) {
 	side := func(content []byte) *string {
 		if content == nil {
 			return nil
@@ -973,7 +974,7 @@ func (f commandFacts) ClassifyEdit(ctx context.Context, path string, old, cur []
 	}
 	code := types.ClassifiedPath{Path: path, Tier: types.CarryCode}
 	// Code is the safe side: the path keeps an approval from carrying.
-	if err := f.ask(ctx, "classify_edit", "classify_edit", string(in), &ans); err != nil {
+	if err := b.ask(ctx, "classify_edit", "classify_edit", string(in), &ans); err != nil {
 		code.Why = fmt.Sprintf("the facts command answered no classify_edit (%s)", err.Error())
 		return code, nil
 	}
@@ -989,7 +990,7 @@ func (f commandFacts) ClassifyEdit(ctx context.Context, path string, old, cur []
 	return types.ClassifiedPath{Path: path, Tier: ans.Tier, Why: ans.Why}, nil
 }
 
-func (f commandFacts) Generation(ctx context.Context, outputs, changed []string) (types.Generation, error) {
+func (b *inspector) Generation(ctx context.Context, outputs, changed []string) (types.Generation, error) {
 	in, err := json.Marshal(map[string][]string{"outputs": outputs, "changed": changed})
 	if err != nil {
 		return types.Generation{}, err
@@ -999,17 +1000,17 @@ func (f commandFacts) Generation(ctx context.Context, outputs, changed []string)
 		Code      []string `json:"code"`
 		Unbounded string   `json:"unbounded"`
 	}
-	if err := f.ask(ctx, "generation", "generation", string(in), &ans); err != nil {
+	if err := b.ask(ctx, "generation", "generation", string(in), &ans); err != nil {
 		return types.Generation{}, err
 	}
 	return types.Generation{Units: ans.Units, Code: ans.Code, Unbounded: ans.Unbounded}, nil
 }
 
-func (f commandFacts) AllUnits(ctx context.Context) ([]string, error) {
+func (b *inspector) AllUnits(ctx context.Context) ([]string, error) {
 	var ans struct {
 		Units []string `json:"units"`
 	}
-	if err := f.ask(ctx, "all", "all", "", &ans); err != nil {
+	if err := b.ask(ctx, "all", "all", "", &ans); err != nil {
 		return nil, err
 	}
 	if len(ans.Units) == 0 {
@@ -1034,24 +1035,23 @@ func (l *HookLog) Prefixed(prefix string) io.WriteCloser {
 	if l == nil {
 		return nopCloser{io.Discard}
 	}
-	return &prefixed{log: l, prefix: prefix}
+	return &prefixed{logger: l, prefix: prefix}
 }
 
-// captured returns one spool for both pipes. Close publishes a candidate's output
-// in one piece. A gate's output can outgrow memory, so it spools to disk.
-func (l *HookLog) captured(prefix string) (io.WriteCloser, io.WriteCloser, error) {
+// captured spools output to disk. Close publishes it under one lock.
+func (l *HookLog) captured(prefix string) (io.WriteCloser, error) {
 	if l == nil {
-		return nopCloser{io.Discard}, nil, nil
+		return nopCloser{io.Discard}, nil
 	}
 	f, err := os.CreateTemp("", "mergequeue-hook-*.log")
 	if err != nil {
-		return nil, nil, fmt.Errorf("spool hook output: %w", err)
+		return nil, fmt.Errorf("spool hook output: %w", err)
 	}
-	return &captured{log: l, prefix: prefix, f: f}, nil, nil
+	return &captured{logger: l, prefix: prefix, f: f}, nil
 }
 
 type captured struct {
-	log    *HookLog
+	logger *HookLog
 	prefix string
 	mu     sync.Mutex // stdout and stderr write concurrently
 	f      *os.File
@@ -1070,21 +1070,35 @@ func (c *captured) Close() (err error) {
 	if _, err := c.f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	c.log.mu.Lock()
-	defer c.log.mu.Unlock()
+	c.logger.mu.Lock()
+	defer c.logger.mu.Unlock()
+	// A single line can fill the spool. Only its first fragment gets a prefix.
 	r := bufio.NewReader(c.f)
+	continued := false
 	for {
-		line, err := r.ReadBytes('\n')
-		if len(line) > 0 {
-			if _, werr := fmt.Fprintf(c.log.w, "%s%s\n", c.prefix, bytes.TrimSuffix(line, []byte("\n"))); werr != nil {
+		part, err := r.ReadSlice('\n')
+		if len(part) > 0 {
+			prefix := c.prefix
+			if continued {
+				prefix = ""
+			}
+			if _, werr := fmt.Fprintf(c.logger.w, "%s%s", prefix, part); werr != nil {
 				return werr
 			}
 		}
 		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			continued = true
 		case errors.Is(err, io.EOF):
+			if continued || len(part) > 0 {
+				_, err = io.WriteString(c.logger.w, "\n")
+				return err
+			}
 			return nil
 		case err != nil:
 			return err
+		default:
+			continued = false
 		}
 	}
 }
@@ -1093,39 +1107,69 @@ type nopCloser struct{ io.Writer }
 
 func (nopCloser) Close() error { return nil }
 
+// Keep short lines in memory. Spill a longer one until its newline arrives
+// so neither pipe holds the log lock while waiting for the child.
+const hookLineBytes = 64 << 10
+
 type prefixed struct {
-	log    *HookLog
+	logger *HookLog
 	prefix string
 	buf    []byte
+	spool  io.WriteCloser
+	err    error
 }
 
 func (p *prefixed) Write(b []byte) (int, error) {
-	p.buf = append(p.buf, b...)
-	for {
-		i := bytes.IndexByte(p.buf, '\n')
-		if i < 0 {
-			return len(b), nil
+	n := len(b)
+	for len(b) > 0 && p.err == nil {
+		part, _, newline := bytes.Cut(b[:min(len(b), hookLineBytes)], []byte("\n"))
+		if len(p.buf)+len(part) > hookLineBytes {
+			if p.err = p.spill(); p.err != nil {
+				break
+			}
 		}
-		err := p.line(p.buf[:i])
-		p.buf = p.buf[i+1:]
-		if err != nil {
-			return len(b), err
+		p.buf = append(p.buf, part...)
+		b = b[len(part):]
+		if newline {
+			b = b[1:]
+			p.err = p.line()
 		}
 	}
+	return n - len(b), p.err
 }
 
-func (p *prefixed) Close() error {
-	if len(p.buf) == 0 {
-		return nil
+func (p *prefixed) spill() error {
+	if p.spool == nil {
+		spool, err := p.logger.captured(p.prefix)
+		if err != nil {
+			return err
+		}
+		p.spool = spool
 	}
-	err := p.line(p.buf)
-	p.buf = nil
+	_, err := p.spool.Write(p.buf)
+	p.buf = p.buf[:0]
 	return err
 }
 
-func (p *prefixed) line(b []byte) error {
-	p.log.mu.Lock()
-	defer p.log.mu.Unlock()
-	_, err := fmt.Fprintf(p.log.w, "%s%s\n", p.prefix, b)
+func (p *prefixed) Close() error {
+	if p.err != nil && p.spool != nil {
+		return errors.Join(p.err, p.spool.Close())
+	}
+	if p.err == nil && len(p.buf) > 0 {
+		p.err = p.line()
+	}
+	return p.err
+}
+
+func (p *prefixed) line() error {
+	if p.spool != nil {
+		err := errors.Join(p.spill(), p.spool.Close())
+		p.spool = nil
+		return err
+	}
+	p.logger.mu.Lock()
+	defer p.logger.mu.Unlock()
+	_, err := fmt.Fprintf(p.logger.w, "%s%s\n", p.prefix, p.buf)
+	p.buf = p.buf[:0]
 	return err
 }

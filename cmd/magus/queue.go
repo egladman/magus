@@ -210,7 +210,7 @@ func (e *queueEnv) openFacts(ctx context.Context, verb string, targetGiven bool,
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		return queue.CommandFacts(cmd, e.dir, queue.HookEnv{Sandbox: globalCfg.Sandbox}, queue.NewHookLog(e.stderr)), nil, func() error { return nil }, nil
+		return queue.NewInspector(cmd, e.dir, queue.HookEnv{Sandbox: globalCfg.Sandbox}, queue.NewHookLog(e.stderr)), nil, func() error { return nil }, nil
 	}
 	ws, err := client.OpenWorkspace(ctx, e.dir, target)
 	if err != nil {

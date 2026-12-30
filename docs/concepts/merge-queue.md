@@ -406,10 +406,12 @@ magus queue apply --provider github --base main \
 
 Everything after `--` is the check, run as given with no shell in each stacked
 candidate's box, the change's affected projects added before the argv's own `--`. Its
-stdin is `/dev/null`, and each candidate's output reaches stderr in one piece once it
-ends, so parallel candidates never interleave. Setup is the check's own: a target that
-needs installed dependencies declares them, as `ci` does. `--only <id>` reproduces one
-change, building the chain beneath it.
+stdin is `/dev/null`. By default, the queue writes each candidate's output to stderr
+in one piece when the check ends, so parallel candidates never interleave.
+`--only <id>` reproduces one change, builds the chain beneath it and streams each
+complete line as it arrives. The queue flushes the last line from each pipe when
+the check ends, even if it lacks a newline. A target that needs installed
+dependencies declares them, as `ci` does.
 
 | Exit | Meaning                                                                                          |
 | ---- | ------------------------------------------------------------------------------------------------ |
@@ -1343,8 +1345,9 @@ command hooks.
 Every merge, check and push is composed in the queue from the capabilities' facts, so
 which merge base a prediction takes, which conflicts are the author's and which
 differences a review need not see are decided once, whatever the version control.
-`CommandFacts` is the `BuildFacts` behind `--facts`, which gets the fact it is asked for
-as its one argument. Asked for `all`, it prints `{"units": [unit]}`, how the build tool
+`queue.NewInspector` adapts the command passed to `--facts` to the `BuildFacts`
+interface. The queue appends the query name as one argument. Asked for `all`,
+the command prints `{"units": [unit]}`, how the build tool
 names every unit. Asked for `outputs`, with the paths on stdin, the command prints `{"outputs": [path], "updated": [path], "maintained":
 [path]}`: the paths a target writes whole, the ones a target rewrites in place, and the
 ones the build tool rewrites itself on every run. A missing key names none, so a command

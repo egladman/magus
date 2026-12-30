@@ -620,7 +620,7 @@ func TestEveryHookTakesItsHookEnv(t *testing.T) {
 	regenerated := t.TempDir()
 	require.NoError(t, CommandRegenerate(record, env, nil)(ctx, boxedRegen(t, types.Regeneration{Dir: regenerated, Change: hookChange, Paths: []string{"x"}, Units: hookUnits})))
 	asked := t.TempDir()
-	_, err = CommandFacts(record, asked, env, nil).AllUnits(ctx)
+	_, err = NewInspector(record, asked, env, nil).AllUnits(ctx)
 	require.NoError(t, err)
 
 	for _, dir := range []string{gated, regenerated, asked} {
@@ -686,6 +686,62 @@ func TestGateTagsEveryOutputLineWithTheCommitAndWhatItHolds(t *testing.T) {
 	_, err = CommandGate(script(`echo one`), HookEnv{}, NewHookLog(&log)).Validate(context.Background(), boxed(t, types.Candidate{Commit: "fedcba9876543210", Dir: t.TempDir()}), hookUnits)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"[fedcba987654 base] one"}, lines(&log))
+}
+
+func TestHookLogSpoolsLongLinesWithoutBlockingAnotherPipe(t *testing.T) {
+	var log bytes.Buffer
+	logger := NewHookLog(&log)
+	out, diag := logger.Prefixed("out: "), logger.Prefixed("err: ")
+	line := fmt.Sprintf("%s☀%s", strings.Repeat("a", hookLineBytes-1), strings.Repeat("b", hookLineBytes-2))
+	data := []byte(line)
+	for i := range data {
+		if n, err := out.Write(data[i : i+1]); n != 1 || err != nil {
+			t.Fatalf("byte %d: wrote %d, error %v", i, n, err)
+		}
+	}
+	p := out.(*prefixed)
+	require.NotNil(t, p.spool)
+	require.LessOrEqual(t, len(p.buf), hookLineBytes)
+	require.Empty(t, log.String())
+	_, err := diag.Write([]byte("ready\n"))
+	require.NoError(t, err)
+	require.NoError(t, diag.Close())
+	require.Equal(t, "err: ready\n", log.String())
+
+	// End the first line exactly at a buffer boundary. Leave the last
+	// unterminated and hand it to the writer in one large write.
+	tail := line + "\r"
+	rest := []byte("\n\nshort\n" + tail)
+	n, err := out.Write(rest)
+	require.NoError(t, err)
+	require.Equal(t, len(rest), n)
+	want := strings.Join([]string{"err: ready", "out: " + line, "out: ", "out: short", ""}, "\n")
+	require.Equal(t, want, log.String())
+	require.NoError(t, out.Close())
+	require.Equal(t, fmt.Sprintf("%sout: %s\n", want, tail), log.String())
+}
+
+type failedHookLog struct {
+	out, diag error
+}
+
+func (w failedHookLog) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte("diagnostic")) {
+		return 0, w.diag
+	}
+	return 0, w.out
+}
+
+func TestGateReportsErrorsClosingBothPipesAndTheSharedSpool(t *testing.T) {
+	w := failedHookLog{out: errors.New("stdout failed"), diag: errors.New("stderr failed")}
+	logger := NewHookLog(w)
+	cand := boxed(t, types.Candidate{Commit: "s", Dir: t.TempDir()})
+	cmd := script("printf output; printf diagnostic >&2")
+	_, err := SingleCommandGate(cmd, HookEnv{}, logger).Validate(t.Context(), cand, hookUnits)
+	require.ErrorIs(t, err, w.out)
+	require.ErrorIs(t, err, w.diag)
+	_, err = CommandGate(script("printf output"), HookEnv{}, logger).Validate(t.Context(), cand, hookUnits)
+	require.ErrorIs(t, err, w.out)
 }
 
 // The child can reach its intended exit only if the log publishes its first
@@ -884,45 +940,45 @@ func withSecrets(ctx context.Context) context.Context {
 	return testkit.WithEnvResolver(ctx)
 }
 
-func TestCommandFactsGetTheFactAskedForAsTheirArgument(t *testing.T) {
+func TestInspectorPassesTheQueryAsAnArgument(t *testing.T) {
 	// magus affected --plan prints a shard plan with affected and unbounded_by beside it.
-	got, unboundedBy, err := CommandFacts(facts, t.TempDir(), HookEnv{}, nil).Affected(withSecrets(context.Background()), hookChange, []string{"app/main.go"})
+	got, unboundedBy, err := NewInspector(facts, t.TempDir(), HookEnv{}, nil).Affected(withSecrets(context.Background()), hookChange, []string{"app/main.go"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"app"}, got)
 	assert.Empty(t, unboundedBy)
 }
 
-func TestCommandFactsWithoutASetAreUnboundedAndAFailureIsAnError(t *testing.T) {
+func TestInspectorDistinguishesAnUnboundedSetFromAFailedQuery(t *testing.T) {
 	ctx := withSecrets(context.Background())
-	_, unboundedBy, err := CommandFacts(script(`echo '{}'`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, []string{"x"})
+	_, unboundedBy, err := NewInspector(script(`echo '{}'`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, []string{"x"})
 	require.NoError(t, err)
 	assert.Equal(t, "the affected hook printed no affected set", unboundedBy)
 
-	_, _, err = CommandFacts(script(`exit 3`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, []string{"x"})
+	_, _, err = NewInspector(script(`exit 3`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, []string{"x"})
 	require.EqualError(t, err, "affected hook: exited 3")
 
-	got, unboundedBy, err := CommandFacts(script(`exit 3`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, nil)
+	got, unboundedBy, err := NewInspector(script(`exit 3`), t.TempDir(), HookEnv{}, nil).Affected(ctx, hookChange, nil)
 	require.NoError(t, err, "a change touching nothing is not asked about")
 	assert.Equal(t, []string{}, got)
 	assert.Empty(t, unboundedBy)
 }
 
 // A facts command that answers only "outputs" declares no update and maintains nothing.
-func TestCommandFactsReadAnOutputsOnlyAnswer(t *testing.T) {
-	writes, err := CommandFacts(script(`echo '{"outputs": ["gen/a"]}'`), t.TempDir(), HookEnv{}, nil).Classify(withSecrets(context.Background()), []string{"gen/a", ".gitattributes"})
+func TestInspectorReadsAnOutputsOnlyAnswer(t *testing.T) {
+	writes, err := NewInspector(script(`echo '{"outputs": ["gen/a"]}'`), t.TempDir(), HookEnv{}, nil).Classify(withSecrets(context.Background()), []string{"gen/a", ".gitattributes"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]types.Writes{"gen/a": {Output: true}}, writes)
 }
 
 // The auto_resolve fact is the build tool's classification of one merge, asked with the
 // merge base's content and the merge; a command that cannot answer it settles nothing.
-func TestCommandFactsAnswerAutoResolve(t *testing.T) {
+func TestInspectorChecksAutoResolution(t *testing.T) {
 	dir := t.TempDir()
 	facts := script(`case "$1" in
 	auto_resolve) cat > asked; echo '{"auto_resolve": true, "verdict": "CHANGELOG.md: prose (a glob)"}';;
 	*) exit 9;;
 	esac`)
-	verdict, ok, err := CommandFacts(facts, dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "CHANGELOG.md", []byte("a\n"), []byte("a\nb\n"))
+	verdict, ok, err := NewInspector(facts, dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "CHANGELOG.md", []byte("a\n"), []byte("a\nb\n"))
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "CHANGELOG.md: prose (a glob)", verdict)
@@ -930,7 +986,7 @@ func TestCommandFactsAnswerAutoResolve(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"path": "CHANGELOG.md", "base": "a\n", "merged": "a\nb\n"}`, string(asked))
 
-	verdict, ok, err = CommandFacts(script(`exit 9`), dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "x.go", nil, nil)
+	verdict, ok, err = NewInspector(script(`exit 9`), dir, HookEnv{}, nil).AutoResolvable(withSecrets(context.Background()), "x.go", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, ok)
 	assert.Equal(t, "x.go: the facts command answered no auto_resolve (auto_resolve hook: exited 9)", verdict)
@@ -939,33 +995,33 @@ func TestCommandFactsAnswerAutoResolve(t *testing.T) {
 // The classify_edit fact is asked with both sides of one path, null where it is absent;
 // a command that cannot answer it, or answers a tier no path has, classifies the path as
 // code.
-func TestCommandFactsAnswerClassifyEdit(t *testing.T) {
+func TestInspectorClassifiesEdits(t *testing.T) {
 	ctx := withSecrets(context.Background())
 	dir := t.TempDir()
 	facts := script(`case "$1" in
 	classify_edit) cat > asked; echo '{"tier": "prose", "why": "a glob"}';;
 	*) exit 9;;
 	esac`)
-	got, err := CommandFacts(facts, dir, HookEnv{}, nil).ClassifyEdit(ctx, "CHANGELOG.md", nil, []byte("a\n"))
+	got, err := NewInspector(facts, dir, HookEnv{}, nil).ClassifyEdit(ctx, "CHANGELOG.md", nil, []byte("a\n"))
 	require.NoError(t, err)
 	assert.Equal(t, types.ClassifiedPath{Path: "CHANGELOG.md", Tier: types.CarryProse, Why: "a glob"}, got)
 	asked, err := os.ReadFile(filepath.Join(dir, "asked"))
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"path": "CHANGELOG.md", "old": null, "cur": "a\n"}`, string(asked))
 
-	got, err = CommandFacts(script(`echo '{"tier": "rebase", "why": "a guess"}'`), dir, HookEnv{}, nil).ClassifyEdit(ctx, "x.go", nil, nil)
+	got, err = NewInspector(script(`echo '{"tier": "rebase", "why": "a guess"}'`), dir, HookEnv{}, nil).ClassifyEdit(ctx, "x.go", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, types.ClassifiedPath{Path: "x.go", Tier: types.CarryCode, Why: `the classify_edit hook answered tier "rebase"`}, got)
 
-	got, err = CommandFacts(script(`exit 9`), dir, HookEnv{}, nil).ClassifyEdit(ctx, "x.go", nil, nil)
+	got, err = NewInspector(script(`exit 9`), dir, HookEnv{}, nil).ClassifyEdit(ctx, "x.go", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, types.ClassifiedPath{Path: "x.go", Tier: types.CarryCode, Why: "the facts command answered no classify_edit (classify_edit hook: exited 9)"}, got)
 }
 
-func TestCommandFactsAnswerWritesGenerationAndEveryUnit(t *testing.T) {
+func TestInspectorReportsWritesGenerationAndEveryUnit(t *testing.T) {
 	ctx := withSecrets(context.Background())
 	dir := t.TempDir()
-	f := CommandFacts(facts, dir, HookEnv{}, nil)
+	f := NewInspector(facts, dir, HookEnv{}, nil)
 	writes, err := f.Classify(ctx, []string{"gen/a", "src/b", "docs/b.md", ".gitattributes"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]types.Writes{"gen/a": {Output: true, Updated: true}, "docs/b.md": {Updated: true}, ".gitattributes": {Maintained: true}}, writes,
@@ -983,7 +1039,7 @@ func TestCommandFactsAnswerWritesGenerationAndEveryUnit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"//..."}, all, "the build tool's own spelling of every unit")
 
-	_, err = CommandFacts(script(`echo '{"units": []}'`), dir, HookEnv{}, nil).AllUnits(ctx)
+	_, err = NewInspector(script(`echo '{"units": []}'`), dir, HookEnv{}, nil).AllUnits(ctx)
 	require.EqualError(t, err, "all hook named no unit", "no arguments would leave what runs to the tool's default")
 }
 
@@ -1012,12 +1068,12 @@ func TestAPathWithALineBreakNeverReachesAHooksStdin(t *testing.T) {
 		assert.Equal(t, []string{broken}, refused.Paths)
 		assert.NoFileExists(t, filepath.Join(dir, "got"), "the regeneration never ran")
 
-		got, unboundedBy, err := CommandFacts(script(`exit 9`), dir, HookEnv{}, nil).Affected(ctx, hookChange, []string{"app/x.go", broken})
+		got, unboundedBy, err := NewInspector(script(`exit 9`), dir, HookEnv{}, nil).Affected(ctx, hookChange, []string{"app/x.go", broken})
 		require.NoError(t, err, "the hook is not asked")
 		assert.Nil(t, got)
 		assert.Contains(t, unboundedBy, "holds a line break", "every unit is gated instead")
 
-		writes, err := CommandFacts(script(`cat > asked; echo '{"outputs": ["gen/ok"]}'`), dir, HookEnv{}, nil).Classify(ctx, []string{"gen/ok", broken})
+		writes, err := NewInspector(script(`cat > asked; echo '{"outputs": ["gen/ok"]}'`), dir, HookEnv{}, nil).Classify(ctx, []string{"gen/ok", broken})
 		require.NoError(t, err)
 		assert.Equal(t, map[string]types.Writes{"gen/ok": {Output: true}}, writes, "left unclassified, which is source")
 		asked, err := os.ReadFile(filepath.Join(dir, "asked"))
