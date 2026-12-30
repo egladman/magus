@@ -491,9 +491,8 @@ var modules = []Module{
 		Methods: []Method{
 			{Name: "file", Doc: "file is the workspace path of project's analyzers.yaml.", Sig: "magus/analyzer/policy\\file(project: str) > str"},
 			{Name: "owner", Doc: "owner is the project holding path: the deepest project root path sits under, or \".\"", Sig: "magus/analyzer/policy\\owner(path: str, projects: [str]) > str"},
-			{Name: "profiles", Doc: "", Sig: "magus/analyzer/policy\\profiles(files: {str: str}) > Profiles"},
-			{Name: "parse", Doc: "parse reads text, the content of the file at path, into each analyzer's Policy. It", Sig: "magus/analyzer/policy\\parse(text: str, path: str, catalog: Profiles? = null, settingsOnly: bool = false, localOnly: bool = false) > result\\Result::<{str: Policy}>"},
-			{Name: "read", Doc: "read is the policy of project under root. A project with no analyzers.yaml has none,", Sig: "magus/analyzer/policy\\read(project: str, root: str = \".\", catalog: Profiles? = null, localOnly: bool = false) > result\\Result::<{str: Policy}>"},
+			{Name: "parse", Doc: "parse reads text, the content of the file at path, into each analyzer's Policy. It", Sig: "magus/analyzer/policy\\parse(text: str, path: str) > result\\Result::<{str: Policy}>"},
+			{Name: "read", Doc: "read is the policy of project under root. A project with no analyzers.yaml has none,", Sig: "magus/analyzer/policy\\read(project: str, root: str = \".\") > result\\Result::<{str: Policy}>"},
 			{Name: "remaining", Doc: "remaining is every baseline row in every project's analyzers.yaml under root, summed", Sig: "magus/analyzer/policy\\remaining(projects: [str], root: str = \".\") > result\\Result::<[Remaining]>"},
 			{Name: "apply", Doc: "apply is found with policy.exits applied, then policy.baseline. An exit drops the", Sig: "magus/analyzer/policy\\apply(name: str, found: [finding\\Finding], policy: Policy, file: str) > [finding\\Finding]"},
 		},
