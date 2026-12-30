@@ -1596,7 +1596,7 @@ func jobStoreFromContext(ctx context.Context, member string) (*jobs.Store, error
 		}
 	}
 	loc.Actor = jobs.ActingActorFromContext(ctx, loc)
-	return jobs.NewStore(loc), nil
+	return jobs.NewStore(loc).InWorkspace(contextJobWorkspace(ctx, ws)), nil
 }
 
 // MagusListJob backs magus\workspace().jobs() with one typed report.
@@ -1624,8 +1624,7 @@ func MagusListJob(ctx context.Context) (jobtypes.List, error) {
 	if err != nil {
 		return jobtypes.List{}, err
 	}
-	ws := types.WorkspaceFromContext(ctx)
-	list, err := store.InWorkspace(contextJobWorkspace(ctx, ws)).Report(ctx, time.Now().Unix(), staleAfter, jobtypes.IncludingEnded())
+	list, err := store.Report(ctx, time.Now().Unix(), staleAfter, jobtypes.IncludingEnded())
 	if err != nil {
 		return jobtypes.List{}, err
 	}
@@ -1739,7 +1738,7 @@ func MagusPutJob(ctx context.Context, id string, put jobtypes.Put) (jobtypes.Job
 	}
 	// No symbol reader: a magusfile target holds no loaded graph, so only the ambiguity
 	// check is skipped here, and the gate still refuses to certify an unresolved name.
-	return jobs.ForkMerge(ctx, store.InWorkspace(contextJobWorkspace(ctx, ws)), strings.TrimSpace(id), merge, limits, nil)
+	return jobs.ForkMerge(ctx, store, strings.TrimSpace(id), merge, limits, nil)
 }
 
 // contextJobWorkspace is ws as a job record's validation reads it. A view that wraps no
