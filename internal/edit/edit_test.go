@@ -562,6 +562,38 @@ func dirEntriesUnder(t *testing.T, root, dir string) []string {
 	return dirEntries(t, filepath.Join(root, dir))
 }
 
+// BenchmarkSpliceLiteral includes expansion and convergence checks. The Perl
+// process makes the same edits in one pass over these inputs.
+func BenchmarkSpliceLiteral(b *testing.B) {
+	for _, fixture := range []string{"suffix", "distinct"} {
+		var input, want bytes.Buffer
+		var changes []types.SpliceChange
+		var script string
+		switch fixture {
+		case "suffix":
+			input.Write(bytes.Repeat([]byte("a ab\n"), 4096))
+			want.Write(bytes.Repeat([]byte("ab ab\n"), 4096))
+			changes = []types.SpliceChange{replaceAll("input", "a", "ab")}
+			script = "s/a(?!b)/ab/g"
+		case "distinct":
+			for i := range 128 {
+				old, repl := fmt.Sprintf("old%03d", i), fmt.Sprintf("new%03d", i)
+				changes = append(changes, replace("input", old, repl))
+				input.WriteString(old + "\n")
+				want.WriteString(repl + "\n")
+			}
+			script = "s/^old/new/"
+		}
+		benchmarkSplice(b, fixture, "plan", input.Bytes(), want.Bytes(), script, func(b *testing.B, root string) *Plan {
+			x := Expand(b.Context(), root, changes, Tree{})
+			if len(x.Refused) != 0 {
+				b.Fatal(x.Refused)
+			}
+			return Resolve(root, Request{Sites: x.Sites})
+		})
+	}
+}
+
 // Each marker occurs exactly once per requested site. The external editor can
 // therefore do the same replacement without receiving byte coordinates.
 func BenchmarkSplice(b *testing.B) {
@@ -578,55 +610,56 @@ func BenchmarkSplice(b *testing.B) {
 			}
 		}
 		want := bytes.ReplaceAll(input.Bytes(), []byte("old value"), []byte("new value"))
-		for _, method := range []string{"resolve", "resolve-apply", "perl-in-place"} {
-			b.Run(fmt.Sprintf("%s/%s", name, method), func(b *testing.B) {
-				root := b.TempDir()
-				path := filepath.Join(root, "input")
-				var perl string
-				if method == "perl-in-place" {
-					var err error
-					perl, err = exec.LookPath("perl")
-					if err != nil {
-						b.Skip("perl unavailable")
-					}
+		benchmarkSplice(b, name, "resolve", input.Bytes(), want, "s/^old value$/new value/",
+			func(b *testing.B, root string) *Plan { return Resolve(root, request) })
+	}
+}
+
+func benchmarkSplice(b *testing.B, name, step string, input, want []byte, script string, planFor func(*testing.B, string) *Plan) {
+	for _, method := range []string{step, step + "-apply", "perl-in-place"} {
+		b.Run(fmt.Sprintf("%s/%s", name, method), func(b *testing.B) {
+			root := b.TempDir()
+			path := filepath.Join(root, "input")
+			perl, err := exec.LookPath("perl")
+			if method == "perl-in-place" && err != nil {
+				b.Skip("perl unavailable")
+			}
+			b.ReportAllocs()
+			b.SetBytes(int64(len(input)))
+			for b.Loop() {
+				b.StopTimer()
+				if err := os.WriteFile(path, input, 0o600); err != nil {
+					b.Fatal(err)
 				}
-				b.ReportAllocs()
-				b.SetBytes(int64(input.Len()))
-				for b.Loop() {
-					b.StopTimer()
-					if err := os.WriteFile(path, input.Bytes(), 0o600); err != nil {
+				b.StartTimer()
+				if method == "perl-in-place" {
+					if err := exec.Command(perl, "-pi", "-e", script, path).Run(); err != nil {
 						b.Fatal(err)
 					}
-					b.StartTimer()
-					if method == "perl-in-place" {
-						if err := exec.Command(perl, "-pi", "-e", "s/^old value$/new value/", path).Run(); err != nil {
-							b.Fatal(err)
-						}
-					} else {
-						plan := Resolve(root, request)
-						if len(plan.refused) != 0 {
-							b.Fatal(plan.refused)
-						}
-						if method == "resolve" {
-							b.StopTimer()
-							if !bytes.Equal(plan.files[0].after, want) {
-								b.Fatal("resolved bytes differ")
-							}
-							b.StartTimer()
-							continue
-						}
-						if err := plan.Apply(); err != nil {
-							b.Fatal(err)
-						}
+				} else {
+					plan := planFor(b, root)
+					if len(plan.refused) != 0 {
+						b.Fatal(plan.refused)
 					}
-					b.StopTimer()
-					got, err := os.ReadFile(path)
-					if err != nil || !bytes.Equal(got, want) {
-						b.Fatalf("edited bytes differ (read error %v)", err)
+					if method == step {
+						b.StopTimer()
+						if !bytes.Equal(plan.files[0].after, want) {
+							b.Fatal("resolved bytes differ")
+						}
+						b.StartTimer()
+						continue
 					}
-					b.StartTimer()
+					if err := plan.Apply(); err != nil {
+						b.Fatal(err)
+					}
 				}
-			})
-		}
+				b.StopTimer()
+				got, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(got, want) {
+					b.Fatalf("edited bytes differ (read error %v)", err)
+				}
+				b.StartTimer()
+			}
+		})
 	}
 }
