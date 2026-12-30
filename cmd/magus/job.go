@@ -551,7 +551,7 @@ func describeJob(ctx context.Context, root string, args []string) error {
 		return err
 	}
 	observations.Attempts = jobtypes.NewAttempts(tries)[row.ID]
-	status, graded, err := jobs.GradeGates(ctx, store, row.ID, jobObserver(root, graphsByTree(root, graph, false)))
+	status, graded, err := jobs.GradeGates(ctx, store.InWorkspace(jobWorkspace(ctx, root)), row.ID, jobObserver(root, graphsByTree(root, graph, false)))
 	if err != nil {
 		return exit.Usagef("magus describe job: %s", err)
 	}

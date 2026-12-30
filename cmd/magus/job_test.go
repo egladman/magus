@@ -1272,6 +1272,37 @@ func TestCheckGraderReadsAnEditedRuleAgain(t *testing.T) {
 	assert.Contains(t, after.Reason, "builds are refused here")
 }
 
+func TestDescribeJobScopesLintToItsDeclaredInputs(t *testing.T) {
+	t.Cleanup(snapshotGlobals())
+	testkit.Isolate(t)
+	global = globalFlags{}
+	resetOpenedWorkspaces(t)
+	repo := testkit.NewRepository(t, map[string]string{
+		"magus.yaml": "{}\n",
+		"magusfile.buzz": `import "magus";
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["*.md"]);
+}
+`,
+		"a.md": "old\n", "other.txt": "old\n",
+	})
+	root := repo.Root()
+	t.Chdir(root)
+	row := leaseRow("mixed", "")
+	row.Checkpoint = repo.Head()
+	row.Paths.Write = []string{"a.md", "new.md", "other.txt"}
+	check := types.LeaseCheck{Target: "lint", Project: ".", Args: []string{"a.md"}, NoDefaultCharms: true}
+	row.Postconditions = []jobtypes.Postcondition{{ID: "lint", Kind: jobtypes.PostconditionKindCheck, Derived: true, Check: storedCheck(t, check)}}
+	seedJobStore(t, root, row)
+	for _, name := range row.Paths.Write {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("changed\n"), 0o644))
+	}
+
+	out := captureStdout(t, func() { require.NoError(t, describeJob(t.Context(), root, []string{row.ID})) })
+	assert.Contains(t, out, "run lint . --no-default-charms -- a.md new.md\n")
+	assert.NotContains(t, out, "its lint was graded over every file")
+}
+
 // One judge: the check a fork grades is the check `describe job` briefs and the guard lets
 // the holder run. A row forked with --checkout gates in that checkout, so its `ci` check is
 // accepted by all three; the same row with no checkout of its own is refused by all three.
