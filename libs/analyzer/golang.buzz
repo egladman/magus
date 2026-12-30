@@ -1,0 +1,39 @@
+namespace golang;
+
+// golang runs a project's Go passes together so they share one typed package graph.
+
+import "encoding/json";
+import "path";
+import "proc";
+import "result";
+import "finding" as finding;
+
+fun failed(project: str, message: str) > [finding\Finding] {
+    return [finding\Finding{ analyzer = "golang", path = project, message = message,
+        fix = "Resolve the Go analyzer error and rerun the check." }];
+}
+
+// run takes workspace-relative files and the selected project's own settings.
+// environment applies to the packages being checked so the helper always runs on the host.
+export fun run(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any},
+               environment: {str: str} = {<str: str>}) > [finding\Finding] {
+    if (passes.len() == 0 or files.len() == 0) { return [<finding\Finding>]; }
+    try {
+        final request: {str: any} = {"root": path\abs("."), "project": project, "files": files,
+            "passes": passes, "baselines": baselines, "environment": environment};
+        final ran = proc\exec("go", args: ["-C", "libs/analyzer/golang", "run", "./cmd"],
+            opts: proc\ExecOptions{ stdin = json\stringify(request), quiet = true, allowFailure = true });
+        if (ran.code != 0) {
+            return failed(project, message: "Go analysis exited {ran.code}: " + ran.stderr.trim());
+        }
+        final rows: [any] = json\parse(ran.stdout);
+        final found = mut [<finding\Finding>];
+        foreach (row in rows) {
+            found.append(finding\Finding{ analyzer = row["analyzer"], path = row["path"],
+                line = row["line"], col = row["col"], message = row["message"] });
+        }
+        return found;
+    } catch (err: any) {
+        return failed(project, message: result\caught::<[finding\Finding]>(err, doing: "Go analysis").error!.message);
+    }
+}

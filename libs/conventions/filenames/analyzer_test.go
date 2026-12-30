@@ -81,6 +81,12 @@ func TestAnalyzerNameFollowsVocabulary(t *testing.T) {
 	}
 }
 
+func TestBaseRequiresFamilies(t *testing.T) {
+	if _, err := New(Options{Module: "example.com/m", Base: "main"}); err == nil {
+		t.Fatal("expected an unused base to fail at construction")
+	}
+}
+
 func TestNewRequiresModule(t *testing.T) {
 	if _, err := New(Options{}); err == nil {
 		t.Fatal("expected an empty module to fail at construction")

@@ -12,6 +12,7 @@ import "result";
 import "std";
 import "magus";
 import "magus/lint";
+import "libs/analyzer/filename" as filename;
 import "libs/analyzer/support" as support;
 
 final THIS = "lint/file-name-words-tell-siblings-apart.buzz";
@@ -31,6 +32,12 @@ final GOARCH = ["386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mi
     "ppc64", "ppc64le", "riscv64", "s390x", "sparc64", "wasm"];
 final GOOS = ["aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js",
     "linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "unix", "wasip1", "windows", "zos"];
+
+final GO_SUFFIXES = [
+    GOOS.map(fun (i: int, word: str) > str => "_" + word),
+    GOARCH.map(fun (i: int, word: str) > str => "_" + word),
+    ["_test"],
+];
 
 // SKIPPED paths are neither judged nor counted as siblings. .gitattributes
 // adds the generated files.
@@ -144,24 +151,13 @@ export fun parse(p: str) > Name? {
     } else {
         return null;
     }
-    var stem = file.sub(0, len: file.len() - ext.len());
-    final stripped = mut [<str>];
     var groups = [["_test"]];
     if (lang == "ts") {
         groups = [[".live.test", ".test", ".d"]];
     } else if (lang == "go") {
-        groups = [["_test"], GOARCH, GOOS];
+        groups = GO_SUFFIXES;
     }
-    foreach (group in groups) {
-        foreach (word in group) {
-            final tail = if (lang == "go" and word != "_test") "_" + word else word;
-            if (stem.endsWith(tail) and stem.len() > tail.len()) {
-                stripped.append(tail);
-                stem = stem.sub(0, len: stem.len() - tail.len());
-                break;
-            }
-        }
-    }
+    final stem = filename\subject(file.sub(0, len: file.len() - ext.len()), suffixes: groups);
     if (WORD_CHARS.match(stem) == null) {
         return null;
     }
@@ -172,7 +168,7 @@ export fun parse(p: str) > Name? {
         }
     }
     return Name{ path = p, dir = dir, lang = lang, base = stem, words = words,
-        suffix = stripped.reverse().join("") + ext };
+        suffix = file.sub(stem.len()) };
 }
 
 // Tally holds what judge counts over every file before it judges any one.

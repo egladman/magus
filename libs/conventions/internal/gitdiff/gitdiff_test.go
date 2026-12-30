@@ -30,6 +30,17 @@ func (s *ChangesSuite) TestOverlapsMeetsAClosedRange() {
 
 const sample = "one\ntwo\nthree\nfour\n"
 
+func (s *ChangesSuite) TestNamesKeepsDeletedSiblingsRelativeToTheModule() {
+	dir := s.repository(map[string]string{"other.go": sample, "mod/a.go": sample, "mod/p/b.go": sample})
+	s.git(dir, "rm", "mod/a.go")
+	s.git(dir, "mv", "mod/p/b.go", "mod/p/c.go")
+	names, err := New("main").Names(filepath.Join(dir, "mod"))
+	s.Require().NoError(err)
+	s.Equal([]string{"a.go", "p/b.go"}, names)
+	_, err = New("unknown-ref").Names(dir)
+	s.Error(err)
+}
+
 // repository makes a repository whose main branch holds files, then checks out a
 // branch for the test's own commits.
 func (s *ChangesSuite) repository(files map[string]string) string {

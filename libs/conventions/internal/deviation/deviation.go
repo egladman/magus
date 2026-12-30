@@ -28,6 +28,13 @@ type Exit struct {
 }
 
 type section struct {
+	// The runner supplies these options. Decode them here to reject typos.
+	Settings struct {
+		Base            string `yaml:"base"`
+		MaxSites        int    `yaml:"max-sites"`
+		MaxRepeatedText int    `yaml:"max-repeated-text"`
+		Hint            string `yaml:"hint"`
+	} `yaml:"settings"`
 	Exits []Exit `yaml:"exits"`
 }
 

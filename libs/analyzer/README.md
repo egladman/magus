@@ -18,6 +18,69 @@ reports each problem with a location and a fix.
 
 Run `magus buzz analyzers.buzz -- --only <name>` to try one check.
 
+## Filename patterns
+
+Register `filename\patterns()` from [filename](filename.buzz) in the plan.
+For a workspace with Buzz files alone, use
+`filename\patterns(files: ["**/*.buzz"])` so every glob matches.
+In each project's own `analyzers.yaml`, list the languages to check. A
+nested project chooses its own rules. This example uses TypeScript roles
+for services and controllers and separate test markers for Go and Buzz.
+
+```yaml
+filename-patterns:
+  settings:
+    typescript:
+      subject: '[a-z][a-z0-9]*(-[a-z0-9]+)*'
+      suffixes:
+        - role: [.service, .controller]
+        - test: [.spec]
+    go:
+      subject: '[a-z][a-z0-9]*(_[a-z0-9]+)*'
+      suffixes:
+        - role: [_handler, _store]
+        - test: [_test]
+    buzz:
+      subject: '[a-z][a-z0-9]*(_[a-z0-9]+)*'
+      suffixes:
+        - test: [_test]
+```
+
+The check removes the extension first. `typescript` covers `.ts` and
+`.tsx`, `go` covers `.go`, and `buzz` covers `.buzz`. The required
+`subject` regular expression matches the entire remaining name after
+suffixes. The subject must contain at least one character.
+
+The optional `suffixes` list gives the order from left to right. Each
+entry names one optional slot and lists literal markers including their
+separators. Choose the slot names yourself. Each slot can appear once.
+Markers must be distinct and no marker can end with another marker.
+Use a subject expression that excludes unwanted separators to reject
+unlisted roles.
+
+For example, `users.service.spec.ts`, `users.controller.ts`,
+`users_handler_test.go` and `user_list_test.buzz` pass.
+`users.spec.service.ts` reverses the two slots and
+`users.controller.service.ts` uses the same slot twice. The check skips
+`gen` and `testdata` directories and languages absent from settings.
+
+The native Go `filenames` check also looks for a prefix left without a
+sibling in its package. To check new names and names that lost their last
+sibling since the merge base, use this project's own `analyzers.yaml`.
+
+```yaml
+filenames:
+  settings:
+    families: true
+    base: origin/main
+```
+
+Omit `base` to audit existing names too. Run
+`magus buzz analyzers.buzz -- --only filenames` for the whole tree.
+A file argument limits the findings to that file, so include surviving
+siblings when checking a deletion. Routine lint still uses the Go plugin
+while the native checks are compared.
+
 ## Suggest an edit
 
 Keep the human-readable `fix` and set `Finding.suggestion` when the check

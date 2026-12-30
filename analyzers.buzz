@@ -11,6 +11,8 @@ import "magus/lint";
 import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
+import "libs/analyzer/golang" as golang;
+import "libs/analyzer/finding" as finding;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
 import "lint/run" as lintrun;
 import "libs/analyzer/support" as support;
@@ -27,6 +29,7 @@ import "lint/new-names-follow-the-workspace-convention" as namingconformance;
 import "lint/decisions-meet-their-evidence" as decisionsevidence;
 import "lint/diagnostic-codes-have-docs-pages" as codepages;
 import "lint/diagram-imports-are-named" as diagramimports;
+import "libs/analyzer/filename" as filename;
 import "lint/file-name-words-tell-siblings-apart" as filesiblings;
 import "lint/diagram-modules-type-check-strictly" as diagramcheck;
 import "lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
@@ -115,6 +118,7 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
 fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
     return [
         lockfiles\lockfiles(),
+        filename\patterns(),
         rule("trusted-jobs-restore-no-actions-cache", tier: MECHANICAL, reads: trustedcache\reads(), check: trustedcache\check),
         rule("cd-runs-agree-across-workflows", tier: MECHANICAL, reads: cdruns\reads(), check: cdruns\check),
         rule("setup-magus-mints-the-queue-app-token-only-as-an-output", tier: MECHANICAL, reads: queuetoken\reads(), check: queuetoken\check),
@@ -209,8 +213,63 @@ final STATISTICS_REASON = "a workspace statistic; judged on the project's whole 
 
 // plan is every analyzer this repository runs: the library's, the rules, then the
 // footprint over their reads. A narrowed run declines STATISTICS.
-fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false) > analyzer\Plan {
-    final own = rules(w);
+// GoTool runs a package load with the build constraints chosen by this workspace.
+object GoTool {
+    run: fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding],
+}
+
+final LIBRARY_PASSES = ["filenames", "hostagnostic", "internalalias", "namewords", "stutter",
+    "testpairing", "testpair", "clikitmain", "closedswitch", "errmsg"];
+final ROOT_PASSES = ["hostvocab", "ruletext", "diagmsg", "secretfields", "stderrprint", "asciistrings",
+    "accessorclone", "blankerror", "inlineliteral", "passthrough", "jsonlstate", "benchbeside",
+    "nameoutput", "testisolation", "providerio", "fieldwise", "globalrestore", "testloops", "stringjoin"];
+
+// The native analyzers with typed policies read their own baseline shapes.
+final MESSAGE_BASELINES = ["testpairing", "filenames", "stutter", "internalalias", "errmsg"];
+
+fun goDriver(tool: GoTool) > analyzer\GoDriver {
+    return analyzer\GoDriver{ run = fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}) > [finding\Finding] {
+        final active = mut {<str: {str: any}>};
+        final exceptions = mut {<str: any>};
+        foreach (name, settings in passes) {
+            if (project != "." and LIBRARY_PASSES.indexOf(name) == null) {
+                continue;
+            }
+            if (project == "libs/gopherbuzz" and name == "errmsg") {
+                continue;
+            }
+            active[name] = settings;
+            if (MESSAGE_BASELINES.indexOf(name) != null and baselines[name] != null) {
+                exceptions[name] = baselines[name]!;
+            }
+        }
+        final env = mut {<str: str>};
+        if (project == "." or project == "libs/train" or project == "libs/embed") {
+            env["GOEXPERIMENT"] = "jsonv2";
+        }
+        if (project == "libs/train") {
+            env["CGO_ENABLED"] = "1";
+        }
+        final wasm = "libs/gopherbuzz/wasm/";
+        final host = files.filter(fun (i: int, p: str) > bool => !p.startsWith(wasm));
+        final result = tool.run(project, files: host, passes: active, baselines: exceptions, environment: env);
+        if (host.len() == files.len()) {
+            return result;
+        }
+        final guest = files.filter(fun (i: int, p: str) > bool => p.startsWith(wasm));
+        return result + tool.run(project, files: guest, passes: active, baselines: exceptions,
+            environment: {"GOOS": "wasip1", "GOARCH": "wasm"});
+    } };
+}
+
+fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false, tool: GoTool? = null, compare: bool = false) > analyzer\Plan {
+    final own = rules(w).cloneMutable();
+    // During parity checks the existing plugin still owns routine lint runs.
+    if (tool != null and compare) {
+        foreach (name in LIBRARY_PASSES + ROOT_PASSES) {
+            own.append(analyzer\goPass(name, source: "analyzers.buzz", fix: "Resolve the {name} diagnostic in the reported Go source."));
+        }
+    }
     final use = [stubs\stubs(spells)];
     final globs = mut [<str>];
     foreach (a in use + own) {
@@ -227,24 +286,48 @@ fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false) > anal
             kept.append(a);
         }
     }
-    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = w };
+    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = w,
+        driver = if (tool == null) null else goDriver(tool!) };
 }
 
 fun main(args: [str]) > void !> any {
     final spells = magus\describe.spell();
     final w = walk(fs\listDir(skills\SHIPPED));
-    final names = analyzer\listed(plan(spells, w: w)).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+    final tool = GoTool{ run = golang\run };
+    final names = analyzer\listed(plan(spells, w: w, tool: tool, compare: true)).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
     final parsed = runner\parse(args, names: names);
     if (parsed.error -> failure) {
         throw failure.message;
     }
-    final code = runner\lint(args, plan: plan(spells, w: w, narrowed: parsed.value!.paths.len() > 0));
+    final code = runner\lint(args, plan: plan(spells, w: w, narrowed: parsed.value!.paths.len() > 0,
+        tool: tool, compare: parsed.value!.only != null));
     if (code.error -> e) {
         throw e.message;
     }
     if (code.value! != 0) {
         os\exit(code.value!);
     }
+}
+
+test "native Go passes are available for comparison without duplicating plugin lint" {
+    final tool = GoTool{ run = golang\run };
+    foreach (compare in [false, true]) {
+        final p = plan([<magus\Spell>], w: walk([<str>]), tool: tool, compare: compare);
+        final names = analyzer\listed(p).map(fun (i: int, a: analyzer\Analyzer) > str => a.name);
+        assert\equal(names.indexOf("filenames") != null, want: compare, message: "Go filenames");
+        assert\equal(names.indexOf("filename-patterns") != null, want: true, message: "Buzz patterns");
+    }
+}
+
+test "Go selection separates module settings, typed baselines and wasm files" {
+    final tool = GoTool{ run = fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]
+        => [finding\Finding{ path = files[0], message = "{passes.size()} {baselines.size()} {environment["GOOS"] ?? "host"}" }] };
+    final driver = goDriver(tool);
+    final checked = driver.run("libs/gopherbuzz", files: ["libs/gopherbuzz/a.go", "libs/gopherbuzz/wasm/b.go"],
+        passes: {"namewords": {<str: any>}, "stutter": {<str: any>}, "errmsg": {<str: any>}, "diagmsg": {<str: any>}},
+        baselines: {"stutter": ["x"], "namewords": ["y"]});
+    assert\equal(checked[0].message, want: "2 1 host", message: "host");
+    assert\equal(checked[1].message, want: "2 1 wasip1", message: "wasm");
 }
 
 test "a narrowed selection declines the three workspace statistics with their reason" {

@@ -1,0 +1,7 @@
+import "assert";
+import "golang" as golang;
+
+test "a project with no selected passes needs no Go installation" {
+    final found = golang\run("missing", files: ["missing/a.go"], passes: {<str: {str: any}>}, baselines: {<str: any>});
+    assert\equal(found.len(), want: 0, message: "no passes");
+}

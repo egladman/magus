@@ -342,6 +342,19 @@ func (s *refusedSuite) TestAnExitNeedsAReasonAndCannotSitInTheBaseline() {
 	s.ErrorContains(loadBaseline(s.writePolicy("namewords:\n  baseline:\n    a.go: [f]\n  exits:\n    - {path: a.go, symbol: f, reason: r}\n")).err, "in both")
 }
 
+func (s *refusedSuite) TestLocalWordSettings() {
+	const settings = `namewords:
+  settings:
+    short-forms: [Src]
+    banned:
+      - packages: [dom/a]
+        words: [Row]
+`
+	s.NoError(loadBaseline(s.writePolicy(settings + "        why: reserved for storage\n")).err)
+	s.ErrorContains(loadBaseline(s.writePolicy(settings + "        wyh: reserved for storage\n")).err, "field wyh not found")
+	s.ErrorContains(loadBaseline(s.writePolicy(settings)).err, "why is empty")
+}
+
 func (s *refusedSuite) TestAForeignGeneratorNeedsAGeneratorAndAReason() {
 	s.ErrorContains(loadBaseline(s.writePolicy("namewords:\n  settings:\n    foreign-generators:\n      - {generator: mockery}\n")).err, "needs a generator and a reason")
 	l := loadBaseline(s.writePolicy("namewords:\n  settings:\n    foreign-generators:\n      - {reason: r}\n"))

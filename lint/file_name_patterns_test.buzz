@@ -1,0 +1,13 @@
+import "assert";
+import "file-name-words-tell-siblings-apart" as filesiblings;
+
+test "the sibling rule preserves build, test and declaration suffixes by language" {
+    foreach (name, suffix in {"router_linux_arm64_test.go": "_linux_arm64_test.go", "router_test.buzz": "_test.buzz",
+        "router.live.test.tsx": ".live.test.tsx", "router.d.ts": ".d.ts"}) {
+        final parsed = filesiblings\parse(name)!;
+        assert\equal(parsed.base, want: "router", message: name);
+        assert\equal(parsed.suffix, want: suffix, message: name);
+    }
+    assert\equal(filesiblings\parse("users_test.ts")!.base, want: "users_test", message: "Go markers stay in Go");
+    assert\equal(filesiblings\parse("users.service.spec.ts") == null, want: true, message: "roles require a project policy");
+}

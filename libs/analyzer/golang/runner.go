@@ -1,0 +1,224 @@
+package golang
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"golang.org/x/mod/modfile"
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/checker"
+	"golang.org/x/tools/go/packages"
+)
+
+type request struct {
+	Root        string
+	Project     string
+	Files       []string
+	Passes      map[string]map[string]any
+	Baselines   map[string][]exception
+	Environment map[string]string
+}
+
+type exception struct {
+	Path *regexp.Regexp
+	Text *regexp.Regexp
+}
+
+type finding struct {
+	Analyzer string `json:"analyzer"`
+	Path     string `json:"path"`
+	Line     int    `json:"line"`
+	Col      int    `json:"col"`
+	Message  string `json:"message"`
+}
+
+// Run handles one project per process. Constructors resolve policy relative to
+// the working directory, so the command changes directory before building them.
+func Run(ctx context.Context, in io.Reader, out io.Writer) error {
+	var req request
+	decoder := json.NewDecoder(in)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		return fmt.Errorf("Go analyzer request: %w", err)
+	}
+	if !filepath.IsAbs(req.Root) || !filepath.IsLocal(req.Project) || len(req.Passes) == 0 {
+		return errors.New("expected a workspace root, relative project and at least one Go analyzer")
+	}
+	if err := os.Chdir(filepath.Join(req.Root, req.Project)); err != nil {
+		return err
+	}
+	found, err := req.run(ctx, nil)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(found)
+}
+
+func (r request) run(ctx context.Context, opts *checker.Options) ([]finding, error) {
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		return nil, err
+	}
+	module := modfile.ModulePath(mod)
+	if module == "" {
+		return nil, errors.New("go.mod declares no module")
+	}
+	passes, err := configured(module, r.Passes)
+	if err != nil {
+		return nil, err
+	}
+	for name, rows := range r.Baselines {
+		for _, row := range rows {
+			if (row.Path == nil || row.Path.String() == "") && (row.Text == nil || row.Text.String() == "") {
+				return nil, fmt.Errorf("%s baseline needs a path or text pattern", name)
+			}
+		}
+	}
+	files := make(map[string]string)
+	dirs := make(map[string]bool)
+	for _, path := range r.Files {
+		local, err := filepath.Rel(r.Project, path)
+		if err != nil || !filepath.IsLocal(local) {
+			return nil, fmt.Errorf("%q outside project %q", path, r.Project)
+		}
+		if !strings.HasSuffix(local, ".go") || skipped(local) {
+			continue
+		}
+		files[local] = path
+		dirs["./"+filepath.Dir(local)] = true
+	}
+	if len(dirs) == 0 {
+		return []finding{}, nil
+	}
+	pkgs, err := load(ctx, slices.Sorted(maps.Keys(dirs)), passes, r.Environment)
+	if err != nil {
+		return nil, err
+	}
+	return analyze(pkgs, passes, files, r.Baselines, opts)
+}
+
+func skipped(path string) bool {
+	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		if part == "testdata" || part == "vendor" || strings.HasPrefix(part, ".") || strings.HasPrefix(part, "_") {
+			return true
+		}
+	}
+	return false
+}
+
+func load(ctx context.Context, patterns []string, passes []*analysis.Analyzer, env map[string]string) ([]*packages.Package, error) {
+	mode := packages.LoadSyntax
+	for _, a := range passes {
+		if len(a.FactTypes) != 0 {
+			mode = packages.LoadAllSyntax
+		}
+	}
+	cfg := &packages.Config{Context: ctx, Mode: mode | packages.NeedModule, Tests: true, Env: os.Environ()}
+	for key, value := range env {
+		cfg.Env = append(cfg.Env, key+"="+value)
+	}
+	pkgs, err := packages.Load(cfg, patterns...)
+	if err != nil {
+		return nil, err
+	}
+	if len(pkgs) == 0 {
+		return nil, errors.New("no packages loaded for selected Go files")
+	}
+	for _, pkg := range pkgs {
+		if len(pkg.Errors) != 0 {
+			return nil, pkg.Errors[0]
+		}
+	}
+	return pkgs, nil
+}
+
+func analyze(pkgs []*packages.Package, passes []*analysis.Analyzer, files map[string]string, baselines map[string][]exception, opts *checker.Options) ([]finding, error) {
+	graph, err := checker.Analyze(passes, pkgs, opts)
+	if err != nil {
+		return nil, err
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	found := []finding{}
+	seen := make(map[string]*ast.File)
+	fset := token.NewFileSet()
+	for action := range graph.All() {
+		if action.Err != nil {
+			return nil, fmt.Errorf("%s: %w", action, action.Err)
+		}
+		if !action.IsRoot {
+			continue
+		}
+		name := action.Analyzer.Name
+		for _, d := range action.Diagnostics {
+			pos := action.Package.Fset.PositionFor(d.Pos, false)
+			local, err := filepath.Rel(wd, pos.Filename)
+			if err != nil {
+				return nil, err
+			}
+			path, ok := files[local]
+			if !ok || excepted(baselines[name], filepath.ToSlash(local), d.Message) {
+				continue
+			}
+			if seen[local] == nil {
+				file, err := parser.ParseFile(fset, local, nil, parser.ParseComments|parser.SkipObjectResolution)
+				if err != nil {
+					return nil, err
+				}
+				seen[local] = file
+			}
+			if !suppressed(fset, seen[local], pos.Line, name) {
+				found = append(found, finding{name, path, pos.Line, pos.Column, d.Message})
+			}
+		}
+	}
+	// A package and its in-package test variant may report the same finding.
+	slices.SortFunc(found, func(a, b finding) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
+			cmp.Compare(a.Analyzer, b.Analyzer), cmp.Compare(a.Message, b.Message))
+	})
+	return slices.Compact(found), nil
+}
+
+func excepted(rows []exception, path, message string) bool {
+	for _, row := range rows {
+		if (row.Path == nil || row.Path.MatchString(path)) && (row.Text == nil || row.Text.MatchString(message)) {
+			return true
+		}
+	}
+	return false
+}
+
+func suppressed(fset *token.FileSet, file *ast.File, line int, name string) bool {
+	if ast.IsGenerated(file) {
+		return true
+	}
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			list, ok := strings.CutPrefix(comment.Text, "//nolint:")
+			if !ok || fset.PositionFor(comment.Pos(), false).Line != line {
+				continue
+			}
+			list, _, _ = strings.Cut(list, " ")
+			if slices.Contains(strings.Split(list, ","), name) {
+				return true
+			}
+		}
+	}
+	return false
+}
