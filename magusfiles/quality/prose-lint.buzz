@@ -12,6 +12,7 @@ import "lint/code-comments-follow-proofread-rules" as comments;
 import "lint/markdown-proofread" as markdown;
 import "lint/no-throw" as throwsites;
 import "libs/analyzer/support" as support;
+import "./go-checks" as gochecks;
 
 export fun check(project: str, root: str, args: [str]) > result\Result::<[Finding]> {
     try {
@@ -84,8 +85,10 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         }
         final prose = mut [Path{ value = ".gitattributes", base = base }, Path{ value = ".markdownlintignore", base = base }];
         final code = mut [<Path>];
+        final sources = mut [<str>];
         foreach (name in paths) {
             if ((generated[name] ?? false) or !fs\isFile("{base}/{name}")) { continue; }
+            if (name.endsWith(".go")) { sources.append(name); }
             final file = Path{ value = name, base = base };
             if (name.endsWith(".md")) {
                 prose.append(file);
@@ -104,7 +107,13 @@ export fun check(project: str, root: str, args: [str]) > result\Result::<[Findin
         if (exhaustive.error -> err) { return result\fail::<[Finding]>(err.message); }
         final found = markdown\checkFrom(prose, toolRoot: base);
         if (found.error -> err) { return result\fail::<[Finding]>(err.message); }
-        return result\ok::<[Finding]>(found.value! + judged.value! + exceptions.value! + exhaustive.value!);
+        final native = gochecks\selected(project, root: base, files: sources);
+        if (native.error -> err) { return result\fail::<[Finding]>(err.message); }
+        final issues = mut [<Finding>];
+        foreach (f in native.value!) {
+            issues.append(Finding{ path = f.path, line = f.line, message = f.message, hint = f.fix });
+        }
+        return result\ok::<[Finding]>(found.value! + judged.value! + exceptions.value! + exhaustive.value! + issues);
     } catch (err: any) {
         return result\caught::<[Finding]>(err, doing: "lint {project}");
     }

@@ -369,10 +369,15 @@ export fun stamped(a: analyzer\Analyzer, f: finding\Finding) > finding\Finding {
 
 // run applies each of analyzers to the files of tree its globs match and returns every
 // finding, stamped. An analyzer with a glob matching nothing does not run.
-export fun run(analyzers: [analyzer\Analyzer], tree: Tree) > result\Result::<Ran> {
+export fun run(analyzers: [analyzer\Analyzer], tree: Tree, driver: analyzer\GoDriver? = null, paths: [str] = [<str>]) > result\Result::<Ran> {
     final found = mut [<finding\Finding>];
     final timings = mut [<Timing>];
+    final passes = mut {<str: analyzer\Analyzer>};
     foreach (a in analyzers) {
+        if (a.engine == analyzer\Engine.golang) {
+            passes[a.name] = a;
+            continue;
+        }
         final picked = select(tree.files, globs: a.files);
         if (picked.error != null) {
             return result\Result::<Ran>{ error = picked.error };
@@ -401,7 +406,51 @@ export fun run(analyzers: [analyzer\Analyzer], tree: Tree) > result\Result::<Ran
         timings.append(Timing{ analyzer = a.name, ms = ms });
         log\info("analyzers: done", attrs: {"analyzer": a.name, "ms": ms, "files": sel.matched.len()});
     }
+    if (passes.size() > 0) {
+        if (driver == null) {
+            return result\fail::<Ran>("Go analyzers require a Go driver in the plan");
+        }
+        final started = os\time();
+        final native = runGo(tree, passes: passes, driver: driver!, paths: paths);
+        foreach (f in native) {
+            found.append(f);
+        }
+        timings.append(Timing{ analyzer = "golang", ms = std\toInt(os\time() - started) });
+    }
     return result\ok::<Ran>(Ran{ found = found, timings = timings });
+}
+
+// runGo keeps the package load local to each project. A scoped invocation
+// still reads whole packages, but only asks the driver to judge selected files.
+fun runGo(tree: Tree, passes: {str: analyzer\Analyzer}, driver: analyzer\GoDriver, paths: [str]) > [finding\Finding] {
+    final found = mut [<finding\Finding>];
+    final files = (if (paths.len() == 0) tree.files else paths).filter(fun (i: int, p: str) > bool => p.endsWith(".go"));
+    foreach (project in tree.projects) {
+        final local = files.filter(fun (i: int, p: str) > bool => policy\owner(p, projects: tree.projects) == project);
+        if (local.len() == 0) {
+            continue;
+        }
+        final active = mut {<str: {str: any}>};
+        final baselines = mut {<str: any>};
+        final policies = tree.policies[project] ?? {<str: policy\Policy>};
+        foreach (name, _ in passes) {
+            active[name] = settingsOf(tree, project: project, name: name);
+            if (policies[name] -> p) {
+                if (p.baseline != null) {
+                    baselines[name] = p.baseline;
+                }
+            }
+        }
+        final diagnostics: [finding\Finding] = driver.run(project, files: local, passes: active, baselines: baselines);
+        foreach (f in diagnostics) {
+            if (passes[f.analyzer] -> a) {
+                found.append(stamped(a, f: f));
+            } else {
+                found.append(f);
+            }
+        }
+    }
+    return found;
 }
 
 // judged is one call of a's check, with what it raised named for a.
@@ -625,7 +674,7 @@ export fun check(plan: analyzer\Plan, sel: Selection) > result\Result::<Report> 
         return result\Result::<Report>{ error = tree.error };
     }
     log\info("analyzers: read the policies", attrs: {"projects": tree.value!.policies.size(), "ms": std\toInt(os\time() - reading)});
-    final ran = run(picked.value!, tree: tree.value!);
+    final ran = run(picked.value!, tree: tree.value!, driver: plan.driver, paths: sel.paths);
     if (ran.error != null) {
         return result\Result::<Report>{ error = ran.error };
     }

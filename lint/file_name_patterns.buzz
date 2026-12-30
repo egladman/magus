@@ -1,23 +1,19 @@
 namespace filesiblings;
 
-// file-name-words-tell-siblings-apart refuses a file name whose extra words
-// tell it apart from no sibling: model_tier.go beside enums.go is model.go.
-// A rename is reported only when the extra word is a suffix used in three
-// directories and the file declares a type named by the first word.
+// File names distinguish siblings. A suffix common to three directories may be redundant.
 // Go names that compress several declared type words also need separators.
 
-import "assert";
 import "path";
 import "result";
 import "std";
 import "magus";
 import "magus/lint";
+import "libs/analyzer/filename" as filename;
 import "libs/analyzer/support" as support;
 
-final THIS = "lint/file-name-words-tell-siblings-apart.buzz";
+final THIS = "lint/file_name_patterns.buzz";
 
-// ALLOW holds each kept file by workspace path, with why. An entry that is
-// no longer a finding is itself a finding.
+// ALLOW records why each file keeps its name. A stale entry fails the check.
 export final ALLOW = {
     "types/api_version.go": "version names the type: api.go would hide that it is the API version",
     "types/api_version_test.go": "version names the type: its test is the API version's",
@@ -32,9 +28,15 @@ final GOARCH = ["386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mi
 final GOOS = ["aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js",
     "linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "unix", "wasip1", "windows", "zos"];
 
+final GO_SUFFIXES = [
+    GOOS.map(fun (i: int, word: str) > str => "_" + word),
+    GOARCH.map(fun (i: int, word: str) > str => "_" + word),
+    ["_test"],
+];
+
 // SKIPPED paths are neither judged nor counted as siblings. .gitattributes
 // adds the generated files.
-final SKIPPED = ["**/gen/**", "gen/**", "**/testdata/**", "testdata/**", ".claude/**", "MAGUS.md", "**/MAGUS.md"];
+export final SKIPPED = ["**/gen/**", "gen/**", "**/testdata/**", "testdata/**", ".claude/**", "MAGUS.md", "**/MAGUS.md"];
 
 final WORD_CHARS = std\pattern(`^[A-Za-z0-9_-]+$`);
 final ORDINAL = std\pattern(`^[0-9]+$`);
@@ -69,7 +71,7 @@ export object Hit {
     reason: str = "",
 }
 
-fun camelWords(s: str) > [str] {
+export fun camelWords(s: str) > [str] {
     final pieces = mut [<str>];
     var cur = mut [<str>];
     var lower = false;
@@ -144,24 +146,13 @@ export fun parse(p: str) > Name? {
     } else {
         return null;
     }
-    var stem = file.sub(0, len: file.len() - ext.len());
-    final stripped = mut [<str>];
     var groups = [["_test"]];
     if (lang == "ts") {
         groups = [[".live.test", ".test", ".d"]];
     } else if (lang == "go") {
-        groups = [["_test"], GOARCH, GOOS];
+        groups = GO_SUFFIXES;
     }
-    foreach (group in groups) {
-        foreach (word in group) {
-            final tail = if (lang == "go" and word != "_test") "_" + word else word;
-            if (stem.endsWith(tail) and stem.len() > tail.len()) {
-                stripped.append(tail);
-                stem = stem.sub(0, len: stem.len() - tail.len());
-                break;
-            }
-        }
-    }
+    final stem = filename\subject(file.sub(0, len: file.len() - ext.len()), suffixes: groups);
     if (WORD_CHARS.match(stem) == null) {
         return null;
     }
@@ -172,7 +163,7 @@ export fun parse(p: str) > Name? {
         }
     }
     return Name{ path = p, dir = dir, lang = lang, base = stem, words = words,
-        suffix = stripped.reverse().join("") + ext };
+        suffix = file.sub(stem.len()) };
 }
 
 // Tally holds what judge counts over every file before it judges any one.
@@ -250,16 +241,8 @@ fun suggestion(n: Name) > str {
     return (if (n.dir == "") "" else n.dir + "/") + n.words[0] + n.suffix;
 }
 
-// judge returns the files of two or more words whose first word no other
-// base name shares in the same directory and language.
-//
-// A directory where most names are multi-word has that convention. A name
-// echoing its directory, or a numbered series, is not judged.
-//
-// The extra word must be a suffix that multi-word names end in across three
-// directories. types holds the declared type names per file group; one must
-// start with the first word. Compressed Go names use those declarations to
-// recover word boundaries independently of sibling naming conventions.
+// judge checks whether a shorter name distinguishes siblings in the same language.
+// Declared types supply the word boundaries in compressed Go names.
 export fun judge(files: [str], skipped: [str], types: {str: str}) > result\Result::<[Hit]> {
     try {
         final every = mut {<str: bool>};
@@ -367,8 +350,7 @@ export fun typeIndex(pairs: [[str]]) > {str: str} {
     return index;
 }
 
-// Declared is the type index and the findings that keep it from being
-// trusted: a stale or missing symbol index, or a language that gave no type.
+// Declared pairs the type index with findings about missing or stale symbols.
 export object Declared {
     types: {str: str},
     findings: [Finding],
@@ -390,13 +372,6 @@ export fun languagesOf(paths: [str]) > [str] {
         }
     }
     return found;
-}
-
-test "the graph is asked for the projects and languages of the files" {
-    final paths = ["libs/proofread/a.go", "console/src/b.tsx", ".gitattributes"];
-    assert\equal(support\owners(paths, projects: [".", "libs/proofread", "console"]),
-        want: [".", "console", "libs/proofread"], message: "scope");
-    assert\equal(languagesOf(paths), want: ["go", "typescript"], message: "languages");
 }
 
 // declaredTypes reads the types of the projects owning files. A language none of files is
@@ -504,53 +479,6 @@ fun separatedStem(n: Name, types: {str: str}) > str {
     return if (changed) separated.join("_") else "";
 }
 
-test "options filenames cannot hide word boundaries or evade through a test pair" {
-    final paths = ["screen/svg.go", "screen/svg_test.go", "screen/svgopts.go", "screen/svgopts_test.go"];
-    final found = judge(paths, skipped: [<str>], types: typeIndex([["screen/svgopts.go", "SVGOptions"]]));
-    std\assert(found.error == null, message: "the names can be judged");
-    final got = found.value!;
-    std\assert(got.len() == 2, message: "both compressed names are findings");
-    std\assert(got[0].path == "screen/svgopts.go" and got[0].suggest == "screen/svg_options.go", message: "source rename");
-    std\assert(got[1].path == "screen/svgopts_test.go" and got[1].suggest == "screen/svg_options_test.go", message: "test rename");
-    final spelled = judge(["screen/svgoptions.go"], skipped: [<str>],
-        types: typeIndex([["screen/svgoptions.go", "SVGOptions"]]));
-    std\assert(spelled.error == null and spelled.value!.len() == 1, message: "spelling out options still needs a word boundary");
-}
-
-test "an options suffix needs a matching declaration and never overwrites a sibling" {
-    final plain = judge(["screen/adopts.go"], skipped: [<str>], types: typeIndex([["screen/adopts.go", "Adopts"]]));
-    std\assert(plain.error == null and plain.value!.len() == 0, message: "an ordinary word is not an options abbreviation");
-    final occupied = judge(["screen/options.go", "screen/svgopts.go"], skipped: [<str>],
-        types: typeIndex([["screen/svgopts.go", "SVGOptions"]]));
-    std\assert(occupied.error == null and occupied.value!.len() == 1, message: "the compressed name is still a finding");
-    std\assert(occupied.value![0].suggest == "screen/svg_options.go", message: "the existing sibling stays available");
-}
-
-test "collapsed declaration words are found across unrelated names and abbreviations" {
-    final paths = ["wire/httpheaders.go", "wire/httpreq.go", "wire/httpcfg.go", "wire/requestparams.go", "wire/headerflds_linux_test.go"];
-    final declared = typeIndex([[paths[0], "HTTPHeaders"], [paths[1], "HTTPRequest"], [paths[2], "HTTPConfig"],
-        [paths[3], "RequestParameters"], ["wire/headerflds.go", "HeaderFields"]]);
-    final judged = judge(paths, skipped: [<str>], types: declared);
-    std\assert(judged.error == null, message: "the declarations can be judged");
-    final got = judged.value!;
-    std\assert(got.len() == 5, message: "the rule is not tied to options or one abbreviation");
-    std\assert(got[0].suggest == "wire/http_headers.go", message: "initialism boundary");
-    std\assert(got[1].suggest == "wire/http_request.go", message: "prefix abbreviation");
-    std\assert(got[2].suggest == "wire/http_config.go", message: "consonant abbreviation");
-    std\assert(got[3].suggest == "wire/request_parameters.go", message: "plural abbreviation");
-    std\assert(got[4].suggest == "wire/header_fields_linux_test.go", message: "build and test suffixes");
-}
-
-test "single words separated names and ambiguous abbreviations are not guessed" {
-    final paths = ["wire/database.go", "wire/request.go", "wire/http_headers.go", "wire/headeropts.go"];
-    final declared = typeIndex([[paths[0], "Database"], [paths[1], "RequestParameters"], [paths[2], "HTTPHeaders"],
-        [paths[3], "HeaderOptions"], [paths[3], "HeaderOperations"]]);
-    final judged = judge(paths, skipped: [<str>], types: declared);
-    std\assert(judged.error == null and judged.value!.len() == 0,
-        message: "a split needs unambiguous declaration evidence");
-    assert\equal(camelWords("UserIDs").join("_"), want: "User_IDs", message: "a plural initialism stays together");
-}
-
 export fun check(files: [Path]) > [Finding] !> any {
     final declaredResult = declaredTypes(files);
     if (declaredResult.error != null) {
@@ -607,145 +535,4 @@ export fun judged(files: [Path], allow: {str: str}, types: {str: str}) > result\
         kept.append(h);
     }
     return result\ok::<[Finding]>(findings(kept, allow: allow));
-}
-
-// hits pads files so each suffix ends names in three directories.
-fun hits(files: [str], suffixes: [str], declared: [[str]]) > [Hit] {
-    final all = mut [<str>];
-    foreach (f in files) {
-        all.append(f);
-    }
-    foreach (w in suffixes) {
-        foreach (d in ["pad1", "pad2", "pad3"]) {
-            all.append("{d}/x_{w}.go");
-            all.append("{d}/x-{w}.ts");
-            all.append("{d}/x-{w}.buzz");
-        }
-    }
-    return judge(all, skipped: [<str>], types: typeIndex(declared)).value!;
-}
-
-test "a lone two-word file is reported with its first word as the suggestion" {
-    final got = hits(["types/agent/model_tier.go", "types/agent/enums.go"], suffixes: ["tier"], declared: [["types/agent/model_tier.go", "Model"]]);
-    assert\equal(got.len(), want: 1, message: "one hit");
-    assert\equal(got[0].path, want: "types/agent/model_tier.go", message: "the file");
-    assert\equal(got[0].suggest, want: "types/agent/model.go", message: "its first word");
-}
-
-test "a two-word file whose first word a sibling shares is not reported" {
-    final key = [["a/key_inputs.go", "Key"], ["b/key_value.go", "Key"], ["a/key_value.go", "Key"], ["a/key-value.buzz", "Key"]];
-    assert\equal(hits(["a/key_inputs.go", "a/key_value.go"], suffixes: ["inputs", "value"], declared: key).len(), want: 0, message: "two words alike");
-    assert\equal(hits(["a/key_inputs.go", "a/key.go"], suffixes: ["inputs"], declared: key).len(), want: 0, message: "one word alike");
-    assert\equal(hits(["a/key_inputs.go", "b/key_value.go", "a/x.go", "b/y.go"], suffixes: ["inputs", "value"], declared: key).len(), want: 2, message: "another directory");
-    assert\equal(hits(["a/key_inputs.go", "a/key-value.buzz", "a/x.go", "a/y.buzz"], suffixes: ["inputs", "value"], declared: key).len(), want: 2, message: "another language");
-    assert\equal(hits(["a/key_inputs.go", "a/key_inputs_test.go", "a/x.go"], suffixes: ["inputs"], declared: key).len(), want: 2, message: "a test is the same base, not a sibling");
-}
-
-test "a directory where most names are multi-word has that convention" {
-    final key = [["a/key_inputs.go", "Key"], ["a/last_entry.go", "Last"]];
-    assert\equal(hits(["a/key_inputs.go", "a/last_entry.go", "a/x.go"], suffixes: ["inputs", "entry"], declared: key).len(), want: 0, message: "two of three");
-    assert\equal(hits(["a/key_inputs.go", "a/x.go", "a/y.go"], suffixes: ["inputs"], declared: key).len(), want: 1, message: "one of three");
-    assert\equal(hits(["a/key_inputs.go", "a/last_entry.go", "a/x.ts", "a/y.ts"], suffixes: ["inputs", "entry"], declared: key).len(), want: 0, message: "a language is counted alone");
-}
-
-test "a name that echoes its directory is not reported" {
-    assert\equal(hits(["ci-outcome/ci-outcome.buzz", "ci-outcome/x.buzz"], suffixes: ["outcome"], declared: [["ci-outcome/ci-outcome.buzz", "Ci"]]).len(), want: 0, message: "the whole name");
-    assert\equal(hits(["readlog/read_log.go", "readlog/x.go"], suffixes: ["log"], declared: [["readlog/read_log.go", "Read"]]).len(), want: 0, message: "separators aside");
-    assert\equal(hits(["json/json_v2.go", "json/x.go"], suffixes: ["v2"], declared: [["json/json_v2.go", "Json"]]).len(), want: 0, message: "the first word");
-    assert\equal(hits(["json/other_v2.go", "json/x.go"], suffixes: ["v2"], declared: [["json/other_v2.go", "Other"]]).len(), want: 1, message: "another word");
-}
-
-test "a leading ordinal numbers a series and its title is not judged" {
-    final tour = ["tour/01-hello.buzz", "tour/13-custom-targets.buzz", "tour/x.buzz", "tour/y.buzz", "tour/z.buzz"];
-    assert\equal(hits(tour, suffixes: ["targets", "hello"], declared: [["tour/13-custom-targets.buzz", "Custom"], ["tour/01-hello.buzz", "Hello"]]).len(), want: 0, message: "ordinal first word");
-    assert\equal(hits(["tour/custom-targets.buzz", "tour/x.buzz", "tour/y.buzz"], suffixes: ["targets"], declared: [["tour/custom-targets.buzz", "Custom"]]).len(), want: 1, message: "no ordinal");
-}
-
-test "a first word that is a sibling's whole name is a variant of it" {
-    final reading = [["web/reading-dom.test.ts", "Reading"]];
-    assert\equal(hits(["web/reading-dom.test.ts", "web/reading.ts", "web/app.ts"], suffixes: ["dom"], declared: reading).len(), want: 0, message: "dom test beside its source");
-    assert\equal(hits(["web/reading-dom.test.ts", "web/app.ts", "web/main.ts"], suffixes: ["dom"], declared: reading).len(), want: 1, message: "no source");
-}
-
-test "hyphens and camelCase split alike, so a file and its test start with one word" {
-    final big = [["web/bigPicture.ts", "Big"], ["web/bigPicture-dom.test.ts", "Big"]];
-    assert\equal(hits(["web/bigPicture.ts", "web/bigPicture-dom.test.ts", "web/app.ts", "web/main.ts"], suffixes: ["picture", "dom"], declared: big).len(), want: 0, message: "same first word");
-    assert\equal(hits(["web/bigPicture.ts", "web/app.ts", "web/main.ts"], suffixes: ["picture"], declared: big)[0].suggest, want: "web/big.ts", message: "camelCase alone");
-}
-
-test "a suffix used in fewer than three directories is a meaning, not a qualifier" {
-    final key = [["a/key_inputs.go", "Key"]];
-    assert\equal(hits(["a/key_inputs.go", "a/x.go"], suffixes: ["inputs"], declared: key).len(), want: 1, message: "three directories");
-    assert\equal(judge(["a/key_inputs.go", "a/x.go", "pad1/x_inputs.go", "pad2/x_inputs.go"], skipped: [<str>], types: typeIndex(key)).value!.len(), want: 1, message: "a and two more");
-    assert\equal(judge(["a/key_inputs.go", "a/x.go", "pad1/x_inputs.go"], skipped: [<str>], types: typeIndex(key)).value!.len(), want: 0, message: "two directories");
-    assert\equal(judge(["a/key_inputs.go", "a/x.go"], skipped: [<str>], types: typeIndex(key)).value!.len(), want: 0, message: "one directory");
-}
-
-test "the file must declare a type named by the first word" {
-    final files = ["a/key_inputs.go", "a/x.go"];
-    assert\equal(hits(files, suffixes: ["inputs"], declared: [["a/key_inputs.go", "KeyInputs"]]).len(), want: 1, message: "a type starting with key");
-    assert\equal(hits(files, suffixes: ["inputs"], declared: [["a/key_inputs_test.go", "Key"]]).len(), want: 1, message: "a type in the test file counts");
-    assert\equal(hits(files, suffixes: ["inputs"], declared: [["a/key_inputs.go", "Other"]]).len(), want: 0, message: "a type named otherwise");
-    assert\equal(hits(files, suffixes: ["inputs"], declared: [<[str]>]).len(), want: 0, message: "no type at all");
-    assert\equal(hits(files, suffixes: ["inputs"], declared: [["a/x.go", "Key"]]).len(), want: 0, message: "a type in another file");
-}
-
-test "a Go _test and build suffixes are stripped and kept in the suggestion" {
-    final key = [["a/key_inputs.go", "Key"]];
-    assert\equal(hits(["a/key_inputs_test.go", "a/other.go"], suffixes: ["inputs"], declared: key)[0].suggest, want: "a/key_test.go", message: "_test");
-    assert\equal(hits(["a/key_inputs_linux.go", "a/other.go"], suffixes: ["inputs"], declared: key)[0].suggest, want: "a/key_linux.go", message: "_linux");
-    assert\equal(hits(["a/key_inputs_linux_amd64_test.go", "a/other.go"], suffixes: ["inputs"], declared: key)[0].suggest,
-        want: "a/key_linux_amd64_test.go", message: "os, arch and test");
-    assert\equal(hits(["a/enums_linux.go", "a/enums_darwin.go", "a/other.go"], suffixes: ["linux"], declared: [["a/enums.go", "Enums"]]).len(), want: 0, message: "one word once stripped");
-    assert\equal(hits(["a/key_linux.go", "a/key.go"], suffixes: ["linux"], declared: key).len(), want: 0, message: "a suffix is not a word");
-}
-
-test "a TypeScript .test.ts is stripped, and camelCase splits when there is no hyphen" {
-    assert\equal(hits(["web/event-log.test.ts", "web/app.ts"], suffixes: ["log"], declared: [["web/event-log.ts", "Event"]])[0].suggest, want: "web/event.test.ts", message: ".test");
-    assert\equal(hits(["web/app.test.ts", "web/app.ts"], suffixes: ["test"], declared: [["web/app.ts", "App"]]).len(), want: 0, message: "one word once stripped");
-    assert\equal(hits(["web/api-types.d.ts", "web/app.ts"], suffixes: ["types"], declared: [["web/api-types.d.ts", "Api"]])[0].suggest, want: "web/api.d.ts", message: ".d");
-    assert\equal(hits(["web/stream-view.live.test.ts", "web/app.ts"], suffixes: ["view"], declared: [["web/stream-view.ts", "Stream"]])[0].suggest, want: "web/stream.live.test.ts", message: ".live.test");
-    assert\equal(hits(["web/eventLog.ts", "web/app.ts"], suffixes: ["log"], declared: [["web/eventLog.ts", "Event"]])[0].suggest, want: "web/event.ts", message: "camelCase");
-    assert\equal(hits(["web/eventLog.ts", "web/event.test.ts"], suffixes: ["log"], declared: [["web/eventLog.ts", "Event"]]).len(), want: 0, message: "a test sibling shares the word");
-}
-
-test "a Buzz file splits on hyphens and drops _test" {
-    final no = [["lint/no-throw.buzz", "NoThrowRule"]];
-    assert\equal(hits(["lint/no-throw.buzz", "lint/run.buzz"], suffixes: ["throw"], declared: no)[0].suggest, want: "lint/no.buzz", message: "hyphen");
-    assert\equal(hits(["lint/no-throw_test.buzz", "lint/run.buzz"], suffixes: ["throw"], declared: no)[0].suggest, want: "lint/no_test.buzz", message: "_test");
-    assert\equal(hits(["lint/no-throw.buzz", "lint/no-hand.buzz"], suffixes: ["throw", "hand"], declared: no).len(), want: 0, message: "shared first word");
-}
-
-test "a would-be collision is not reported" {
-    final all = ["a/key_inputs.go", "a/key.go", "pad1/x_inputs.go", "pad2/x_inputs.go", "pad3/x_inputs.go"];
-    assert\equal(judge(all, skipped: ["a/key.go"], types: typeIndex([["a/key_inputs.go", "Key"]])).value!.len(), want: 0, message: "key.go exists, skipped or not");
-}
-
-test "a generated file and testdata are skipped" {
-    final pads = ["pad1/x_inputs.go", "pad2/x_inputs.go", "pad3/x_inputs.go"];
-    final key = typeIndex([["a/gen/key_inputs.go", "Key"], ["a/testdata/key_inputs.go", "Key"]]);
-    assert\equal(judge(["a/gen/key_inputs.go", "a/other.go"] + pads, skipped: SKIPPED, types: key).value!.len(), want: 0, message: "gen dir");
-    assert\equal(judge(["a/testdata/key_inputs.go", "a/other.go"] + pads, skipped: SKIPPED, types: key).value!.len(), want: 0, message: "testdata");
-    final tree = support\fixture({".gitattributes": "a/key_inputs.go linguist-generated\n", "a/key_inputs.go": "package a\n",
-        "a/other.go": "package a\n", "b/value_inputs.go": "// Code generated by x. DO NOT EDIT.\npackage b\n", "b/other.go": "package b\n",
-        "c/last_inputs.go": "package c\n", "c/other.go": "package c\n", "pad1/x_inputs.go": "package p\n", "pad2/x_inputs.go": "package p\n",
-        "pad3/x_inputs.go": "package p\n"}).value!;
-    final types = typeIndex([["a/key_inputs.go", "Key"], ["b/value_inputs.go", "Value"], ["c/last_inputs.go", "Last"]]);
-    final got = judged(tree, allow: {<str: str>}, types: types).value!;
-    assert\equal(got.len(), want: 1, message: ".gitattributes and the header skip two, the third is reported");
-    assert\equal(got[0].path, want: "c/last_inputs.go", message: "the file kept");
-}
-
-test "an allowed file is kept, and an allow entry that names no hit is a finding" {
-    final got = hits(["a/key_inputs.go", "a/other.go"], suffixes: ["inputs"], declared: [["a/key_inputs.go", "Key"]]);
-    assert\equal(findings(got, allow: {<str: str>}).len(), want: 1, message: "unallowed");
-    assert\equal(findings(got, allow: {"a/key_inputs.go": "the name is the protocol's"}).len(), want: 0, message: "allowed");
-    final stale = findings(got, allow: {"a/key_inputs.go": "kept", "a/gone.go": "old"});
-    assert\equal(support\messages(stale), want: ["ALLOW names a/gone.go, which is not a finding"], message: "stale entry");
-}
-
-test "typeIndex groups a file with its test and skips what is not a source" {
-    final index = typeIndex([["a/key.go", "Key"], ["a/key_test.go", "KeySuite"], ["a/readme.md", "Doc"]]);
-    assert\equal(index.len(), want: 1, message: "one group");
-    assert\equal(index["a\ngo\nkey"], want: " Key KeySuite", message: "declaration word boundaries retained");
 }

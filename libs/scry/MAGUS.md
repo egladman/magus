@@ -8,14 +8,14 @@ Depends on: [libs/clikit](../clikit/MAGUS.md), [libs/codec](../codec/MAGUS.md), 
 
 Query: `magus query project=libs/scry`
 
-| Target           | What it does                                                                  |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `generate`       |                                                                               |
-| `format`         |                                                                               |
-| `golangci-lint`  | The tree-wide conventions over this module, through the custom golangci-lint. |
-| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.         |
-| `ci`             | The anchor `magus affected ci` keys off.                                      |
-| `index-generate` |                                                                               |
-| `lint`           |                                                                               |
-| `build`          |                                                                               |
-| `isolated-build` | Build from only the four modules and run each view with an empty home.        |
+| Target           | What it does                                                           |
+| ---------------- | ---------------------------------------------------------------------- |
+| `generate`       |                                                                        |
+| `format`         |                                                                        |
+| `golangci-lint`  |                                                                        |
+| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.  |
+| `ci`             | The anchor `magus affected ci` keys off.                               |
+| `index-generate` |                                                                        |
+| `lint`           |                                                                        |
+| `build`          |                                                                        |
+| `isolated-build` | Build from only the four modules and run each view with an empty home. |

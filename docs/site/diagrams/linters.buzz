@@ -50,7 +50,7 @@ export fun lintersBoundaryDiagram() > result\Result::<diagram\Diagram> {
         final rules = diagram\external("lint rules", sub: "Buzz, one file a rule");
         final ceiling = diagram\external("Ceiling policy", sub: "conformance-ceiling.buzz");
         final conventions = magus\graph().dirs("libs/conventions/**", opts: magus\DirsOptions{ language = "go" });
-        final pairing = [magus\graph().dir("libs/testpairing"), magus\graph().dir("libs/testpairing/plugin")];
+        final pairing = [magus\graph().dir("libs/testpairing")];
         final policy = diagram\external("analyzers.yaml", sub: "one per project", look: diagram\Look.input);
         final d = diagram\of("linters-boundary",
                 title: "magus computes the measures; the analyzers import none of it",

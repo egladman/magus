@@ -14,11 +14,10 @@ Query: `magus query project=libs/proofread`
 | `wordclass-generate` | Trains the word-class tagger's model on UD English EWT, fetched by a pinned digest, and writes the test split its accuracy test reads. |
 | `format`             |                                                                                                                                        |
 | `lint`               |                                                                                                                                        |
-| `golangci-lint`      | The tree-wide conventions over this module, through the custom golangci-lint.                                                          |
+| `golangci-lint`      | Run stock checks on this module.                                                                                                       |
 | `ci`                 | The anchor `magus affected ci` keys off.                                                                                               |
 | `index-generate`     | Renders MAGUS.md, this project's target catalog.                                                                                       |
 | `build`              |                                                                                                                                        |
-| `custom-gcl`         | Links gen/custom-gcl/custom-gcl, the golangci-lint carrying this repo's own linters.                                                   |
 | `proofread-build`    | Links proofread, so the pull request guard and the writing checks never wait on the compiler.                                          |
 | `test`               | Runs the suite; the root merges coverage.out into its coverage badge.                                                                  |
 | `security`           | Fails on a vulnerable symbol this module calls.                                                                                        |

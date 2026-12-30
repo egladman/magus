@@ -370,8 +370,18 @@ var modules = []Module{
 		Doc:  "analyzer is the record every analyzer is declared with, and the plan a workspace's analyzers.buzz hands the runner.",
 		Methods: []Method{
 			{Name: "check", Doc: "check declares an analyzer whose judge is the Buzz function run.", Sig: "magus/analyzer/analyzer\\check(name: str, tier: Tier, fix: str, source: str, files: [str], run: fun (input: Input) > [finding\\Finding] !> any,\n                 reach: Reach) > Analyzer"},
+			{Name: "goPass", Doc: "goPass declares a project-scoped Go analyzer. All passes see the same Go files.", Sig: "magus/analyzer/analyzer\\goPass(name: str, source: str, fix: str) > Analyzer"},
 			{Name: "declined", Doc: "declined records that a workspace does not run a, for reason.", Sig: "magus/analyzer/analyzer\\declined(a: Analyzer, reason: str) > Declined"},
 			{Name: "listed", Doc: "listed is every analyzer plan runs, use before own.", Sig: "magus/analyzer/analyzer\\listed(plan: Plan) > [Analyzer]"},
+		},
+	},
+	{
+		Name: "magus/analyzer/filename",
+		Doc:  "filename checks each language's subject and ordered suffixes in a project.",
+		Methods: []Method{
+			{Name: "subject", Doc: "subject consumes one optional marker per slot from right to left.", Sig: "magus/analyzer/filename\\subject(stem: str, suffixes: [[str]]) > str"},
+			{Name: "check", Doc: "", Sig: "magus/analyzer/filename\\check(input: analyzer\\Input) > [finding\\Finding]"},
+			{Name: "patterns", Doc: "", Sig: "magus/analyzer/filename\\patterns(files: [str] = [\"**/*.go\", \"**/*.buzz\", \"**/*.ts\", \"**/*.tsx\"]) > analyzer\\Analyzer"},
 		},
 	},
 	{
@@ -414,6 +424,13 @@ var modules = []Module{
 			{Name: "inspect", Doc: "inspect reads the package clause dir's Go files declare, or null when it holds none.", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\inspect(dir: str) > result\\Result::<GeneratedPackage?>"},
 			{Name: "packageClause", Doc: "packageClause is the name a Go file's package clause declares, without a _test suffix.", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\packageClause(src: str) > str"},
 			{Name: "judge", Doc: "judge reports each package whose clause is shared by convention, and a mockery double", Sig: "magus/analyzer/generated-go-packages-name-their-owner\\judge(pkgs: [GeneratedPackage]) > [Finding]"},
+		},
+	},
+	{
+		Name: "magus/analyzer/golang",
+		Doc:  "golang runs a project's Go passes together so they share one typed package graph.",
+		Methods: []Method{
+			{Name: "run", Doc: "run sends one project's settings and files to the command supplied by the workspace.", Sig: "magus/analyzer/golang\\run(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any},\n               command: [str], environment: {str: str} = {<str: str>}) > [finding\\Finding]"},
 		},
 	},
 	{
@@ -489,7 +506,7 @@ var modules = []Module{
 			{Name: "select", Doc: "select matches files against globs in one pass. Only a matched file can hit a glob,", Sig: "magus/analyzer/runner\\select(files: [str], globs: [str]) > result\\Result::<Selected>"},
 			{Name: "inputs", Doc: "inputs are the calls a's check gets over matched: one for the workspace, or one per", Sig: "magus/analyzer/runner\\inputs(a: analyzer\\Analyzer, matched: [str], tree: Tree) > [analyzer\\Input]"},
 			{Name: "stamped", Doc: "stamped is what the runner reports for f, which a reported: f with a's name and,", Sig: "magus/analyzer/runner\\stamped(a: analyzer\\Analyzer, f: finding\\Finding) > finding\\Finding"},
-			{Name: "run", Doc: "run applies each of analyzers to the files of tree its globs match and returns every", Sig: "magus/analyzer/runner\\run(analyzers: [analyzer\\Analyzer], tree: Tree) > result\\Result::<Ran>"},
+			{Name: "run", Doc: "run applies each of analyzers to the files of tree its globs match and returns every", Sig: "magus/analyzer/runner\\run(analyzers: [analyzer\\Analyzer], tree: Tree, driver: analyzer\\GoDriver? = null, paths: [str] = [<str>]) > result\\Result::<Ran>"},
 			{Name: "planned", Doc: "planned is each finding about plan itself: an analyzer listed twice, one both used", Sig: "magus/analyzer/runner\\planned(plan: analyzer\\Plan) > [finding\\Finding]"},
 			{Name: "parse", Doc: "parse reads --only, --firings, --session, --timings and the paths. It refuses any", Sig: "magus/analyzer/runner\\parse(args: [str], names: [str]) > result\\Result::<Selection>"},
 			{Name: "pick", Doc: "pick returns the analyzers sel runs: the one it names, or all, less those whose globs", Sig: "magus/analyzer/runner\\pick(all: [analyzer\\Analyzer], sel: Selection) > result\\Result::<[analyzer\\Analyzer]>"},

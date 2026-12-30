@@ -1,0 +1,118 @@
+namespace gochecks;
+
+import "fs";
+import "magus";
+import "result";
+import "./run-golangci" as golangci;
+import "libs/analyzer/analyzer" as analyzer;
+import "libs/analyzer/finding" as finding;
+import "libs/analyzer/golang" as golang;
+import "libs/analyzer/policy" as policy;
+import "libs/analyzer/runner" as runner;
+
+final LIBRARY_PASSES = ["filenames", "hostagnostic", "internalalias", "namewords", "stutter",
+    "testpairing", "testpair", "clikitmain", "closedswitch", "errmsg"];
+final ROOT_PASSES = ["hostvocab", "ruletext", "diagmsg", "secretfields", "stderrprint", "asciistrings",
+    "accessorclone", "blankerror", "inlineliteral", "passthrough", "jsonlstate", "benchbeside",
+    "nameoutput", "testisolation", "providerio", "fieldwise", "globalrestore", "testloops", "stringjoin"];
+
+// The native analyzers with typed policies read their own baseline shapes.
+final MESSAGE_BASELINES = ["testpairing", "filenames", "stutter", "internalalias", "errmsg"];
+
+export fun invoke(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding] {
+    return golang\run(project, files: files, passes: passes, baselines: baselines,
+        command: ["go", "-C", "libs/analyzer/golang", "run", "./cmd"], environment: environment);
+}
+
+export fun driver(run: fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]) > analyzer\GoDriver {
+    return analyzer\GoDriver{ run = fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}) > [finding\Finding] {
+        final active = mut {<str: {str: any}>};
+        final exceptions = mut {<str: any>};
+        foreach (name, settings in passes) {
+            if (project != "." and LIBRARY_PASSES.indexOf(name) == null) {
+                continue;
+            }
+            if (project == "libs/gopherbuzz" and name == "errmsg") {
+                continue;
+            }
+            active[name] = settings;
+            if (MESSAGE_BASELINES.indexOf(name) != null and baselines[name] != null) {
+                exceptions[name] = baselines[name]!;
+            }
+        }
+        final env = mut {<str: str>};
+        if (project == "." or project == "libs/train" or project == "libs/embed") {
+            env["GOEXPERIMENT"] = "jsonv2";
+        }
+        if (project == "libs/train") {
+            env["CGO_ENABLED"] = "1";
+        }
+        final wasm = "libs/gopherbuzz/wasm/";
+        final offset = if (project == ".") 0 else project.len() + 1;
+        // Scoped requests can omit every go.mod. Check each ancestor once.
+        final sources = mut [<str>];
+        final modules = mut {<str: bool>};
+        try {
+            final root = magus\describe.project().workspace;
+            foreach (file in files) {
+                if (project != "." and !file.startsWith(project + "/")) { continue; }
+                final rel = file.sub(offset, len: file.len() - offset);
+                if (!golangci\packageFile(rel)) { continue; }
+                var dir = if (project == ".") root else root + "/" + project;
+                var nested = false;
+                final parts = rel.split("/");
+                foreach (part in parts.sub(0, len: parts.len() - 1)) {
+                    dir = dir + "/" + part;
+                    if (modules[dir] == null) { modules[dir] = fs\isFile(dir + "/go.mod"); }
+                    if (modules[dir]!) {
+                        nested = true;
+                        break;
+                    }
+                }
+                if (!nested) { sources.append(file); }
+            }
+        } catch (err: any) {
+            return [finding\Finding{ analyzer = "golang", path = project,
+                message = result\caught::<[str]>(err, doing: "discover Go modules").error!.message,
+                fix = "Check that the Go module files are readable." }];
+        }
+        final host = sources.filter(fun (i: int, p: str) > bool => !p.startsWith(wasm));
+        final result = if (host.len() == 0) [<finding\Finding>] else run(project, files: host, passes: active, baselines: exceptions, environment: env);
+        if (host.len() == sources.len()) {
+            return result;
+        }
+        final guest = sources.filter(fun (i: int, p: str) > bool => p.startsWith(wasm));
+        return result + run(project, files: guest, passes: active, baselines: exceptions,
+            environment: {"GOOS": "wasip1", "GOARCH": "wasm"});
+    } };
+}
+
+
+export fun checks() > [analyzer\Analyzer] {
+    final checks = mut [<analyzer\Analyzer>];
+    foreach (name in LIBRARY_PASSES + ROOT_PASSES) {
+        checks.append(analyzer\goPass(name, source: "magusfiles/quality/go-checks.buzz", fix: "Resolve the {name} diagnostic in the reported Go source."));
+    }
+    return checks;
+}
+
+export object Issue {
+    path: str,
+    line: int,
+    message: str,
+    fix: str,
+}
+
+// A project lint has already selected its own paths. Only its policy applies.
+export fun selected(project: str, root: str, files: [str]) > result\Result::<[Issue]> {
+    if (files.len() == 0) { return result\ok::<[Issue]>([<Issue>]); }
+    final local = policy\read(project, root: root);
+    if (local.error -> e) { return result\Result::<[Issue]>{ error = e }; }
+    final policies = mut {<str: {str: policy\Policy}>};
+    policies[project] = local.value!;
+    final tree = runner\Tree{ projects = [project], files = files, policies = policies };
+    final judged = runner\run(checks(), tree: tree, driver: driver(invoke));
+    if (judged.error -> e) { return result\Result::<[Issue]>{ error = e }; }
+    return result\ok::<[Issue]>(judged.value!.found.map(fun (i: int, f: finding\Finding) > Issue
+        => Issue{ path = f.path, line = f.line, message = "{f.analyzer}: {f.message}", fix = f.fix }));
+}

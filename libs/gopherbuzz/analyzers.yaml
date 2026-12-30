@@ -2,6 +2,16 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+filenames:
+  settings:
+    families: true
+    base: origin/main
+
+stutter:
+  baseline:
+    - path: ^token/token\.go$
+      text: ^token\.Tokenize stutters
+
 exhaustive-switch:
   # Functions that may still hold a switch over a closed set that misses a member or keeps a default
   # arm. A count may only shrink; a function holding fewer switches than its row fails.

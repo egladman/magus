@@ -1,0 +1,155 @@
+namespace filename;
+
+// filename checks each language's subject and ordered suffixes in a project.
+
+import "std";
+import "result";
+import "analyzer" as analyzer;
+import "finding" as finding;
+import "policy" as policy;
+
+export final NAME = "filename-patterns";
+
+// subject consumes one optional marker per slot from right to left.
+// Each marker includes its separator so "contest" keeps "test".
+export fun subject(stem: str, suffixes: [[str]]) > str {
+    var left = stem;
+    for (var i = suffixes.len() - 1; i >= 0; i = i - 1) {
+        foreach (marker in suffixes[i]) {
+            if (left.endsWith(marker)) {
+                left = left.sub(0, len: left.len() - marker.len());
+                break;
+            }
+        }
+    }
+    return left;
+}
+
+object Pattern {
+    text: str,
+    matcher: pat,
+    suffixes: [[str]],
+    order: [str],
+}
+
+fun compile(raw: any) > result\Result::<Pattern> {
+    if (!(raw is {str: any})) {
+        return result\fail::<Pattern>("expected subject and optional suffixes");
+    }
+    final fields: {str: any} = raw;
+    foreach (key, _ in fields) {
+        if (key != "subject" and key != "suffixes") {
+            return result\fail::<Pattern>("unknown field {key}");
+        }
+    }
+    if (!(fields["subject"] is str) or fields["subject"] == "") {
+        return result\fail::<Pattern>("subject must be a nonempty regular expression");
+    }
+    final text: str = fields["subject"];
+    final slots = fields["suffixes"] ?? [<any>];
+    if (!(slots is [any])) {
+        return result\fail::<Pattern>("suffixes must be a list in filename order");
+    }
+    final suffixes = mut [<[str]>];
+    final order = mut [<str>];
+    final seen = mut [<str>];
+    final list: [any] = slots;
+    foreach (slot in list) {
+        if (!(slot is {str: any})) {
+            return result\fail::<Pattern>("each suffix slot needs one name and a list of markers");
+        }
+        final row: {str: any} = slot;
+        if (row.len() != 1) {
+            return result\fail::<Pattern>("each slot needs exactly one name");
+        }
+        foreach (name, values in row) {
+            if (name == "" or order.indexOf(name) != null or !(values is [any])) {
+                return result\fail::<Pattern>("each slot needs a unique name and at least one marker");
+            }
+            order.append(name);
+            final markers = mut [<str>];
+            final choices: [any] = values;
+            if (choices.len() == 0) {
+                return result\fail::<Pattern>("{name} has no markers");
+            }
+            foreach (value in choices) {
+                if (!(value is str) or value == "") {
+                    return result\fail::<Pattern>("{name} needs nonempty string markers");
+                }
+                final marker: str = value;
+                foreach (prior in seen) {
+                    if (prior.endsWith(marker) or marker.endsWith(prior)) {
+                        return result\fail::<Pattern>("ambiguous suffixes {prior} and {marker}");
+                    }
+                }
+                seen.append(marker);
+                markers.append(marker);
+            }
+            suffixes.append(markers);
+        }
+    }
+    try {
+        return result\ok::<Pattern>(Pattern{ text = text, matcher = std\pattern("^(" + text + ")$"),
+            suffixes = suffixes, order = order });
+    } catch (err: any) {
+        return result\caught::<Pattern>(err, doing: "compile subject");
+    }
+}
+
+fun problem(stem: str, rule: Pattern) > str {
+    final base = subject(stem, suffixes: rule.suffixes);
+    if (base == "") {
+        return "the filename needs a subject before its suffixes";
+    }
+    if (subject(base, suffixes: rule.suffixes) != base) {
+        return "a filename suffix repeats or is out of order. Expected " + rule.order.join(" then ");
+    }
+    if (rule.matcher.match(base) == null) {
+        return "the filename subject '{base}' must match " + rule.text;
+    }
+    return "";
+}
+
+final LANGUAGES = {"ts": "typescript", "tsx": "typescript", "go": "go", "buzz": "buzz"};
+
+export fun check(input: analyzer\Input) > [finding\Finding] {
+    final rules = mut {<str: Pattern>};
+    final found = mut [<finding\Finding>];
+    foreach (lang, raw in input.settings) {
+        if (LANGUAGES.values().indexOf(lang) == null) {
+            found.append(finding\Finding{ path = policy\file(input.project), message = "{NAME}: unsupported language {lang}" });
+            continue;
+        }
+        final compiled = compile(raw);
+        if (compiled.error -> e) {
+            found.append(finding\Finding{ path = policy\file(input.project), message = "{NAME}.settings.{lang}: {e.message}" });
+            continue;
+        }
+        rules[lang] = compiled.value!;
+    }
+    if (rules.len() == 0) {
+        return found;
+    }
+    foreach (file in input.files) {
+        final parts = file.split("/");
+        final name = parts[parts.len() - 1];
+        final dots = name.split(".");
+        final ext = dots[dots.len() - 1];
+        final rule = rules[LANGUAGES[ext] ?? ""];
+        if (rule == null or dots.len() == 1) {
+            continue;
+        }
+        final why = problem(name.sub(0, len: name.len() - ext.len() - 1), rule: rule!);
+        if (why != "") {
+            found.append(finding\Finding{ path = file, message = why });
+        }
+    }
+    return found;
+}
+
+export fun patterns(files: [str] = ["**/*.go", "**/*.buzz", "**/*.ts", "**/*.tsx"]) > analyzer\Analyzer {
+    return analyzer\check(NAME, tier: analyzer\Tier.mechanical,
+        fix: "Use the subject and suffix order in this project's analyzers.yaml.",
+        source: "libs/analyzer/filename.buzz", files: files,
+        run: check, reach: analyzer\Reach.project);
+}

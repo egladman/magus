@@ -2,6 +2,11 @@
 # this project's files only, and paths are relative to this directory; the
 # root analyzers.yaml describes the shape.
 
+# The switches inspect token kinds from the sibling gopherbuzz module.
+closedswitch:
+  settings:
+    module: github.com/egladman/magus
+
 exhaustive-switch:
   # Functions that may still hold a switch over a closed set that misses a member or keeps a default
   # arm. A count may only shrink; a function holding fewer switches than its row fails.

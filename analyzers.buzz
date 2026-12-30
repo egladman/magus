@@ -11,6 +11,7 @@ import "magus/lint";
 import "libs/analyzer/analyzer" as analyzer;
 import "libs/analyzer/adapter" as adapter;
 import "libs/analyzer/runner" as runner;
+import "magusfiles/quality/go-checks" as gochecks;
 import "libs/analyzer/stubs-never-reach-main" as stubs;
 import "lint/run" as lintrun;
 import "libs/analyzer/support" as support;
@@ -27,7 +28,8 @@ import "lint/new-names-follow-the-workspace-convention" as namingconformance;
 import "lint/decisions-meet-their-evidence" as decisionsevidence;
 import "lint/diagnostic-codes-have-docs-pages" as codepages;
 import "lint/diagram-imports-are-named" as diagramimports;
-import "lint/file-name-words-tell-siblings-apart" as filesiblings;
+import "libs/analyzer/filename" as filename;
+import "lint/file_name_patterns" as filesiblings;
 import "lint/diagram-modules-type-check-strictly" as diagramcheck;
 import "lint/generate-drift-throw-names-the-engine-drift-code" as generatedrift;
 import "lint/generators-declare-what-they-read" as generatorsread;
@@ -115,6 +117,7 @@ fun rule(name: str, tier: analyzer\Tier, reads: [str], check: fun (files: [Path]
 fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
     return [
         lockfiles\lockfiles(),
+        filename\patterns(),
         rule("trusted-jobs-restore-no-actions-cache", tier: MECHANICAL, reads: trustedcache\reads(), check: trustedcache\check),
         rule("cd-runs-agree-across-workflows", tier: MECHANICAL, reads: cdruns\reads(), check: cdruns\check),
         rule("setup-magus-mints-the-queue-app-token-only-as-an-output", tier: MECHANICAL, reads: queuetoken\reads(), check: queuetoken\check),
@@ -210,7 +213,7 @@ final STATISTICS_REASON = "a workspace statistic; judged on the project's whole 
 // plan is every analyzer this repository runs: the library's, the rules, then the
 // footprint over their reads. A narrowed run declines STATISTICS.
 fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false) > analyzer\Plan {
-    final own = rules(w);
+    final own = rules(w) + gochecks\checks();
     final use = [stubs\stubs(spells)];
     final globs = mut [<str>];
     foreach (a in use + own) {
@@ -227,7 +230,8 @@ fun plan(spells: [magus\Spell], w: analyzer\Walk, narrowed: bool = false) > anal
             kept.append(a);
         }
     }
-    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = w };
+    return analyzer\Plan{ use = use, decline = declines, own = kept, walk = w,
+        driver = gochecks\driver(gochecks\invoke) };
 }
 
 fun main(args: [str]) > void !> any {
