@@ -76,10 +76,10 @@ test "the trail keeps denied lines and folds repeats of one rule and say" {
 }
 
 test "a policy file yields each deny outside its tests, by literal or final" {
-    final got = retro\policyDenials("hack/policy/demo.buzz", text: POLICY);
+    final got = retro\policyDenials("rules/demo.buzz", text: POLICY);
     assert\equal(got.denials.len(), want: 2, message: "two literal denials");
     final gate = got.denials[0];
-    assert\equal(gate.site, want: "hack/policy/demo.buzz:4", message: "site");
+    assert\equal(gate.site, want: "rules/demo.buzz:4", message: "site");
     assert\equal(gate.rule, want: "policy/demo", message: "unnamed rule takes the file");
     assert\equal(gate.say, want: "a worker does not run the gate; finish narrow", message: "say from the final");
     assert\equal(gate.why, want: "the gate is the integrator's. Run `magus affected ci` from there.", message: "why");
@@ -87,15 +87,7 @@ test "a policy file yields each deny outside its tests, by literal or final" {
     assert\equal(bump.rule, want: "bump-once", message: "opts rule");
     assert\equal(bump.say, want: "this branch bumped \{name} twice", message: "interpolation kept");
     assert\equal(bump.why, want: "a branch bumps a version once", message: "concatenated why");
-    assert\equal(got.missing, want: ["hack/policy/demo.buzz:10: the text, built at run time by \{helper(x)}"], message: "computed");
-}
-
-test "catalog rows map rule names through their constants" {
-    final files = {
-        "internal/guard/shell.go": "const (\n\tdenyRuleStageAll denyRuleName = \"stage-all\"\n)",
-        "internal/guard/catalog.go": "var ruleDocStageAll = types.RuleDoc\{\n\tName:    string(denyRuleStageAll),\n}",
-    };
-    assert\equal(retro\catalogSites(files), want: {"stage-all": "internal/guard/catalog.go:2"}, message: "row site");
+    assert\equal(got.missing, want: ["rules/demo.buzz:10: the text, built at run time by \{helper(x)}"], message: "computed");
 }
 
 test "faults flag each mechanical kind" {

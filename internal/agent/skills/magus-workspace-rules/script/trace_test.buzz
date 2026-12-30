@@ -1,3 +1,5 @@
+import "fs";
+import "magus";
 import "assert";
 import "./trace" as retro;
 
@@ -71,7 +73,7 @@ test "every trail line cites its record and the command that reopens it" {
         assert\equal(s.cite != "" and s.reopen != "", want: true, message: s.what);
     }
     assert\equal(t.steps[7].cite, want: "events.jsonl:5 reqdeny", message: "deny cite");
-    assert\equal(t.steps[7].reopen, want: "./magus query output reqdeny; ./magus query output grdfixture", message: "deny reopen");
+    assert\equal(t.steps[7].reopen, want: "magus query output reqdeny; magus query output grdfixture", message: "deny reopen");
 }
 
 test "the links no record holds are listed as not recorded" {
@@ -131,4 +133,33 @@ test "a write is placed against the job's checkout and write paths" {
 test "a checkout with no trail fails" {
     final got = retro\loadTrail("hack/retro/testdata/missing.jsonl", blobs: BLOBS, start: 0, end: 1);
     assert\equal(got.error != null, want: true, message: "failed");
+}
+
+test "a null trail record identifies the bad line" {
+    final read = retro\parseRecord("null", line: 17, blobs: BLOBS);
+    assert\isTrue(read.error!.message.indexOf("line 17") != null, message: "bad row");
+}
+
+test "an event with missing optional fields keeps its actual request and timestamp" {
+    final read = retro\parseRecord("\{\"ts\":1700000000000,\"kind\":\"agent_command\",\"action\":\"shell.command\",\"preview\":\"guard: deny\",\"request_ref\":\"reqdeny\"}", line: 2, blobs: BLOBS);
+    final event = read.value!;
+    assert\equal(event.at, want: 1700000000000, message: "recorded timestamp");
+    assert\equal(event.request, want: "reqdeny", message: "request");
+    assert\equal(event.agent, want: "", message: "no agent");
+    assert\isTrue(event.command != "" and event.command != "null", message: "command text");
+}
+
+test "the trace command prints a timeline with its event, citation and reopen command" {
+    final dir = fs\tempDir("trace-control");
+    final trail = fs\join(dir, name: ".magus/activity");
+    final blobs = fs\join(trail, name: "blobs");
+    fs\mkdirAll(blobs);
+    fs\writeFile(fs\join(trail, name: "events.jsonl"), content: "\{\"ts\":1700000000000,\"kind\":\"agent_command\",\"agent\":\"tester\",\"action\":\"file.write\",\"request_ref\":\"write1\",\"preview\":\"guard: deny\"}\n");
+    fs\writeFile(fs\join(blobs, name: "write1"), content: "\{\"path\":\"notes.txt\"}");
+    final run = magus\cmd("buzz", args: ["internal/agent/skills/magus-workspace-rules/script/trace.buzz", "--", "--path", "notes.txt", "--at", "2023-11-14T22:14:00Z", "--trail", dir],
+        opts: magus\CommandOptions{ quiet = true, allowFailure = true });
+    fs\removeAll(dir);
+    assert\equal(run.code, want: 0, message: run.stderr);
+    assert\isTrue(run.stdout.indexOf("tester writes notes.txt") != null, message: run.stdout);
+    assert\isTrue(run.stdout.indexOf("[events.jsonl:1 write1]  magus query output write1") != null, message: "citation and reopen");
 }

@@ -14,8 +14,8 @@ import "result";
 import "std";
 import "time";
 import "vcs";
-import "./denials" as denials;
-import "./trace" as trace;
+import "../../internal/agent/skills/magus-workspace-rules/script/denials" as denials;
+import "../../internal/agent/skills/magus-workspace-rules/script/trace" as trace;
 
 final USAGE = "usage: magus buzz hack/retro/rule-precision.buzz -- [--trail <checkout>]... [--firings <file>] [--labels <file>] [--findings <file>] [--author <name>] [--since <duration>] [-o jsonl]";
 final HELP = "cost: reads the firings file, the guard trail of each --trail checkout, the labels and findings files and one git show per recorded commit; writes nothing\n{USAGE}\n"

@@ -1,6 +1,6 @@
 namespace trace;
 
-// Cost: reads the guard trail, the job store and one git show; writes nothing.
+// Cost: reads the guard trail, the job store and up to 100 recent commits; writes nothing.
 
 import "encoding/json";
 import "flags";
@@ -12,8 +12,8 @@ import "std";
 import "time";
 import "vcs";
 
-final USAGE = "usage: magus buzz hack/retro/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
-final HELP = "cost: reads the guard trail of each --trail checkout, the job store and, for --commit, one git show; writes nothing\n{USAGE}\n"
+final USAGE = "usage: magus buzz .agents/skills/magus-workspace-rules/script/trace.buzz -- (--job <id> | --commit <rev> | --record <ref> | --path <file> --at <RFC3339>) [--trail <checkout>]... [--since <duration>]";
+final HELP = "cost: reads the guard trail of each --trail checkout, the job store and, for --commit, up to 100 recent commits; writes nothing\n{USAGE}\n"
     + "--trail defaults to this checkout; repeat it to read several. --since is how far back from the event the trail is read (default 24h).";
 
 final RFC3339 = "2006-01-02T15:04:05Z07:00";
@@ -71,8 +71,8 @@ export object Seed {
     at: int,
 }
 
-// Step is one timeline line; at is unix milliseconds.
-export object Step {
+// TimelineEntry is one timeline line; at is unix milliseconds.
+export object TimelineEntry {
     at: int,
     what: str,
     cite: str,
@@ -83,7 +83,7 @@ export object Trace {
     anchor: int,
     agents: [str],
     jobs: [str],
-    steps: [Step],
+    steps: [TimelineEntry],
     missing: [str],
     chain: [str],
 }
@@ -100,6 +100,9 @@ fun field(doc: any, key: str) > str {
 export fun parseRecord(text: str, line: int, blobs: str) > result\Result::<Record> {
     try {
         final doc = json\parse(text);
+        if (doc == null) {
+            return result\fail::<Record>("trace: null trail record at line {line}");
+        }
         final r = mut Record{
             line = line, at = std\toInt(doc["ts"] ?? 0), kind = field(doc, key: "kind"), action = field(doc, key: "action"),
             agent = field(doc, key: "agent"), lease = field(doc, key: "lease"), leaseFrom = field(doc, key: "lease_from"),
@@ -137,20 +140,22 @@ export fun loadTrail(events: str, blobs: str, start: int, end: int) > result\Res
         var line = 0;
         foreach (text in fs\readFile(events).split("\n")) {
             line = line + 1;
-            if (!text.startsWith("\{\"ts\":")) {
+            if (text.trim() == "") {
                 continue;
             }
             // Read the time off the prefix; out-of-window lines stay undecoded.
             final comma = text.indexOf(",") ?? 0;
-            final at = std\parseInt(text.sub(6, len: comma - 6)) ?? 0;
-            if (at < start or at > end) {
+            final at = if (text.startsWith("\{\"ts\":") and comma > 6) std\parseInt(text.sub(6, len: comma - 6)) else null;
+            if (at != null and (at! < start or at! > end)) {
                 continue;
             }
             final read = parseRecord(text, line: line, blobs: blobs);
             if (read.error != null) {
                 return result\fail::<[Record]>(read.error!.message);
             }
-            found.append(read.value!);
+            if (read.value!.at >= start and read.value!.at <= end) {
+                found.append(read.value!);
+            }
         }
         return result\ok::<[Record]>(found);
     } catch (err: any) {
@@ -214,17 +219,17 @@ fun cite(r: Record) > str {
 
 fun reopen(r: Record) > str {
     if (r.verdict != "") {
-        return "./magus query output {r.request}; ./magus query output {r.verdict}";
+        return "magus query output {r.request}; magus query output {r.verdict}";
     }
-    return "./magus query output {r.request}";
+    return "magus query output {r.request}";
 }
 
-fun fromRecord(r: Record, what: str) > Step {
-    return Step{ at = r.at, what = what, cite = cite(r), reopen = reopen(r) };
+fun fromRecord(r: Record, what: str) > TimelineEntry {
+    return TimelineEntry{ at = r.at, what = what, cite = cite(r), reopen = reopen(r) };
 }
 
-fun fromRow(j: JobFacts, at: int, what: str) > Step {
-    return Step{ at = at, what = what, cite = "job row {j.id} (updated {j.updated})", reopen = "./magus describe job {j.id}" };
+fun fromRow(j: JobFacts, at: int, what: str) > TimelineEntry {
+    return TimelineEntry{ at = at, what = what, cite = "job row {j.id} (updated {j.updated})", reopen = "magus describe job {j.id}" };
 }
 
 fun who(r: Record) > str {
@@ -298,7 +303,7 @@ fun addUnique(list: mut [str], value: str) > void {
 
 // Ledger is what one pass over the records collects, mostly keyed by agent.
 object Ledger {
-    steps: mut [Step],
+    steps: mut [TimelineEntry],
     lastLease: mut {str: str},
     lastJob: mut {str: str},
     lastLeased: mut {str: Record},
@@ -317,7 +322,7 @@ object Ledger {
             final first = this.fold[0];
             final scope = if (first.lease != "") "under lease {first.lease}" else "with no lease";
             final span = if (this.fold.len() == 1) cite(first) else "events.jsonl:{first.line}..{this.fold[this.fold.len() - 1].line} from {first.request}";
-            this.steps.append(Step{ at = first.at, what = "{first.agent}: {this.fold.len()} more call(s) {scope}, {verdictText(first)}", cite = span, reopen = reopen(first) });
+            this.steps.append(TimelineEntry{ at = first.at, what = "{first.agent}: {this.fold.len()} more call(s) {scope}, {verdictText(first)}", cite = span, reopen = reopen(first) });
         }
         while (this.fold.len() > 0) {
             this.fold.pop();
@@ -538,7 +543,7 @@ fun forked(within: [Record], id: str) > bool {
     return false;
 }
 
-fun rowSteps(row: JobFacts, within: [Record], anchor: int, steps: mut [Step], missing: mut [str]) > void {
+fun rowSteps(row: JobFacts, within: [Record], anchor: int, steps: mut [TimelineEntry], missing: mut [str]) > void {
     final id = row.id;
     steps.append(fromRow(row, at: row.created * 1000, what: "row {id} created (job fork)"));
     if (row.registered > 0) {
@@ -556,7 +561,7 @@ fun rowSteps(row: JobFacts, within: [Record], anchor: int, steps: mut [Step], mi
     }
 }
 
-fun allRowSteps(ids: [str], within: [Record], byId: {str: JobFacts}, anchor: int, steps: mut [Step], missing: mut [str]) > void {
+fun allRowSteps(ids: [str], within: [Record], byId: {str: JobFacts}, anchor: int, steps: mut [TimelineEntry], missing: mut [str]) > void {
     foreach (id in ids) {
         final j = byId[id];
         if (j == null) {
@@ -587,7 +592,7 @@ fun lineageGaps(agents: [str], led: Ledger, missing: mut [str]) > void {
     }
 }
 
-fun commitStep(c: CommitFacts, ids: [str], byId: {str: JobFacts}, steps: mut [Step], missing: mut [str]) > void {
+fun commitStep(c: CommitFacts, ids: [str], byId: {str: JobFacts}, steps: mut [TimelineEntry], missing: mut [str]) > void {
     final outside = mut [<str>];
     var job: JobFacts? = null;
     foreach (id in ids) {
@@ -600,8 +605,13 @@ fun commitStep(c: CommitFacts, ids: [str], byId: {str: JobFacts}, steps: mut [St
             outside.append(f);
         }
     }
+    if (c.files.len() == 0) {
+        missing.append("paths changed by {c.short}: no paths in the latest 100 commits for this revision");
+        steps.append(TimelineEntry{ at = c.at, what = "commit {c.short} \"{c.subject}\"", cite = "commit {c.sha}", reopen = "git show --stat {c.short}" });
+        return;
+    }
     final scope = if (job == null) "" else "; {outside.len()} outside {job!.id}'s write paths";
-    steps.append(Step{ at = c.at, what = "commit {c.short} \"{c.subject}\" lands {c.files.len()} file(s): {c.files.join(", ")}{scope}",
+    steps.append(TimelineEntry{ at = c.at, what = "commit {c.short} \"{c.subject}\" lands {c.files.len()} file(s): {c.files.join(", ")}{scope}",
         cite = "commit {c.sha}", reopen = "git show --stat {c.short}" });
     missing.append("the sha a git commit produced: the trail records the command, not its result, so commit {c.short} is linked by its subject");
 }
@@ -629,7 +639,7 @@ export fun trace(seed: Seed, records: [Record], jobs: [JobFacts], commit: Commit
         }
     }
     widenScope(within, agents: agents, ids: ids);
-    final led = mut Ledger{ steps = mut [<Step>], lastLease = mut {<str: str>}, lastJob = mut {<str: str>},
+    final led = mut Ledger{ steps = mut [<TimelineEntry>], lastLease = mut {<str: str>}, lastJob = mut {<str: str>},
         lastLeased = mut {<str: Record>}, exits = mut {<str: Record>}, exitJob = mut {<str: str>}, releases = mut {<str: Record>},
         lastBefore = mut {<str: Record>}, continues = mut [<Record>], unleased = mut {<str: mut [Record]>}, fold = mut [<Record>] };
     walk(within, byId: byId, agents: agents, ids: ids, led: led);
@@ -639,7 +649,7 @@ export fun trace(seed: Seed, records: [Record], jobs: [JobFacts], commit: Commit
         commitStep(commit!, ids: ids, byId: byId, steps: led.steps, missing: missing);
     }
     missing.append("whether a hook record is the host's own call or an envelope replayed on stdin: both are recorded with entry_point hook");
-    final ordered = led.steps.sort(fun (a: Step, b: Step) > bool => a.at < b.at);
+    final ordered = led.steps.sort(fun (a: TimelineEntry, b: TimelineEntry) > bool => a.at < b.at);
     return result\ok::<Trace>(Trace{ anchor = anchor, agents = agents, jobs = ids, steps = ordered, missing = missing, chain = chain(agents, led: led) });
 }
 
@@ -753,14 +763,15 @@ fun facts(j: magus\Job) > JobFacts {
 fun commitFacts(rev: str) > result\Result::<CommitFacts> {
     try {
         final cResult = vcs\commit(rev);
-        if (cResult.error -> failed) { throw failed.message; }
+        if (cResult.error -> failed) { return result\fail::<CommitFacts>(failed.message); }
         final c = cResult.value!;
-        final files = mut [<str>];
-        final shown = vcs\cmd(["show", "--name-only", "--format=", c.id], opts: vcs\CommandOptions{ quiet = true });
-        if (shown.error -> failed) { throw failed.message; }
-        foreach (f in shown.value!.stdout.split("\n")) {
-            if (f.trim() != "") {
-                files.append(f.trim());
+        var files = [<str>];
+        final history = vcs\history(limit: 100);
+        if (history.error -> failed) { return result\fail::<CommitFacts>(failed.message); }
+        foreach (row in history.value!) {
+            if (row.id == c.id) {
+                files = row.files;
+                break;
             }
         }
         final at = std\toInt(time\parse(RFC3339, value: c.date));

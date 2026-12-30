@@ -1,6 +1,6 @@
 namespace denials;
 
-// Cost: reads the rule catalog, internal/guard, hack/policy and the trail.
+// Cost: reads the rule catalog, named policy files and the trail.
 // It writes nothing.
 
 import "encoding/json";
@@ -13,13 +13,13 @@ import "time";
 import "vcs";
 import "./trace" as trace;
 
-final USAGE = "usage: magus buzz hack/retro/denials.buzz -- [--trail <checkout>]... [--since <duration>] [--per-rule <n>] [--limit <n>] [--jsonl]";
-final HELP = "cost: one `magus describe rules`, a read of internal/guard and hack/policy, and a read of each --trail checkout's guard trail and verdict blobs; writes nothing\n{USAGE}\n"
+final USAGE = "usage: magus buzz .agents/skills/magus-workspace-rules/script/denials.buzz -- [--policy <file>]... [--trail <checkout>]... [--since <duration>] [--per-rule <n>] [--limit <n>] [--jsonl]";
+final HELP = "cost: one `magus describe rules`, a read of the files named by --policy, and a read of each --trail checkout's guard trail and verdict blobs; writes nothing\n{USAGE}\n"
     + "--trail defaults to this checkout; repeat it to read several. --since bounds how far back the trail is read (default: all of it).\n"
     + "--per-rule caps the worklist at the newest n distinct firings of each rule (default 1). --limit caps the fault lines printed per kind (default 10); the counts cover every fault.\n"
     + "--jsonl prints one JSON object per denial, its faults included, instead of the report.";
 
-// SAY_CAP is hack/policy/verdict.buzz's verdictRunes.
+// SAY_CAP is the maximum length of a single verdict line.
 export final SAY_CAP = 160;
 export final WHY_CAP = 600;
 
@@ -221,36 +221,6 @@ export fun policyDenials(file: str, text: str) > Collected {
         found.append(Denial{ rule = rule, origin = "policy", site = site, say = parts[0], why = parts[1], fix = [<str>] });
     }
     return Collected{ denials = found, missing = missing };
-}
-
-// catalogSites maps each catalogued rule name to its catalog.go row,
-// through the denyRuleName constants of the files given.
-export fun catalogSites(files: {str: str}) > {str: str} {
-    final names = mut {<str: str>};
-    foreach (_, text in files) {
-        foreach (line in text.split("\n")) {
-            final at = line.indexOf("denyRuleName = \"");
-            if (at == null) {
-                continue;
-            }
-            final rest = line.sub(at! + 16);
-            names[line.sub(0, len: at!).trim()] = rest.sub(0, len: rest.indexOf("\"") ?? rest.len());
-        }
-    }
-    final sites = mut {<str: str>};
-    foreach (file, text in files) {
-        foreach (n, line in text.split("\n")) {
-            final open = line.indexOf("string(");
-            if (line.indexOf("Name:") == null or open == null) {
-                continue;
-            }
-            final ident = line.sub(open! + 7, len: (line.indexOf(")") ?? line.len()) - open! - 7);
-            if (names[ident] -> name) {
-                sites[name] = "{file}:{n + 1}";
-            }
-        }
-    }
-    return sites;
 }
 
 // fromVerdict splits a stored guard verdict into the verdict line, the
@@ -501,21 +471,6 @@ export fun record(d: Denial, found: [Fault]) > result\Result::<str> {
     }
 }
 
-// guardSites maps each catalogued rule to where internal/guard denies it.
-fun guardSites(root: str) > result\Result::<{str: str}> {
-    try {
-        final goFiles = mut {<str: str>};
-        foreach (p in fs\glob(fs\join(root, name: "internal/guard/*.go"))) {
-            if (!p.value.endsWith("_test.go")) {
-                goFiles["internal/guard/{fs\basename(p.value)}"] = fs\readFile(p.value);
-            }
-        }
-        return result\ok::<{str: str}>(catalogSites(goFiles));
-    } catch (err: any) {
-        return result\caught::<{str: str}>(err, doing: "denials: reading internal/guard");
-    }
-}
-
 fun denyingRules() > result\Result::<[str]> {
     try {
         final described = magus\cmd("describe", args: ["rules", "-o", "json"], opts: magus\CommandOptions{ quiet = true });
@@ -532,18 +487,21 @@ fun denyingRules() > result\Result::<[str]> {
     }
 }
 
-fun fromPolicies(root: str) > result\Result::<Collected> {
+fun fromPolicies(files: [str]) > result\Result::<Collected> {
     try {
         final denials = mut [<Denial>];
         final missing = mut [<str>];
-        foreach (p in fs\glob(fs\join(root, name: "hack/policy/*.buzz"))) {
-            final got = policyDenials("hack/policy/{fs\basename(p.value)}", text: fs\readFile(p.value));
+        if (files.len() == 0) {
+            missing.append("static denials: name each Buzz policy file with --policy");
+        }
+        foreach (file in files) {
+            final got = policyDenials(file, text: fs\readFile(file));
             foreach (d in got.denials) { denials.append(d); }
             foreach (m in got.missing) { missing.append(m); }
         }
         return result\ok::<Collected>(Collected{ denials = denials, missing = missing });
     } catch (err: any) {
-        return result\caught::<Collected>(err, doing: "denials: reading hack/policy");
+        return result\caught::<Collected>(err, doing: "denials: reading the named policies");
     }
 }
 
@@ -554,7 +512,7 @@ object TrailRead {
     firings: int,
 }
 
-fun fromCheckouts(checkouts: [str], start: int, sites: {str: str}) > result\Result::<TrailRead> {
+fun fromCheckouts(checkouts: [str], start: int) > result\Result::<TrailRead> {
     try {
         final denials = mut [<Denial>];
         final missing = mut [<str>];
@@ -581,10 +539,7 @@ fun fromCheckouts(checkouts: [str], start: int, sites: {str: str}) > result\Resu
             final got = fromTrail(hits, verdicts: verdicts, file: events);
             firings = firings + hits.len();
             foreach (d in got.denials) {
-                final row = sites[d.rule];
-                denials.append(if (row != null) Denial{
-                    rule = d.rule, origin = d.origin, site = "{d.site} {row!}", say = d.say, why = d.why, fix = d.fix, count = d.count, at = d.at,
-                } else d);
+                denials.append(d);
             }
             foreach (m in got.missing) { missing.append(m); }
         }
@@ -614,7 +569,7 @@ fun gaps(all: [Denial], denying: [str]) > [str] {
 }
 
 export fun main(args: [str]) > void !> any {
-    final parsed = flags\parse(args, switches: ["--help", "--jsonl"], valued: ["--since", "--per-rule", "--limit"], repeated: ["--trail"]);
+    final parsed = flags\parse(args, switches: ["--help", "--jsonl"], valued: ["--since", "--per-rule", "--limit"], repeated: ["--trail", "--policy"]);
     if (parsed.values["--help"] != null) {
         std\print(HELP);
         return;
@@ -640,16 +595,12 @@ export fun main(args: [str]) > void !> any {
         throw ruled.error!.message;
     }
     final denying = ruled.value!;
-    final polled = fromPolicies(root);
+    final polled = fromPolicies(parsed.lists["--policy"] ?? [<str>]);
     if (polled.error != null) {
         throw polled.error!.message;
     }
     final policies = polled.value!;
-    final guarded = guardSites(root);
-    if (guarded.error != null) {
-        throw guarded.error!.message;
-    }
-    final trailed = fromCheckouts(checkouts, start: start, sites: guarded.value!);
+    final trailed = fromCheckouts(checkouts, start: start);
     if (trailed.error != null) {
         throw trailed.error!.message;
     }
@@ -674,6 +625,7 @@ export fun main(args: [str]) > void !> any {
             }
             std\print(line.value!);
         }
+        std\print(json\stringify({<str: any>, "kind": "not_recorded", "items": missing}));
         return;
     }
     final header = "read-only: {all.len()} denial text(s): {policyCount} policy site(s) and {trailCount} distinct of {firings} trail firing(s) from {checkouts.join(", ")}; {denying.len()} catalogued rule(s) deny";
