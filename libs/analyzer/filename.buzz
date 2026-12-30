@@ -132,9 +132,6 @@ export fun check(input: analyzer\Input) > [finding\Finding] {
     }
     foreach (file in input.files) {
         final parts = file.split("/");
-        if (parts.indexOf("gen") != null or parts.indexOf("testdata") != null) {
-            continue;
-        }
         final name = parts[parts.len() - 1];
         final dots = name.split(".");
         final ext = dots[dots.len() - 1];

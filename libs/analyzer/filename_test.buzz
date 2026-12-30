@@ -27,8 +27,7 @@ test "the runner selects only the owning project's patterns" {
     assert\isTrue(loaded.error == null, message: "policy loads");
     final paths = ["app/users.service.spec.ts", "app/users.controller.tsx", "app/users.spec.service.ts",
         "app/users.service.controller.ts", "app/users_handler_test.go", "app/users_test_handler.go",
-        "app/user-list_test.buzz", "app/user_list_test.buzz", "app/.spec.ts", "app/gen/Bad.go",
-        "app/testdata/Bad.go", "app/child/users.spec.service.ts"];
+        "app/user-list_test.buzz", "app/user_list_test.buzz", "app/.spec.ts", "app/child/users.spec.service.ts"];
     final rule = filename\patterns();
     final calls = runner\inputs(rule, matched: paths, tree: runner\Tree{ files = paths,
         projects = [".", "app", "app/child"], policies = {"app": loaded.value!} });
@@ -41,4 +40,16 @@ test "the runner selects only the owning project's patterns" {
     assert\equal(got[3].path, want: paths[7], message: "Buzz subject");
     assert\equal(got[4].path, want: paths[8], message: "empty subject");
     assert\equal(rule.check(calls[1]).len(), want: 0, message: "nested project inherits nothing");
+}
+
+test "directory names do not exempt supplied files from the filename policy" {
+    final loaded = policy\parse(YAML, path: "app/analyzers.yaml");
+    assert\isTrue(loaded.error == null, message: "policy loads");
+    foreach (dir in ["gen", "testdata", "internal", "external"]) {
+        final bad = "app/{dir}/Bad.go";
+        final got = filename\check(analyzer\Input{ project = "app", settings = loaded.value![filename\NAME]!.settings,
+            files = ["app/{dir}/users_handler_test.go", bad] });
+        assert\equal(got.len(), want: 1, message: dir);
+        assert\equal(got[0].path, want: bad, message: dir);
+    }
 }
