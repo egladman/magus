@@ -2047,6 +2047,51 @@ func TestParity_InlineIfExpression(t *testing.T) {
 	}
 }
 
+func TestParity_InlineIfBindsAnOptional(t *testing.T) {
+	v := evalParity(t, `
+fun pick(first: int?, second: int?) > int {
+    return if (first -> v) v else if (second -> v) v * 10 else -1;
+}
+fun probe() > str {
+    return "{pick(1, second: 2)} {pick(null, second: 2)} {pick(null, second: null)}";
+}`)
+	assert.Equal(t, "1 20 -1", v.AsString())
+}
+
+func TestParity_InlineIfBindsACast(t *testing.T) {
+	v := evalParity(t, `
+fun kind(x: any) > str {
+    return if (x as n: int) "int {n + 1}" else if (x as s: str) "str {s.len()}" else "other";
+}
+fun probe() > str {
+    return "{kind(4)}, {kind("abc")}, {kind(true)}";
+}`)
+	assert.Equal(t, "int 5, str 3, other", v.AsString())
+}
+
+func TestParity_InlineIfBindingEndsWithItsBranch(t *testing.T) {
+	v := evalParity(t, `
+fun pick(x: int?) > int {
+    final v = 100;
+    final picked = if (x -> v) v else v + 1;
+    return picked + v;
+}
+fun probe() > str {
+    return "{pick(1)} {pick(null)}";
+}`)
+	assert.Equal(t, "101 201", v.AsString())
+}
+
+func TestParity_InlineIfBindingIsCaptured(t *testing.T) {
+	v := evalParity(t, `
+fun probe() > int {
+    final x: int? = 7;
+    final get = if (x -> v) fun () > int => v else fun () > int => 0;
+    return 1 + get();
+}`)
+	assert.Equal(t, int64(8), v.AsInt())
+}
+
 func TestParity_InlineIfRequiresBothBranches(t *testing.T) {
 	// An expression has to produce a value on every path, so unlike the statement
 	// form the else is mandatory.

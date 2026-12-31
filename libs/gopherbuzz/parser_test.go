@@ -814,12 +814,20 @@ func (s *parseDepthSuite) TestHoleOpeningWithAnElseIfChain() {
 	s.Equal("many", s.interpolated("final n = 2;", str))
 }
 
-func (s *parseDepthSuite) TestHoleOpeningWithAnOptionalUnwrapReadsAsTheInlineIf() {
-	const refusal = "expected ')', got '->'"
-	_, err := Parse(declared(`if (x -> v) v else 0`))
-	s.ErrorContains(err, refusal)
-	_, err = Parse(declared(`"{if (x -> v) v else 0}"`))
-	s.ErrorContains(err, refusal)
+func (s *parseDepthSuite) TestHoleOpeningWithABindingIf() {
+	str := `"a {if (n -> v) v + 1 else 0} b"`
+	s.Equal("a 3 b", s.interpolated("final n: int? = 2;", str))
+	s.Equal("a 0 b", s.interpolated("final n: int? = null;", str))
+	cast := `"a {if (n as v: int) v + 1 else 0} b"`
+	s.Equal("a 3 b", s.interpolated("final n: any = 2;", cast))
+	s.Equal("a 0 b", s.interpolated(`final n: any = "two";`, cast))
+}
+
+func (s *parseDepthSuite) TestInlineIfBindingNeedsAName() {
+	_, err := Parse(declared(`if (x -> 1) 1 else 0`))
+	s.ErrorContains(err, "expected identifier")
+	_, err = Parse(declared(`if (x as [int]: int) 1 else 0`))
+	s.ErrorContains(err, "expected an identifier before ':'")
 }
 
 func (s *parseDepthSuite) TestHoleOpeningWithAMatch() {

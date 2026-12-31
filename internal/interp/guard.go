@@ -345,6 +345,13 @@ func collectNames(sc *scope, node ast.Node) {
 			collectNames(then, cur.Then)
 			collectNames(sc, cur.Else)
 			return false
+		case *ast.IfExpr:
+			collectNames(sc, cur.Cond)
+			then := sc.clone()
+			then.bind(cur.BindName)
+			collectNames(then, cur.Then)
+			collectNames(sc, cur.Else)
+			return false
 		case *ast.ForStmt:
 			inner := sc.clone()
 			for _, stmt := range cur.Init {

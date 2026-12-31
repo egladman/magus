@@ -25,5 +25,5 @@ fun safe(items: [int]) > int {
     if (maybe -> value) {
         return value;
     }
-    return 0;
+    return if (maybe -> value) value else if (maybe as value: int) value else 0;
 }
