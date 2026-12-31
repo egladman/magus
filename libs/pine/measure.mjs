@@ -62,15 +62,15 @@ export const measure = ({ touch }) => {
     const label = el.querySelector(".label");
     return label && label.offsetHeight > 2 * parseFloat(getComputedStyle(label).fontSize);
   };
-  const single = controls.filter((el) => el.matches(".b") && !wraps(el));
-  for (const b of single.slice(1)) {
-    const [h, first] = [b.offsetHeight, single[0].offsetHeight];
-    if (Math.abs(h - first) > 1) say("height", `${title(b)} is ${h} high and ${title(single[0])} is ${first}; buttons share one height`);
+  const root = getComputedStyle(document.documentElement);
+  const high = parseFloat(root.getPropertyValue("--hit")) * parseFloat(root.fontSize);
+  for (const b of controls.filter((el) => el.matches(".b, .undo, .code, .close") && !wraps(el))) {
+    if (Math.abs(b.offsetHeight - high) > 1) say("height", `${title(b)} is ${b.offsetHeight} high in ${paneName(paneOf(b))}; every button is ${px(high)}`);
   }
-  for (const bar of all(".top, .status, .answers, .lead").filter(shown)) {
+  for (const bar of all(".top, .status, .answers, .lead, .places").filter(shown)) {
     if (bar.matches(".lead") && getComputedStyle(bar).position !== "sticky") continue;
     const box = bar.getBoundingClientRect();
-    for (const b of all("button", bar).filter(shown)) {
+    for (const b of all("button:not(.place), .close", bar).filter(shown)) {
       const p = b.getBoundingClientRect();
       const air = Math.min(p.top - box.top, box.bottom - p.bottom);
       if (air < NEAR - 0.5) say("bar", `${title(b)} has ${px(air)} above or below it in its bar; at least ${NEAR}`);
@@ -214,6 +214,9 @@ export const breaks = [
   { rule: "gap", on: "one item", css: ".bar { gap: 2px; }" },
   { rule: "width", on: "one item", css: ".line .b { justify-self: end; }" },
   { rule: "height", on: "one item", css: ".top .b { min-height: 0; height: 20px; }" },
+  { rule: "height", on: "a deleted item", css: ".undo { min-height: 0; height: 18px; }" },
+  { rule: "height", on: "the packing sheet", css: ".answers .b { min-height: 0; height: 18px; }" },
+  { rule: "bar", on: "the packing sheet", css: ".answers { padding-block: 2px; }" },
   { rule: "bar", on: "a deleted item", css: ".status { padding-block: 2px !important; }" },
   { rule: "edge", on: "one item", css: ".line:nth-of-type(2) .is { padding-left: 4px; }" },
   { rule: "hidden", on: "one item", css: ".acts .rest .b:last-child { display: none; }" },

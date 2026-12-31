@@ -225,7 +225,7 @@ p { overflow-wrap: anywhere; }
   .top .menu { display: inline-flex; }
   .places:not(.all) { display: none; }
   .places.all { inset: 0 auto 0 0; width: 16rem; border-radius: 0; }
-  .places.all .close { width: fit-content; border: 1px solid var(--rim); background: var(--button); }
+  .places.all .close { width: fit-content; min-height: var(--hit); border: 1px solid var(--rim); background: var(--button); }
   .row[aria-selected="true"] { background: var(--pick); }
   .detail, .open .detail { grid-area: detail; position: static; display: grid; border-inline-start: 1px solid var(--line); }
   .open :is(.top, .list, .status, .places) { visibility: visible; }
