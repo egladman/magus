@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test as nodeTest } from "node:test";
 import { settingsApp, type SettingsDeps } from "./main";
 import { persisted, type Persisted } from "../../lib/persist";
-import { setDefaultHost } from "../../lib/settings";
+import { setDefaultHost, setMotion } from "../../lib/settings";
+import "../../theme";
 import type { Keymap } from "../../desktop/commands";
 import type { PageController } from "../../desktop/page";
 import { rejected } from "../../lib/rejected";
@@ -298,3 +299,73 @@ test("with no server the tokens section shows the shared connect prompt, under t
     [...empty.querySelectorAll("button")].some((b) => b.textContent === "Set server address"),
   );
 });
+
+// Every durable write throws until the returned restore runs, as on a full store.
+function breakStorage(): () => void {
+  const real = globalThis.localStorage;
+  const full = (): void => assert.fail("quota exceeded");
+  const set = (value: unknown): void => {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value });
+  };
+  set({ getItem: (k: string) => real.getItem(k), setItem: full, removeItem: full });
+  return () => set(real);
+}
+
+const button = (label: string): HTMLButtonElement => {
+  const b = [...host.querySelectorAll("button")].find((el) => el.textContent === label);
+  assert.ok(b, "no button " + label);
+  return b;
+};
+
+const pick = (value: string): void => {
+  const radio = q<HTMLInputElement>('input[type=radio][value="' + value + '"]');
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change"));
+};
+
+const typeHost = (value: string): void => {
+  const input = q<HTMLInputElement>("#console-settings-host");
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+};
+
+async function clickWithBrokenStorage(label: string): Promise<void> {
+  const restore = breakStorage();
+  try {
+    button(label).click();
+    await settle();
+  } finally {
+    restore();
+  }
+}
+
+for (const action of ["Save", "Save & Apply"]) {
+  test(action + " keeps a change pending when its write fails, says why, and retries", async () => {
+    await mount();
+    pick("reduced");
+    typeHost("127.0.0.1:9999");
+    await clickWithBrokenStorage(action);
+
+    assert.equal(q(".console-settings-diff__title").textContent, "Pending changes (2)");
+    assert.equal(q<HTMLElement>(".console-settings-actionbar").hidden, false);
+    const status = q(".console-settings-actionbar__status").textContent ?? "";
+    assert.match(status, /not saved/i);
+    assert.match(status, /quota exceeded/);
+
+    button(action).click();
+    await settle();
+    assert.equal(q<HTMLElement>(".console-settings-actionbar").hidden, true);
+    assert.equal(localStorage.getItem("magus:console-motion"), '"reduced"');
+    assert.equal(localStorage.getItem("magus:console-host"), '"127.0.0.1:9999"');
+    setMotion("auto");
+  });
+
+  test(action + " keeps the theme pending when its write fails", async () => {
+    await mount();
+    pick("dark");
+    await clickWithBrokenStorage(action);
+
+    assert.equal(q(".console-settings-diff__title").textContent, "Pending changes (1)");
+    assert.match(q(".console-settings-actionbar__status").textContent ?? "", /quota exceeded/);
+  });
+}

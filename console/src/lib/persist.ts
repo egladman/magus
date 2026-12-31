@@ -15,6 +15,7 @@
 // lifetime and intentionally expose no teardown: their single storage listener is
 // a fixed cost. A future per-view cell (e.g. a settings page rebuilt on navigation)
 // would need an unsubscribe; today every cell is a singleton, so none is added.
+import { fail, ok, type Result } from "../gen/magus/types";
 import { errMessage } from "./guards";
 import { reportFailure } from "./notifications";
 
@@ -32,12 +33,10 @@ export interface Persisted<T> {
   // listener will still pick this write up and go live there - acceptable, it matches localStorage semantics.
   persistOnly(value: T): void;
   subscribe(fn: (value: T) => void): () => void; // returns an unsubscribe fn
-  // Resolves once every write enqueued so far has run. set() returns BEFORE its durable
-  // write does - that is the whole point of the chain - so this is the only way to observe
-  // that the write landed. Needed by anything that asserts on the durable side (the unit
-  // tests) or that must not exit before it: without it a test's write is left pending on the
-  // microtask queue and whether it runs at all is down to process-exit timing.
-  flushed(): Promise<void>;
+  // Resolves once every write enqueued so far has run, with the outcome of the last one.
+  // set() and persistOnly() return before their write does, so only this says whether the
+  // value was stored.
+  flushed(): Promise<Result<void, Error>>;
 }
 
 // persisted<boolean> stores a bool, persisted<number> a number, etc. The
@@ -67,11 +66,12 @@ export function persisted<T>(key: string, fallback: T): Persisted<T> {
   // the write is enqueued, so serializing the durable side never makes a read stale.
   // localStorage.setItem is synchronous today; the chain future-proofs a swap to an async
   // store without a rewrite, and makes "last write wins, in order" a guarantee not an accident.
-  let writeChain: Promise<void> = Promise.resolve();
+  let writeChain: Promise<Result<void, Error>> = Promise.resolve(ok(undefined));
   const enqueueWrite = (value: T): void => {
     writeChain = writeChain.then(() => {
       try {
         localStorage.setItem(full, JSON.stringify(value));
+        return ok(undefined);
       } catch (e) {
         // The in-memory value still holds for this page; what is lost is the next load.
         reportFailure(
@@ -79,6 +79,7 @@ export function persisted<T>(key: string, fallback: T): Persisted<T> {
           "Could not save a console setting for the next load (" + errMessage(e) + ").",
           "persist:write:" + full,
         );
+        return fail(new Error(errMessage(e)));
       }
     });
   };
@@ -115,6 +116,6 @@ export function persisted<T>(key: string, fallback: T): Persisted<T> {
     },
     // Reads writeChain at call time, so it covers every write enqueued before this call
     // and none enqueued after - the same ordering guarantee enqueueWrite gives.
-    flushed: (): Promise<void> => writeChain,
+    flushed: (): Promise<Result<void, Error>> => writeChain,
   };
 }
