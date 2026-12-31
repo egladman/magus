@@ -26,6 +26,12 @@ final CORNERS = ["0 0", "4 0", "0 4", "4 4"];
 // HUES is few enough that two steps still differ in a small picture.
 final HUES = 12;
 
+// Each list holds one color for each hue, and the hues are evenly spaced. They
+// are hex because every program that draws an SVG reads hex.
+final GROUNDS = ["#ac4c6e", "#b14f42", "#a75c00", "#8f6c00", "#687c02", "#298646", "#008974", "#00849b", "#0079b5", "#546bbd", "#7e5db1", "#9b5295"];
+final BRIGHTS = ["#9cdf8d", "#63e6be", "#3fe4ec", "#62daff", "#98cbff", "#c9bcff", "#f0aeff", "#ffa7d6", "#ffa7a7", "#ffb17b", "#f7c15f", "#d0d267"];
+final PALES = ["#ffe1ea", "#ffe2dc", "#ffe6d1", "#f5ebce", "#e7f0d2", "#d9f3dd", "#cff5ec", "#cdf3fa", "#d4f0ff", "#e0ebff", "#efe6ff", "#fbe2f8"];
+
 final PRIME = 2147483647;
 
 object Tile {
@@ -72,10 +78,9 @@ fun design(seed: str) > Design {
 }
 
 fun svg(d: Design) > str {
-    final hue = d.hue * 360 / HUES;
-    final parts = mut ["<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='oklch(.55 .13 {hue})' d='M0 0H8V8H0Z'/>"];
+    final parts = mut ["<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='{GROUNDS[d.hue]}' d='M0 0H8V8H0Z'/>"];
     foreach (i, t in d.tiles) {
-        final fill = if (t.bright) "oklch(.84 .13 {(hue + 140) % 360})" else "oklch(.94 .04 {hue})";
+        final fill = if (t.bright) BRIGHTS[d.hue] else PALES[d.hue];
         parts.append("<path fill='{fill}' transform='translate({CORNERS[i]}) rotate({t.turns * 90} 2 2)' d='{SHAPES[t.shape].path}'/>");
     }
     parts.append("</svg>");
@@ -86,7 +91,8 @@ fun svg(d: Design) > str {
 // drawing, so nothing is fetched, and one seed always gives one drawing. Pass
 // an id that never changes, since two people can share a name.
 export fun source(seed: str) > str {
-    return "data:image/svg+xml,{svg(design(seed)).replace("<", with: "%3C").replace(">", with: "%3E")}";
+    // A bare # would end the address there.
+    return "data:image/svg+xml,{svg(design(seed)).replace("<", with: "%3C").replace(">", with: "%3E").replace("#", with: "%23")}";
 }
 
 // alike reports whether two designs could be mistaken for each other: close
@@ -116,6 +122,12 @@ test "people in one list do not look alike" {
             seen.append(here);
         }
     }
+}
+
+test "every hue has its three colors and no # cuts the address short" {
+    foreach (colors in [GROUNDS, BRIGHTS, PALES]) { std\assert(colors.len() == HUES, message: "{colors.len()} colors"); }
+    std\assert(source("person-1").indexOf("#") == null, message: "a bare #");
+    std\assert(source("person-1").indexOf("fill='%23") != null, message: "a hex fill");
 }
 
 test "every color and every shape is used" {
