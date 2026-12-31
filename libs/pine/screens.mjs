@@ -3,7 +3,8 @@
 //
 //   node screens.mjs <built pages> <list of screens>
 //
-// Set CHROME to a Chrome or Chromium that is not in a usual place.
+// Set CHROME to a Chrome or Chromium that is not in a usual place, and
+// PINE_ONLY to words from screen names to measure just those.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,6 +18,9 @@ const SIZES = [
   { width: 900, height: 800, touch: true },
   { width: 390, height: 800, touch: true },
 ];
+// BROWSERS is how many screens are measured at once. Tabs of one browser
+// would wait for each other, because it only paints the one in front.
+const BROWSERS = 2;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css" };
 const CHROMES = [
   process.env.CHROME,
@@ -32,7 +36,8 @@ const serve = (root) => new Promise((done) => {
   const server = createServer((req, res) => {
     const file = resolve(root, "." + new URL(req.url, "http://localhost").pathname);
     if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end();
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "text/plain" }).end(readFileSync(file));
+    // Cached, the program is compiled once in each browser and not once a screen.
+    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "text/plain", "cache-control": "max-age=3600" }).end(readFileSync(file));
   });
   server.listen(0, "127.0.0.1", () => done(server));
 });
@@ -67,17 +72,12 @@ const connect = async (chrome) => {
     waiting.set(++last, (reply) => done(reply.error ? { failed: `${method}: ${reply.error.message}` } : reply.result));
     socket.send(JSON.stringify({ id: last, method, params }));
   });
+  await send("Page.enable");
   return { send, close };
 };
 
-const main = async () => {
-  const [pages, list] = process.argv.slice(2);
-  const chrome = CHROMES.find((path) => path && existsSync(path));
-  if (!chrome) return ["No Chrome or Chromium was found, so nothing was measured. Set CHROME to one."];
-  const { screens } = await import(pathToFileURL(resolve(list)));
-  const server = await serve(resolve(pages));
-  const { send, close, error } = await connect(chrome);
-  const found = [];
+// hand opens and measures screens in one browser.
+const hand = (send, address, found) => {
   const run = async (expression) => {
     const got = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (got.failed || got.exceptionDetails) return { failed: got.failed ?? got.exceptionDetails.exception?.description };
@@ -93,7 +93,7 @@ const main = async () => {
     const sized = await send("Page.setFontSizes", { fontSizes: { standard: 16 * text, fixed: 13 * text } });
     if (sized.failed) return sized.failed;
     await send("Page.navigate", { url: "about:blank" });
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${screen.path}` });
+    await send("Page.navigate", { url: `${address}/${screen.path}` });
     const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(".app, [role=alert]") ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
     for (let i = 0; i < 3; i++) {
       const drawn = await run(ready);
@@ -102,10 +102,13 @@ const main = async () => {
       await sleep(200);
     }
     for (const step of screen.steps ?? []) {
+      const [ids, typed] = step.split("=");
       const pressed = await run(`(async () => {
-        const at = ${JSON.stringify(step.split("|"))}.map((id) => document.getElementById(id)).find((el) => el?.checkVisibility({ visibilityProperty: true }));
+        const at = ${JSON.stringify(ids.split("|"))}.map((id) => document.getElementById(id)).find((el) => el?.checkVisibility({ visibilityProperty: true }));
         if (!at) return false;
-        at.click();
+        const typed = ${JSON.stringify(typed ?? null)};
+        if (typed === null) at.click();
+        else { at.value = typed; for (const type of ["input", "change"]) at.dispatchEvent(new Event(type, { bubbles: true })); }
         await new Promise((done) => setTimeout(done, 60));
         return true;
       })()`);
@@ -142,53 +145,67 @@ const main = async () => {
     return (got.value ?? []).map((fault) => ({ ...fault, where }));
   };
 
-  if (error) {
-    found.push(error);
-  } else {
-    await send("Page.enable");
+  const light = (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+  return { run, open, walk, judge, light };
+};
+
+const main = async () => {
+  const [pages, list] = process.argv.slice(2);
+  const chrome = CHROMES.find((path) => path && existsSync(path));
+  if (!chrome) return ["No Chrome or Chromium was found, so nothing was measured. Set CHROME to one."];
+  const only = process.env.PINE_ONLY?.split(",");
+  const wanted = (name) => !only || only.some((part) => name.includes(part));
+  const { screens } = await import(pathToFileURL(resolve(list)));
+  const server = await serve(resolve(pages));
+  const browsers = await Promise.all(Array.from({ length: BROWSERS }, () => connect(chrome)));
+  const found = browsers.flatMap(({ error }) => error ?? []);
+  if (found.length === 0) {
+    const address = `http://127.0.0.1:${server.address().port}`;
     let looked = 0;
+    let proved = 0;
     const seen = new Map();
     const note = ({ where, rule, says }) => {
       const line = `${says} [${rule}]`;
       seen.set(line, [...(seen.get(line) ?? []), where]);
     };
-    for (const screen of screens) {
-      for (const size of SIZES) {
-        if (screen.only && !screen.only.includes(size.width)) continue;
-        for (const text of [1, 2]) {
-          const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
-          const failed = await open(screen, size, text);
-          if (failed) { found.push(`${where}: ${failed}`); continue; }
-          await walk();
-          for (const scheme of ["light", "dark"]) {
-            await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
-            for (const fault of await judge(`${where}, ${scheme}`, size.touch)) note(fault);
-            looked++;
-          }
-        }
+    const look = (screen, size, text) => async ({ open, walk, judge, light }) => {
+      const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
+      const failed = await open(screen, size, text);
+      if (failed) return found.push(`${where}: ${failed}`);
+      await walk();
+      for (const scheme of ["light", "dark"]) {
+        await light(scheme);
+        for (const fault of await judge(`${where}, ${scheme}`, size.touch)) note(fault);
+        looked++;
       }
-    }
-    for (const [line, places] of seen) found.push(`${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ""}: ${line}`);
-
+    };
     // A check that cannot fail proves nothing, so each one meets a page broken for it.
-    let proved = 0;
-    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
-    for (const broken of breaks) {
+    const prove = (broken) => async ({ run, open, walk, judge, light }) => {
       const screen = screens.find((s) => s.name === broken.on);
-      if (!screen) { found.push(`no screen is named ${broken.on}, so ${broken.rule} goes unproved`); continue; }
+      if (!screen) return found.push(`no screen is named ${broken.on}, so ${broken.rule} goes unproved`);
       const size = SIZES[broken.phone ? 2 : 0];
+      await light("light");
       const failed = await open(screen, size, 1);
-      if (failed) { found.push(`${broken.on}: ${failed}`); continue; }
+      if (failed) return found.push(`${broken.on}: ${failed}`);
       await run(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(broken.css ?? "")}; document.body.append(s); ${broken.js ?? ""}; })()`);
       await walk();
       const faults = await judge(`${broken.on}, broken`, size.touch);
       if (faults.some((f) => f.rule === broken.rule)) proved++;
       else found.push(`the page was broken for ${broken.rule} and nothing noticed: ${broken.css ?? broken.js}`);
       if (process.env.PINE_SHOW) for (const f of faults.filter((f) => f.rule === broken.rule).slice(0, 1)) console.log(`broken for ${f.rule}: ${f.says}`);
-    }
-    console.log(`measured ${looked} screens; ${proved} of ${breaks.length} deliberate breaks were caught`);
+    };
+    const jobs = [
+      ...screens.filter(({ name }) => wanted(name)).flatMap((screen) => SIZES.filter((size) => !screen.only || screen.only.includes(size.width)).flatMap((size) => [1, 2].map((text) => look(screen, size, text)))),
+      ...breaks.filter(({ on }) => wanted(on)).map(prove),
+    ];
+    await Promise.all(browsers.map(async ({ send }) => {
+      const mine = hand(send, address, found);
+      while (jobs.length > 0) await jobs.shift()(mine);
+    }));
+    for (const [line, places] of seen) found.push(`${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ""}: ${line}`);
+    console.log(`measured ${looked} screens; ${proved} of ${breaks.length} deliberate breaks were caught${only ? `; only screens named ${only.join(" or ")}` : ""}`);
   }
-  await close();
+  await Promise.all(browsers.map(({ close }) => close()));
   server.close();
   return found;
 };

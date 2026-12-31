@@ -50,7 +50,7 @@ export const measure = ({ touch }) => {
 
   // One width down a column of buttons
   for (const group of all(".group").filter(shown)) {
-    const wide = all(".b", group).filter(shown);
+    const wide = all(".line .b", group).filter(shown);
     for (const b of wide.slice(1)) {
       const [w, first] = [b.offsetWidth, wide[0].offsetWidth];
       if (Math.abs(w - first) > 1) say("width", `${title(b)} is ${w} wide under ${title(wide[0])}, which is ${first}; one column has one width`);
@@ -64,7 +64,7 @@ export const measure = ({ touch }) => {
   };
   const root = getComputedStyle(document.documentElement);
   const high = parseFloat(root.getPropertyValue("--hit")) * parseFloat(root.fontSize);
-  for (const b of controls.filter((el) => el.matches(".b, .undo, .code, .close") && !wraps(el))) {
+  for (const b of controls.filter((el) => el.matches(".b, .undo, .code, .close, .mode") && !wraps(el))) {
     if (Math.abs(b.offsetHeight - high) > 1) say("height", `${title(b)} is ${b.offsetHeight} high in ${paneName(paneOf(b))}; every button is ${px(high)}`);
   }
   for (const bar of all(".top, .status, .answers, .lead, .places").filter(shown)) {
@@ -78,7 +78,7 @@ export const measure = ({ touch }) => {
   }
 
   // Labels on one edge, values on another
-  for (const pane of all(".detail").filter(shown)) {
+  for (const pane of all(".detail, .waits").filter(shown)) {
     const edges = { labels: [], values: [] };
     for (const el of all(".group .of", pane).filter(shown)) edges.labels.push([el, el.getBoundingClientRect().left]);
     for (const el of all(".group :is(.is, input, select, textarea)", pane).filter(shown)) {
@@ -99,6 +99,8 @@ export const measure = ({ touch }) => {
     if (!pane?.checkVisibility({ visibilityProperty: true }) || el.closest("[inert]")) continue;
     if (!shown(el) && !(closed && el.closest(".group"))) say("hidden", `${title(el)} is not in view in ${paneName(pane)}, and nothing says so`);
   }
+  // Choosing several puts the places away until Done.
+  if (all(".list").some(shown) && !document.querySelector(".selecting") && !all(".place, .menu").some(shown)) say("hidden", "nothing in view leads to the other places");
   for (const row of all(".row").filter(shown)) {
     for (const el of all(".name, .next, .value", row)) {
       if (el.textContent && !shown(el)) say("hidden", `the ${el.classList[0]} of ${title(row)} is not in view`);
@@ -106,6 +108,26 @@ export const measure = ({ touch }) => {
     const name = row.querySelector(".name");
     const least = 4 * parseFloat(getComputedStyle(name).fontSize);
     if (name.scrollWidth > name.clientWidth && name.clientWidth < least) say("cut", `the name in ${title(row)} has ${name.clientWidth} to show itself in; at least ${least}`);
+  }
+
+  // Words of one line stand on one line
+  const middle = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  const table = all(".cols").some((el) => el.checkVisibility());
+  for (const row of all(".row").filter(shown)) {
+    const cells = all(table ? ".name, .code, .who, .where, .next, .value, .floor, .date" : ".who, .where", row).filter((el) => el.textContent && shown(el));
+    const words = document.createRange();
+    const wide = cells.reduce((sum, el) => { words.selectNodeContents(el); return sum + words.getBoundingClientRect().width; }, 0);
+    if (!table && wide > row.clientWidth / 2) continue;
+    for (const el of cells.slice(1)) {
+      const off = middle(el) - middle(cells[0]);
+      if (Math.abs(off) > 1.5) say("row", `the ${el.classList[0]} of ${title(row)} is ${px(off)} off the line of its ${cells[0].classList[0]}`);
+    }
+  }
+  for (const sign of all(".sign").filter((el) => el.checkVisibility() && !el.closest("[inert]"))) {
+    const range = document.createRange();
+    range.setStart(sign.nextSibling, 0);
+    range.setEnd(sign.nextSibling, 1);
+    if (Math.abs(middle(sign) - middle(range)) > 4) say("row", `the ${sign.textContent} of "${sign.nextSibling.data}" is on another line`);
   }
 
   // More only when the places do not fit, and never beside an ellipsis
@@ -218,8 +240,17 @@ export const breaks = [
   { rule: "height", on: "the packing sheet", css: ".answers .b { min-height: 0; height: 18px; }" },
   { rule: "bar", on: "the packing sheet", css: ".answers { padding-block: 2px; }" },
   { rule: "bar", on: "a deleted item", css: ".status { padding-block: 2px !important; }" },
+  { rule: "height", on: "reviewing", css: ".waits .b { min-height: 0; height: 18px; }" },
+  { rule: "height", on: "history as stored", css: ".mode { min-height: 0; height: 18px; }" },
+  { rule: "bar", on: "reviewing", css: ".answers { padding-block: 2px; }" },
+  { rule: "bar", on: "changes waiting", css: ".status { padding-block: 2px !important; }" },
+  { rule: "edge", on: "reviewing", css: ".waits .line:nth-of-type(3) .of { margin-left: 4px; }" },
   { rule: "edge", on: "one item", css: ".line:nth-of-type(2) .is { padding-left: 4px; }" },
   { rule: "hidden", on: "one item", css: ".acts .rest .b:last-child { display: none; }" },
+  { rule: "hidden", on: "one item", css: ".places { display: none !important; }" },
+  { rule: "row", on: "the list", css: ".row .who { display: block; margin-bottom: 10px; }" },
+  { rule: "row", on: "the list", phone: true, css: ".row .who { display: block; margin-bottom: 10px; }" },
+  { rule: "row", on: "reviewing", css: ".held { white-space: normal; } .sign { margin-inline-end: 100%; }" },
   { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },
   { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
   { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },

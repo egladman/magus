@@ -1,5 +1,5 @@
-// The gallery's screens. A step is the id of what to press, and "a|b" is
-// whichever of the two is in view.
+// The gallery's screens. A step is the id of what to press, "a|b" is
+// whichever of the two is in view, and "a=b" types b into a.
 export const screens = [
   { name: "the list", path: "gallery.html" },
   { name: "one item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK"] },
@@ -10,6 +10,22 @@ export const screens = [
   { name: "selecting none", path: "gallery.html?selected=K7Q2", steps: ["select", "row-K7Q2"] },
   { name: "a deleted item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "act--Delete"] },
   { name: "the packing sheet", path: "gallery.html?selected=K7Q2&sheet=pack" },
+  { name: "editing one item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "change"] },
+  { name: "editing several items", path: "gallery.html", steps: ["select", "row-K7Q2", "row-B4HW", "row-R9TA", "edit|change"] },
+  { name: "changes waiting", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "change", "field-ask=129", "field-title=Carhartt Detroit work jacket", "field-own=Nora", "keep"] },
+  { name: "changes waiting in the list", path: "gallery.html?staged=two" },
+  { name: "reviewing", path: "gallery.html?selected=G5ZK&staged=two", steps: ["review"] },
+  { name: "reviewing as stored", path: "gallery.html?selected=G5ZK&staged=two", steps: ["review", "show-Raw"] },
+  { name: "one change undone", path: "gallery.html?selected=G5ZK&staged=two", steps: ["review", "unstage-G5ZK-ask"] },
+  { name: "all changes discarded", path: "gallery.html?selected=G5ZK&staged=two", steps: ["review", "discard"] },
+  { name: "changes applied", path: "gallery.html?selected=G5ZK&staged=two", steps: ["row-G5ZK", "review", "apply"] },
+  { name: "a change that failed", path: "gallery.html?selected=G5ZK&staged=two&write=fails", steps: ["review", "apply"] },
+  { name: "a value that moved", path: "gallery.html?selected=G5ZK&staged=moved", steps: ["review"] },
+  { name: "a value that moved as stored", path: "gallery.html?selected=G5ZK&staged=moved", steps: ["review", "show-Raw"] },
+  { name: "history", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "history"] },
+  { name: "history as stored", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "history", "show-Raw"] },
+  { name: "a value put back", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "history", "put-back-2"] },
+  { name: "a linked record", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "link-Owner"] },
   { name: "the places", path: "gallery.html", steps: ["places-open|places-more"], only: [900, 390] },
   { name: "long words in the list", path: "gallery.html?words=long" },
   { name: "long words in an item", path: "gallery.html?words=long&selected=G5ZK", steps: ["row-G5ZK"] },
