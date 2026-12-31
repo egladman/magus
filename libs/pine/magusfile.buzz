@@ -49,12 +49,12 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     if (checked.error -> e) { throw e.message; }
 }
 
-// test runs the loading screen in node, against a fake page, then the portrait
-// module's own test blocks.
+// test runs the loading screen in node, against a fake page, then the test
+// blocks of the modules that draw a portrait and a scan.
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["pine.js", "pine.test.mjs", "portrait.buzz"]);
+    ctx.readsFiles(["pine.js", "pine.test.mjs", "portrait.buzz", "scan.buzz"]);
     _ = proc\exec("node", ["--test", "pine.test.mjs"], ".");
-    _ = magus\cmd("buzz", args: ["-t", "portrait.buzz"], opts: magus\CommandOptions{dir = "."});
+    foreach (each in ["portrait.buzz", "scan.buzz"]) { _ = magus\cmd("buzz", args: ["-t", each], opts: magus\CommandOptions{dir = "."}); }
 }
 
 // screens measures the gallery in a real browser at three sizes, both colour

@@ -235,6 +235,10 @@ func (b *browser) event(e js.Value) Event {
 			})
 			b.files = append(b.files, f)
 		}
+		// A browser says nothing when the file it already holds is picked again.
+		if target.Call("hasAttribute", "data-again").Bool() {
+			target.Set("value", "")
+		}
 	}
 	return ev
 }

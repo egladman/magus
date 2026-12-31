@@ -112,6 +112,7 @@ func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
 			}
 			s.SetModuleDecls(ModulePath, Source)
 			s.SetModuleDecls(PortraitPath, Portrait)
+			s.SetModuleDecls(ScanPath, Scan)
 			s.SetModuleDecls(ViewsPath, Views)
 			s.SetPrivateNatives(ViewsPath, map[string]vm.Value{
 				"Look": vm.DirectValue("pine.Look", func(context.Context, []vm.Value) (vm.Value, error) {

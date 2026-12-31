@@ -29,6 +29,13 @@ export const measure = ({ touch }) => {
     if (got !== corner) say("corner", `${title(el)} has a corner of ${got}; its neighbours have ${corner}`);
   }
 
+  // A picture's buttons start under its name
+  for (const el of all(".taken .acts").filter(shown)) {
+    const first = all(".b", el).find(shown);
+    const off = first.getBoundingClientRect().left - el.closest(".taken").querySelector("h3").getBoundingClientRect().left;
+    if (Math.abs(off) > 1) say("edge", `${title(first)} starts ${px(off)} from the name above it`);
+  }
+
   // Options start under the words that ask for them
   for (const el of all(".options").filter(shown)) {
     const asks = el.closest(".sheet, .guide")?.querySelector("h2");
@@ -116,7 +123,7 @@ export const measure = ({ touch }) => {
     if (!shown(el) && !(closed && el.closest(".group"))) say("hidden", `${title(el)} is not in view in ${paneName(pane)}, and nothing says so`);
   }
   // Choosing several puts the places away until Done.
-  if (all(".list").some(shown) && !document.querySelector(".selecting") && !all(".place, .menu").some(shown)) say("hidden", "nothing in view leads to the other places");
+  if (document.querySelector(".place") && all(".list").some(shown) && !document.querySelector(".selecting") && !all(".place, .menu").some(shown)) say("hidden", "nothing in view leads to the other places");
   for (const row of all(".row").filter(shown)) {
     for (const el of all(".name, .next, .value", row)) {
       if (el.textContent && !shown(el)) say("hidden", `the ${el.classList[0]} of ${title(row)} is not in view`);
@@ -151,6 +158,22 @@ export const measure = ({ touch }) => {
   }
 
   // A code copied by hand reads from arm's length, on one line
+  // A camera needs every square, large, black on white, with its empty edge.
+  for (const el of all(".scan").filter(shown)) {
+    const box = el.getBoundingClientRect();
+    const squares = Number(decodeURIComponent(el.src).match(/viewBox='\S+ \S+ (\d+)/)?.[1]);
+    const each = Math.min(box.width, box.height) / squares;
+    if (!(each >= 3)) say("scan", `each square of ${title(el)} is ${px(each)}; at least 3 for a camera`);
+    if (Math.abs(box.width - box.height) > 1) say("scan", `${title(el)} is ${px(box.width)} by ${px(box.height)}, and a code is square`);
+    const pane = paneOf(el).getBoundingClientRect();
+    if (box.left < pane.left || box.right > pane.right) say("scan", `${title(el)} runs past ${paneName(paneOf(el))}`);
+    for (let at = el; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.filter !== "none" || style.opacity !== "1" || style.mixBlendMode !== "normal") say("scan", `${title(el)} is tinted`);
+    }
+    if (parseFloat(getComputedStyle(el).borderRadius) > 0) say("scan", `${title(el)} has its corners cut`);
+  }
+
   for (const el of all(".mark > :first-child").filter(shown)) {
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < 48) say("far", `the code ${title(el)} is ${px(size)} high; at least 48 to be read from arm's length`);
@@ -247,7 +270,7 @@ export const measure = ({ touch }) => {
   // Fingers
   if (touch) {
     for (const el of controls) {
-      const box = (el.matches(".option input") ? el.closest(".option") : el).getBoundingClientRect();
+      const box = (el.matches(".option input, .b input") ? el.closest(".option, .b") : el).getBoundingClientRect();
       if (Math.min(box.width, box.height) < 43.5) say("touch", `${title(el)} is ${px(box.width)} by ${px(box.height)}; at least 44 by 44 for a finger`);
     }
   }
@@ -294,6 +317,12 @@ export const breaks = [
   { rule: "row", on: "reviewing", css: ".long .b { align-self: center; margin-top: 60px; }" },
   { rule: "far", on: "a code to copy", css: ".mark { font-size: 24px; }" },
   { rule: "far", on: "a code to copy", css: ".mark { width: 100px; overflow-wrap: anywhere; }" },
+  { rule: "scan", on: "connecting a phone", css: ".scan { width: 90px; }" },
+  { rule: "scan", on: "connecting a phone", css: ".scan { aspect-ratio: 2; }" },
+  { rule: "scan", on: "connecting a phone", css: ".sheet { opacity: .8; }" },
+  { rule: "touch", on: "pictures to take", phone: true, css: ".take { min-height: 30px; }" },
+  { rule: "edge", on: "pictures to take", css: ".taken .b { margin-inline: 8px; }" },
+  { rule: "ring", on: "pictures to take", css: ".b:has(input:focus-visible) { outline: none; }" },
   { rule: "edge", on: "an empty list", css: ".why { padding-inline: 0; }" },
   { rule: "keyboard", on: "a connection to finish", js: `document.querySelector("a.link").tabIndex = -1` },
   { rule: "edge", on: "home", css: ".home .why { padding-inline: 0; }" },

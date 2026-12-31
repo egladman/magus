@@ -129,7 +129,7 @@ const hand = (send, address, found) => {
         if (!at || at === document.body) return "out";
         if (window.reached.has(at)) return "round";
         window.reached.add(at);
-        const ring = at.matches(".option input") ? at.closest(".option") : at;
+        const ring = at.matches(".option input, .b input") ? at.closest(".option, .b") : at;
         const style = getComputedStyle(ring);
         if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) < 2) window.ringless.add(at);
         return "";

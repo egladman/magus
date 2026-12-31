@@ -5,7 +5,7 @@ import "std";
 // The gallery is made-up stock in every state the views draw. Nothing in it
 // is saved.
 
-enum Do { pick, place, make, made, wrote, begin, step, leave, again, connect, asked, agreed, unasked, earlier, later, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply }
+enum Do { pick, place, make, made, wrote, begin, step, leave, again, connect, asked, agreed, unasked, earlier, later, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply, phone, phoned, joined, took, removed, retried, submit, enter }
 
 object Item {
     code: str,
@@ -49,6 +49,11 @@ object Model {
     sends: [str] = [],
     staged: [views\Change] = [],
     log: {str: [views\Entry]} = {},
+    // phone is what the sheet that connects one shows: "wait" or "joined".
+    phone: str = "",
+    shots: [views\Shot] = [],
+    // refused stands for a browser that gave no camera.
+    refused: bool = false,
     // fails makes eBay refuse every change, to show one that stays.
     fails: bool = false,
 }
@@ -144,7 +149,7 @@ fun init(flags: {str: str}) > Model {
     foreach (i in worded(stock(), words: flags["words"] ?? "")) { if (left != "all" and (left != "ready" or i.group != "Getting Ready")) { kept.append(i); } }
     final at = flags["at"] ?? "all";
     final asked = flags["selected"] ?? (if (at == "money") "Nora" else if (at != "all" or kept.len() == 0) "" else if (left == "") "D2VJ" else kept[0].code);
-    return mut Model{ items = kept, at = at, guide = (std\parseInt(flags["guide"] ?? "0") ?? 0) - 1, guideOpen = flags["left"] == null, selected = if (asked == "" or at == "home") [] else asked.split(","), packing = flags["sheet"] == "pack",
+    return mut Model{ items = kept, at = at, guide = (std\parseInt(flags["guide"] ?? "0") ?? 0) - 1, guideOpen = flags["left"] == null, selected = if (asked == "" or at == "home") [] else asked.split(","), packing = flags["sheet"] == "pack", phone = flags["phone"] ?? "", shots = taken(flags["shots"] ?? ""), refused = flags["camera"] == "refused",
         staged = started(flags["staged"] ?? ""), log = past(), fails = flags["write"] == "fails" };
 }
 
@@ -152,8 +157,52 @@ fun init(flags: {str: str}) > Model {
 final labels: {str: str} = {
     "title": "Name", "code": "Code", "own": "Owner", "on": "Listed on", "next": "Next", "ask": "Asking", "floor": "Minimum",
     "added": "Added", "brand": "Brand", "size": "Size", "hand": "Delivery", "about": "Description", "box": "Packed in", "person": "Their name", "seller": "Person", "got": "Sold for", "sends": "Send", "key": "Access key", "settings": "Settings file",
-    "items": "Items", "stock": "On hand",
+    "items": "Items", "stock": "On hand", "pin": "Code",
 };
+
+final wanted = [
+    views\Shot{ id = "front", name = "Front", says = "The whole jacket, laid flat." },
+    views\Shot{ id = "back", name = "Back", says = "The whole jacket, turned over." },
+    views\Shot{ id = "tag", name = "Tag", says = "The brand and size, close enough to read." },
+];
+
+fun shot(was: views\Shot, stage: views\Stage) > views\Shot {
+    final turn = was.name.len() % turns.len();
+    return views\Shot{
+        id = was.id, name = was.name, says = was.says, stage = stage, source = if (stage == views\Stage.wanted) "" else picture("G5ZK", turn: turn),
+        loaded = 41, total = 100, problem = if (stage == views\Stage.failed) "The computer did not answer, so this picture is still here." else "",
+    };
+}
+
+// taken is the pictures as they stood when the page was last left.
+fun taken(how: str) > [views\Shot] {
+    final stages: {str: [views\Stage]} = {
+        "held": [views\Stage.held, views\Stage.held, views\Stage.wanted],
+        "sending": [views\Stage.sent, views\Stage.sending, views\Stage.held],
+        "failed": [views\Stage.sent, views\Stage.failed, views\Stage.sent],
+    };
+    final now = stages[how] ?? [views\Stage.wanted, views\Stage.wanted, views\Stage.wanted];
+    final all = mut [<views\Shot>];
+    foreach (i, each in wanted) { all.append(shot(each, stage: now[i])); }
+    return all;
+}
+
+fun counts(model: Model, stage: views\Stage) > int {
+    var all = 0;
+    foreach (each in model.shots) { if (each.stage == stage) { all = all + 1; } }
+    return all;
+}
+
+// restage moves the shot with this id on, or every one that is held for "".
+fun restage(model: Model, id: str, stage: views\Stage) > void {
+    final all = mut [<views\Shot>];
+    foreach (each in model.shots) {
+        final moves = if (id == "") each.stage == views\Stage.held else each.id == id;
+        if (moves and stage == views\Stage.wanted and id.startsWith("more-")) { continue; }
+        all.append(if (moves) shot(each, stage: stage) else each);
+    }
+    model.shots = all;
+}
 
 fun edit(row: str, name: str, field: str, kind: views\Kind, was: str, now: str) > views\Change {
     return views\Change{ row = row, name = name, field = field, kind = kind, was = was, now = now };
@@ -394,6 +443,25 @@ fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
             model.guideOpen = false;
         },
         .again -> { model.guideOpen = true; },
+        .phone -> { model.phone = "wait"; },
+        .phoned -> { model.phone = ""; },
+        .joined -> { model.phone = "joined"; },
+        .took -> {
+            if (event.shot != "") {
+                restage(model, id: event.shot, stage: views\Stage.held);
+                return [];
+            }
+            final all = model.shots.cloneMutable();
+            foreach (_ in event.pictures) { all.append(shot(views\Shot{ id = "more-{all.len()}", name = "Picture {all.len() + 1}" }, stage: views\Stage.held)); }
+            model.shots = all;
+        },
+        .removed -> { restage(model, id: event.shot, stage: views\Stage.wanted); },
+        .retried -> { restage(model, id: event.shot, stage: views\Stage.sending); },
+        .submit -> { restage(model, id: "", stage: views\Stage.sending); },
+        .enter -> {
+            model.problem = if (event.fields["pin"]?.trim() == "K7Q2") "" else "That is not the code on the computer. Look at its screen again.";
+            if (model.problem == "") { model.at = "phone"; }
+        },
         .pack -> pack(model, codes: event.rows, with: boxes[0].id),
         .other -> { model.packing = true; },
         .packed -> pack(model, codes: event.rows, with: event.fields["box"] ?? ""),
@@ -703,6 +771,66 @@ fun home(model: Model) > views\Home::<Do> {
     };
 }
 
+// pictures is the page a phone opens for one item.
+fun pictures(model: Model) > views\Home::<Do> {
+    final held = counts(model, stage: views\Stage.held);
+    final left = counts(model, stage: views\Stage.wanted);
+    final going = counts(model, stage: views\Stage.sending);
+    final failed = counts(model, stage: views\Stage.failed);
+    return views\Home::<Do>{
+        says = if (failed > 0) "{failed} of {model.shots.len()} pictures did not get there." else if (going > 0) "Sending pictures of G5ZK." else if (left > 0) "Bag G5ZK needs {left} more {if (left == 1) "picture" else "pictures"}." else "Every picture of G5ZK is taken.",
+        next = if (held == 0) null else views\needed::<Do>(if (held == 1) "Send 1 Picture" else "Send {held} Pictures", does: Do.submit),
+        blocks = [views\shots::<Do>(views\Shots::<Do>{ all = model.shots, takes = Do.took, removes = Do.removed, retries = Do.retried, more = true })],
+    };
+}
+
+fun code(model: Model) > views\Home::<Do> {
+    return views\Home::<Do>{
+        says = "Type the code on the computer’s screen.", problem = model.problem,
+        blocks = [views\code::<Do>("pin", empty: "Four letters or numbers")],
+        next = views\needed::<Do>("Connect", does: Do.enter),
+    };
+}
+
+fun camera(model: Model) > views\Home::<Do> {
+    final extra = mut [<views\Shot>];
+    foreach (each in model.shots) { if (each.id.startsWith("more-")) { extra.append(each); } }
+    return views\Home::<Do>{
+        says = if (model.refused) "Take pictures one at a time instead." else "Hold a barcode in view.",
+        blocks = [
+            views\live::<Do>(views\Live{ wide = true, seen = if (model.refused) "" else "Found Carhartt Detroit jacket.", refused = if (model.refused) "This browser did not allow the camera. Allow it in the browser’s settings for this page." else "" }),
+            views\shots::<Do>(views\Shots::<Do>{ all = extra, takes = Do.took, removes = Do.removed, retries = Do.retried, more = true }),
+        ],
+        parts = [views\Part{ heading = "Seen", rows = [views\Row{ id = "G5ZK", place = "ready", name = "Carhartt Detroit jacket", next = "Needs a price", picture = picture("G5ZK", turn: 0) }] }],
+    };
+}
+
+fun ownPage(model: Model) > views\Home::<Do>? {
+    return match (model.at) {
+        "home" -> home(model),
+        "phone" -> pictures(model),
+        "code" -> code(model),
+        "camera" -> camera(model),
+        else -> null,
+    };
+}
+
+fun joining(model: Model) > views\Sheet::<Do> {
+    return views\Sheet::<Do>{
+        title = "Connect a Phone", about = if (model.phone == "joined") "Take the pictures on it. They show up here." else "",
+        blocks = [views\pairing::<Do>(views\Pairing{
+            device = "phone", scans = "http://192.168.1.20:8420/pair?code=K7Q2", address = "http://studio.local:8420", code = "K7Q2", joined = model.phone == "joined",
+            checks = [
+                "Is the phone on the same Wi-Fi as this computer? Mobile data and a guest network do not reach it.",
+                "Is a VPN on? Turn it off on the phone and on this computer.",
+                "Did the phone ask about devices on your local network? Allow it.",
+                "Still nothing? Type http://192.168.1.20:8420 instead.",
+            ],
+        })],
+        answer = views\action::<Do>("Done", does: Do.phoned),
+    };
+}
+
 fun setup(model: Model) > views\Sheet::<Do> {
     final at = views\Progress{ steps = ["Send", "Sign in", "Agree"], at = model.setup - 1 };
     if (model.setup == 1) {
@@ -752,13 +880,16 @@ fun view(model: Model) > views\Screen::<Do> {
     if (chosen.len() == 1) { detail = one(model, i: chosen[0]); }
     if (chosen.len() > 1) { detail = several(model, all: chosen); }
     foreach (n in others) { if (model.selected.len() == 1 and n.id == model.selected[0]) { detail = about(n); } }
-    final titles: {str: str} = { "home": "Home", "all": "All Items", "people": "People", "connections": "Connections", "supplies": "Supplies", "money": "Money" };
+    final titles: {str: str} = { "home": "Home", "all": "All Items", "people": "People", "connections": "Connections", "supplies": "Supplies", "money": "Money", "phone": "Pictures", "code": "Connect", "camera": "Camera" };
+    final page = ownPage(model);
+    // A phone's own pages lead nowhere else.
+    final small = page != null and model.at != "home";
     final monthly = model.at == "money";
     return views\Screen::<Do>{
         title = titles[model.at]!,
         at = model.at,
         went = Do.place,
-        places = [
+        places = if (small) [] else [
             views\Place{ id = "home", title = "Home", symbol = views\Symbol.home },
             views\Place{ id = "ready", title = "Getting Ready", group = "Selling", count = grouped(model, group: "Getting Ready"), symbol = views\Symbol.tray },
             views\Place{ id = "listed", title = "Listed", group = "Selling", count = grouped(model, group: "Listed"), symbol = views\Symbol.tag },
@@ -778,15 +909,15 @@ fun view(model: Model) > views\Screen::<Do> {
             reads = fun (field: str, typed: str) > str => if (field == "ask" or field == "floor") money(dollars(typed)) else typed.trim(),
             raw = fun (field: str, value: str) > str => stored(field, value: value),
         },
-        actions = if (model.at == "home" and model.guide >= 0 and model.guideOpen) [] else [views\action::<Do>("New Item", does: Do.make, asks: true, symbol: views\Symbol.add)],
+        actions = if (small or (model.at == "home" and model.guide >= 0 and model.guideOpen)) [] else if (model.at == "connections") [views\action::<Do>("Connect a Phone", does: Do.phone, asks: true, symbol: views\Symbol.add)] else [views\action::<Do>("New Item", does: Do.make, asks: true, symbol: views\Symbol.add)],
         period = if (!monthly) null else views\Period::<Do>{ name = months[model.month], earlier = if (model.month < months.len() - 1) Do.earlier else null, later = if (model.month > 0) Do.later else null },
-        home = if (model.at == "home") home(model) else null,
-        list = if (model.at == "home") null else views\List::<Do>{
+        home = page,
+        list = if (page != null) null else views\List::<Do>{
             headings = if (monthly) views\Headings{ name = "seller", value = "got" } else if (!all) views\Headings{ name = "title", next = if (model.at == "supplies") "stock" else "items", value = if (model.at == "supplies") "" else "ask" } else views\Headings{ name = "title", code = "code", who = "own", where = "on", next = "next", value = "ask", floor = "floor", date = "added" },
             parts = parts, one = !all, selected = model.selected, selects = Do.pick, detail = detail,
             empty = views\Empty::<Do>{ why = if (monthly) "Nothing sold in {months[model.month]}." else "Nothing here yet. Add the first thing you want to sell." },
         },
-        sheet = if (model.setup > 0) setup(model) else if (model.wrote != "") views\Sheet::<Do>{
+        sheet = if (model.phone != "") joining(model) else if (model.setup > 0) setup(model) else if (model.wrote != "") views\Sheet::<Do>{
             title = "Write This on the Bag", about = "It is how you find {chosen[0].title} again.", code = model.wrote,
             answer = views\action::<Do>("Done", does: Do.wrote),
         } else if (model.making) views\Sheet::<Do>{
@@ -799,7 +930,7 @@ fun view(model: Model) > views\Screen::<Do> {
             answer = views\action::<Do>("Pack", does: Do.packed),
             cancels = Do.cancel,
         },
-        status = if (model.at == "home") "Last 7 days: 4 sold for $212, 3 shipped" else if (all and model.items.len() == 0) "No items" else if (all) "{model.items.len()} items, asking ${total}" else "{others.len()} in all",
+        status = if (small) "" else if (model.at == "home") "Last 7 days: 4 sold for $212, 3 shipped" else if (all and model.items.len() == 0) "No items" else if (all) "{model.items.len()} items, asking ${total}" else "{others.len()} in all",
         said = model.said,
     };
 }

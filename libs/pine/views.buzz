@@ -6,6 +6,7 @@ namespace views;
 import "pine";
 import "portrait";
 import "result";
+import "scan";
 import "std";
 
 /// @private
@@ -54,12 +55,61 @@ export fun remove::<G>(label: str, does: G, undo: G?) > Action::<G> {
     return Action::<G>{ label = label, does = does, tone = Tone.destructive, undo = undo, subject = Subject.record };
 }
 
-export enum Kind { reading, words, number, lines, choice, several, secret, file }
+export enum Kind { reading, words, number, lines, choice, several, secret, file, code, pairing, shots, live }
 
 export object Option {
     id: str,
     label: str,
     note: str = "",
+}
+
+// Pairing brings another device into the app, such as a phone. scans is the
+// address its camera opens. address and code are the same way in, typed by
+// hand. checks says what to try, in order, when it does not connect. Once
+// joined is true, a sentence saying so takes the place of all of it.
+export object Pairing {
+    device: str,
+    scans: str,
+    address: str,
+    code: str = "",
+    checks: [str],
+    joined: bool = false,
+}
+
+// Stage is how far one Shot has come. held is taken and not sent.
+export enum Stage { wanted, held, sending, sent, failed }
+
+// Shot is one picture a person takes. source is where to see it, as
+// pine\preview answers. loaded and total count what has been sent of it.
+export object Shot {
+    id: str,
+    name: str,
+    says: str = "",
+    stage: Stage = Stage.wanted,
+    source: str = "",
+    loaded: int = 0,
+    total: int = 0,
+    problem: str = "",
+}
+
+// Shots is the pictures a person takes or chooses, each seen before it goes.
+// takes arrives with Event.shot and Event.pictures, removes and retries with
+// Event.shot. more lets a person add any number, and then shot is "".
+export object Shots::<G> {
+    all: [Shot],
+    takes: G,
+    removes: G,
+    retries: G,
+    more: bool = false,
+}
+
+// Live is what the camera sees now. The module that reads the camera draws
+// into the canvas whose id is "camera", which stays through every redraw.
+// seen is the newest thing it read. refused says why there is no camera.
+export object Live {
+    wide: bool = false,
+    seen: str = "",
+    refused: str = "",
 }
 
 // Block is one labeled value. Build one with reading, field or choice. Only
@@ -76,6 +126,9 @@ export object Block::<G> {
     act: Action::<G>? = null,
     link: Link? = null,
     page: Page? = null,
+    pairing: Pairing? = null,
+    shots: Shots::<G>? = null,
+    live: Live? = null,
 }
 
 // Page is a web page outside the app, such as a live listing. A Block whose
@@ -129,6 +182,26 @@ export fun secret::<G>(id: str, empty: str = "None") > Block::<G> {
 // accept lists the kinds to offer, such as ".json" or "image/*".
 export fun file::<G>(id: str, accept: str = "") > Block::<G> {
     return Block::<G>{ kind = Kind.file, id = id, value = "", accept = accept };
+}
+
+// code is a short code read off another screen and typed. A phone offers its
+// one-time-code keyboard, in capitals.
+export fun code::<G>(id: str, empty: str = "None") > Block::<G> {
+    return Block::<G>{ kind = Kind.code, id = id, value = "", empty = empty };
+}
+
+// pairing, shots and live go in a sheet, a guide or a home. live is drawn
+// before the blocks beside it, so none of them can move it.
+export fun pairing::<G>(p: Pairing) > Block::<G> {
+    return Block::<G>{ kind = Kind.pairing, value = "", pairing = p };
+}
+
+export fun shots::<G>(s: Shots::<G>) > Block::<G> {
+    return Block::<G>{ kind = Kind.shots, value = "", shots = s };
+}
+
+export fun live::<G>(l: Live) > Block::<G> {
+    return Block::<G>{ kind = Kind.live, value = "", live = l };
 }
 
 // Change is one value a person changed: waiting in Edits, or done and kept
@@ -277,10 +350,13 @@ export object List::<G> {
 
 // Home is a place that is no list. It answers what needs a person now: says
 // in one sentence, next as the one thing to do first. Each row of parts
-// says what it needs in next, and opens its own record.
+// says what it needs in next, and opens its own record. next arrives with
+// what the blocks hold, and problem says why that would not do.
 export object Home::<G> {
     says: str,
     next: Action::<G>? = null,
+    blocks: [Block::<G>] = [],
+    problem: str = "",
     parts: [Part] = [],
     guide: Guide::<G>? = null,
 }
@@ -359,13 +435,16 @@ export object Screen::<G> {
 }
 
 // Event is what a message arrives with. rows is what the action touches: its
-// own rows, or the selection it was drawn for. fields holds a sheet's values by id.
+// own rows, or the selection it was drawn for. fields holds a sheet's values
+// by id. pictures are what a person took or chose for shot.
 export object Event {
     rows: [str] = [],
     place: str = "",
     fields: {str: str} = {},
     ticked: {str: [str]} = {},
     files: {str: pine\File} = {},
+    shot: str = "",
+    pictures: [pine\File] = [],
     staged: [Change] = [],
     step: int = 0,
     page: pine\Event,
@@ -379,7 +458,7 @@ export object Program::<M, G> {
     hosted: fun (model: M) > [pine\Hosted::<G>] = fun (model: M) > [pine\Hosted::<G>] => [],
 }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, saved, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment }
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, saved, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent }
 
 // Wire is what the page sends this module.
 object Wire {
@@ -427,6 +506,9 @@ object Held {
     // asked is the button a sheet came from.
     asked: str = "",
     said: str = "",
+    // code is the drawing of scans, kept because each one is slow to make.
+    scans: str = "",
+    code: str = "",
     broken: str = "",
 }
 
@@ -482,6 +564,12 @@ fun quoted(field: str, value: str) > str {
 }
 
 fun plural(count: int, word: str) > str { return if (count == 1) "1 {word}" else "{count} {word}s"; }
+
+// fills reports whether a person puts a value in b.
+fun fills(b: Block::<any>) > bool { return b.kind != Kind.reading and b.kind != Kind.pairing and b.kind != Kind.shots and b.kind != Kind.live; }
+
+// homeAsks is the blocks on a Home that shows no guide.
+fun homeAsks(s: Screen::<any>) > [Block::<any>] { return if (guiding(s) != null) [<Block::<any> >] else s.home?.blocks ?? [<Block::<any> >]; }
 
 // called is the one name of the field or column id.
 fun called(s: Screen::<any>, id: str) > str { return s.labels[id] ?? ""; }
@@ -927,6 +1015,10 @@ fun leading(r: Row) > pine\Node::<any> {
 
 fun drawHome(held: Held, h: Home::<any>) > pine\Node::<any> {
     final first = mut [words("h2", class: "title why", content: h.says)];
+    if (h.blocks.len() > 0) {
+        first.append(node("div", class: "blocks", children: drawAsked(held, blocks: h.blocks, within: "home"), more: [pine\attr("data-keys", value: "home")]));
+        first.append(node("p", class: "problem", children: [pine\text::<any>(h.problem)], more: [pine\attr("role", value: "status")]));
+    }
     if (h.next -> a) { first.append(act(a, within: "home")); }
     final drawn = mut [node("div", class: "none", children: first)];
     if (h.guide -> g) {
@@ -1092,7 +1184,11 @@ fun control(b: Block::<any>, now: Shown, typed: str?, within: str = "") > pine\N
     if (b.kind == Kind.secret) { attrs.append(pine\attr("type", value: "password")); }
     if (b.kind == Kind.number) { attrs.append(pine\attr("inputmode", value: "decimal")); }
     if (b.kind == Kind.lines) { attrs.append(pine\attr("rows", value: "4")); attrs.append(pine\attr("data-keys", value: "lines")); }
-    attrs.append(pine\attr("autocomplete", value: "off"));
+    if (b.kind == Kind.code) {
+        attrs.append(pine\attr("autocomplete", value: "one-time-code"));
+        attrs.append(pine\attr("autocapitalize", value: "characters"));
+        attrs.append(pine\attr("spellcheck", value: "false"));
+    } else { attrs.append(pine\attr("autocomplete", value: "off")); }
     final drawn = pine\element::<any>(if (b.kind == Kind.lines) "textarea" else "input", attrs: attrs, children: []);
     return pine\on::<any>(pine\on::<any>(drawn, event: pine\On.input, msg: Wire{ did = Did.typed, id = b.id }), event: pine\On.change, msg: saved);
 }
@@ -1409,9 +1505,110 @@ fun chooser(b: Block::<any>, within: str) > pine\Node::<any> {
     return pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.filed, id = b.id });
 }
 
+// drawPairing keeps its last line in the page from the start, so a screen
+// reader hears the device arrive.
+fun drawPairing(held: Held, p: Pairing) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (!p.joined) {
+        if (held.scans != p.scans) {
+            held.scans = p.scans;
+            held.code = scan\source(p.scans)!;
+        }
+        final typed = mut [
+            words("p", class: "", content: "Point the {p.device}’s camera at the code, then open what it finds."),
+            words("p", class: "soft", content: "Or open this address on the {p.device}:"),
+            words("p", class: "way", content: p.address),
+        ];
+        if (p.code != "") {
+            typed.append(words("p", class: "soft", content: "It asks for this code:"));
+            typed.append(node("p", class: "way", children: [
+                node("span", class: "", children: [pine\text::<any>(p.code)], more: [pine\attr("aria-hidden", value: "true")]),
+                words("span", class: "heard", content: spelled(p.code)),
+            ]));
+        }
+        drawn.append(node("div", class: "ways", children: [
+            pine\element::<any>("img", attrs: [pine\attr("class", value: "scan"), pine\attr("src", value: held.code), pine\attr("alt", value: "Code for the {p.device}’s camera")], children: []),
+            node("div", class: "typed", children: typed),
+        ]));
+        final tries = mut [<pine\Node::<any> >];
+        foreach (c in p.checks) { tries.append(words("li", class: "", content: c)); }
+        drawn.append(node("div", class: "checks", children: [words("h3", class: "", content: "If it does not connect"), node("ol", class: "", children: tries)]));
+    }
+    drawn.append(node("p", class: "joined", children: if (p.joined) [symbol("check"), pine\text::<any>("The {p.device} is connected.")] else [], more: [pine\attr("role", value: "status")]));
+    return node("div", class: "pairing", children: drawn);
+}
+
+// taker is a button over the browser's own picker, which needs no leave to
+// use the camera. With camera it goes straight there.
+fun taker(shot: str, name: str, camera: bool, several: bool, another: bool) > pine\Node::<any> {
+    final verb = if (camera) "take" else "choose";
+    final label = if (camera) (if (another) "Take Another" else "Take Picture") else if (another) "Choose More" else if (several) "Choose Pictures" else "Choose Picture";
+    final attrs = mut [pine\attr("id", value: "{verb}-{shot}"), pine\attr("type", value: "file"), pine\attr("accept", value: "image/*"), pine\attr("data-again", value: ""), pine\attr("aria-label", value: if (name == "") label else "{label}, {name}")];
+    if (camera) { attrs.append(pine\attr("capture", value: "environment")); }
+    if (several and !camera) { attrs.append(pine\attr("multiple", value: "")); }
+    return node("span", class: "b {verb}", children: [
+        words("span", class: "label", content: label),
+        pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.took, id = shot }),
+    ], more: []);
+}
+
+fun takers(shot: str, name: str, several: bool = false, another: bool = false) > [pine\Node::<any>] {
+    return [taker(shot, name: name, camera: true, several: several, another: another), taker(shot, name: name, camera: false, several: several, another: another)];
+}
+
+fun drawShot(s: Shot) > pine\Node::<any> {
+    final says = match (s.stage) {
+        .wanted -> "",
+        .held -> "Not sent yet",
+        .sending -> "Sending",
+        .sent -> "Sent",
+        .failed -> s.problem,
+    };
+    final about = mut [
+        node("h3", class: "", children: [pine\text::<any>(s.name)], more: [pine\attr("id", value: "shot-{s.id}"), pine\attr("tabindex", value: "-1")]),
+    ];
+    if (s.stage == Stage.wanted and s.says != "") { about.append(words("p", class: "soft", content: s.says)); }
+    about.append(node("p", class: if (s.stage == Stage.failed) "stage problem" else "stage soft", children: [pine\text::<any>(says)], more: [pine\attr("role", value: "status")]));
+    if (s.stage == Stage.sending) {
+        about.append(pine\element::<any>("progress", attrs: [pine\attr("value", value: "{s.loaded}"), pine\attr("max", value: "{if (s.total > 0) s.total else 1}"), pine\attr("aria-label", value: "{s.name}, sent so far")], children: []));
+    }
+    final ways = if (s.stage == Stage.wanted) takers(s.id, name: s.name).cloneMutable() else mut [<pine\Node::<any> >];
+    if (s.stage == Stage.failed) { ways.append(press("resend-{s.id}", sends: Wire{ did = Did.resent, id = s.id }, class: "b", children: [words("span", class: "label", content: "Try Again")], more: [pine\attr("aria-label", value: "Try Again, {s.name}")])); }
+    if (s.stage == Stage.failed or s.stage == Stage.held) { ways.append(press("untake-{s.id}", sends: Wire{ did = Did.untook, id = s.id }, class: "b", children: [words("span", class: "label", content: "Remove")], more: [pine\attr("aria-label", value: "Remove, {s.name}")])); }
+    if (ways.len() > 0) { about.append(node("div", class: "acts", children: ways)); }
+    return node("li", class: "taken", children: [picture(s.source, alt: if (s.source == "") "" else "{s.name}, as taken"), node("div", class: "", children: about)]);
+}
+
+fun drawShots(s: Shots::<any>) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (s.all.len() > 0) {
+        final each = mut [<pine\Node::<any> >];
+        foreach (one in s.all) { each.append(drawShot(one)); }
+        drawn.append(node("ul", class: "takes", children: each));
+    }
+    if (s.more) { drawn.append(node("div", class: "acts", children: takers("", name: "", several: true, another: s.all.len() > 0))); }
+    return node("div", class: "waits", children: drawn);
+}
+
+fun drawLive(l: Live) > pine\Node::<any> {
+    final view = if (l.refused != "") words("p", class: "problem", content: l.refused)
+        else pine\element::<any>("canvas", attrs: [pine\attr("id", value: "camera"), pine\attr("width", value: "960"), pine\attr("height", value: if (l.wide) "480" else "960"), pine\attr("role", value: "img"), pine\attr("aria-label", value: "What the camera sees")], children: []);
+    return node("div", class: "live", children: [view, node("p", class: "seen", children: [pine\text::<any>(l.seen)], more: [pine\attr("role", value: "status")])]);
+}
+
 fun drawAsked(held: Held, blocks: [Block::<any>], within: str) > [pine\Node::<any>] {
     final drawn = mut [<pine\Node::<any> >];
+    foreach (b in blocks) { if (b.live -> l) { drawn.append(drawLive(l)); } }
     foreach (b in blocks) {
+        if (b.live != null) { continue; }
+        if (b.pairing -> p) {
+            drawn.append(drawPairing(held, p: p));
+            continue;
+        }
+        if (b.shots -> s) {
+            drawn.append(drawShots(s));
+            continue;
+        }
         if (b.kind == Kind.choice or b.kind == Kind.several) { drawn.append(options(held, b: b, alone: blocks.len() == 1, within: within)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
             final box = if (b.kind == Kind.file) chooser(b, within: within) else control(b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within);
             drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), box]));
@@ -1444,7 +1641,12 @@ fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
     if (s.backs != null) { answers.append(own("sheet-back", label: "Back", did: Did.backed)); }
     answers.append(act(s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }));
     drawn.append(node("div", class: "answers", children: answers));
-    return node("div", class: "veil", children: [node("section", class: if (s.text == "") "sheet" else "sheet wide", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
+    return node("div", class: "veil", children: [node("section", class: if (s.text == "" and !pairs(s)) "sheet" else "sheet wide", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
+}
+
+fun pairs(s: Sheet::<any>) > bool {
+    foreach (b in s.blocks) { if (b.kind == Kind.pairing) { return true; } }
+    return false;
 }
 
 // asking is the sheet on screen: the program's, or this module's own before
@@ -1475,8 +1677,30 @@ fun ownEllipsis(label: str) > bool {
 final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue"];
 
 // refuseHome answers which rule a Home breaks, or "".
+// refuseBlock answers which rule a pairing, shots or live breaks, or "".
+fun refuseBlock(b: Block::<any>) > str {
+    if (b.pairing -> p) {
+        if (p.device == "") { return "A pairing does not say which device it brings in."; }
+        if (p.scans == "" or p.address == "") { return "The {p.device} needs a code to scan and an address to type, in case one fails."; }
+        if (p.scans.len() > 213) { return "The address for the {p.device}’s camera is {p.scans.len()} bytes, and a code holds 213."; }
+        if (p.checks.len() == 0) { return "Pairing the {p.device} does not say what to try when it does not connect."; }
+    }
+    if (b.shots -> all) {
+        if (all.all.len() == 0 and !all.more) { return "There are no pictures to take and no way to add one."; }
+        final seen = mut {<str: bool>};
+        foreach (s in all.all) {
+            if (s.id == "" or s.name == "") { return "A picture to take has no id or no name."; }
+            if (seen[s.id] != null) { return "Two pictures to take have the id {s.id}."; }
+            seen[s.id] = true;
+            if (s.stage == Stage.failed and s.problem == "") { return "The picture {s.name} failed and does not say why."; }
+        }
+    }
+    return "";
+}
+
 fun refuseHome(s: Screen::<any>, h: Home::<any>) > str {
     if (h.says == "") { return "Home does not say what needs a person now."; }
+    if (h.next == null) { foreach (b in h.blocks) { if (fills(b)) { return "Home asks for {titled(s, b: b)} and has no next to send it with."; } } }
     final seen = mut {<str: bool>};
     foreach (part in h.parts) {
         final wrong = miscalled(s, part: part);
@@ -1492,7 +1716,7 @@ fun refuseHome(s: Screen::<any>, h: Home::<any>) > str {
     if (h.guide -> g) {
         if (g.at < 0 or g.at >= g.steps.len()) { return "The guide is at step {g.at + 1} of {g.steps.len()}. Leave it out once it is finished."; }
         if (g.act != null and g.act!.tone != Tone.quiet) { return "pine fills what a guide's step wants, so make {g.act!.label} with action."; }
-        foreach (b in g.blocks) { if (g.act != null and b.kind != Kind.reading) { return "The step {g.steps[g.at]} has fields and {g.act!.label}. Give each step one thing to do."; } }
+        foreach (b in g.blocks) { if (g.act != null and (fills(b) or b.kind == Kind.shots)) { return "The step {g.steps[g.at]} has fields and {g.act!.label}. Give each step one thing to do."; } }
     }
     return "";
 }
@@ -1541,7 +1765,7 @@ fun refuse(s: Screen::<any>) > str {
     }
     final ids = mut {<str: bool>};
     final blocks = inDetail(s).cloneMutable();
-    if (guiding(s) -> g) { foreach (b in g.blocks) { blocks.append(b); } }
+    if (guiding(s) -> g) { foreach (b in g.blocks) { blocks.append(b); } } else if (s.home -> h) { foreach (b in h.blocks) { blocks.append(b); } }
     final behind = blocks.len();
     if (s.sheet -> sheet) {
         acts.append(sheet.answer);
@@ -1550,16 +1774,24 @@ fun refuse(s: Screen::<any>) > str {
         if (sheet.answer.tone == Tone.needed) { return "A sheet's answer is filled already, so {sheet.answer.label} cannot be the needed action."; }
         if (sheet.cancels == null) {
             var asked = sheet.answer.tone == Tone.destructive or sheet.backs != null;
-            foreach (b in sheet.blocks) { asked = asked or b.kind != Kind.reading; }
+            foreach (b in sheet.blocks) { asked = asked or fills(b) or b.kind == Kind.shots; }
             if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
         }
         foreach (b in sheet.blocks) { blocks.append(b); }
     }
     if (s.period -> p) { if (p.name == "") { return "The Screen {s.title} moves through time and does not say which period it shows."; } }
     foreach (b in inDetail(s)) {
-        if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file) { return "{titled(s, b: b)} can only be asked in a sheet or a guide."; }
+        if (b.kind == Kind.pairing or b.kind == Kind.shots or b.kind == Kind.live) { return "A pairing, pictures to take and a live picture go in a sheet, a guide or a home, never in a detail."; }
+        if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file or b.kind == Kind.code) { return "{titled(s, b: b)} can only be asked in a sheet, a guide or a home."; }
     }
+    final once = mut {<Kind: bool>};
     foreach (i, b in blocks) {
+        final wrong = refuseBlock(b);
+        if (wrong != "") { return wrong; }
+        if (b.kind == Kind.shots or b.kind == Kind.live) {
+            if (once[b.kind] != null) { return "A Screen takes pictures in one place and shows the camera in one place."; }
+            once[b.kind] = true;
+        }
         if (b.kind == Kind.secret and b.value != "") { return "{titled(s, b: b)} is a secret and would be shown back. Leave its value out."; }
         if (b.act -> a) { acts.append(a); }
         if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
@@ -1568,7 +1800,7 @@ fun refuse(s: Screen::<any>) > str {
             if (b.link != null and b.link!.name == p.name) { return "{p.name} leads to a record and to a web page. Put one on the label and one on the value."; }
             if (!p.address.startsWith("https://") and !p.address.startsWith("http://")) { return "The page {p.name} has no address starting with https:// or http://."; }
         }
-        if (b.kind == Kind.reading) { continue; }
+        if (!fills(b)) { continue; }
         if (b.id == "") { return "A field holding {b.value} has no id."; }
         if (b.label != "") { return "The field {b.id} brings its own label. Put it in the Screen's labels."; }
         if (called(s, id: b.id) == "") { return "The field {b.id} has no label on this Screen."; }
@@ -1642,6 +1874,7 @@ fun keys(held: Held) > [pine\Key::<any>] {
         all.append(pine\Key::<any>{ name = "Enter", msg = Wire{ did = Did.stepped, at = g.at + 1 }, typing = true, area = "guide" });
         return all;
     }
+    if (held.screen.home?.next -> next) { all.append(pine\Key::<any>{ name = "Enter", msg = Wire{ did = Did.acted, id = buttonId(next, within: "home"), act = next }, typing = true, area = "home" }); }
     all.append(pine\Key::<any>{ name = "ArrowDown", msg = Wire{ did = Did.moved, at = 1 }, area = "rows" });
     all.append(pine\Key::<any>{ name = "ArrowUp", msg = Wire{ did = Did.moved, at = -1 }, area = "rows" });
     if (!listed(held.screen).one) { all.append(pine\Key::<any>{ name = "a", msg = Wire{ did = Did.everything }, command = true, area = "rows" }); }
@@ -1686,7 +1919,8 @@ fun perform(held: Held, tell: Tell, a: Action::<any>, button: str, event: Event)
     final before = held.screen.sheet != null;
     held.undo = null;
     held.dropped = null;
-    final sent = tell.send(a.does, event: Event{ rows = a.rows ?? event.rows, fields = event.fields, page = event.page });
+    final sent = tell.send(a.does, event: Event{ rows = a.rows ?? event.rows, fields = event.fields, ticked = event.ticked, files = event.files, page = event.page });
+    if (was.home != null and homeAsks(held.screen).len() == 0) { held.answers = {}; }
     if (a.tone == Tone.destructive) {
         held.undo = a.undo;
         held.open = false;
@@ -1731,13 +1965,13 @@ fun gave(held: Held, blocks: [Block::<any>], rows: [str], step: int, page: pine\
         final now = held.answers[b.id] ?? b.value;
         if (b.kind == Kind.several) { ticked[b.id] = ticks(now); } else if (b.kind == Kind.file) {
             if (now != "") { files[b.id] = held.files[b.id]!; }
-        } else if (b.kind != Kind.reading) { fields[b.id] = now; }
+        } else if (fills(b)) { fields[b.id] = now; }
     }
     return Event{ rows = rows, step = step, fields = fields, ticked = ticked, files = files, page = page };
 }
 
 fun tick(held: Held, id: str, option: str, on: bool) > void {
-    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? [<Block::<any> >];
+    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? homeAsks(held.screen);
     foreach (b in blocks) {
         if (b.id != id) { continue; }
         final before = ticks(held.answers[id] ?? b.value);
@@ -1769,8 +2003,23 @@ fun moment(held: Held, tell: Tell, by: int, page: pine\Event) > [pine\Effect::<a
     return joined(focus([if (ends == (by < 0)) "later" else "earlier"]), rest: sent);
 }
 
-// answersNow reports whether what a person types answers a sheet or a guide.
-fun answersNow(held: Held) > bool { return asking(held) != null or guiding(held.screen) != null; }
+// answersNow reports whether what a person types answers a sheet, a guide or a
+// home.
+fun answersNow(held: Held) > bool { return asking(held) != null or guiding(held.screen) != null or homeAsks(held.screen).len() > 0; }
+
+// snapped tells the program about one shot, and moves the focus to what can
+// be done with it next.
+fun snapped(held: Held, tell: Tell, shot: str, does: fun (all: Shots::<any>) > any, page: pine\Event) > [pine\Effect::<any>] {
+    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? homeAsks(held.screen);
+    foreach (b in blocks) {
+        if (b.shots -> all) {
+            final sent = tell.send(does(all), event: Event{ shot = shot, pictures = page.files, page = page });
+            final next = if (shot == "") ["choose-"] else ["resend-{shot}", "untake-{shot}", "take-{shot}", "choose-{shot}", "shot-{shot}", "choose-"];
+            return joined(focus(next), rest: sent);
+        }
+    }
+    return [];
+}
 
 // opened starts a sheet that has just appeared: no answers yet, and the
 // focus inside it.
@@ -1791,7 +2040,7 @@ fun turned(held: Held, was: Sheet::<any>?, sent: [pine\Effect::<any>]) > [pine\E
 fun starts(s: Sheet::<any>) > [str] {
     final ids = mut [<str>];
     foreach (b in s.blocks) {
-        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-sheet-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-sheet-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-sheet-{b.id}"); }
+        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-sheet-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-sheet-{b.id}-{b.value}"); } else if (fills(b)) { ids.append("field-sheet-{b.id}"); }
     }
     ids.append(if (s.cancels == null) buttonId(s.answer, within: "sheet") else "cancel");
     return ids;
@@ -2068,8 +2317,11 @@ fun does(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<
                 held.asked = wire.id;
                 return [focus(["cancel"])];
             }
-            return perform(held, tell: tell, a: a, button: wire.id, event: Event{ rows = rows, page = page });
+            return perform(held, tell: tell, a: a, button: wire.id, event: gave(held, blocks: if (held.screen.sheet == null) homeAsks(held.screen) else [], rows: rows, step: 0, page: page));
         },
+        .took -> { return if (page.files.len() == 0) [] else snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots::<any>) > any => all.takes, page: page); },
+        .untook -> { return snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots::<any>) > any => all.removes, page: page); },
+        .resent -> { return snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots::<any>) > any => all.retries, page: page); },
         .added -> {
             final adds = Action::<any>{ label = "Add Pictures", does = listed(held.screen).detail!.adds, asks = true };
             return perform(held, tell: tell, a: adds, button: wire.id, event: Event{ rows = rows, page = page });

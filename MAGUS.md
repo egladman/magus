@@ -75,7 +75,7 @@ magus graph export -o json  # the whole graph
 | doc        | `magus query kind=doc`        | `docs/reference/rules/index.md`, `docs/reference/proofread/index.md`, `docs/guides/integrations/agents/guard.md`                                                                 |
 | dir        | `magus query kind=dir`        | `changes/unreleased`, `docs/reference/rules`, `docs/reference/proofread`                                                                                                         |
 | file       | `magus query kind=file`       | `magusfile.buzz`, `hack/policy/pull_requests.buzz`, `libs/diagram/diagram.buzz`                                                                                                  |
-| function   | `magus query kind=function`   | `does`, `node`, `listed`                                                                                                                                                         |
+| function   | `magus query kind=function`   | `does`, `node`, `words`                                                                                                                                                          |
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `NOTE`, `NOTE`                                                                                                                                                           |
 | package    | `magus query kind=package`    | `github.com/stretchr/testify`, `gopkg.in/yaml.v3`, `github.com/pmezard/go-difflib`                                                                                               |
@@ -241,7 +241,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `size`    | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
 | `build`   | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
 | `lint`    | lint runs the shared prose and comment checks over the project's files.                                                            |
-| `test`    | test runs the loading screen in node, against a fake page, then the portrait module's own test blocks.                             |
+| `test`    | test runs the loading screen in node, against a fake page, then the test blocks of the modules that draw a portrait and a scan.    |
 
 ## Project: libs/proofread/train
 

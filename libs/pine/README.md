@@ -81,6 +81,16 @@ read first. When one question follows another, give each Sheet its `progress`,
 and `backs` to return. Keep the earlier answers in the model and pass them in
 again. A secret is never shown back.
 
+A Home can hold blocks too, so a page can have one job and no list, such as
+typing a code. Three blocks go in a sheet, a guide or a Home. A `pairing` brings
+in another device: pine draws `scans` as a code for its camera, with the address
+and code to type beside it and what to try when it does not connect. Set
+`joined` and it says the device is connected. `shots` are pictures to take or
+choose, each seen before it is sent, with its progress and a way to try again.
+Taking one needs no permission, so it works when the browser refuses a live
+camera. `live` is that live camera: the module that reads it draws into the
+canvas whose id is `camera`, which stays through every redraw.
+
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
 keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that

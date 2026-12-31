@@ -32,5 +32,14 @@ const PortraitPath = "portrait"
 //go:embed portrait.buzz
 var Portrait string
 
+// ScanPath is the import spelling: `import "scan"`, bare as PortraitPath is.
+const ScanPath = "scan"
+
+// Scan is the Buzz source of the scan module, which draws the square code a
+// phone's camera opens.
+//
+//go:embed scan.buzz
+var Scan string
+
 //go:embed views.css
 var look string

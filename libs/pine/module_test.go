@@ -864,6 +864,95 @@ func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
 	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], guide = views\Guide::<int>{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [views\field::<int>("name", value: "")], act = views\action::<int>("Send", does: 1), goes = 2, leaves = 3, returns = 4 } `), "The step One has fields and Send. Give each step one thing to do.")
 }
 
+func (s *ProgramSuite) TestGalleryConnectsAPhone() {
+	s.mountGallery(map[string]string{"at": "connections", "selected": "eBay"})
+	s.hit("act-top-Connect a Phone", Event{})
+	s.Contains(s.page(), `<p class="way">http://studio.local:8420</p>`)
+	s.Contains(s.page(), `class="scan" src="data:image/svg+xml,`)
+	s.Contains(s.page(), "If it does not connect")
+	s.Contains(s.page(), `<p class="joined" role="status"></p>`, "it is there to be heard before the phone arrives")
+	s.hit("act-sheet-Done", Event{})
+	s.NotContains(s.page(), `role="dialog"`)
+
+	s.mountGallery(map[string]string{"at": "connections", "selected": "eBay", "phone": "joined"})
+	s.Contains(s.page(), "The phone is connected.")
+	s.NotContains(s.page(), `class="scan"`)
+}
+
+func (s *ProgramSuite) TestGalleryAPageWithOneJobTakesACode() {
+	s.mountGallery(map[string]string{"at": "code"})
+	s.Contains(s.page(), `autocomplete="one-time-code" autocapitalize="characters"`)
+	s.change("field-pin", "ABCD")
+	s.hit("act-needed", Event{})
+	s.Contains(s.page(), "That is not the code on the computer.")
+	s.Contains(s.page(), `value="ABCD"`, "a refused code stays to be mended")
+	s.change("field-pin", "K7Q2")
+	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "home"}))
+	s.Contains(s.page(), "Bag G5ZK needs 3 more pictures.")
+}
+
+func (s *ProgramSuite) pick(id string, files ...File) {
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "change", Event{Files: files}))
+	s.Require().Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestGalleryShowsEachPictureBeforeItIsSent() {
+	s.mountGallery(map[string]string{"at": "phone"})
+	s.Contains(s.page(), `id="take-front" type="file" accept="image/*" data-again="" aria-label="Take Picture, Front" capture="environment"`)
+	s.pick("take-front")
+	s.NotContains(s.page(), "Not sent yet", "closing the camera takes nothing")
+
+	s.pick("take-front", File{ID: 1, Name: "a.jpg"})
+	s.Contains(s.page(), `alt="Front, as taken"`)
+	s.Equal([]string{"resend-front", "untake-front"}, s.rec.Focused()[:2])
+	s.pick("choose-", File{ID: 2, Name: "b.jpg"}, File{ID: 3, Name: "c.jpg"})
+	s.Contains(s.page(), "Picture 5")
+	s.Contains(s.page(), "Send 3 Pictures")
+
+	s.hit("untake-more-4", Event{})
+	s.NotContains(s.page(), "Picture 5")
+	s.hit("act-needed", Event{})
+	s.Contains(s.page(), `<progress value="41" max="100" aria-label="Front, sent so far">`)
+	s.NotContains(s.page(), "Remove", "a picture on its way is not taken back")
+}
+
+func (s *ProgramSuite) TestGalleryAPictureThatFailedIsTriedAgain() {
+	s.mountGallery(map[string]string{"at": "phone", "shots": "failed"})
+	s.Contains(s.page(), "The computer did not answer, so this picture is still here.")
+	s.hit("resend-back", Event{})
+	s.Contains(s.page(), `aria-label="Back, sent so far"`)
+}
+
+func (s *ProgramSuite) TestGalleryTakesPicturesWithoutTheLiveCamera() {
+	s.mountGallery(map[string]string{"at": "camera"})
+	s.Contains(s.page(), `<canvas id="camera" width="960" height="480"`)
+	s.rec.Ops()
+	s.pick("choose-", File{ID: 1, Name: "a.jpg"})
+	s.Contains(s.page(), "Not sent yet")
+	s.NotContains(strings.Join(s.rec.Ops(), "\n"), "canvas", "a redraw leaves the live picture alone")
+	s.mountGallery(map[string]string{"at": "camera", "camera": "refused"})
+	s.NotContains(s.page(), "<canvas")
+	s.Contains(s.page(), "This browser did not allow the camera.")
+	s.Contains(s.page(), `id="take-"`)
+}
+
+func (s *ProgramSuite) TestViewsDrawTheLiveCameraFirst() {
+	page := s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [], takes = 1, removes = 2, retries = 3, more = true }), views\live::<int>(views\Live{})] `)
+	s.Require().Contains(page, "<canvas")
+	s.Less(strings.Index(page, "<canvas"), strings.Index(page, `id="take-"`))
+}
+
+func (s *ProgramSuite) TestViewsRefuseAPairingWithOneWayIn() {
+	home := `says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\pairing::<int>(views\Pairing{ device = "phone", scans = "%s", address = "%s", checks = [%s] })] `
+	s.Contains(s.onHome(fmt.Sprintf(home, "http://a", "", `"Is it on?"`)), "The phone needs a code to scan and an address to type")
+	s.Contains(s.onHome(fmt.Sprintf(home, "http://a", "a", "")), "does not say what to try")
+	s.Contains(s.onHome(fmt.Sprintf(home, strings.Repeat("a", 214), "a", `"Is it on?"`)), "a code holds 213")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAFailedPictureWithNoReason() {
+	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [views\Shot{ id = "a", name = "Front", stage = views\Stage.failed }], takes = 1, removes = 2, retries = 3 })] `), "The picture Front failed and does not say why.")
+}
+
 func (s *ProgramSuite) TestGalleryDrawsEachPerson() {
 	s.mountGallery(map[string]string{"at": "money"})
 	drawn := regexp.MustCompile(`class="pic face" src="([^"]+)"|src="([^"]+)" class="pic face"`).FindAllString(s.page(), -1)
