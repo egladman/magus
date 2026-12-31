@@ -4,9 +4,10 @@
 //   node screens.mjs <built pages> <list of screens>
 //
 // Set CHROME to a Chrome or Chromium that is not in a usual place, and
-// PINE_ONLY to words from screen names to measure just those.
+// PINE_ONLY to words from screen names to measure just those. Set PINE_HTML to
+// a folder to write each screen's HTML there, to compare with another build's.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
@@ -29,6 +30,11 @@ const CHROMES = [
   "/usr/bin/google-chrome",
   "/usr/bin/chromium",
 ];
+
+// HTML is an expression for the page's HTML, one tag to a line, with what each
+// field holds now, which the HTML alone leaves out.
+const HTML = `[document.body.outerHTML.replaceAll("><", ">\\n<"),
+  ...[...document.querySelectorAll("input, textarea, select")].map((at) => JSON.stringify([at.id, at.type === "file" ? "" : at.value, at.checked ?? null, at.disabled]))].join("\\n")`;
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -155,6 +161,8 @@ const main = async () => {
   if (!chrome) return ["No Chrome or Chromium was found, so nothing was measured. Set CHROME to one."];
   const only = process.env.PINE_ONLY?.split(",");
   const wanted = (name) => !only || only.some((part) => name.includes(part));
+  const keep = process.env.PINE_HTML;
+  if (keep) mkdirSync(keep, { recursive: true });
   const { screens } = await import(pathToFileURL(resolve(list)));
   const server = await serve(resolve(pages));
   const browsers = await Promise.all(Array.from({ length: BROWSERS }, () => connect(chrome)));
@@ -168,10 +176,15 @@ const main = async () => {
       const line = `${says} [${rule}]`;
       seen.set(line, [...(seen.get(line) ?? []), where]);
     };
-    const look = (screen, size, text) => async ({ open, walk, judge, light }) => {
+    const look = (screen, size, text) => async ({ run, open, walk, judge, light }) => {
       const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
       const failed = await open(screen, size, text);
       if (failed) return found.push(`${where}: ${failed}`);
+      if (keep && text === 1) {
+        const html = await run(HTML);
+        if (html.failed) return found.push(`${where}: its HTML could not be read: ${html.failed}`);
+        writeFileSync(join(keep, `${screen.name} at ${size.width}.html`), html.value);
+      }
       await walk();
       for (const scheme of ["light", "dark"]) {
         await light(scheme);
