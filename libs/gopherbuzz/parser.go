@@ -1259,44 +1259,8 @@ func (p *parser) parseIf() (*ast.IfStmt, error) {
 	}
 	defer p.leave()
 	t, _ := p.eat(token.If)
-	// Parse `( cond )`, allowing the optional-call narrowing form
-	// `( opt -> name )` where name binds the non-null value inside the block.
-	if _, err := p.eat(token.LParen); err != nil {
-		return nil, err
-	}
-	cond, err := p.parseExpr()
+	cond, bindName, err := p.parseIfCond()
 	if err != nil {
-		return nil, err
-	}
-	bindName := ""
-	if p.check(token.Arrow) {
-		p.advance()
-		id, err := p.eatBindingIdent()
-		if err != nil {
-			return nil, err
-		}
-		bindName = id.Val
-	} else if as, ok := cond.(*ast.AsExpr); ok && !as.Optional && p.check(token.Colon) {
-		// `if (expr as name: Type)` takes the branch only when the cast succeeds, and
-		// binds name to the cast value inside Then. Upstream parses the if-condition
-		// specially (Parser.zig's ifStatement, `.As` branch) so it never builds a cast
-		// node at all; gopherbuzz reaches here having already consumed `as name` as a
-		// cast whose "type" is really the binding identifier, so split the halves back
-		// apart. The form then lowers exactly onto the optional-cast narrowing the `->`
-		// path above already compiles -- `expr as? Type -> name` -- which is why this
-		// needs no new AST, compiler, or checker case.
-		if strings.ContainsAny(as.TypeName, "[]{}?\\(), >") {
-			return nil, fmt.Errorf("buzz: line %d:%d: expected an identifier before ':' in an `as` binding, got the type %q", as.Pos.Line, as.Pos.Col, as.TypeName)
-		}
-		p.advance() // ':'
-		typStr, err := p.readRuntimeType()
-		if err != nil {
-			return nil, err
-		}
-		bindName = as.TypeName
-		cond = &ast.AsExpr{Pos: as.Pos, Expr: as.Expr, TypeName: typStr, Optional: true}
-	}
-	if _, err := p.eat(token.RParen); err != nil {
 		return nil, err
 	}
 	then, err := p.parseBlock()
@@ -1687,7 +1651,7 @@ func (p *parser) parseIfExpr() (*ast.IfExpr, error) {
 	}
 	defer p.leave()
 	t, _ := p.eat(token.If)
-	cond, err := p.parseParenCond()
+	cond, bindName, err := p.parseIfCond()
 	if err != nil {
 		return nil, err
 	}
@@ -1702,7 +1666,7 @@ func (p *parser) parseIfExpr() (*ast.IfExpr, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ast.IfExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}, Cond: cond, Then: then, Else: els}, nil
+	return &ast.IfExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}, Cond: cond, Then: then, Else: els, BindName: bindName}, nil
 }
 
 // parseBlockExpr parses `from { stmts }`, a block used as an expression whose
@@ -1744,6 +1708,44 @@ func (p *parser) parseLoopTargetLabel() string {
 		return ""
 	}
 	return p.advance().Val
+}
+
+// parseIfCond parses the condition of either form of if: `(cond)`, `(opt -> name)`
+// or `(expr as name: Type)`. The name is empty for a plain condition.
+func (p *parser) parseIfCond() (ast.Node, string, error) {
+	if _, err := p.eat(token.LParen); err != nil {
+		return nil, "", err
+	}
+	cond, err := p.parseExpr()
+	if err != nil {
+		return nil, "", err
+	}
+	bindName := ""
+	if p.check(token.Arrow) {
+		p.advance()
+		id, err := p.eatBindingIdent()
+		if err != nil {
+			return nil, "", err
+		}
+		bindName = id.Val
+	} else if as, ok := cond.(*ast.AsExpr); ok && !as.Optional && p.check(token.Colon) {
+		// parseExpr already read `as name` as a cast to a type called name. Splitting
+		// it yields `expr as? Type -> name`, so the arrow form covers both.
+		if strings.ContainsAny(as.TypeName, "[]{}?\\(), >") {
+			return nil, "", fmt.Errorf("buzz: line %d:%d: expected an identifier before ':' in an `as` binding, got the type %q", as.Pos.Line, as.Pos.Col, as.TypeName)
+		}
+		p.advance() // ':'
+		typStr, err := p.readRuntimeType()
+		if err != nil {
+			return nil, "", err
+		}
+		bindName = as.TypeName
+		cond = &ast.AsExpr{Pos: as.Pos, Expr: as.Expr, TypeName: typStr, Optional: true}
+	}
+	if _, err := p.eat(token.RParen); err != nil {
+		return nil, "", err
+	}
+	return cond, bindName, nil
 }
 
 // parseParenCond parses a parenthesized condition: ( expr ).

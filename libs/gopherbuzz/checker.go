@@ -2482,10 +2482,14 @@ func (c *checker) infer(n ast.Node) types.Type {
 		return c.inferIndex(v)
 	case *ast.IfExpr:
 		cond := c.infer(v.Cond)
-		if cond != types.Any && cond != types.Unknown && cond != types.Bool {
+		c.pushScope()
+		if v.BindName != "" {
+			c.define(v.BindName, cond, false)
+		} else if cond != types.Any && cond != types.Unknown && cond != types.Bool {
 			c.errorfc(ast.NodePos(v.Cond), NonBoolCondition, "inline if condition must be bool, got %s", cond.TypeName())
 		}
 		then := c.infer(v.Then)
+		c.popScope()
 		els := c.infer(v.Else)
 		// The branches decide the type only when they agree; a null branch makes
 		// the result optional, which this checker erases, so it reports the other
@@ -4821,7 +4825,11 @@ func (c *checker) possiblyNullName(n ast.Node) (string, bool) {
 			}
 		}
 	case *ast.IfExpr:
-		if name, ok := c.possiblyNullName(e.Then); ok {
+		// The binding is never null, even when it hides an optional of the same name.
+		c.scopes = append(c.scopes, map[string]scopeEntry{e.BindName: {}})
+		name, ok := c.possiblyNullName(e.Then)
+		c.scopes = c.scopes[:len(c.scopes)-1]
+		if ok {
 			return name, true
 		}
 		return c.possiblyNullName(e.Else)

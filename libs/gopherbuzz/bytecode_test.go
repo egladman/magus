@@ -113,6 +113,29 @@ final __r = c.describe() + " " + c.tags[0];
 	assert.Equal(t, want, sess.GetGlobal("__r").String(), "round-trip __r")
 }
 
+func TestBytecodeObjectDefaultKeepsIfBindings(t *testing.T) {
+	ctx := context.Background()
+	sess := newSession(ctx)
+	chunk, err := sess.Compile(`
+final some: str? = "some";
+object Config {
+    arrow: str = if (some -> v) v else "none",
+    cast: str = if (some as v: str) v else "none",
+    statement: str = from {
+        if (some -> v) { out v; }
+        out "none";
+    },
+}
+final c = Config{};
+final __r = "{c.arrow} {c.cast} {c.statement}";
+`)
+	require.NoError(t, err)
+	data, err := chunk.Marshal()
+	require.NoError(t, err)
+	require.NoError(t, sess.ExecBytecode(ctx, data))
+	assert.Equal(t, "some some some", sess.GetGlobal("__r").AsString())
+}
+
 // TestBytecodeObjectExternMethod round-trips an object declaring an extern method,
 // which has no body to encode, beside a static method declared after it: the def
 // built from the decoded decl must still route the static to the type.
