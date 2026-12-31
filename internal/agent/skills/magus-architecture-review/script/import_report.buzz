@@ -148,7 +148,8 @@ export fun parsePackages(text: str, root: str) > result\Result::<[Package]> {
             }
         }
         final dir = field(doc, key: "Dir");
-        final own = ownModule(doc["Module"]) and (dir == root or dir.startsWith("{root}/")) and dir.indexOf("/vendor/") == null;
+        final inside = dir == root or dir.startsWith("{root}/");
+        final own = ownModule(doc["Module"]) and inside and dir.sub(root.len()).indexOf("/vendor/") == null;
         final named = !flag(doc, key: "DepOnly");
         if (named) {
             asked = asked + 1;
@@ -304,11 +305,12 @@ fun localNames(raw: [str], code: [str], dep: Package) > [str] {
     final quoted = "\"{dep.path}\"";
     final names = mut [<str>];
     foreach (i, line in raw) {
-        if (line.startsWith("func ") or line.startsWith("type ") or line.startsWith("var ") or line.startsWith("const ")) {
+        final bare = code[i];
+        if (bare.startsWith("func ") or bare.startsWith("type ") or bare.startsWith("var ") or bare.startsWith("const ")) {
             break;
         }
         final at = line.indexOf(quoted);
-        if (at == null or code[i].indexOf("\"") == null) {
+        if (at == null or bare.indexOf("\"") == null) {
             continue;
         }
         var given = line.sub(0, len: at!).trim();

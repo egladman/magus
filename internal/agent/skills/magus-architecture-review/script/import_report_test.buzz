@@ -99,6 +99,19 @@ test "blank and dot imports say what they are" {
     std\assert(dot.dot and dot.only == "a.go, dot import", message: show(dot));
 }
 
+test "a declaration inside a comment above the imports does not end them" {
+    final got = codecUse("package store\n\n/*\nconst char *name(void);\n*/\nimport \"C\"\n\nimport \"ex.test/codec/v2\"\n\nfunc load() \{\n\tcodec.Open()\n\}\n");
+    std\assert(show(got) == "1 1 a.go, load", message: show(got));
+}
+
+test "only a vendor directory inside the repository holds outside packages" {
+    final app = entry("ex.test/app", name: "main", dir: "/src/vendor/r", mod: MAIN, uses: [<str>], named: true);
+    final below = imports\parsePackages(app, root: "/src/vendor/r");
+    std\assert(below.error == null, message: "a repository under a vendor directory is refused");
+    final copied = entry("ex.test/app", name: "main", dir: "/r/vendor/app", mod: MAIN, uses: [<str>], named: true);
+    std\assert(problem(copied).indexOf("not a package of a Go module in /r") != null, message: problem(copied));
+}
+
 test "comments and strings hold no names, and a // in a string ends nothing" {
     final got = codecUse("package store\n\nimport (\n\t// \"ex.test/codec/v2\"\n\t\"ex.test/codec/v2\" // codec.Zero\n)\n\nfunc f() \{\n\tx := \"http://h \\\" codec.One\" + codec.Url /* codec.Two\n\tcodec.Three */ + `codec.Four\ncodec.Five` + codec.Raw('\"')\n\tcodec.Last()\n\}\n");
     std\assert(show(got) == "3 1 a.go, f", message: show(got));
