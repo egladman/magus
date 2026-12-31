@@ -24,7 +24,7 @@ final NOTES = [
     "Test files are left out, and the package list is for this platform and its default build tags.",
 ];
 final COLUMNS = "packages only through it | importer -> imported | names used | files | only user";
-final FIELDS = "ImportPath,Name,Dir,Standard,DepOnly,Module,GoFiles,CgoFiles,Imports,ImportMap";
+final FIELDS = "ImportPath,Name,Dir,Standard,DepOnly,Module,GoFiles,CgoFiles,Imports";
 final LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
 final UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 final OPENERS = ["\"", "'", "`", "//", "/*"];
@@ -138,10 +138,9 @@ export fun parsePackages(text: str, root: str) > result\Result::<[Package]> {
     var asked = 0;
     foreach (doc in docs) {
         final path = field(doc, key: "ImportPath");
-        final mapped = (doc["ImportMap"] as? {str: any}) ?? {<str: any>};
         final deps = mut [<int>];
         foreach (name in strings(doc["Imports"])) {
-            final at = index[name] ?? index[field(mapped, key: name)];
+            final at = index[name];
             if (at != null) {
                 deps.append(at!);
             } else if (name != "C") {
@@ -254,7 +253,7 @@ fun margin(line: str) > int {
 
 // blanked is text's lines with comments dropped and string contents emptied.
 // A line that starts inside either keeps the margin of the line before it.
-export fun blanked(text: str) > [str] {
+fun blanked(text: str) > [str] {
     final lines = mut [<str>];
     var ending = "";
     var depth = 0;
@@ -373,10 +372,9 @@ fun opensBlock(line: str) > bool {
     return text.endsWith("\{") and (text.startsWith("if ") or text.startsWith("for ") or text.startsWith("switch ") or text.startsWith("} else if "));
 }
 
-// collect adds the names code reads from local, and the functions reading
-// them. shadow is the margin a variable named local is in scope at, or -1.
 fun collect(code: [str], file: str, local: str, names: mut {str: bool}, users: mut {str: bool}) > void {
     var holder = PACKAGE_LEVEL;
+    // The margin a variable named local is in scope at, or -1.
     var shadow = -1;
     foreach (line in code) {
         if (line == "") {
@@ -404,8 +402,8 @@ fun collect(code: [str], file: str, local: str, names: mut {str: bool}, users: m
     }
 }
 
-// usage scans the files of p that import dep. sources is keyed by absolute path.
-export fun usage(p: Package, dep: Package, sources: {str: str}) > Usage {
+// usage reads sources by absolute path.
+fun usage(p: Package, dep: Package, sources: {str: str}) > Usage {
     final names: mut {str: bool} = mut {};
     final users: mut {str: bool} = mut {};
     final importing = mut [<str>];
@@ -449,7 +447,6 @@ fun before(a: Edge, b: Edge) > bool {
     return "{a.importer} {a.imported}" < "{b.importer} {b.imported}";
 }
 
-// report measures every import made by one of the repository's own packages.
 export fun report(all: [Package], sources: {str: str}) > Report {
     var root = 0;
     foreach (i, p in all) {
