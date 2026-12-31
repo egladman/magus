@@ -66,6 +66,8 @@ import "project/libs/proofread" as proofreadlib;
 import "project/libs/testpairing";
 import "project/libs/scipbuzz";
 import "project/libs/xdg";
+import "project/libs/pine" as pinelib;
+import "project/libs/result" as resultlib;
 import "project/libs/spell" as spelllib;
 import "project/types" as typeslib;
 import "project/libs/codec";
@@ -151,12 +153,12 @@ magus\project({
     // Only this edge puts a .proto edit in the affected set and orders proto's generate first.
     // libs/diagram: go-build embeds diagram.buzz.
     // libs/embed: go.mod replaces it with the local module, so its Go builds into magus.
-    // libs/result is not a project: result.buzz lives under this tree (go-build embeds it).
+    // libs/result: go-build embeds result.buzz.
     // The rest are the libs whose targets these targets ctx.needs (MGS1062).
     "depends_on": ["types", "proto", "libs/diagram", "libs/embed", "libs/clikit", "libs/conventions",
                    "libs/codec", "libs/diagnostics", "libs/gopherbuzz", "libs/proofread", "libs/scipbuzz",
                    "libs/safetyscissors", "libs/oci", "libs/secrets", "libs/termkit", "libs/testpairing", "libs/textsearch", "libs/xdg", "libs/spell",
-                   "libs/text"],
+                   "libs/text", "libs/pine", "libs/result"],
     "layers": {
         "internal/httpx": "transport",
         "internal/handler/*": "handler",
@@ -3257,7 +3259,8 @@ export fun coverage_render(ctx: magus\Context, args: [str]) > void !> any {
     final go_profiles = [COVERAGE_PROFILE, "types/coverage.out", "libs/gopherbuzz/coverage.out", "libs/diagnostics/coverage.out",
         "libs/conventions/coverage.out", "libs/testpairing/coverage.out",
         "libs/scipbuzz/coverage.out", "libs/xdg/coverage.out", "libs/text/coverage.out", "libs/clikit/coverage.out", "libs/termkit/coverage.out",
-        "libs/safetyscissors/coverage.out", "libs/oci/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", "libs/spell/coverage.out"];
+        "libs/safetyscissors/coverage.out", "libs/oci/coverage.out", "libs/secrets/coverage.out", "libs/codec/coverage.out", "libs/spell/coverage.out",
+        "libs/pine/coverage.out", "libs/result/coverage.out"];
     final buzz = "coverage/buzz/coverage.txt";
     final typescript = "console/coverage.txt";
     final missing = mut [<str>];
@@ -3319,7 +3322,7 @@ export fun coverage_measure(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(race_test_guard, race_test_server, race_test_interp, race_test_rest,
         cli_test, gopherbuzz\test, diagnostics\test,
         conventionslib\test, testpairing\test, scipbuzz\test, xdg\test, textlib\test, clikit\test, termkit\test,
-        safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, typeslib\test, buzz_test);
+        safetyscissors\test, oci\test, secrets\test, codec\test, spelllib\test, pinelib\test, resultlib\test, typeslib\test, buzz_test);
     var profile = fs\readFile(CMD_MAGUS_PROFILE);
     foreach (unit in RACE_UNITS.keys()) {
         final merged = cov\mergeProfiles(fs\readFile(".magus/coverage.race.{unit}.out"), second: profile);
@@ -3404,7 +3407,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
     // the scheduler can order those writes before its reads (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
-        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
+        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format, pinelib\format, resultlib\format, proofreadlib\proofread_build, conformance_base, textsearch\install);
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
     ctx.readsFiles(["lint/*.buzz", "analyzers.buzz", "libs/analyzer/*.buzz", "magusfiles/quality/go-checks.buzz",
@@ -3421,8 +3424,8 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/reagent/magusfile.buzz",
                     "libs/safetyscissors/magusfile.buzz", "libs/safetyscissors/README.md", "libs/safetyscissors/assets/*.buzz",
                     "libs/reagent/**/*.go", "libs/reagent/**/*.md",
-                    "libs/result/result.buzz", "libs/result/*.go",
-                    "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.css", "libs/pine/*.js", "libs/pine/*.mjs", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
+                    "libs/result/*.buzz", "libs/result/*.md", "libs/result/**/*.go",
+                    "libs/pine/**/*.go", "libs/pine/*.buzz", "libs/pine/*.css", "libs/pine/*.js", "libs/pine/*.mjs", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
                     "libs/pine/analyzers.yaml", "libs/conventions/namewords/refused-words.yaml",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
                     "libs/proofread/attribution.txtar", "libs/proofread/internal/calibrate/cases/*.txtar", "libs/proofread/proofread.buzz",
@@ -3588,6 +3591,8 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
                         "libs/train/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/spell/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "libs/xdg/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/pine/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
+                        "libs/result/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "proto/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}",
                         "testdata/latex/onepage/**/\{*.go,*.md,*.buzz,*.ts,*.tsx,*.js,*.mjs,analyzers.yaml\}"]);
     } else {
@@ -3771,7 +3776,7 @@ export fun ci(ctx: magus\Context, args: [str]) > void !> any {
     // format rewrites (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
         testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format,
-        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format);
+        safetyscissors\format, oci\format, secrets\format, codec\format, spelllib\format, pinelib\format, resultlib\format);
     // In its own call so build finishes before lint and test start.
     ctx.needs(build);
     if (ctx.hasCharm("gha")) {
@@ -3962,7 +3967,7 @@ export fun compress_cgo_test(ctx: magus\Context, args: [str]) > void !> any {
 export fun conventions_test(ctx: magus\Context, args: [str]) > void !> any {
     // The formatters rewrite the Go files this reads (MGS4008).
     ctx.needs(format, gopherbuzz\format, diagnostics\format, conventionslib\format,
-        testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format, spelllib\format);
+        testpairing\format, scipbuzz\format, xdg\format, textlib\format, clikit\format, termkit\format, spelllib\format, pinelib\format, resultlib\format);
     // Reads the host files that harness-install writes.
     ctx.needs(harness_install);
     ctx.readsFiles(["**/*.go", "**/*.buzz", "**/*.md", "**/*.sh", "**/*.ts", "**/*.js", "**/*.mjs",

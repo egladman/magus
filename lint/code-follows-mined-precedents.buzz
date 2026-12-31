@@ -44,7 +44,7 @@ export fun reads() > [str] {
     return ["**/*.go", "libs/conventions/**/*.go", "libs/diagnostics/**/*.go",
         "libs/diagram/**/*.go","libs/gopherbuzz/**/*.go", "libs/proofread/**/*.go", "libs/scipbuzz/**/*.go", "libs/testpairing/**/*.go",
         "libs/text/**/*.go", "libs/xdg/**/*.go", "libs/clikit/**/*.go", "libs/safetyscissors/**/*.go", "libs/oci/**/*.go", "libs/secrets/**/*.go",
-        "libs/codec/**/*.go", "**/magusfile.buzz"];
+        "libs/codec/**/*.go", "libs/result/**/*.go", "**/magusfile.buzz"];
 }
 
 // languages are the scopes family's rows are judged in: "" alone for a

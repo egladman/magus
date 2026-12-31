@@ -1,33 +1,64 @@
-// The Go here is the root module's: its build compiles it and its test runs
-// the suites. This project builds the page runtime, which needs js/wasm.
+// Builds the page runtime, which needs js/wasm, and tests the module that runs
+// on it with a pretend page.
 import "magus";
 import "fs";
 import "os";
 import "proc";
 import "project/../proofread" as proofreadlib;
 import "../../magusfiles/quality/prose-lint" as prose;
+import "../../magusfiles/build/index" as index;
+import "../../magusfiles/quality/run-golangci" as golangci;
+
+import "magus/spell/go";
+import "../spell/golang/gomod" as gomod;
 
 magus\project({
-    "depends_on": ["../proofread"],
-    "sources": ["*.buzz", "*.css", "*.go", "*.js", "*.mjs", "demo/*", "testdata/*"],
+    "spells": [go],
+    "depends_on": ["../proofread", "../gopherbuzz", "../result"],
+    "sources": ["*.buzz", "*.css", "**/*.go", "go.mod", "go.sum", "*.js", "*.mjs", "demo/*", "testdata/*"],
     "targets": {
+        "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
         "screens": {"skip_cache": "measures in whichever Chrome is installed, which changes independently of this tree"},
     },
 });
+
+// Without the rw charm it only checks for drift.
+export fun generate(ctx: magus\Context, args: [str]) > void !> any {
+    final replaced = gomod\replaceWorkspaceModules(ctx, go, "libs/pine");
+    if (replaced.error != null) {
+        throw replaced.error!.message;
+    }
+    ctx.needs(index_generate);
+}
+
+export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles(["MAGUS.md"]);
+    ctx.readsFiles(["magusfile.buzz", "../../magus.yaml", "../../internal/render/target_graph.go",
+                    "../../internal/render/md/md.go", "../../internal/hint/cli_command.go"]);
+    index\render("libs/pine");
+}
+
+export fun format(ctx: magus\Context, args: [str]) > void {
+    ctx.writesFiles(["**/*.go", "go.mod", "go.sum"], editsExistingSource: true);
+    ctx.needs(generate);
+    go["go-fmt"](ctx);
+    go["go-mod-tidy"](ctx);
+}
 
 // build compiles cmd/pine to gen/pine.wasm with stock Go and lays the
 // demo page beside it, so any static file server can serve gen/.
 // wasm_exec.js is copied from the same toolchain, which the loader requires.
 export fun build(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["*.go", "*.buzz", "*.css", "pine.js", "demo/*", "../../cmd/pine/*.go", "../gopherbuzz/**/*.go",
-                    "../gopherbuzz/**/*.buzz", "../result/*", "../../assets/pico.min.css", "../../go.mod", "../../go.sum"]);
+    ctx.readsFiles(["*.go", "*.buzz", "*.css", "pine.js", "demo/*", "cmd/pine/*.go", "go.mod", "go.sum", "../gopherbuzz/**/*.go",
+                    "../gopherbuzz/**/*.buzz", "../gopherbuzz/go.mod", "../gopherbuzz/go.sum", "../result/*",
+                    "../diagnostics/**/*.go", "../diagnostics/go.mod", "../../assets/pico.min.css"]);
     ctx.writesFiles(["gen/pine.wasm", "gen/pine.js", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
                      "gen/bench.html", "gen/bench.buzz", "gen/gallery.html", "gen/gallery.buzz"]);
     fs\mkdirAll("gen");
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
         _ = proc\exec("go",
-            ["build", "-trimpath", "-tags", "buzz_safe", "-ldflags=-s -w", "-o", "libs/pine/gen/pine.wasm", "./cmd/pine"],
-            "../..");
+            ["build", "-trimpath", "-tags", "buzz_safe", "-ldflags=-s -w", "-o", "gen/pine.wasm", "./cmd/pine"],
+            ".");
     });
     _ = proc\exec("esbuild", ["pine.js", "--minify", "--outfile=gen/pine.js"], ".");
     final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
@@ -41,18 +72,48 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
     fs\copyFile("demo/gallery.buzz", "gen/gallery.buzz");
 }
 
-// lint runs the shared prose and comment checks over the project's files.
+// lint checks prose, comments and Go. The page program is vetted for the
+// browser, the only place it builds.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(proofreadlib\proofread_build);
-    ctx.readsFiles(["**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz"]);
+    ctx.readsFiles(["**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    ctx.readsFiles(["../../magusfiles/quality/go-checks.buzz", "../analyzer/*.buzz",
+                    "../analyzer/golang/go.mod", "../analyzer/golang/go.sum", "../analyzer/golang/**/*.go",
+                    "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go",
+                    "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go",
+                    "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go"]);
     final checked = prose\lint("libs/pine", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
+    final browser = {"GOOS": "js", "GOARCH": "wasm"};
+    if (args.len() == 0) {
+        ctx.readsFiles(["../../.golangci.yml", "../spell/golang/golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\lintLib("libs/pine", false);
+        go["go-vet"](ctx);
+        go["go-vet"](ctx.withEnv(browser), {"args": ["./cmd/pine"]});
+        return;
+    }
+    final packages = golangci\vetPackages("libs/pine", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.indexOf("./cmd/pine") != null) {
+        go["go-vet"](ctx.withEnv(browser), {"args": ["./cmd/pine"]});
+    }
+    final native = packages.value!.filter(fun (i: int, p: str) > bool => p != "./cmd/pine");
+    if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
 }
 
-// test runs the loading screen in node, against a fake page, then the test
-// blocks of the modules that draw a portrait and a scan.
+export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "../../.golangci.yml", "../spell/golang/golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+    golangci\lintLib("libs/pine", ctx.hasCharm("rw"));
+}
+
+// test runs the Go suite, then the loading screen in node against a fake page.
+// Last come the test blocks of the modules that draw a portrait and a scan.
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["pine.js", "pine.test.mjs", "portrait.buzz", "scan.buzz"]);
+    ctx.readsFiles(["*.css", "**/*.go", "go.mod", "go.sum", "*.buzz", "demo/*", "testdata/*", "pine.js", "pine.test.mjs"]);
+    ctx.writesFiles(["coverage.out"]);
+    go["go-test"](ctx, {"args": ["-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
     _ = proc\exec("node", ["--test", "pine.test.mjs"], ".");
     foreach (each in ["portrait.buzz", "scan.buzz"]) { _ = magus\cmd("buzz", args: ["-t", each], opts: magus\CommandOptions{dir = "."}); }
 }
@@ -65,8 +126,9 @@ export fun screens(ctx: magus\Context, args: [str]) > void !> any {
     _ = proc\exec("node", ["screens.mjs", "gen", "demo/gallery.screens.mjs"], ".");
 }
 
-// ci runs lint, then test, then build.
+// ci formats, then runs lint, test and build over the formatted tree.
 export fun ci(ctx: magus\Context, args: [str]) > void {
+    ctx.needs(format);
     ctx.needs(lint);
     ctx.needs(test);
     ctx.needs(build);
