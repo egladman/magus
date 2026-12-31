@@ -1,0 +1,106 @@
+namespace source;
+
+// It measures what a program's source shows before it runs. The lint rule
+// that calls it is what fails a change.
+
+import "std";
+
+// Fault is one line that breaks a rule, and what to write there.
+export object Fault {
+    line: int,
+    says: str,
+    fix: str,
+}
+
+final VIEWS = std\pattern(`(?m)^import\s+"pine/views"`);
+final DRAWN = std\pattern(`\bpine\\(element|text|attr|on|div|button|label|image|list|status|progress|textInput|fileInput|mount)\b`);
+final LABEL = std\pattern(`\b(?:action|needed|remove)(?:::<[^>]*>)?\(\s*"([^"]*)"(?:\s*,\s*does:\s*([\w.\\]+))?`);
+final STYLED = std\pattern(`(?i)<style\b|rel\s*=\s*["']?stylesheet|\sstyle\s*=`);
+final SPACED = std\pattern(`(?:^|[;\{\s])((?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)*|border-(?:[a-z]+-)*radius|font-size)\s*:\s*([^;\}]*)`);
+final LENGTH = std\pattern(`(?:^|[\s,(*/+-])(\d*\.?\d+(?:rem|em|px))\b`);
+
+// HAIRLINE is the one length a stylesheet may write out: a border's width,
+// taken back out of a padding.
+final HAIRLINE = "1px";
+
+// usesViews reports whether src is a program drawn by pine's views.
+export fun usesViews(src: str) > bool {
+    return VIEWS.match(src) != null;
+}
+
+fun uncommented(src: str) > [str] {
+    final lines = mut [<str>];
+    foreach (line in src.split("\n")) { lines.append(if (line.trim().startsWith("//")) "" else line); }
+    return lines;
+}
+
+fun holds(text: str, part: str) > bool { return text.indexOf(part) != null; }
+
+// inProgram finds what a program drawn by the views wrote that is pine's to
+// write. A label built while the program runs is judged when it is drawn.
+export fun inProgram(src: str) > [Fault] {
+    final found = mut [<Fault>];
+    final lines = uncommented(src);
+    foreach (i, line in lines) {
+        if (DRAWN.match(line) -> m) {
+            found.append(Fault{ line = i + 1, says = "draws with pine\\{m[1]}",
+                fix = "Say what it is with a view from pine/views, which draws it. If none fits, that view is missing from pine." });
+        }
+    }
+    final first = mut {<str: str>};
+    var rest = lines.join("\n");
+    var line = 1;
+    foreach (m in LABEL.matchAll(rest) ?? [<[str]>]) {
+        final at = rest.indexOf(m[0]) ?? 0;
+        line = line + rest.sub(0, len: at).split("\n").len() - 1;
+        final here = line + m[0].sub(0, len: m[0].indexOf("\"") ?? 0).split("\n").len() - 1;
+        line = line + m[0].split("\n").len() - 1;
+        rest = rest.sub(at + m[0].len());
+        final label = m[1];
+        if (holds(label, part: "…") or holds(label, part: "...")) {
+            found.append(Fault{ line = here, says = "types the ellipsis in \"{label}\"",
+                fix = "Drop it and pass asks: true. pine writes the ellipsis for an action that asks for more." });
+        }
+        final word = label.split(" ")[0];
+        final does = if (m.len() > 2) m[2] else "";
+        if (does == "" or word == "" or holds(word, part: "\{")) { continue; }
+        if (first[does] == null) { first[does] = word; }
+        if (first[does] != word) {
+            found.append(Fault{ line = here, says = "says \"{word}\" for {does}, which is \"{first[does]!}\" elsewhere",
+                fix = "Start both labels with one word, or give the second its own message if it does something else." });
+        }
+    }
+    return found;
+}
+
+// inPage finds styling in the page a program drawn by the views runs in.
+export fun inPage(html: str) > [Fault] {
+    final found = mut [<Fault>];
+    foreach (i, line in html.split("\n")) {
+        if (STYLED.match(line) != null) {
+            found.append(Fault{ line = i + 1, says = "brings its own style", fix = "Remove it. pine's stylesheet is the only one." });
+        }
+    }
+    return found;
+}
+
+// inStyle finds a gap, a corner or a text size in pine's stylesheet that is
+// not on the scale its :root blocks declare.
+export fun inStyle(css: str) > [Fault] {
+    final found = mut [<Fault>];
+    var scale = false;
+    foreach (i, line in css.split("\n")) {
+        if (holds(line, part: ":root \{")) { scale = true; }
+        if (!scale) {
+            foreach (m in SPACED.matchAll(line) ?? [<[str]>]) {
+                foreach (n in LENGTH.matchAll(m[2]) ?? [<[str]>]) {
+                    if (n[1] == HAIRLINE) { continue; }
+                    found.append(Fault{ line = i + 1, says = "sets {m[1]} to {n[1]}, which is not on the scale",
+                        fix = "Use a variable from the :root blocks. Add one there only if the scale itself is missing a step." });
+                }
+            }
+        }
+        if (scale and holds(line, part: "\}")) { scale = false; }
+    }
+    return found;
+}

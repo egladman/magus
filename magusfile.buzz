@@ -3423,7 +3423,7 @@ export fun conventions(ctx: magus\Context, args: [str]) > void !> any {
                     "libs/safetyscissors/magusfile.buzz", "libs/safetyscissors/README.md", "libs/safetyscissors/assets/*.buzz",
                     "libs/reagent/**/*.go", "libs/reagent/**/*.md",
                     "libs/result/result.buzz", "libs/result/*.go",
-                    "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.css", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
+                    "libs/pine/*.go", "libs/pine/*.buzz", "libs/pine/*.css", "libs/pine/*.js", "libs/pine/*.mjs", "libs/pine/*.md", "libs/pine/demo/*", "libs/pine/testdata/*.buzz",
                     "libs/pine/analyzers.yaml", "libs/conventions/namewords/refused-words.yaml",
                    // proofread's staleness check hashes the labeled cases the binary embeds.
                     "libs/proofread/internal/calibrate/cases/*.txtar", "libs/proofread/proofread.buzz",
