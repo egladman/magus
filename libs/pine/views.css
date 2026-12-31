@@ -6,6 +6,7 @@
   --line: light-dark(#e8e8e6, #303034); --pick: light-dark(#dfeafa, #263a57);
   --accent: light-dark(#1560d4, #4b8ff5); --fill: light-dark(#1560d4, #2b6be0); --due: light-dark(#a34700, #f2a65a); --bad: light-dark(#c9252d, #ff6961);
   --gone: light-dark(#b3202a, #ff8a83); --came: light-dark(#17692f, #6fd08c);
+  --cut: light-dark(#fbdedc, #5c2629); --new: light-dark(#d2f0d9, #1c4a2b);
 }
 
 /* The scale. Every gap, corner and text size below is one of these, and lint refuses a number of its own. */
@@ -193,18 +194,26 @@ p { overflow-wrap: anywhere; }
 .line + .line:has(.b) { margin-top: var(--s3); }
 .line.tall { align-items: start; }
 .tall .of { padding-top: var(--s2); }
-del, ins { text-decoration-thickness: 1px; }
-del { color: var(--gone); }
-ins { color: var(--came); text-decoration: none; font-weight: 600; }
-.sign { display: inline-block; margin-inline-end: var(--s1); text-decoration: none; }
-.held { white-space: nowrap; }
+/* Changed words keep the colour of text. The tint and the sign say what happened to them. */
+del, ins { padding-inline: var(--s1); border-radius: var(--inner); text-decoration: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+del { background: var(--cut); }
+ins { background: var(--new); }
+.sign { display: inline-block; margin-inline-end: var(--s1); font-weight: 650; }
+.version { display: grid; grid-template-columns: 1.25em minmax(0, 1fr); line-height: 1.5; }
+.version + .version { margin-top: var(--s2); }
+.version.was { color: var(--soft); }
+.version.was del { color: var(--ink); }
+.held, .diff > .soft { white-space: nowrap; }
+/* Words kept for a screen reader stay inside, or they make the page taller than the window. */
+.diff { position: relative; }
 .group .due { color: var(--due); }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
 .log { display: grid; gap: var(--s5); list-style: none; }
 .log .head { min-height: var(--hit); margin-bottom: var(--s1); }
 .stored { padding: var(--s3); border-radius: var(--corner); background: var(--box); font-family: ui-monospace, monospace; font-size: var(--less); white-space: pre-wrap; overflow-wrap: anywhere; }
-.stored .cut { color: var(--gone); }
-.stored .new { color: var(--came); }
+.stored div { padding-inline-start: 6ch; text-indent: -6ch; }
+.stored .cut { background: var(--cut); }
+.stored .new { background: var(--new); }
 /* Resting on a link shows its card. A finger never sees one, so nothing is only there. */
 .hold { position: relative; display: inline-block; }
 .link { min-height: var(--hit); min-width: var(--hit); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
@@ -297,3 +306,9 @@ ins { color: var(--came); text-decoration: none; font-weight: 600; }
   .track li { grid-template-columns: auto 1fr; justify-items: start; align-items: center; gap: var(--s3); text-align: start; }
   .track li + li::before { content: none; }
 }
+
+/* A long change has the width to itself, under its label and what undoes it. */
+.long > .of { grid-column: 1 / -2; }
+.long > .b { grid-column: -2 / -1; }
+.line.long > .is { grid-column: 1 / -1; }
+.long:not(:has(.b)) > .of { align-self: end; }

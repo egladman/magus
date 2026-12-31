@@ -697,22 +697,56 @@ fun marked(tag: str, sign: str, heard: str, content: str) > pine\Node::<any> {
 fun left_(content: str) > pine\Node::<any> { return marked("del", sign: "−", heard: "was ", content: content); }
 fun came(content: str) > pine\Node::<any> { return marked("ins", sign: "+", heard: "now ", content: content); }
 
-// drawChange is a change on one line, opened only where it changed.
+// runsLong reports whether a change needs lines of its own to be read.
+fun runsLong(c: Change) > bool {
+    if (c.kind == Kind.number or c.kind == Kind.choice) { return false; }
+    return c.kind == Kind.lines or c.was.len() + c.now.len() > 48;
+}
+
+// version is one side of a long change as a whole text, with the words only
+// that side has marked.
+fun version(all: [Piece], how: int) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (p in all) {
+        if (p.how != 0 and p.how != how) { continue; }
+        if (drawn.len() > 0) { drawn.append(pine\text::<any>(" ")); }
+        drawn.append(if (p.how == 0) pine\text::<any>(p.said) else words(if (how < 0) "del" else "ins", class: "", content: p.said));
+    }
+    if (drawn.len() == 0) { drawn.append(words("span", class: "soft", content: "None")); }
+    return node("span", class: if (how < 0) "version was" else "version", children: [
+        words("span", class: "heard", content: if (how < 0) "was " else "now "),
+        node("span", class: "sign", children: [pine\text::<any>(if (how < 0) "−" else "+")], more: [pine\attr("aria-hidden", value: "true")]),
+        node("span", class: "", children: drawn),
+    ]);
+}
+
+// changeLine is a change beside its label. What undoes it stands with the
+// label, so it is never lost in the middle of a long text.
+fun changeLine(c: Change, undo: pine\Node::<any>? = null) > pine\Node::<any> {
+    final long = runsLong(c);
+    final drawn = mut [words("span", class: "of", content: c.label)];
+    if (!long) { drawn.append(drawChange(c)); }
+    if (undo -> button) { drawn.append(button); }
+    if (long) { drawn.append(drawChange(c)); }
+    return node("div", class: if (long) "line long" else "line", children: drawn);
+}
+
+// drawChange is a short change on one line, or a long one as two texts.
 fun drawChange(c: Change) > pine\Node::<any> {
+    if (runsLong(c)) {
+        final all = pieces(c.was, now: c.now);
+        return node("span", class: "is diff", children: [version(all, how: -1), version(all, how: 1)]);
+    }
     final was = if (c.wasShown != "") c.wasShown else c.was;
     final now = if (c.nowShown != "") c.nowShown else c.now;
     final drawn = mut [<pine\Node::<any> >];
-    if (was == "" or now == "" or c.kind == Kind.number or c.kind == Kind.choice) {
-        drawn.append(left_(if (was == "") "None" else was));
+    drawn.append(left_(if (was == "") "None" else was));
+    drawn.append(pine\text::<any>(" "));
+    drawn.append(came(if (now == "") "None" else now));
+    final by = if (c.kind == Kind.number) difference(was, now: now) else "";
+    if (by != "") {
         drawn.append(pine\text::<any>(" "));
-        drawn.append(came(if (now == "") "None" else now));
-        final by = if (c.kind == Kind.number) difference(was, now: now) else "";
-        if (by != "") { drawn.append(words("span", class: "soft", content: " {by}")); }
-    } else {
-        foreach (i, p in pieces(was, now: now)) {
-            if (i > 0) { drawn.append(pine\text::<any>(" ")); }
-            drawn.append(if (p.how < 0) left_(p.said) else if (p.how > 0) came(p.said) else pine\text::<any>(p.said));
-        }
+        drawn.append(words("span", class: "soft", content: by));
     }
     return node("span", class: "is diff", children: drawn);
 }
@@ -781,6 +815,7 @@ fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
         class = if (b.wants == "") "is soft" else "is due";
         value = if (b.wants == "") b.empty else b.wants;
     }
+    if (now.change != null and runsLong(now.change!)) { return changeLine(now.change!); }
     final link = b.link;
     final said = mut [if (link != null and link!.name == value) linked(link!, within: b.label) else pine\text::<any>(value)];
     if (now.waits) { said.append(words("span", class: "soft", content: ", not applied")); }
@@ -880,7 +915,7 @@ fun drawHistory(held: Held, s: Screen::<any>, d: Detail::<any>) > pine\Node::<an
         if (entry.said != "") { lines.append(words("p", class: "", content: entry.said)); } else if (held.raw) {
             lines.append(drawRaw(s, row: s.list.selected[0], changes: entry.changes));
         } else {
-            foreach (c in entry.changes) { lines.append(node("div", class: "line", children: [words("span", class: "of", content: c.label), drawChange(c)])); }
+            foreach (c in entry.changes) { lines.append(changeLine(c)); }
         }
         drawn.append(node("li", class: "group", children: lines));
     }
@@ -910,8 +945,7 @@ fun drawReview(held: Held, s: Screen::<any>) > pine\Node::<any> {
         foreach (c in changes) {
             final id = "{c.row}-{c.field}";
             if (!held.raw) {
-                lines.append(node("div", class: "line", children: [words("span", class: "of", content: c.label), drawChange(c),
-                    press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")], more: [pine\attr("aria-label", value: "Undo the change to {c.label}")])]));
+                lines.append(changeLine(c, undo: press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")], more: [pine\attr("aria-label", value: "Undo the change to {c.label}")])));
             }
             if (c.problem != "") { lines.append(words("p", class: "due", content: "{c.label} was not changed. {c.problem}")); }
             if (gone(s, c: c)) {

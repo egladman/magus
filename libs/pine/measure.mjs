@@ -81,7 +81,7 @@ export const measure = ({ touch }) => {
   for (const pane of all(".detail, .waits").filter(shown)) {
     const edges = { labels: [], values: [] };
     for (const el of all(".group .of", pane).filter(shown)) edges.labels.push([el, el.getBoundingClientRect().left]);
-    for (const el of all(".group :is(.is, input, select, textarea)", pane).filter(shown)) {
+    for (const el of all(".line:not(.long) :is(.is, input, select, textarea)", pane).filter(shown)) {
       const style = getComputedStyle(el);
       edges.values.push([el, el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)]);
     }
@@ -111,7 +111,11 @@ export const measure = ({ touch }) => {
   }
 
   // Words of one line stand on one line
-  const middle = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  const middle = (el) => { const r = el.getClientRects()[0]; return (r.top + r.bottom) / 2; };
+  for (const line of all(".line.long").filter(shown)) {
+    const undo = line.querySelector(".b");
+    if (undo && Math.abs(middle(undo) - middle(line.querySelector(".of"))) > 1.5) say("row", `${title(undo)} is not on the line of its label`);
+  }
   const table = all(".cols").some((el) => el.checkVisibility());
   for (const row of all(".row").filter(shown)) {
     const cells = all(table ? ".name, .code, .who, .where, .next, .value, .floor, .date" : ".who, .where", row).filter((el) => el.textContent && shown(el));
@@ -127,7 +131,7 @@ export const measure = ({ touch }) => {
     const range = document.createRange();
     range.setStart(sign.nextSibling, 0);
     range.setEnd(sign.nextSibling, 1);
-    if (Math.abs(middle(sign) - middle(range)) > 4) say("row", `the ${sign.textContent} of "${sign.nextSibling.data}" is on another line`);
+    if (Math.abs(middle(sign) - middle(range)) > 4) say("row", `the ${sign.textContent} of "${sign.nextSibling.textContent.slice(0, 40)}" is on another line`);
   }
 
   // More only when the places do not fit, and never beside an ellipsis
@@ -207,6 +211,9 @@ export const measure = ({ touch }) => {
     if (pane.scrollWidth > pane.clientWidth + 1) say("cut", `${paneName(pane)} is ${pane.scrollWidth} wide in a space of ${pane.clientWidth}`);
   }
 
+  const page = document.documentElement;
+  if (page.scrollHeight > page.clientHeight + 1) say("cut", `the page is ${page.scrollHeight} high in a window of ${page.clientHeight}, so all of it scrolls`);
+
   // Fingers
   if (touch) {
     for (const el of controls) {
@@ -251,9 +258,11 @@ export const breaks = [
   { rule: "row", on: "the list", css: ".row .who { display: block; margin-bottom: 10px; }" },
   { rule: "row", on: "the list", phone: true, css: ".row .who { display: block; margin-bottom: 10px; }" },
   { rule: "row", on: "reviewing", css: ".held { white-space: normal; } .sign { margin-inline-end: 100%; }" },
+  { rule: "row", on: "reviewing", css: ".long .b { align-self: center; margin-top: 60px; }" },
   { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },
   { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
   { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },
+  { rule: "cut", on: "changes waiting", css: ".diff { position: static !important; } .detail .heard { top: 2000px; }" },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "touch", on: "one item", phone: true, css: ".b { min-height: 30px; }" },
   { rule: "contrast", on: "one item", css: ".soft, .of { color: #aaa; }" },

@@ -562,6 +562,7 @@ func (s *ProgramSuite) TestGalleryEditStagesUntilApplied() {
 	s.Contains(s.page(), "Asking $140", "the row keeps what is stored")
 	s.hit("review", Event{})
 	s.Contains(s.page(), "Apply 1 Change?")
+	s.NotContains(s.page(), "line long", "a price stays on one line")
 	s.Contains(s.page(), "Also changes the live listing on eBay.")
 	s.hit("apply", Event{})
 	s.Contains(s.page(), "Applied 1 change.")
@@ -594,6 +595,19 @@ func (s *ProgramSuite) TestGalleryEditsSeveralItems() {
 	s.change("field-own", "Nora")
 	s.hit("keep", Event{})
 	s.Contains(s.page(), ">2 changes not applied<", "the sold item keeps its owner")
+}
+
+func (s *ProgramSuite) TestGalleryReviewShowsALongTextTwice() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "two"})
+	s.hit("review", Event{})
+	_, line, found := strings.Cut(s.page()[strings.Index(s.page(), `role="dialog"`):], `<div class="line long">`)
+	s.Require().True(found)
+	s.Less(strings.Index(line, `id="unstage-G5ZK-about"`), strings.Index(line, "Blanket lined."), "Undo stands with the label")
+	was, now, found := strings.Cut(line, `<span class="version">`)
+	s.Require().True(found)
+	s.Contains(was, "Frayed at <del")
+	s.NotContains(was, "both cuffs")
+	s.Contains(now, "Frayed at <ins")
 }
 
 func (s *ProgramSuite) TestGalleryReviewUndoesOneOrAll() {
