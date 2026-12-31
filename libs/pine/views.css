@@ -97,6 +97,7 @@ p { overflow-wrap: anywhere; }
 .row :is(.code, .floor, .date) { display: none; }
 .row .who:not(:empty) + .where:not(:empty)::before { content: ", "; }
 .pic { display: block; width: var(--pic); height: var(--pic); border-radius: var(--inner); object-fit: cover; background: var(--box); }
+.face { border-radius: 50%; }
 .row > .pic, .tick { grid-area: 1 / 1 / 3 / 2; }
 .tick { width: var(--pic); height: var(--pic); display: grid; place-items: center; border: 1px solid var(--rim); border-radius: var(--inner); }
 .tick .ic { visibility: hidden; }

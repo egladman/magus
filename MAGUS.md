@@ -241,7 +241,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `size`    | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
 | `build`   | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
 | `lint`    | lint runs the shared prose and comment checks over the project's files.                                                            |
-| `test`    | test runs the loading screen in node, against a fake page.                                                                         |
+| `test`    | test runs the loading screen in node, against a fake page, then the portrait module's own test blocks.                             |
 
 ## Project: libs/proofread/train
 

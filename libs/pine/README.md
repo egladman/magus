@@ -66,6 +66,10 @@ own record. A row that does not say what it needs is refused. A `Guide` takes
 Home's space with numbered steps, one thing to do in each. A person can leave
 it at any step, and Home then offers to continue. The program keeps the step.
 
+A Row or a Detail that stands for a person takes a `person` instead of a
+picture. pine draws them one from it, the same on every machine. Pass an id that
+never changes, not a name, so two people named Nora differ.
+
 A `Period` puts the month on a Screen, with a button each way. A Sheet can
 ask for `several` options, a `secret` or a `file`, and show a long `text` to
 read first. When one question follows another, give each Sheet its `progress`,

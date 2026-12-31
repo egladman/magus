@@ -4,6 +4,7 @@ namespace views;
 // it goes at each window size, and what the keyboard does.
 
 import "pine";
+import "portrait";
 import "result";
 import "std";
 
@@ -175,11 +176,13 @@ export object Entry {
 
 // Row is one thing in a list. due says next waits on a person. more is a
 // quiet addition to name. A narrow list leaves out code, floor and date.
-// place is only for a Home: where the row's own list is.
+// place is only for a Home: where the row's own list is. person is an id that
+// never changes, and pine draws a picture of that person from it.
 export object Row {
     id: str,
     name: str,
     picture: str = "",
+    person: str = "",
     more: str = "",
     code: str = "",
     who: str = "",
@@ -238,9 +241,11 @@ export object Group::<G> {
 // adds asks for more pictures. renames is the id name is edited under.
 // history is oldest first, the order it was written in. warnings are
 // sentences a person has to act on, such as why this cannot be listed yet.
+// person replaces pictures, as on a Row.
 export object Detail::<G> {
     pictures: [str] = [],
     adds: G? = null,
+    person: str = "",
     name: str,
     renames: str = "",
     code: str = "",
@@ -753,6 +758,14 @@ fun picture(source: str, alt: str = "") > pine\Node::<any> {
     return pine\element::<any>("img", attrs: [pine\attr("class", value: "pic"), pine\attr("src", value: source), pine\attr("alt", value: alt)], children: []);
 }
 
+fun face(person: str) > pine\Node::<any> {
+    return pine\element::<any>("img", attrs: [pine\attr("class", value: "pic face"), pine\attr("src", value: portrait\source(person)), pine\attr("alt", value: "")], children: []);
+}
+
+fun rowPicture(r: Row) > pine\Node::<any> {
+    return if (r.person == "") picture(r.picture) else face(r.person);
+}
+
 fun press(id: str, sends: Wire, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
     final attrs = mut [pine\attr("class", value: class)];
     if (id != "") { attrs.append(pine\attr("id", value: id)); }
@@ -811,7 +824,7 @@ fun row(held: Held, r: Row, h: Headings, on: bool, tab: bool) > pine\Node::<any>
     final name = mut [pine\text::<any>(r.name)];
     if (r.more != "") { name.append(words("span", class: "soft", content: ", {r.more}")); }
     return press("row-{r.id}", sends: Wire{ did = Did.row, id = r.id }, class: "row", children: [
-        if (held.selecting) node("span", class: "tick", children: [symbol("check")]) else picture(r.picture),
+        if (held.selecting) node("span", class: "tick", children: [symbol("check")]) else rowPicture(r),
         node("span", class: "name", children: name),
         words("span", class: "code", content: if (h.code == "") "" else r.code),
         node("span", class: "at", children: [
@@ -869,7 +882,7 @@ fun leading(r: Row) > pine\Node::<any> {
     final name = mut [pine\text::<any>(r.name)];
     if (r.more != "") { name.append(words("span", class: "soft", content: ", {r.more}")); }
     return press(id, sends: Wire{ did = Did.linked, id = r.place, row = r.id, act = Action::<any>{ label = id, does = 0 } }, class: "row", children: [
-        picture(r.picture),
+        rowPicture(r),
         node("span", class: "name", children: name),
         words("span", class: if (r.due) "next due" else "next", content: r.next),
         words("span", class: "value", content: r.value),
@@ -1185,9 +1198,9 @@ fun drawReview(held: Held, s: Screen::<any>) > pine\Node::<any> {
         final fields = mut [<str>];
         foreach (c in all) { if (c.row == first.row) { changes.append(c); fields.append(c.field); } }
         final goes = s.edits!.goes(first.row, fields: fields);
-        var source = "";
-        foreach (part in listed(s).parts) { foreach (r in part.rows) { if (r.id == first.row) { source = r.picture; } } }
-        final lines = mut [node("div", class: "whose", children: [picture(source), node("div", class: "", children: [
+        var shows = picture("");
+        foreach (part in listed(s).parts) { foreach (r in part.rows) { if (r.id == first.row) { shows = rowPicture(r); } } }
+        final lines = mut [node("div", class: "whose", children: [shows, node("div", class: "", children: [
             words("b", class: "", content: first.name),
             words("p", class: "soft", content: if (goes == "") "Changes nothing outside this app." else goes),
         ])])];
@@ -1244,7 +1257,11 @@ fun drawDetail(held: Held, s: Screen::<any>) > pine\Node::<any> {
         if (d.date != "") { meta.append(words("span", class: "", content: d.date)); }
         if (meta.len() > 0) { about.append(node("p", class: "meta", children: meta)); }
         if (d.about != "") { about.append(words("p", class: "soft", content: d.about)); }
-        drawn.append(node("div", class: "about", children: about));
+        if (d.person == "") {
+            drawn.append(node("div", class: "about", children: about));
+        } else {
+            drawn.append(node("div", class: "about whose", children: [face(d.person), node("div", class: "", children: about)]));
+        }
         if (d.warnings.len() > 0) {
             final lines = mut [<pine\Node::<any> >];
             foreach (w in d.warnings) { lines.append(node("li", class: "", children: [symbol("warn"), words("span", class: "", content: w)])); }
@@ -1427,6 +1444,7 @@ fun refuseHome(h: Home::<any>) > str {
         foreach (r in part.rows) {
             if (r.place == "") { return "The row {r.name} on Home has no place to open."; }
             if (r.next == "") { return "The row {r.name} is on Home and does not say what it needs."; }
+            if (r.person != "" and r.picture != "") { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
             if (seen["{r.place} {r.id}"] != null) { return "The row {r.name} is on Home twice."; }
             seen["{r.place} {r.id}"] = true;
         }
@@ -1454,6 +1472,7 @@ fun refuse(s: Screen::<any>) > str {
         if (listed(s).empty!.act -> a) { acts.append(a); }
     }
     if (listed(s).detail -> d) {
+        if (d.person != "" and (d.pictures.len() > 0 or d.adds != null)) { return "{d.name} has pictures and a person. pine draws a person itself, so leave the pictures out."; }
         foreach (w in d.warnings) { if (w == "") { return "A warning about {d.name} says nothing."; } }
         foreach (a in d.actions) {
             acts.append(a);
@@ -1534,6 +1553,7 @@ fun refuse(s: Screen::<any>) > str {
         foreach (r in part.rows) {
             if (rows[r.id] != null) { return "Two rows have the id {r.id}."; }
             rows[r.id] = true;
+            if (r.person != "" and r.picture != "") { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
             if (r.due and r.next == "") { return "The row {r.name} is due and does not say what for."; }
             if (r.place != "") { return "The row {r.name} names a place, and only a row on Home opens one."; }
         }

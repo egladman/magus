@@ -41,6 +41,7 @@ export const screens = [
   { name: "a guide's action", path: "gallery.html?at=home&guide=2" },
   { name: "a guide's action done", path: "gallery.html?at=home&guide=2", steps: ["act-guide-New Item", "field-new=Wool coat", "act-sheet-Add", "act-sheet-Done"] },
   { name: "a guide's last step", path: "gallery.html?at=home&guide=4" },
+  { name: "people", path: "gallery.html?at=people&selected=Nora", steps: ["row-Nora"] },
   { name: "a month", path: "gallery.html?at=money" },
   { name: "a month before", path: "gallery.html?at=money", steps: ["earlier"] },
   { name: "an empty month", path: "gallery.html?at=money", steps: ["earlier", "earlier"] },

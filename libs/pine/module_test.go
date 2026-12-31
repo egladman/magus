@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -861,6 +862,19 @@ func (s *ProgramSuite) TestViewsRefuseAHomeRowThatNeedsNothing() {
 
 func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
 	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], guide = views\Guide::<int>{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [views\field::<int>("name", value: "")], act = views\action::<int>("Send", does: 1), goes = 2, leaves = 3, returns = 4 } `), "The step One has fields and Send. Give each step one thing to do.")
+}
+
+func (s *ProgramSuite) TestGalleryDrawsEachPerson() {
+	s.mountGallery(map[string]string{"at": "money"})
+	drawn := regexp.MustCompile(`class="pic face" src="([^"]+)"|src="([^"]+)" class="pic face"`).FindAllString(s.page(), -1)
+	s.Require().Len(drawn, 4, "three rows and the detail")
+	s.Equal(drawn[0], drawn[3], "a person looks the same in both")
+	s.NotEqual(drawn[0], drawn[2], "two people named Nora")
+}
+
+func (s *ProgramSuite) TestGalleryDrawsNoPersonForAThing() {
+	s.mountGallery(nil)
+	s.NotContains(s.page(), "pic face")
 }
 
 func (s *ProgramSuite) TestGalleryMovesBetweenMonths() {

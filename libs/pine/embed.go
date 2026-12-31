@@ -22,5 +22,15 @@ const ViewsPath = "pine/views"
 //go:embed views.buzz
 var Views string
 
+// PortraitPath is the import spelling: `import "portrait"`. It is the file's
+// bare name because the views import it as a sibling.
+const PortraitPath = "portrait"
+
+// Portrait is the Buzz source of the portrait module, which draws the picture
+// of a person who has none.
+//
+//go:embed portrait.buzz
+var Portrait string
+
 //go:embed views.css
 var look string
