@@ -802,6 +802,67 @@ func (s *ProgramSuite) TestViewsRefuseAPageWithNoWebAddress() {
 	s.Contains(s.rec.HTML("app"), "The page Open has no address starting with https:// or http://.")
 }
 
+func (s *ProgramSuite) TestGalleryHomeOpensWhatNeedsAPerson() {
+	s.mountGallery(map[string]string{"at": "home"})
+	s.Contains(s.page(), "2 things sold and need packing.")
+	s.NotContains(s.page(), `class="detail"`)
+	s.hit("home-supplies-Padded envelope, 6 x 9", Event{})
+	s.Contains(s.page(), `<h1 class="">Supplies</h1>`)
+	s.hit("return", Event{})
+	s.Contains(s.page(), `<h1 class="">Home</h1>`)
+	s.Equal("home-supplies-Padded envelope, 6 x 9", s.rec.Focused()[0])
+	s.hit("act-needed", Event{})
+	s.Equal([]string{"K7Q2"}, s.selected())
+	s.hit("return", Event{})
+	s.Equal("act-needed", s.rec.Focused()[0])
+}
+
+func (s *ProgramSuite) TestGalleryGuideIsLeftAndPickedUpAgain() {
+	s.mountGallery(map[string]string{"at": "home", "guide": "1"})
+	s.NotContains(s.page(), `role="dialog"`, "it stands in the page and covers nothing")
+	s.hit("guide-next", Event{})
+	s.Contains(s.page(), "Type a name first")
+	s.change("field-person", "Ines")
+	s.hit("guide-leave", Event{})
+	s.Contains(s.page(), "Getting started, step 1 of 4: People")
+	s.Equal("guide-step", s.rec.Focused()[0])
+	s.hit("guide-open", Event{})
+	s.Contains(s.page(), `value="Ines"`, "leaving kept what was typed")
+	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "guide"}))
+	s.Contains(s.page(), "Add one thing to sell")
+	s.Contains(s.page(), ">Skip<")
+	s.hit("act-guide-New Item", Event{})
+	s.change("field-new", "Wool coat")
+	s.hit("act-sheet-Add", Event{})
+	s.hit("act-sheet-Done", Event{})
+	s.NotContains(s.page(), ">Skip<")
+	s.hit("guide-next", Event{})
+	s.hit("guide-next", Event{})
+	s.Contains(s.page(), ">Finish<")
+	s.hit("guide-next", Event{})
+	s.Contains(s.page(), "You are set up.")
+	s.NotContains(s.page(), "Getting started")
+}
+
+// onHome is the rules program with a Home in place of its list.
+func (s *ProgramSuite) onHome(home string) string {
+	start, end := strings.Index(rulesSource, "        list = "), strings.LastIndex(rulesSource, "        },\n    };")
+	s.Require().Positive(start)
+	s.Require().Greater(end, start)
+	placed := strings.Replace(rulesSource[:start], `views\Row{ `, `views\Row{ place = "all", `, 1)
+	s.mount(placed + "        home = views\\Home::<int>{ " + home + rulesSource[end+len("        "):])
+	return s.rec.HTML("app")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAHomeRowThatNeedsNothing() {
+	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [views\Row{ id = "b", name = "Bill", next = "To pay" }, row] }] `), "The row Bill on Home has no place to open.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [views\Row{ id = "a", name = "Bill", place = "all" }, row] }] `), "The row Bill is on Home and does not say what it needs.")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
+	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], guide = views\Guide::<int>{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [views\field::<int>("name", value: "")], act = views\action::<int>("Send", does: 1), goes = 2, leaves = 3, returns = 4 } `), "The step One has fields and Send. Give each step one thing to do.")
+}
+
 func (s *ProgramSuite) TestViewsRefuseAFieldWithNoLabel() {
 	s.mount(strings.Replace(rulesSource, `"next": "Next"`, `"later": "Next"`, 1))
 	s.Contains(s.rec.HTML("app"), "The column next has no label on this Screen.")

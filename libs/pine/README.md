@@ -60,6 +60,12 @@ person reads it and presses its answer. Give it a `code` when they copy one by
 hand. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
 reading opens a web page outside the app.
 
+A place that is no list is a `Home`. It says in one sentence what needs a
+person now, offers one thing to do first, and lists rows that each open their
+own record. A row that does not say what it needs is refused. A `Guide` takes
+Home's space with numbered steps, one thing to do in each. A person can leave
+it at any step, and Home then offers to continue. The program keeps the step.
+
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
 keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that

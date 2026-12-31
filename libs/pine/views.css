@@ -133,10 +133,18 @@ p { overflow-wrap: anywhere; }
 .place .ic { width: 1.4rem; height: 1.4rem; }
 .place[aria-current], .place.here { background: var(--here); color: var(--ink); font-weight: 600; }
 .place[aria-current] .ic, .place.here .ic { color: var(--accent); }
-/* Up to eight places need no More once each has room for its name. */
+/* Up to ten places need no More once each has room for its name. */
 @container app (width >= 29rem) {
   .eight .far { display: grid; }
   .eight .more { display: none; }
+}
+@container app (width >= 32.75rem) {
+  .nine .far { display: grid; }
+  .nine .more { display: none; }
+}
+@container app (width >= 36.25rem) {
+  .ten .far { display: grid; }
+  .ten .more { display: none; }
 }
 .places.all { position: fixed; inset: auto 0 0; z-index: 4; display: block; max-height: 100dvh; overflow: auto; padding: var(--s5); border-radius: var(--outer) var(--outer) 0 0; box-shadow: 0 0 0 100vmax #0006; }
 .places.all .place.more { display: none; }
@@ -317,6 +325,20 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
   .track { grid-auto-flow: row; gap: var(--s3); }
   .track li { grid-template-columns: auto 1fr; justify-items: start; align-items: center; gap: var(--s3); text-align: start; }
   .track li + li::before { content: none; }
+}
+
+/* A Home has no detail beside it, and its lines stay narrow enough to read across. */
+.home { display: grid; align-content: start; gap: var(--s5); max-width: 40em; container-type: inline-size; }
+.home .none { padding-block: var(--s3) 0; }
+.resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-inline: var(--s3); padding: var(--s4); border-radius: var(--corner); background: var(--box); }
+.guide { padding: var(--s3); }
+.guide .answers { position: static; }
+#guide-leave { margin-inline-end: auto; }
+@media (min-width: 37.5em) and (min-height: 30em) {
+  .app.whole { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status"; }
+}
+@media (min-width: 64em) and (min-height: 30em) {
+  .app.whole:has(.place) { grid-template: auto minmax(0, 1fr) auto / 10.5rem minmax(0, 1fr); grid-template-areas: "side top" "side list" "side status"; }
 }
 
 /* A long change has the width to itself, under its label and what undoes it. */
