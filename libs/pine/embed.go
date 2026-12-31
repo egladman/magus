@@ -41,13 +41,14 @@ const ScanPath = "scan"
 //go:embed scan.buzz
 var Scan string
 
-// DrawPath is the import spelling: `import "draw"`, bare as PortraitPath is.
-const DrawPath = "draw"
+// DrawPath is the import spelling: `import "draw/gen/draw"`, the file's own
+// path beside the views.
+const DrawPath = "draw/gen/draw"
 
-// Draw is the Buzz source of the draw module: what is on screen at one moment,
-// as plain data.
+// Draw is the Buzz copy of package draw: what is on screen at one moment, as
+// plain data.
 //
-//go:embed draw.buzz
+//go:embed draw/gen/draw.buzz
 var Draw string
 
 // WebPath is the import spelling: `import "web"`, bare as PortraitPath is.

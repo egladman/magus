@@ -3,7 +3,7 @@ namespace web;
 // This draws a draw\DrawScreen as a page. It decides nothing about what is on
 // screen: every word and every id arrives ready.
 
-import "draw";
+import "draw/gen/draw";
 import "pine";
 
 /// @private

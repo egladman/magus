@@ -3,7 +3,7 @@ namespace views;
 // A program says what each thing is. This module decides how it looks, where
 // it goes at each window size, and what the keyboard does.
 
-import "draw";
+import "draw/gen/draw";
 import "pine";
 import "portrait";
 import "result";

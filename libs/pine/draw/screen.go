@@ -1,0 +1,252 @@
+package draw
+
+// Screen is what is on screen at one moment. It shows a List with its Detail,
+// a Home or a Guide. Enter and Leave are the ids the Enter and Escape keys
+// mean. Open says the detail is what a narrow window shows. Broken replaces
+// everything.
+type Screen struct {
+	Broken  string
+	Title   string
+	Places  *Places
+	Actions []Action
+	Period  *Period
+	List    *List
+	Detail  *Detail
+	Home    *Home
+	Guide   *Guide
+	Status  Status
+	Sheet   *Sheet
+	Review  *Review
+	Enter   string
+	Leave   string
+	Open    bool
+}
+
+// Symbol is a meaning. Each renderer has its own picture for it.
+type Symbol string
+
+// The meanings a Symbol can have.
+const (
+	None    Symbol = ""
+	Back    Symbol = "back"
+	Add     Symbol = "add"
+	AtHome  Symbol = "home"
+	Tray    Symbol = "tray"
+	Tag     Symbol = "tag"
+	Box     Symbol = "box"
+	Done    Symbol = "done"
+	Grid    Symbol = "grid"
+	People  Symbol = "people"
+	Cart    Symbol = "cart"
+	Crate   Symbol = "crate"
+	Coin    Symbol = "coin"
+	Share   Symbol = "share"
+	Plug    Symbol = "plug"
+	Barcode Symbol = "barcode"
+	Phone   Symbol = "phone"
+	Help    Symbol = "help"
+)
+
+// Action is one thing to press. Label holds its ellipsis already. Spoken is
+// what a screen reader says in place of Label, and Hint is what a mouse
+// resting there is told.
+type Action struct {
+	ID          string `draw:"needed"`
+	Label       string `draw:"needed"`
+	Spoken      string
+	Hint        string
+	Symbol      Symbol
+	Filled      bool
+	Destructive bool
+	Disabled    bool
+}
+
+// Picture is an address to fetch. One with no Source is still to be taken.
+// Face says pine drew it for a person.
+type Picture struct {
+	Source string
+	Alt    string
+	Face   bool
+}
+
+// Place is somewhere to go. Here is the one a person is in.
+type Place struct {
+	ID     string `draw:"needed"`
+	Label  string `draw:"needed"`
+	Symbol Symbol `draw:"needed"`
+	Group  string
+	Count  *int
+	Here   bool
+}
+
+// Places is all of them. Open says they cover the screen, which is then out of
+// reach. Menu opens them, Close puts them away, and More does either.
+type Places struct {
+	All   []Place
+	Open  bool
+	Menu  Action `draw:"needed"`
+	Close Action `draw:"needed"`
+	More  Action `draw:"needed"`
+}
+
+// Period is the stretch of time on screen, and the ones either side.
+type Period struct {
+	Name    string `draw:"needed"`
+	Earlier Action `draw:"needed"`
+	Later   Action `draw:"needed"`
+}
+
+// Row is one thing in a List or on a Home. A part the list has no heading for
+// is empty. Spoken is the whole row as one line. A row with no Picture leaves
+// the room for one.
+type Row struct {
+	ID      string `draw:"needed"`
+	Name    string `draw:"needed"`
+	Picture *Picture
+	More    string
+	Code    string
+	Who     string
+	Where   string
+	Next    string
+	Due     bool
+	Value   string
+	Floor   string
+	Date    string
+	Spoken  string
+	On      bool
+}
+
+// Headings are over a List's columns. A column with no heading is not shown.
+type Headings struct {
+	Name  string
+	Code  string
+	Who   string
+	Where string
+	Next  string
+	Value string
+	Floor string
+	Date  string
+}
+
+// Part is rows under a heading, or why there are none.
+type Part struct {
+	Heading string `draw:"needed"`
+	Rows    []Row
+	Why     string
+}
+
+// Empty is why a List has nothing in it, and what to do about it.
+type Empty struct {
+	Why string `draw:"needed"`
+	Act *Action
+}
+
+// List is rows in parts, or Empty. Cursor is the id of the row the arrow keys
+// leave. Down, Up and All are ids too: the next row, the one before and every
+// row. All is "" where only one can be selected. Pictured is false when no row
+// ever has a picture.
+type List struct {
+	Name      string `draw:"needed"`
+	Headings  Headings
+	Parts     []Part
+	Cursor    string
+	Selecting bool
+	Pictured  bool
+	Down      string
+	Up        string
+	All       string
+	Empty     *Empty
+}
+
+// Paused is a guide a person left, and the way back into it.
+type Paused struct {
+	Says string `draw:"needed"`
+	Act  Action `draw:"needed"`
+}
+
+// Home is where a person starts: what waits on them, and the way on.
+type Home struct {
+	Says     string `draw:"needed"`
+	Blocks   []Block
+	Problem  string
+	Next     *Action
+	Paused   *Paused
+	Parts    []Part
+	Pictured bool
+}
+
+// Progress is a run of steps, of which Steps[At] is the current one. Needed
+// says that step waits on a person.
+type Progress struct {
+	Steps  []string `draw:"needed"`
+	At     int      `draw:"needed"`
+	Needed bool
+}
+
+// Guide is one step at a time. Count says which, for a screen reader.
+type Guide struct {
+	Title    string   `draw:"needed"`
+	Progress Progress `draw:"needed"`
+	Count    string   `draw:"needed"`
+	Asks     string   `draw:"needed"`
+	Says     string
+	Blocks   []Block
+	Problem  string
+	Act      *Action
+	Leave    Action `draw:"needed"`
+	Back     *Action
+	Next     Action `draw:"needed"`
+}
+
+// Status is the line at the foot. News says it holds something a person has
+// not seen, so it is shown where there is little room.
+type Status struct {
+	Says    string
+	Waiting string
+	Review  *Action
+	Undo    *Action
+	News    bool
+}
+
+// Sheet is over the rest of the screen, which is then out of reach.
+type Sheet struct {
+	Title    string `draw:"needed"`
+	About    string
+	Code     string
+	Text     string
+	Blocks   []Block
+	Progress *Progress
+	Problem  string
+	Cancel   *Action
+	Back     *Action
+	Answer   Action `draw:"needed"`
+}
+
+// Waiting is one change not applied yet. Problem is why it could not be, and
+// Asks what a person has to settle first, with its Answers.
+type Waiting struct {
+	Change  *Change
+	Problem string
+	Asks    string
+	Answers []Action
+}
+
+// Reviewed is the changes waiting on one record. Goes says what else they
+// reach.
+type Reviewed struct {
+	Picture *Picture
+	Name    string `draw:"needed"`
+	Goes    string `draw:"needed"`
+	Stored  []Stored
+	Changes []Waiting
+}
+
+// Review is over the screen as a Sheet is.
+type Review struct {
+	Title   string     `draw:"needed"`
+	Modes   []Mode     `draw:"needed"`
+	Records []Reviewed `draw:"needed"`
+	Discard Action     `draw:"needed"`
+	Cancel  Action     `draw:"needed"`
+	Apply   Action     `draw:"needed"`
+}
