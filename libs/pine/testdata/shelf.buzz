@@ -11,7 +11,7 @@ fun ask(does: str, name: str, text: str, answer: fun (got: result\Result::<str>)
     });
 }
 
-export object<pine\Work> Read {
+export object<pine\Runner> Read {
     name: str,
 
     fun run(answer: fun (got: result\Result::<str>) > void) > void {
@@ -19,7 +19,7 @@ export object<pine\Work> Read {
     }
 }
 
-export object<pine\Work> Write {
+export object<pine\Runner> Write {
     name: str,
     text: str,
 
@@ -28,13 +28,13 @@ export object<pine\Work> Write {
     }
 }
 
-export object<pine\Work> Break {
+export object<pine\Runner> Break {
     fun run(answer: fun (got: result\Result::<str>) > void) > void {
         ask("break", name: "", text: "", answer: answer);
     }
 }
 
-export object<pine\Work> Instant {
+export object<pine\Runner> Instant {
     fun run(answer: fun (got: result\Result::<str>) > void) > void {
         answer(result\ok::<str>("at once"));
     }

@@ -444,14 +444,14 @@ func (s *ProgramSuite) TestKeeperWritesAndHearsWhyAWriteFailed() {
 	s.Empty(s.rec.Errors())
 }
 
-func (s *ProgramSuite) TestKeeperCountsOnlyAWorksFirstAnswer() {
+func (s *ProgramSuite) TestKeeperCountsOnlyARunnersFirstAnswer() {
 	k := s.mountKeeper(map[string]string{"note": "milk"})
 	k.waiting[0](3)
 	s.Contains(s.rec.HTML("app"), "read milk, answers 1")
 	s.Empty(k.raised)
 }
 
-func (s *ProgramSuite) TestKeeperHearsAWorkThatRaisedAndStillRunsTheNext() {
+func (s *ProgramSuite) TestKeeperHearsARunnerThatRaisedAndStillRunsTheNext() {
 	k := s.mountKeeper(map[string]string{})
 	s.click("button[2]")
 	s.Contains(s.rec.HTML("app"), "the shelf fell")
@@ -459,7 +459,7 @@ func (s *ProgramSuite) TestKeeperHearsAWorkThatRaisedAndStillRunsTheNext() {
 	s.Len(k.waiting, 2, "the effect after the raising one ran")
 }
 
-func (s *ProgramSuite) TestKeeperHearsAWorkThatAnswersAtOnce() {
+func (s *ProgramSuite) TestKeeperHearsARunnerThatAnswersAtOnce() {
 	s.mountKeeper(map[string]string{})
 	s.click("button[3]")
 	s.Contains(s.rec.HTML("app"), "read at once, answers 1")

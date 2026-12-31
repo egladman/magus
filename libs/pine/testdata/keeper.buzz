@@ -13,21 +13,21 @@ fun init(flags: {str: str}) > Model {
 }
 
 fun open() > pine\Effect::<Msg> {
-    return pine\perform::<Msg>(shelf\Read{ name = "note" }, done: Msg.read, failed: Msg.failed);
+    return pine\run::<Msg>(shelf\Read{ name = "note" }, done: Msg.read, failed: Msg.failed);
 }
 
 fun write(text: str) > pine\Effect::<Msg> {
-    return pine\perform::<Msg>(shelf\Write{ name = "note", text = text }, done: Msg.wrote, failed: Msg.failed);
+    return pine\run::<Msg>(shelf\Write{ name = "note", text = text }, done: Msg.wrote, failed: Msg.failed);
 }
 
 fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
     if (msg == Msg.save) { return [write("eggs")]; }
     if (msg == Msg.saveLong) { return [write("a long list")]; }
     if (msg == Msg.fall) {
-        return [pine\perform::<Msg>(shelf\Break{}, done: Msg.read, failed: Msg.failed), open()];
+        return [pine\run::<Msg>(shelf\Break{}, done: Msg.read, failed: Msg.failed), open()];
     }
     if (msg == Msg.instant) {
-        return [pine\perform::<Msg>(shelf\Instant{}, done: Msg.read, failed: Msg.failed)];
+        return [pine\run::<Msg>(shelf\Instant{}, done: Msg.read, failed: Msg.failed)];
     }
     model.answers = model.answers + 1;
     if (msg == Msg.read) { model.said = "read {event.value}"; }

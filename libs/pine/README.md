@@ -29,9 +29,9 @@ A Go host sends one with `App.Deliver`, which it gets from `WithMounted`.
 `pine\announce` dispatches a custom event the other way.
 
 Work that is not pine's, such as keeping text on the device, comes from another
-package. The package declares an `object<pine\Work>` for each thing it can do,
+package. The package declares an `object<pine\Runner>` for each thing it can do,
 and its `run` calls `answer` once with a `Result`. The program returns
-`pine\perform(work, done: ..., failed: ...)`, and the answer arrives as
+`pine\run(runner, done: ..., failed: ...)`, and the answer arrives as
 `event.value` or `event.error`. Pine never learns what the work was. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
