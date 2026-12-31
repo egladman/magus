@@ -236,6 +236,9 @@ line declares the interpolation delimiter. `splice\template` binds the names. Th
 extension tells `splice\plan` how to check `:ident` and quote `:string` for
 `splice\createFrom` and `splice\replaceFrom`. Run the project's checks after applying.
 
+`splice\apply` returns a `Result`: `throw` its `.error` in `main`. A failed apply fails
+the run even unread, so ask about a refusal with `splice\plan(...).refused`.
+
 ## Built-in methods
 
 {{if .Full}}Values have these methods; anything else is `null is not callable` at run time.{{else}}Values have these methods; anything else `null is not callable` at run time.{{end}}

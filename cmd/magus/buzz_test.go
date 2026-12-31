@@ -1710,7 +1710,7 @@ func (s *BrokenLoadSuite) run(change string) string {
 	out := testkit.CaptureStdout(s.T(), func() {
 		err = buzzCommand(testkit.WithEnvResolver(s.T().Context()), "", []string{"-e", spliceProgram(change)})
 	})
-	s.Require().NoError(err)
+	s.Require().Equal(strings.TrimSpace(out) != "", err != nil, "a run fails exactly when its apply does: %v", err)
 	return strings.TrimSpace(out)
 }
 
@@ -1768,6 +1768,17 @@ func (s *BrokenLoadSuite) TestAnyOtherFileIsRefusedNamingTheFix() {
 		s.Require().NoError(err)
 		s.Equal(want, string(got))
 	}
+}
+
+func (s *BrokenLoadSuite) TestAFailedApplyFailsTheRunWhetherOrNotItIsRead() {
+	s.repo.Write("twice.txt", "twice\ntwice\n")
+	apply := "splice\\apply(splice\\plan([" + spliceReplace("twice.txt", "twice", "once") + "]));\n"
+
+	_, err := s.script("import \"splice\";\n" + apply)
+	s.Require().ErrorContains(err, "a splice\\apply failed")
+
+	_, err = s.script("import \"splice\";\nfinal done = " + apply)
+	s.Require().ErrorContains(err, "a splice\\apply failed")
 }
 
 func (s *BrokenLoadSuite) TestADeclaredOutputIsRefusedWhileTheTreeLoads() {
