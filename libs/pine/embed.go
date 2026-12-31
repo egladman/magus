@@ -12,3 +12,15 @@ const ModulePath = "pine"
 //
 //go:embed pine.buzz
 var Source string
+
+// ViewsPath is the import spelling: `import "pine/views"`.
+const ViewsPath = "pine/views"
+
+// Views is the Buzz source of the views module: a list with its detail, the
+// sheet over it, and the rules they enforce.
+//
+//go:embed views.buzz
+var Views string
+
+//go:embed views.css
+var look string

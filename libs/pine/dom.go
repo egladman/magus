@@ -33,6 +33,12 @@ type DOM[E Element[E]] interface {
 	// data-on-keydown element under root answered. When fn reports it used
 	// the press, the browser's own handling of it is cancelled.
 	ListenKeys(root E, fn func(press KeyPress) bool)
+	// Focus moves the keyboard focus to the first element named in ids that
+	// can take it. When none can, focus stays put.
+	Focus(root E, ids []string)
+	// Copy puts text on the clipboard, then calls report exactly once, with
+	// nil when it worked.
+	Copy(text string, report func(error))
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
 	// Upload posts the file and returns at once. It calls report for each
@@ -59,20 +65,27 @@ type Element[E any] interface {
 }
 
 // Event is what the page reported with a click, input, change or keydown.
-// Key is the key's name, set only by a keydown.
+// Key is the key's name, set only by a keydown. Shift and Command report keys
+// held during a click or a press; Command is Meta or Control.
 type Event struct {
 	Value   string
 	Key     string
 	Checked bool
+	Shift   bool
+	Command bool
 	Files   []File
 }
 
 // KeyPress is a key press no element answered. Typing reports focus in a
-// text field, Modified a held Control, Alt or Meta.
+// text field, Modified a held Control, Alt or Meta. Command is Meta or
+// Control without Alt. Area is the data-keys value nearest above the focus.
 type KeyPress struct {
 	Key      string
 	Typing   bool
 	Modified bool
+	Shift    bool
+	Command  bool
+	Area     string
 }
 
 // File names a picked file. ID is the DOM's handle for PreviewURL and Upload.

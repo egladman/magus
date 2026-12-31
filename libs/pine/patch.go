@@ -160,7 +160,23 @@ func (a *app[E]) build(next *node[E]) E {
 	for _, c := range next.children {
 		next.el.Append(a.build(c))
 	}
+	// A select takes its value only once it holds the option.
+	if value, ok := next.attr("value"); ok && next.tag == "select" {
+		next.el.SetAttr("value", value)
+	}
 	return next.el
+}
+
+// sameControl reports whether next may reuse old's element. A form control
+// holds what a person typed, so one with another id is another control.
+func sameControl[E Element[E]](old, next *node[E]) bool {
+	switch next.tag {
+	case "input", "select", "textarea":
+		was, _ := old.attr("id")
+		is, _ := next.attr("id")
+		return was == is
+	}
+	return true
 }
 
 // patch makes parent's child at index match next, given old was drawn
@@ -171,7 +187,7 @@ func (a *app[E]) patch(parent E, index int, old, next *node[E]) {
 		parent.Append(a.build(next))
 		return
 	}
-	if old.text != next.text || old.tag != next.tag {
+	if old.text != next.text || old.tag != next.tag || !sameControl(old, next) {
 		parent.ReplaceChild(index, a.build(next))
 		return
 	}
@@ -201,5 +217,11 @@ func (a *app[E]) patch(parent E, index int, old, next *node[E]) {
 	}
 	for i := len(old.children) - 1; i >= len(next.children); i-- {
 		next.el.RemoveChild(i)
+	}
+	// The page may show what a person chose where the view kept its value.
+	key, changed := next.attr("data-on-change")
+	value, ok := next.attr("value")
+	if ok && (next.tag == "select" || (changed && key == a.touched)) {
+		next.el.SetAttr("value", value)
 	}
 }

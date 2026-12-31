@@ -1,0 +1,363 @@
+import "pine";
+import "pine/views";
+import "std";
+
+// The gallery is made-up stock in every state the views draw. Nothing in it
+// is saved.
+
+enum Do { pick, place, make, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, set }
+
+object Item {
+    code: str,
+    title: str,
+    own: str,
+    next: str,
+    ask: int,
+    added: str,
+    group: str,
+    on: str,
+    brand: str,
+    size: str,
+    floor: int,
+    hand: str,
+    shots: int,
+    about: str,
+    pack: str = "",
+}
+
+object Model {
+    items: [Item],
+    was: [Item] = [],
+    wasSelected: [str] = [],
+    selected: [str] = [],
+    packing: bool = false,
+    said: str = "",
+}
+
+final groups = ["To Ship", "Getting Ready", "Listed"];
+final boxes = [
+    views\Option{ id = "10 x 13 plastic mailer", label = "10 x 13 plastic mailer", note = "18 left" },
+    views\Option{ id = "Padded envelope, 6 x 9", label = "Padded envelope, 6 x 9", note = "7 left" },
+    views\Option{ id = "Medium box, 12 x 10 x 4", label = "Medium box, 12 x 10 x 4", note = "11 left" },
+];
+
+final coat = "M14 9l-7 5 3 8 3-2v12h14V20l3 2 3-8-7-5-3 2h-6z";
+final art: {str: str} = {
+    "K7Q2": "cfd8d3|<path d='{coat}' fill='#2f5d62'/><path d='M17 11h6v8h-6z' fill='#e0a43a'/>",
+    "M3XD": "e3dccf|<path d='M13 8h14l2 25h-7l-2-15-2 15h-7z' fill='#3c5a86'/><path d='M13 8h14v3H13z' fill='#2c446a'/>",
+    "R9TA": "d9d3e0|<path d='M11 7h18v26H11z' fill='#2b2733'/><circle cx='20' cy='21' r='7' fill='#d9772b'/><circle cx='20' cy='21' r='2' fill='#2b2733'/>",
+    "B4HW": "e2d6c8|<path d='M13 8h9v13l9 4v5H13z' fill='#5b3a24'/><path d='M12 30h20v3H12z' fill='#2c1c12'/><path d='M16 11h3v9h-3z' fill='#2c1c12'/>",
+    "C8LN": "d5dde2|<path d='M6 19h28a14 13 0 0 1-28 0z' fill='#c8453b'/><path d='M9 15h22v4H9z' fill='#e8b83c'/><path d='M12 11h16v4H12z' fill='#3f7fa8'/>",
+    "D2VJ": "dcdcda|<path d='M10 24v-4a10 10 0 0 1 20 0v4' fill='none' stroke='#26262a' stroke-width='3'/><rect x='7' y='22' width='7' height='11' rx='3' fill='#26262a'/><rect x='26' y='22' width='7' height='11' rx='3' fill='#26262a'/>",
+    "F6PE": "e6e0d4|<circle cx='20' cy='20' r='10' fill='none' stroke='#7a4522' stroke-width='5'/><path d='M15 26h10v8H15z' fill='none' stroke='#c9a24a' stroke-width='2'/>",
+    "G5ZK": "d8dcd0|<path d='{coat}' fill='#a8783c'/><path d='M19.5 11h1v21h-1zM16 9h8l-2 4h-4z' fill='#4a3318'/>",
+    "H1RS": "e4ddd2|<ellipse cx='20' cy='21' rx='8' ry='13' fill='#b98d5e'/><path d='M11 14h18v4H11zM11 21h18v4H11z' fill='#4b3323'/>",
+    "J8WC": "f0d9d4|<path d='M12 7h16v26H12z' fill='#c9302c'/><path d='M14 11h12v14H14z' fill='#f5e9d0'/><path d='M14 19h12v6H14z' fill='#3a78b5'/>",
+    "N3BY": "d6dbe0|<circle cx='17' cy='23' r='10' fill='#d1552b'/><circle cx='17' cy='23' r='7' fill='#2a2a2c'/><path d='M23 14l8-8 3 3-8 8z' fill='#d1552b'/>",
+    "P7GT": "dddcd8|<rect x='11' y='7' width='18' height='26' rx='2' fill='#2a2a2c'/><path d='M13.5 10h13v18h-13z' fill='#e9e7df'/><path d='M15 13h10v1H15zM15 16h10v1H15zM15 19h7v1h-7z' fill='#77756e'/>",
+};
+final turns = ["scale(1)", "translate(40 0) scale(-1 1)", "translate(-22 -24) scale(2.1)", "rotate(90 20 20)", "translate(-30 -40) scale(3)"];
+
+fun picture(code: str, turn: int) > str {
+    final parts = (art[code] ?? "ddd|").split("|");
+    final drawn = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' width='400' height='400'><rect width='40' height='40' fill='#{parts[0]}'/><g transform='{turns[turn]}'>{parts[1]}</g></svg>";
+    return "data:image/svg+xml,{drawn.replace("#", with: "%23").replace("<", with: "%3C").replace(">", with: "%3E")}";
+}
+
+fun stock() > [Item] {
+    return [
+        Item{ code = "K7Q2", title = "Patagonia Synchilla fleece", own = "Nora", next = "To pack", ask = 58, added = "Dec 12", group = "To Ship", on = "eBay", brand = "Patagonia", size = "M", floor = 45, hand = "Ships", shots = 5, about = "Light pilling at the cuffs. Snaps all work. Pit to pit 21 in." },
+        Item{ code = "M3XD", title = "Levi’s 501 jeans", own = "Sam", next = "To pack", ask = 34, added = "Dec 14", group = "To Ship", on = "Poshmark", brand = "Levi’s", size = "32 x 32", floor = 25, hand = "Ships", shots = 4, about = "Medium wash. Small repair inside the left knee." },
+        Item{ code = "R9TA", title = "Metroid Prime, GameCube", own = "Nora", next = "To ship", ask = 41, added = "Dec 9", group = "To Ship", on = "eBay", brand = "Nintendo", size = "", floor = 30, hand = "Ships", shots = 3, about = "Disc, case and manual. Tested, plays through." },
+        Item{ code = "B4HW", title = "Blundstone 500 boots", own = "Ines", next = "Needs pictures", ask = 85, added = "Dec 28", group = "Getting Ready", on = "", brand = "Blundstone", size = "9", floor = 60, hand = "Ships", shots = 1, about = "Worn about ten times. Scuff on the right toe." },
+        Item{ code = "C8LN", title = "Pyrex mixing bowls, set of three", own = "Sam", next = "Needs a price", ask = 0, added = "Dec 28", group = "Getting Ready", on = "", brand = "Pyrex", size = "", floor = 0, hand = "Pickup", shots = 4, about = "No chips. Slight fading on the red bowl." },
+        Item{ code = "D2VJ", title = "Sony WH-1000XM4 headphones", own = "Nora", next = "Ready to send", ask = 120, added = "Dec 27", group = "Getting Ready", on = "", brand = "Sony", size = "", floor = 95, hand = "Ships", shots = 5, about = "Holds a full charge. Light wear on the headband. Case and cable included." },
+        Item{ code = "F6PE", title = "Coach leather belt", own = "Ines", next = "Needs pictures", ask = 28, added = "Dec 27", group = "Getting Ready", on = "", brand = "Coach", size = "34", floor = 20, hand = "Ships", shots = 1, about = "Brown, brass buckle. Third hole is stretched." },
+        Item{ code = "G5ZK", title = "Carhartt Detroit jacket", own = "Sam", next = "Listed 6 days", ask = 140, added = "Dec 20", group = "Listed", on = "eBay", brand = "Carhartt", size = "L", floor = 110, hand = "Ships", shots = 5, about = "Blanket lined. Frayed at the left cuff, see picture 3." },
+        Item{ code = "H1RS", title = "Birkenstock Arizona", own = "Nora", next = "Listed 9 days", ask = 45, added = "Dec 17", group = "Listed", on = "Poshmark", brand = "Birkenstock", size = "8", floor = 35, hand = "Ships", shots = 4, about = "Footbeds show light wear." },
+        Item{ code = "J8WC", title = "Mario Kart 8 Deluxe", own = "Sam", next = "Listed 11 days", ask = 32, added = "Dec 15", group = "Listed", on = "eBay", brand = "Nintendo", size = "", floor = 27, hand = "Ships", shots = 2, about = "Cartridge and case." },
+        Item{ code = "N3BY", title = "Le Creuset skillet", own = "Ines", next = "Listed 14 days", ask = 90, added = "Dec 12", group = "Listed", on = "eBay", brand = "Le Creuset", size = "9 in", floor = 70, hand = "Either", shots = 4, about = "Flame orange. Enamel is clean inside." },
+        Item{ code = "P7GT", title = "Kindle Paperwhite", own = "Nora", next = "Listed 20 days", ask = 65, added = "Dec 6", group = "Listed", on = "eBay", brand = "Amazon", size = "11th gen", floor = 50, hand = "Ships", shots = 3, about = "No scratches on the screen. Reset and ready." },
+    ];
+}
+
+fun money(dollars: int) > str { return if (dollars == 0) "" else "${dollars}"; }
+
+fun cents(all: int) > str {
+    final rest = all % 100;
+    final pad = if (rest < 10) "0" else "";
+    return "${std\toInt((all - rest) / 100)}.{pad}{rest}";
+}
+
+// dollars reads a typed price, dropping any cents.
+fun dollars(typed: str) > int {
+    final whole = typed.split(".")[0];
+    var digits = "";
+    foreach (i in 0..whole.len()) {
+        final c = whole.sub(i, len: 1);
+        if (std\parseInt(c) != null) { digits = digits + c; }
+    }
+    return std\parseInt(digits) ?? 0;
+}
+
+fun picked(model: Model, codes: [str]) > [Item] {
+    final found = mut [<Item>];
+    foreach (i in model.items) { if (holds(codes, code: i.code)) { found.append(i); } }
+    return found;
+}
+
+fun init(flags: {str: str}) > Model {
+    final asked = flags["selected"] ?? "D2VJ";
+    return mut Model{ items = stock(), selected = asked.split(","), packing = flags["sheet"] == "pack" };
+}
+
+fun say(model: Model, said: str) > void { model.said = said; }
+
+fun change(model: Model, codes: [str], with: fun (i: mut Item) > void) > void {
+    final next = mut [<Item>];
+    foreach (i in model.items) {
+        if (holds(codes, code: i.code)) {
+            final copy = mut Item{ code = i.code, title = i.title, own = i.own, next = i.next, ask = i.ask, added = i.added, group = i.group, on = i.on, brand = i.brand, size = i.size, floor = i.floor, hand = i.hand, shots = i.shots, about = i.about, pack = i.pack };
+            with(copy);
+            next.append(copy);
+        } else {
+            next.append(i);
+        }
+    }
+    model.items = next;
+}
+
+fun set(i: mut Item, field: str, value: str) > void {
+    if (field == "own") { i.own = value; }
+    if (field == "hand") { i.hand = value; }
+    if (field == "brand") { i.brand = value; }
+    if (field == "size") { i.size = value; }
+    if (field == "about") { i.about = value; }
+    if (field == "floor") { i.floor = dollars(value); }
+    if (field == "ask") {
+        i.ask = dollars(value);
+        if (i.ask > 0 and i.next == "Needs a price") { i.next = "Ready to send"; }
+    }
+    if (field == "cut" and i.group != "To Ship") {
+        final whole = i.ask * (100 - dollars(value)) + 50;
+        final lower = std\toInt((whole - whole % 100) / 100);
+        i.ask = if (lower < i.floor) i.floor else lower;
+    }
+}
+
+fun pack(model: Model, codes: [str], with: str) > void {
+    change(model, codes: codes, with: fun (i: mut Item) > void {
+        i.pack = with;
+        i.next = "To ship";
+    });
+    model.packing = false;
+    say(model, said: "{codes[0]} is packed.");
+}
+
+fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
+    model.said = "";
+    match (msg) {
+        .pick -> { model.selected = event.rows; },
+        .pack -> pack(model, codes: event.rows, with: boxes[0].id),
+        .other -> { model.packing = true; },
+        .packed -> pack(model, codes: event.rows, with: event.fields["box"] ?? ""),
+        .cancel -> { model.packing = false; },
+        .ship -> {
+            change(model, codes: event.rows, with: fun (i: mut Item) > void { if (i.next == "To ship") { i.next = "Shipped"; } });
+            say(model, said: if (event.rows.len() == 1) "{event.rows[0]} is shipped." else "Marked as shipped.");
+        },
+        .delete -> {
+            final gone = picked(model, codes: event.rows);
+            model.was = model.items;
+            model.wasSelected = event.rows;
+            final kept = mut [<Item>];
+            foreach (i in model.items) { if (!holds(event.rows, code: i.code)) { kept.append(i); } }
+            model.items = kept;
+            model.selected = if (kept.len() > 0) [kept[0].code] else [<str>];
+            say(model, said: if (gone.len() == 1) "Deleted {gone[0].title}." else "Deleted {gone.len()} items.");
+        },
+        .undo -> {
+            model.items = model.was;
+            model.selected = model.wasSelected;
+            say(model, said: "Put back.");
+        },
+        .set -> {
+            change(model, codes: event.rows, with: fun (i: mut Item) > void { set(i, field: event.field, value: event.value); });
+            say(model, said: if (event.rows.len() == 1) "Saved." else "Changed {event.rows.len()} items.");
+        },
+        else -> say(model, said: "That part isn’t in this gallery."),
+    }
+    return [];
+}
+
+fun holds(codes: [str], code: str) > bool {
+    foreach (one in codes) { if (one == code) { return true; } }
+    return false;
+}
+
+fun row(i: Item) > views\Row {
+    return views\Row{
+        id = i.code, name = i.title, picture = picture(i.code, turn: 0), more = i.size, code = i.code, who = i.own, where = i.on,
+        next = i.next, due = i.group == "To Ship" and i.next != "Shipped",
+        value = if (i.ask == 0) "No price" else money(i.ask), floor = money(i.floor), date = i.added,
+    };
+}
+
+fun steps(i: Item) > views\Progress {
+    final sold = i.group == "To Ship";
+    final at = if (i.next == "To pack") 3 else if (i.next == "To ship") 4 else if (sold) 5 else if (i.group == "Listed") 3 else if (i.next == "Needs pictures") 0 else if (i.next == "Needs a price") 1 else 2;
+    return views\Progress{
+        steps = ["Pictures", "Price", if (at > 2) "Listed" else "List", if (at > 3) "Packed" else "Pack", if (at > 4) "Shipped" else "Ship"],
+        at = at,
+        needed = i.group != "Listed",
+    };
+}
+
+fun acts(i: Item) > [views\Action::<Do>] {
+    final all = mut [<views\Action::<Do> >];
+    if (i.next == "To pack") {
+        all.append(views\needed::<Do>("Pack in 10 x 13 Mailer", does: Do.pack));
+        all.append(views\action::<Do>("Something Else", does: Do.other, asks: true));
+    } else {
+        if (i.next == "To ship") { all.append(views\needed::<Do>("Mark as Shipped", does: Do.ship)); }
+        if (i.next == "Ready to send") { all.append(views\needed::<Do>("Send to eBay", does: Do.send, asks: true)); }
+        if (i.group == "Listed") { all.append(views\action::<Do>("Mark as Sold", does: Do.sell, asks: true)); }
+        all.append(views\action::<Do>("Print Label", does: Do.print, asks: true));
+    }
+    all.append(views\remove::<Do>("Delete", does: Do.delete, undo: Do.undo));
+    return all;
+}
+
+final owners = [views\Option{ id = "Nora", label = "Nora" }, views\Option{ id = "Sam", label = "Sam" }, views\Option{ id = "Ines", label = "Ines" }];
+final hands = [views\Option{ id = "Ships", label = "Ships" }, views\Option{ id = "Pickup", label = "Pickup" }, views\Option{ id = "Either", label = "Either" }];
+
+fun one(i: Item) > views\Detail::<Do> {
+    final sold = i.group == "To Ship";
+    final saves = if (sold) null else Do.set;
+    final pictures = mut [<str>];
+    foreach (turn in 0..i.shots) { pictures.append(picture(i.code, turn: turn)); }
+    final places = mut [<views\Block::<Do> >];
+    if (i.on != "") {
+        places.append(views\reading::<Do>(i.on, value: if (sold) "Sold, {i.shots} pictures" else "Up, {i.shots} pictures", act: if (sold) null else views\action::<Do>("Take Down", does: Do.take, asks: true)));
+    }
+    if (!sold) {
+        foreach (p in ["eBay", "Poshmark"]) {
+            if (p == i.on) { continue; }
+            final lists = views\action::<Do>("List", does: Do.send, asks: true, enabled: i.ask > 0);
+            places.append(views\reading::<Do>(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to send") null else lists));
+        }
+    }
+    final cut = i.ask * 30;
+    return views\Detail::<Do>{
+        pictures = pictures, adds = if (sold) null else Do.add,
+        name = i.title, code = i.code, date = "Added {i.added}",
+        actions = acts(i), progress = steps(i),
+        groups = [
+            views\Group::<Do>{
+                heading = "Price",
+                blocks = [
+                    views\field::<Do>("ask", label: "Asking", value: money(i.ask), saves: saves, kind: views\Kind.number, wants: "Set a price"),
+                    views\field::<Do>("floor", label: "Minimum", value: money(i.floor), saves: saves, kind: views\Kind.number),
+                ],
+                note = if (i.ask == 0) "" else "{i.own} gets {cents(i.ask * 100 - cut)}, you keep {cents(cut)}, before fees.",
+            },
+            views\Group::<Do>{ heading = if (sold) "Where It Sold" else "Where It Goes", blocks = places },
+            views\Group::<Do>{
+                heading = "Details",
+                blocks = [
+                    views\choice::<Do>("own", label: "Owner", options: owners, value: i.own, saves: saves),
+                    views\field::<Do>("brand", label: "Brand", value: i.brand, saves: saves),
+                    views\field::<Do>("size", label: "Size", value: i.size, saves: saves),
+                    views\choice::<Do>("hand", label: "Handoff", options: hands, value: i.hand, saves: saves),
+                    views\field::<Do>("about", label: "Description", value: i.about, saves: saves, kind: views\Kind.lines),
+                ],
+            },
+        ],
+        note = if (i.pack == "") "" else "Packed in: {i.pack}",
+    };
+}
+
+fun several(all: [Item]) > views\Detail::<Do> {
+    final pictures = mut [<str>];
+    var total = 0;
+    var due = 0;
+    var own = all[0].own;
+    var hand = all[0].hand;
+    foreach (i in all) {
+        pictures.append(picture(i.code, turn: 0));
+        total = total + i.ask;
+        if (i.next == "To ship") { due = due + 1; }
+        if (i.own != own) { own = ""; }
+        if (i.hand != hand) { hand = ""; }
+    }
+    final acts = mut [<views\Action::<Do> >];
+    if (due > 0) { acts.append(views\action::<Do>("Mark {due} as Shipped", does: Do.ship)); }
+    acts.append(views\action::<Do>("Print {all.len()} Labels", does: Do.print, asks: true));
+    acts.append(views\remove::<Do>("Delete {all.len()}", does: Do.delete, undo: Do.undo));
+    return views\Detail::<Do>{
+        pictures = pictures, name = "{all.len()} Items", about = "Asking ${total} together. A change here is made to all of them.",
+        actions = acts,
+        groups = [views\Group::<Do>{
+            heading = "",
+            blocks = [
+                views\choice::<Do>("own", label: "Owner", options: owners, value: own, saves: Do.set, mixed: own == ""),
+                views\choice::<Do>("hand", label: "Handoff", options: hands, value: hand, saves: Do.set, mixed: hand == ""),
+                views\choice::<Do>("cut", label: "Asking", options: [
+                    views\Option{ id = "", label = "No change" }, views\Option{ id = "5", label = "5% less" },
+                    views\Option{ id = "10", label = "10% less" }, views\Option{ id = "20", label = "20% less" },
+                ], value: "", saves: Do.set),
+            ],
+            note = "A lower price stops at each owner’s minimum. Sold items keep theirs.",
+        }],
+    };
+}
+
+fun view(model: Model) > views\Screen::<Do> {
+    final parts = mut [<views\Part>];
+    var total = 0;
+    foreach (g in groups) {
+        final rows = mut [<views\Row>];
+        foreach (i in model.items) { if (i.group == g) { rows.append(row(i)); } }
+        parts.append(views\Part{ heading = g, rows = rows });
+    }
+    foreach (i in model.items) { total = total + i.ask; }
+    final chosen = picked(model, codes: model.selected);
+    var detail: views\Detail::<Do>? = null;
+    if (chosen.len() == 1) { detail = one(chosen[0]); }
+    if (chosen.len() > 1) { detail = several(chosen); }
+    return views\Screen::<Do>{
+        title = "All Items",
+        at = "all",
+        went = Do.place,
+        places = [
+            views\Place{ id = "ready", title = "Getting Ready", group = "Selling", count = 4, symbol = views\Symbol.tray },
+            views\Place{ id = "listed", title = "Listed", group = "Selling", count = 5, symbol = views\Symbol.tag },
+            views\Place{ id = "ship", title = "To Ship", group = "Selling", count = 3, symbol = views\Symbol.box },
+            views\Place{ id = "sold", title = "Sold", group = "Selling", count = 27, symbol = views\Symbol.done },
+            views\Place{ id = "all", title = "All Items", group = "Records", count = 12, symbol = views\Symbol.grid },
+            views\Place{ id = "people", title = "People", group = "Records", count = 3, symbol = views\Symbol.people },
+            views\Place{ id = "platforms", title = "Platforms", group = "Records", count = 2, symbol = views\Symbol.cart },
+            views\Place{ id = "supplies", title = "Supplies", group = "Records", count = 3, symbol = views\Symbol.crate },
+        ],
+        actions = [views\action::<Do>("New Item", does: Do.make, asks: true, symbol: views\Symbol.add)],
+        list = views\List::<Do>{
+            headings = views\Headings{ name = "Item", code = "Code", who = "Owner", where = "Listed on", next = "Next", value = "Asking", floor = "Floor", date = "Added" },
+            parts = parts, selected = model.selected, selects = Do.pick, detail = detail,
+        },
+        sheet = if (!model.packing or chosen.len() != 1) null else views\Sheet::<Do>{
+            title = "What is it packed in?", about = chosen[0].title,
+            blocks = [views\choice::<Do>("box", label: "Packed in", options: boxes, value: boxes[1].id)],
+            answer = views\action::<Do>("Pack", does: Do.packed),
+            cancels = Do.cancel,
+        },
+        status = "{model.items.len()} items, asking ${total}",
+        said = model.said,
+    };
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = views\run::<Model, Do>(views\Program::<Model, Do>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

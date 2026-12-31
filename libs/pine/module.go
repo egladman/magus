@@ -110,6 +110,12 @@ func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
 				s.SetModuleDecls(result.ModulePath, result.Source)
 			}
 			s.SetModuleDecls(ModulePath, Source)
+			s.SetModuleDecls(ViewsPath, Views)
+			s.SetPrivateNatives(ViewsPath, map[string]vm.Value{
+				"Look": vm.DirectValue("pine.Look", func(context.Context, []vm.Value) (vm.Value, error) {
+					return vm.StringValue(look), nil
+				}),
+			})
 			s.SetPrivateNatives(ModulePath, map[string]vm.Value{
 				"PineMount": vm.DirectValue("pine.PineMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 					return mount(ctx, s, dom, set, args)
@@ -145,6 +151,11 @@ type app[E Element[E]] struct {
 	bound    []*vm.Pin
 	queue    []delivery
 	draining bool
+	// focus is where the focus goes once the next view is on the page.
+	focus []string
+	// touched is the handler key of the control a person last changed. The
+	// page may show what they chose while the view still says otherwise.
+	touched string
 }
 
 // binding is one Key or Hosted value the program lists.
@@ -152,12 +163,22 @@ type binding struct {
 	name   string
 	msg    vm.Value
 	typing bool
+	// command wants Meta or Control held. area, when set, is the only
+	// data-keys value a press may come from.
+	command bool
+	area    string
 }
 
 // matches reports whether b answers p. A press made while typing or with a
 // modifier belongs to the browser unless b asks for it.
 func (b binding) matches(p KeyPress) bool {
-	return b.name == p.Key && (b.typing || (!p.Typing && !p.Modified))
+	if b.name != p.Key || (b.area != "" && b.area != p.Area) {
+		return false
+	}
+	if b.command {
+		return p.Command && (b.typing || !p.Typing)
+	}
+	return b.typing || (!p.Typing && !p.Modified)
 }
 
 // delivery is one message on its way to update, with the event it carries.
@@ -225,6 +246,9 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set s
 	for _, event := range events {
 		dom.Listen(root, event, func(key string, ev Event) {
 			if msg, ok := a.handlers[fmt.Sprintf("%s %s", event, key)]; ok {
+				if event == "change" {
+					a.touched = key
+				}
 				a.deliver(ctx, delivery{msg: msg, event: ev})
 			}
 		})
@@ -254,7 +278,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set s
 func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 	for _, b := range a.keys {
 		if b.matches(p) {
-			a.deliver(ctx, delivery{msg: b.msg, event: Event{Key: p.Key}})
+			a.deliver(ctx, delivery{msg: b.msg, event: Event{Key: p.Key, Shift: p.Shift, Command: p.Command}})
 			return true
 		}
 	}
@@ -289,6 +313,11 @@ func (a *app[E]) deliver(ctx context.Context, d delivery) {
 	}
 	if err := a.draw(a.limited(ctx)); err != nil {
 		a.dom.Report(err)
+		return
+	}
+	if ids := a.focus; ids != nil {
+		a.focus = nil
+		a.dom.Focus(a.root, ids)
 	}
 }
 
@@ -336,6 +365,8 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		headers,
 		vm.StringValue(d.failure),
 		vm.IntValue(int64(d.at)),
+		vm.BoolValue(d.event.Shift),
+		vm.BoolValue(d.event.Command),
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)
@@ -369,6 +400,24 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 		return nil
 	case "announce":
 		a.dom.Announce(f["event"].AsString(), f["detail"].AsString())
+		return nil
+	case "focus":
+		a.focus = nil
+		for _, id := range f["ids"].ListItems() {
+			a.focus = append(a.focus, id.AsString())
+		}
+		return nil
+	case "copy":
+		// The browser answers after this call's result is replaced.
+		held := a.sess.Pin(effect)
+		a.dom.Copy(f["detail"].AsString(), func(err error) {
+			defer held.Release()
+			if err != nil {
+				a.deliver(ctx, delivery{msg: failed, failure: err.Error()})
+				return
+			}
+			a.deliver(ctx, delivery{msg: done})
+		})
 		return nil
 	}
 	file := fields(f["file"])
@@ -502,6 +551,7 @@ func (a *app[E]) draw(ctx context.Context) error {
 	}
 	start = a.timed("snapshot", start)
 	a.patch(a.root, 0, a.tree, next)
+	a.touched = ""
 	a.timed("patch", start)
 	a.tree = next
 	a.handlers = handlers
@@ -552,7 +602,12 @@ func (a *app[E]) bindings(ctx context.Context, name string, list vm.Value) ([]bi
 		if !f["name"].IsString() {
 			return nil, nil, fmt.Errorf("pine: %s returned a value that names no event", name)
 		}
-		found = append(found, binding{name: f["name"].AsString(), msg: f["msg"], typing: f["typing"].IsBool() && f["typing"].AsBool()})
+		b := binding{name: f["name"].AsString(), msg: f["msg"], typing: f["typing"].IsBool() && f["typing"].AsBool()}
+		b.command = f["command"].IsBool() && f["command"].AsBool()
+		if f["area"].IsString() {
+			b.area = f["area"].AsString()
+		}
+		found = append(found, b)
 	}
 	return found, a.sess.Pin(v), nil
 }

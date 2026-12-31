@@ -154,6 +154,13 @@ func (b *browser) ListenKeys(root browserElement, fn func(press KeyPress) bool) 
 			Key:      e.Get("key").String(),
 			Typing:   typing(target),
 			Modified: e.Get("ctrlKey").Bool() || e.Get("altKey").Bool() || e.Get("metaKey").Bool(),
+			Shift:    e.Get("shiftKey").Bool(),
+			Command:  (e.Get("ctrlKey").Bool() || e.Get("metaKey").Bool()) && !e.Get("altKey").Bool(),
+		}
+		if target.Get("closest").Type() == js.TypeFunction {
+			if area := target.Call("closest", "[data-keys]"); area.Truthy() {
+				press.Area = area.Call("getAttribute", "data-keys").String()
+			}
 		}
 		if fn(press) {
 			e.Call("preventDefault")
@@ -208,6 +215,8 @@ func (b *browser) event(e js.Value) Event {
 	if k := e.Get("key"); k.Type() == js.TypeString {
 		ev.Key = k.String()
 	}
+	ev.Shift = e.Get("shiftKey").Truthy()
+	ev.Command = e.Get("metaKey").Truthy() || e.Get("ctrlKey").Truthy()
 	target := e.Get("target")
 	if v := target.Get("value"); v.Type() == js.TypeString {
 		ev.Value = v.String()
@@ -235,6 +244,43 @@ func (b *browser) file(id int) (js.Value, error) {
 		return js.Undefined(), fmt.Errorf("no file %d was picked", id)
 	}
 	return b.files[id], nil
+}
+
+func (b *browser) Focus(root browserElement, ids []string) {
+	for _, id := range ids {
+		el := b.doc.Call("getElementById", id)
+		if !el.Truthy() || !root.v.Call("contains", el).Bool() {
+			continue
+		}
+		// A hidden, inert or disabled element ignores focus.
+		el.Call("focus")
+		if b.doc.Get("activeElement").Equal(el) {
+			return
+		}
+	}
+}
+
+func (b *browser) Copy(text string, report func(error)) {
+	clipboard := js.Global().Get("navigator").Get("clipboard")
+	if !clipboard.Truthy() {
+		report(errors.New("this page may not use the clipboard"))
+		return
+	}
+	var done, failed js.Func
+	settle := func(err error) {
+		done.Release()
+		failed.Release()
+		report(err)
+	}
+	done = js.FuncOf(func(js.Value, []js.Value) any {
+		settle(nil)
+		return nil
+	})
+	failed = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		settle(errors.New(args[0].Call("toString").String()))
+		return nil
+	})
+	clipboard.Call("writeText", text).Call("then", done, failed)
 }
 
 func (b *browser) PreviewURL(fileID int) (string, error) {

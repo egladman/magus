@@ -14,7 +14,7 @@ export enum On { click, input, change, keydown }
 // Capture picks the camera a file input opens on a phone.
 export enum Capture { none, environment, user }
 
-export enum EffectKind { upload, preview, send, after, announce }
+export enum EffectKind { upload, preview, send, after, announce, focus, copy }
 
 // Method is a request's HTTP method; its value is the name on the wire.
 export enum<str> Method { get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
@@ -41,6 +41,10 @@ export object Key::<G> {
     name: str,
     msg: G,
     typing: bool = false,
+    // command answers only with Command held, or Control elsewhere.
+    command: bool = false,
+    // area answers only a press inside the element whose data-keys is area.
+    area: str = "",
 }
 
 // Hosted answers an event from outside the program's own page: one its Go
@@ -113,6 +117,10 @@ export object Event {
     // key is the name of the key a keydown reported.
     key: str = "",
     checked: bool = false,
+    // shift and command are keys held during a click or a key press. command
+    // is Command or Control.
+    shift: bool = false,
+    command: bool = false,
     files: [File] = [],
     // loaded and total count an upload's bytes.
     loaded: int = 0,
@@ -128,7 +136,7 @@ export object Event {
 }
 
 // Effect is work the host does after update returns. Build one with
-// upload, preview, send, after or announce.
+// upload, preview, send, after, announce, focus or copy.
 export object Effect::<G> {
     kind: EffectKind,
     file: File? = null,
@@ -138,8 +146,11 @@ export object Effect::<G> {
     // delay is an after effect's wait in milliseconds.
     delay: int = 0,
     // event and detail name and fill the custom event an announce dispatches.
+    // detail is also the text a copy puts on the clipboard.
     event: str = "",
     detail: str = "",
+    // ids are the elements a focus tries, in order.
+    ids: [str] = [],
     progress: G? = null,
     done: G? = null,
     failed: G? = null,
@@ -312,6 +323,18 @@ export fun announce::<G>(event: str, detail: str) > Effect::<G> {
     return Effect::<G>{ kind = EffectKind.announce, event = event, detail = detail };
 }
 
+// focus moves the keyboard focus, once the next view is on the page, to the
+// first element in ids that can take it. A hidden element cannot.
+export fun focus::<G>(ids: [str]) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.focus, ids = ids };
+}
+
+// copy puts text on the clipboard. failed arrives with event.error when the
+// browser refuses.
+export fun copy::<G>(text: str, done: G, failed: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.copy, detail = text, done = done, failed = failed };
+}
+
 // withProgress returns effect answering each step of its upload with
 // progress, carrying event.loaded and event.total.
 export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
@@ -324,6 +347,7 @@ export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
         delay = effect.delay,
         event = effect.event,
         detail = effect.detail,
+        ids = effect.ids,
         progress = progress,
         done = effect.done,
         failed = effect.failed,
@@ -366,6 +390,8 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
             headers: {str: str},
             failure: str,
             at: int,
+            shift: bool,
+            command: bool,
         ) > [Effect::<G>] {
             final files = mut [<File>];
             foreach (i, id in ids) {
@@ -386,6 +412,8 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
                     value = value,
                     key = key,
                     checked = checked,
+                    shift = shift,
+                    command = command,
                     files = files,
                     loaded = loaded,
                     total = total,

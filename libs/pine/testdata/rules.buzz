@@ -1,0 +1,39 @@
+import "pine";
+import "pine/views";
+
+object Model { gone: bool = false }
+
+fun init(flags: {str: str}) > Model { return mut Model{}; }
+
+fun update(model: Model, msg: int, event: views\Event) > [pine\Effect::<int>] {
+    if (msg == 9) { model.gone = true; }
+    return [];
+}
+
+fun view(model: Model) > views\Screen::<int> {
+    final row = views\Row{ id = "a", name = "Letter", next = "To send", due = true };
+    return views\Screen::<int>{
+        title = "Post",
+        list = views\List::<int>{
+            headings = views\Headings{ name = "Name", next = "Next" },
+            parts = [views\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
+            selected = if (model.gone) [] else ["a"],
+            selects = 0,
+            detail = views\Detail::<int>{
+                name = "Letter",
+                actions = [
+                    views\needed::<int>("Send", does: 1),
+                    views\action::<int>("Archive", does: 2),
+                    views\remove::<int>("Delete", does: 9, undo: null),
+                ],
+            },
+        },
+    };
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = views\run::<Model, int>(views\Program::<Model, int>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

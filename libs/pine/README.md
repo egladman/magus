@@ -32,6 +32,15 @@ An update that raises, or that runs past the host's `WithEventLimit`, is
 reported and not drawn. The last view stays on the page and the next event is
 answered.
 
+`import "pine/views"` gives a program a list, the detail of what is selected
+and a sheet that asks one question. The program says what each thing is, and
+pine decides the look, the window forms and the keyboard. A Screen that breaks
+a rule, such as two needed actions or a label that ends in its own ellipsis,
+shows the rule in place of the page. The [gallery](demo/gallery.buzz) uses all
+of it: build, serve `gen/` and open `gallery.html`. Add
+`?selected=K7Q2,M3XD` to start with those rows, or
+`?selected=K7Q2&sheet=pack` for the sheet.
+
 For a change to event handling, start with [module_test.go](module_test.go).
 The [recorder](recorder.go) lets a test dispatch events, answer requests,
 and compare the rendered HTML without a browser.

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Views gallery</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?selected=K7Q2,M3XD opens with those rows, and &sheet=pack over the first.
+for (const [name, value] of new URLSearchParams(location.search)) document.getElementById("app").dataset[name] = value;
+</script>
+<script type="text/buzz" src="gallery.buzz"></script>
+</body>
+</html>

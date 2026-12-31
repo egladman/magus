@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,8 +27,14 @@ var captureSource string
 //go:embed testdata/loader.buzz
 var loaderSource string
 
+//go:embed testdata/rules.buzz
+var rulesSource string
+
 //go:embed testdata/clock.buzz
 var clockSource string
+
+//go:embed demo/gallery.buzz
+var gallerySource string
 
 //go:embed testdata/faulty.buzz
 var faultySource string
@@ -407,6 +414,178 @@ func (s *ProgramSuite) TestModuleRefusesALimitNothingCouldMeet() {
 		sess.Provide(buzz.ModuleEnv{Ctx: context.Background()}, Module(s.rec, WithEventLimit(0))),
 		"the event limit is 0s",
 	)
+}
+
+func (s *ProgramSuite) mountGallery(flags map[string]string) {
+	s.mountWith(gallerySource, flags)
+	s.Require().Empty(s.rec.Errors())
+}
+
+// page returns the gallery's HTML without its stylesheet.
+func (s *ProgramSuite) page() string {
+	_, html, found := strings.Cut(s.rec.HTML("app"), "</style>")
+	s.Require().True(found)
+	return html
+}
+
+func (s *ProgramSuite) hit(id string, ev Event) {
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "click", ev))
+	s.Require().Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) change(id, value string) {
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "change", Event{Value: value}))
+	s.Require().Empty(s.rec.Errors())
+}
+
+// selected returns the ids of the rows drawn as selected.
+func (s *ProgramSuite) selected() []string {
+	var ids []string
+	for _, part := range strings.Split(s.page(), `id="row-`)[1:] {
+		id, rest, _ := strings.Cut(part, `"`)
+		tag, _, _ := strings.Cut(rest, ">")
+		if strings.Contains(tag, `aria-selected="true"`) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (s *ProgramSuite) TestGalleryDrawsTheDetailOfItsSelection() {
+	s.mountGallery(nil)
+	html := s.page()
+	s.Equal([]string{"D2VJ"}, s.selected())
+	s.Contains(html, "Sony WH-1000XM4 headphones, Ready to send, Asking $120, Owner Nora")
+	s.Contains(html, ">Send to eBay…<", "asks adds the ellipsis")
+	s.Equal(1, strings.Count(html, `class="b main"`))
+	s.Contains(html, `<li class="now needed" aria-current="step">`)
+}
+
+func (s *ProgramSuite) TestGallerySelectsByClickShiftAndCommand() {
+	s.mountGallery(nil)
+	s.hit("row-M3XD", Event{})
+	s.Equal([]string{"M3XD"}, s.selected())
+	s.hit("row-B4HW", Event{Shift: true})
+	s.Equal([]string{"M3XD", "R9TA", "B4HW"}, s.selected())
+	s.hit("row-R9TA", Event{Command: true})
+	s.Equal([]string{"M3XD", "B4HW"}, s.selected())
+	s.Contains(s.page(), ">2 Items<")
+	s.Contains(s.page(), ">Mixed<", "their owners differ")
+}
+
+func (s *ProgramSuite) TestGalleryArrowsAnswerOnlyInTheRows() {
+	s.mountGallery(map[string]string{"selected": "K7Q2"})
+	s.False(s.press(KeyPress{Key: "ArrowDown"}))
+	s.True(s.press(KeyPress{Key: "ArrowDown", Area: "rows"}))
+	s.Equal([]string{"M3XD"}, s.selected())
+	s.Equal([]string{"row-M3XD"}, s.rec.Focused())
+	s.hit("row-M3XD", Event{})
+	s.False(s.press(KeyPress{Key: "a", Area: "rows"}))
+	s.True(s.press(KeyPress{Key: "a", Area: "rows", Modified: true, Command: true}))
+	s.Len(s.selected(), 12)
+}
+
+func (s *ProgramSuite) TestGalleryEditSavesOnLeavingAndRevertsOnEscape() {
+	s.mountGallery(nil)
+	s.Require().NoError(s.rec.Dispatch("app", "#field-ask", "input", Event{Value: "99"}))
+	s.Contains(s.page(), `value="99"`)
+	s.True(s.press(KeyPress{Key: "Escape", Typing: true}))
+	s.Contains(s.page(), `value="$120"`)
+	s.change("field-ask", "99")
+	s.Contains(s.page(), `value="$99"`)
+	s.Contains(s.page(), ">Saved.<")
+}
+
+func (s *ProgramSuite) TestGalleryAMixedFieldChangesNothingUntilSet() {
+	s.mountGallery(map[string]string{"selected": "G5ZK,H1RS"})
+	s.change("field-own", "")
+	s.NotContains(s.page(), "Changed 2 items.")
+	s.change("field-own", "Ines")
+	s.Contains(s.page(), "Changed 2 items.")
+	s.NotContains(s.page(), ">Mixed<")
+}
+
+func (s *ProgramSuite) TestGalleryDeleteActsAtOnceAndUndoes() {
+	s.mountGallery(nil)
+	s.hit("act--Delete", Event{})
+	s.NotContains(s.page(), `id="row-D2VJ"`)
+	s.Equal("undo", s.rec.Focused()[0])
+	s.hit("undo", Event{})
+	s.Contains(s.page(), `id="row-D2VJ"`)
+	s.NotContains(s.page(), `id="undo"`)
+}
+
+func (s *ProgramSuite) TestGallerySheetTakesTheFocusAndGivesItBack() {
+	s.mountGallery(map[string]string{"selected": "K7Q2"})
+	s.hit("act--Something Else", Event{})
+	s.Contains(s.page(), `<div class="app" inert="">`)
+	s.Equal("option-box-Padded envelope, 6 x 9", s.rec.Focused()[0])
+	s.True(s.press(KeyPress{Key: "Escape"}))
+	s.Equal("act--Something Else", s.rec.Focused()[0])
+	s.hit("act--Something Else", Event{})
+	s.change("option-box-Medium box, 12 x 10 x 4", "Medium box, 12 x 10 x 4")
+	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "sheet"}))
+	s.Contains(s.page(), "Packed in: Medium box, 12 x 10 x 4")
+	s.NotContains(s.page(), `role="dialog"`)
+}
+
+func (s *ProgramSuite) TestGalleryOpenPlacesKeepTabOutOfTheRest() {
+	s.mountGallery(nil)
+	s.hit("places-open", Event{})
+	s.Contains(s.page(), `<header class="top" inert="">`)
+	s.True(s.press(KeyPress{Key: "Escape"}))
+	s.NotContains(s.page(), "inert")
+	s.Equal("places-open", s.rec.Focused()[0])
+}
+
+func (s *ProgramSuite) TestViewsRefuseASheetNothingAskedFor() {
+	source := strings.Replace(gallerySource, "does: Do.other, asks: true", "does: Do.other", 1)
+	s.Require().NotEqual(gallerySource, source)
+	s.mountWith(source, map[string]string{"selected": "K7Q2"})
+	s.hit("act--Something Else", Event{})
+	s.Contains(s.rec.HTML("app"), "does not say that it asks")
+}
+
+func (s *ProgramSuite) TestGalleryCopiesACode() {
+	s.mountGallery(nil)
+	s.hit("copy", Event{})
+	s.Equal([]string{"D2VJ"}, s.rec.Copied())
+	s.Contains(s.page(), ">Copied D2VJ.<")
+}
+
+// broken runs a one-action Screen with one part of it swapped, and returns
+// the page.
+func (s *ProgramSuite) broken(part, with string) string {
+	source := strings.Replace(rulesSource, part, with, 1)
+	s.Require().NotEqual(rulesSource, source)
+	s.mount(source)
+	return s.rec.HTML("app")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAnEllipsisTheProgramWrote() {
+	s.Contains(s.broken(`"Archive"`, `"Archive…"`), "pine adds the ellipsis")
+}
+
+func (s *ProgramSuite) TestViewsRefuseASecondNeededAction() {
+	s.Contains(s.broken(`views\action::<int>("Archive"`, `views\needed::<int>("Archive"`), "at most one needed action")
+}
+
+func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
+	s.Contains(s.broken(`"Archive"`, `"Send"`), "on this Screen twice")
+}
+
+func (s *ProgramSuite) TestViewsRefuseADueRowWithoutWords() {
+	s.Contains(s.broken(`next = "To send"`, `next = ""`), "does not say what for")
+}
+
+func (s *ProgramSuite) TestViewsAskBeforeWhatCannotBeUndone() {
+	s.mount(rulesSource)
+	s.hit("act--Delete", Event{})
+	s.Contains(s.rec.HTML("app"), "This cannot be undone.")
+	s.Contains(s.rec.HTML("app"), `id="row-a"`)
+	s.Equal([]string{"cancel"}, s.rec.Focused())
+	s.hit("act-sheet-Delete", Event{})
+	s.NotContains(s.rec.HTML("app"), `id="row-a"`)
 }
 
 func (s *ProgramSuite) TestLoaderSendsAPhotoAsTheWholeBody() {

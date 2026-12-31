@@ -17,6 +17,8 @@ type Recorder struct {
 	keys      map[*recorded]func(KeyPress) bool
 	page      map[string][]func(detail string)
 	announced []Announcement
+	focused   []string
+	copied    []string
 	now       int
 	timers    []timer
 	files     map[int]bool
@@ -191,8 +193,8 @@ func (r *Recorder) Advance(ms int) {
 func (r *Recorder) Errors() []error { return slices.Clone(r.errs) }
 
 // Dispatch fires event at the element selector names under the root. A
-// selector is a tag, or tag[n] for the n-th such element in document order
-// counting from 0. Files the event carries become known to PreviewURL and
+// selector is a tag, tag[n] for the n-th such element in document order
+// counting from 0, or #id. Files the event carries become known to PreviewURL and
 // Upload. It fails when no element matches or none at or above it handles
 // the event.
 func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
@@ -209,6 +211,9 @@ func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 		tag, nth = selector[:open], n
 	}
 	target := root.find(tag, &nth)
+	if id, ok := strings.CutPrefix(selector, "#"); ok {
+		target = root.byID(id)
+	}
 	if target == nil {
 		return fmt.Errorf("pine: no element matches %q", selector)
 	}
@@ -277,6 +282,20 @@ func (r *Recorder) Announce(name, detail string) {
 	}
 }
 
+func (r *Recorder) Focus(_ *recorded, ids []string) { r.focused = ids }
+
+// Focused returns the ids the last focus effect named, first choice first. A
+// recorder has no layout, so it cannot say which of them took the focus.
+func (r *Recorder) Focused() []string { return slices.Clone(r.focused) }
+
+func (r *Recorder) Copy(text string, report func(error)) {
+	r.copied = append(r.copied, text)
+	report(nil)
+}
+
+// Copied returns each text the program copied, in order.
+func (r *Recorder) Copied() []string { return slices.Clone(r.copied) }
+
 func (r *Recorder) Now() int { return r.now }
 
 func (r *Recorder) After(delay int, fn func()) {
@@ -334,6 +353,18 @@ func (n *recorded) attr(name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func (n *recorded) byID(id string) *recorded {
+	for _, c := range n.children {
+		if has, ok := c.attr("id"); ok && has == id {
+			return c
+		}
+		if hit := c.byID(id); hit != nil {
+			return hit
+		}
+	}
+	return nil
 }
 
 // find returns the nth element under n with this tag, in document order.
