@@ -83,24 +83,24 @@
     root.style.colorScheme = dark ? "dark" : "light";
   }
 
-  function set(t: Theme): void {
-    if (t === "auto") {
-      root.removeAttribute("data-theme");
-      try {
-        localStorage.removeItem("theme");
-      } catch (e) {
-        // not-a-failure: the theme still applies to this page; the Settings save path reports
-      }
-    } else {
-      root.setAttribute("data-theme", t);
-      try {
-        localStorage.setItem("theme", t);
-      } catch (e) {
-        // not-a-failure: the theme still applies to this page; the Settings save path reports
-      }
+  // Returns why the choice was not stored, or undefined when it was.
+  function store(t: Theme): string | undefined {
+    try {
+      if (t === "auto") localStorage.removeItem("theme");
+      else localStorage.setItem("theme", t);
+    } catch (e) {
+      return String(e);
     }
+    return undefined;
+  }
+
+  function set(t: Theme): string | undefined {
+    if (t === "auto") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", t);
+    const failure = store(t);
     applyPfTheme(t);
     updateThemeColorMeta(t);
+    return failure;
   }
 
   set(get()); // pre-paint, prevents a flash of the wrong theme
@@ -114,35 +114,26 @@
     else if (darkMql.addListener) darkMql.addListener(onOsChange); // older Safari
   }
 
-  // Theme bridge for the Settings app. That app cannot import this pre-paint IIFE, so it drives
-  // the theme over a `magus:theme-set` CustomEvent carrying { theme, persistOnly }. Apply (persistOnly
-  // false) runs set(): persist + repaint. Save (persistOnly true) mirrors only set()'s storage side, so
-  // the value lands for the next load without repainting the running session.
+  // Settings cannot import this IIFE, so it sends magus:theme-set { theme, persistOnly }.
+  // persistOnly stores without repainting. A failed store comes back in detail.error.
   document.addEventListener("magus:theme-set", function (ev) {
     const detail = (ev as CustomEvent).detail || {};
     const t = detail.theme as Theme;
     if (t !== "auto" && t !== "light" && t !== "dark") return;
-    if (detail.persistOnly) {
-      try {
-        if (t === "auto") localStorage.removeItem("theme");
-        else localStorage.setItem("theme", t);
-      } catch (e) {
-        // This IIFE has no imports, so it raises lib/notifications' NOTIFY_EVENT by name.
-        document.dispatchEvent(
-          new CustomEvent("magus:notify", {
-            detail: {
-              source: "Settings",
-              kind: "error",
-              toast: true,
-              key: "theme:save",
-              message: "Could not save the theme for the next load: " + String(e),
-            },
-          }),
-        );
-      }
-    } else {
-      set(t);
-    }
+    detail.error = detail.persistOnly ? store(t) : set(t);
+    if (detail.error === undefined) return;
+    // This IIFE has no imports, so it raises lib/notifications' NOTIFY_EVENT by name.
+    document.dispatchEvent(
+      new CustomEvent("magus:notify", {
+        detail: {
+          source: "Settings",
+          kind: "error",
+          toast: true,
+          key: "theme:save",
+          message: "Could not save the theme for the next load: " + detail.error,
+        },
+      }),
+    );
   });
 
   document.addEventListener("DOMContentLoaded", function () {

@@ -15,6 +15,7 @@ import { test } from "node:test";
 import type { Command, Keymap } from "./commands";
 import { createKeybindingsOverlay } from "./keybindings";
 import type { Persisted } from "../lib/persist";
+import { ok } from "../gen/magus/types";
 
 const commands: Command[] = [{ id: "tab.new", label: "New tab", group: "Tabs", run() {} }];
 const defaults: Keymap = { "tab.new": "mod+t" };
@@ -38,7 +39,7 @@ function cell(): Persisted<Keymap> {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    flushed: () => Promise.resolve(), // nothing durable behind this cell
+    flushed: () => Promise.resolve(ok(undefined)), // nothing durable behind this cell
   };
 }
 

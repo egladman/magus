@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { createTabBar, tabElementId, tabPanelId, type TabBarCallbacks } from "./tabBar";
 import type { Workspace } from "./tabs";
 import type { Persisted } from "../lib/persist";
+import { ok } from "../gen/magus/types";
 
 // The bar binds to a persisted cell, but only ever reads and subscribes; the durable half is
 // persist.ts's own business (and its own tests). This is that cell without localStorage.
@@ -28,7 +29,7 @@ function cell(initial: Workspace): Persisted<Workspace> {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    flushed: () => Promise.resolve(),
+    flushed: () => Promise.resolve(ok(undefined)),
   };
 }
 
