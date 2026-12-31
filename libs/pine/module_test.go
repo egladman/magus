@@ -540,7 +540,7 @@ func (s *ProgramSuite) TestGalleryOpenPlacesKeepTabOutOfTheRest() {
 	s.Equal("places-open", s.rec.Focused()[0])
 }
 
-func (s *ProgramSuite) TestViewsRefuseASheetNothingAskedFor() {
+func (s *ProgramSuite) TestViewsRefuseAnUnaskedSheet() {
 	source := strings.Replace(gallerySource, "does: Do.other, asks: true", "does: Do.other", 1)
 	s.Require().NotEqual(gallerySource, source)
 	s.mountWith(source, map[string]string{"selected": "K7Q2"})
@@ -576,7 +576,7 @@ func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
 	s.Contains(s.broken(`"Archive"`, `"Send"`), "on this Screen twice")
 }
 
-func (s *ProgramSuite) TestViewsRefuseANeededActionNobodyIsNeededFor() {
+func (s *ProgramSuite) TestViewsRefuseANeededActionWhenNobodyIsNeeded() {
 	s.Contains(s.broken(`actions = [`, `progress = views\Progress{ steps = ["Send"], at = 0 }, actions = [`), "waits on nobody")
 }
 
