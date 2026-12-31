@@ -124,7 +124,6 @@ Magus.OutputKeyInputs: captured output lookup behind query output and the run re
 Magus.OutputRecordByRef: captured output lookup behind query output and the run ref
 Magus.Ownership: "graph, plan and statistics query behind a CLI verb"
 Magus.PayloadByRef: captured output lookup behind query output and the run ref
-Magus.PipeWaits: "cache, sandbox and lock state the CLI reports or manages"
 Magus.Plan: "graph, plan and statistics query behind a CLI verb"
 Magus.ProjectTargets: workspace accessor the CLI or std calls on the loaded handle
 Magus.PruneCache: "cache, sandbox and lock state the CLI reports or manages"
