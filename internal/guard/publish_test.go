@@ -40,6 +40,21 @@ func TestObjectOnlyGitRefusesWhatMovesARefOrWritesAFile(t *testing.T) {
 	assert.False(t, admitsGit("fetch --recurse-submodules origin"))
 }
 
+func TestAPlainBranchRenameIsAdmitted(t *testing.T) {
+	t.Parallel()
+	assert.True(t, admitsGit("branch -m feat/practical-gates-e9x4tl comparison-practical-gates"))
+	assert.True(t, admitsGit("branch -m comparison-practical-gates"))
+	assert.True(t, admitsGit("branch --move old new"))
+
+	assert.False(t, admitsGit("branch -M old new"), "a forced rename overwrites the branch it lands on")
+	assert.False(t, admitsGit("branch -m -f old new"))
+	assert.False(t, admitsGit("branch -m old new --force"))
+	assert.False(t, admitsGit("branch -m"))
+	assert.False(t, admitsGit("-c core.hooksPath=x branch -m old new"))
+	assert.False(t, admitsGit("--git-dir other branch -m old new"))
+	assert.False(t, admitsGit("branch -D old"))
+}
+
 // TestUnclassifiedGitNamesThePublishPath pins that a refused git line names the object-store
 // route, and that a line without git keeps the temp-path remedy.
 func TestUnclassifiedGitNamesThePublishPath(t *testing.T) {
