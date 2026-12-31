@@ -700,6 +700,37 @@ func (s *ProgramSuite) TestGalleryEditsSeveralItems() {
 	s.Contains(s.page(), ">2 changes not applied<", "the sold item keeps its owner")
 }
 
+func (s *ProgramSuite) TestGalleryOffersEditOnlyWhenSomethingTickedCanChange() {
+	s.mountGallery(nil)
+	s.hit("select", Event{})
+	offers := func() []bool {
+		return []bool{strings.Contains(s.page(), `id="edit"`), strings.Contains(s.page(), `id="change"`)}
+	}
+	s.Equal([]bool{false, false}, offers(), "nothing is ticked")
+
+	s.hit("row-K7Q2", Event{})
+	s.hit("row-R9TA", Event{})
+	s.Contains(s.page(), "2 Selected")
+	s.Equal([]bool{false, false}, offers(), "both are sold")
+
+	s.hit("row-B4HW", Event{})
+	s.Equal([]bool{true, true}, offers(), "one can change")
+}
+
+func (s *ProgramSuite) TestGalleryCallsAFieldOneThingEverywhere() {
+	s.mountGallery(map[string]string{"selected": "H1RS", "staged": "two"})
+	s.Contains(s.page(), `<span class="floor">Minimum</span>`)
+	s.Contains(s.page(), `<span class="of">Minimum</span>`)
+	s.hit("review", Event{})
+	s.Contains(s.page(), "Undo the change to Minimum")
+	s.NotContains(s.page(), "Floor")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAFieldWithNoLabel() {
+	s.mount(strings.Replace(rulesSource, `"next": "Next"`, `"later": "Next"`, 1))
+	s.Contains(s.rec.HTML("app"), "The column next has no label on this Screen.")
+}
+
 func (s *ProgramSuite) TestGalleryReviewShowsALongTextTwice() {
 	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "two"})
 	s.hit("review", Event{})

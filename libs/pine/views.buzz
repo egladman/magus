@@ -59,10 +59,11 @@ export object Option {
     note: str = "",
 }
 
-// Block is one labeled value. Build one with reading, field or choice.
+// Block is one labeled value. Build one with reading, field or choice. Only
+// a reading holds its label: a field's is in the Screen's labels.
 export object Block::<G> {
     kind: Kind,
-    label: str,
+    label: str = "",
     value: str,
     id: str = "",
     options: [Option] = [],
@@ -90,13 +91,13 @@ export fun reading::<G>(label: str, value: str, act: Action::<G>? = null, link: 
 // field is a value a person can edit. In a detail it is plain text until
 // they press Edit, and the change waits in the Screen's Edits. empty stands
 // in for no value; wants does too, and says a person has to fill it.
-export fun field::<G>(id: str, label: str, value: str, kind: Kind = Kind.words, empty: str = "None", wants: str = "") > Block::<G> {
-    return Block::<G>{ kind = kind, id = id, label = label, value = value, empty = empty, wants = wants };
+export fun field::<G>(id: str, value: str, kind: Kind = Kind.words, empty: str = "None", wants: str = "") > Block::<G> {
+    return Block::<G>{ kind = kind, id = id, value = value, empty = empty, wants = wants };
 }
 
 // choice is a value picked from options, by its id. A sheet lists them all.
-export fun choice::<G>(id: str, label: str, options: [Option], value: str, link: Link? = null) > Block::<G> {
-    return Block::<G>{ kind = Kind.choice, id = id, label = label, options = options, value = value, link = link };
+export fun choice::<G>(id: str, options: [Option], value: str, link: Link? = null) > Block::<G> {
+    return Block::<G>{ kind = Kind.choice, id = id, options = options, value = value, link = link };
 }
 
 // Change is one value a person changed: waiting in Edits, or done and kept
@@ -106,7 +107,6 @@ export object Change {
     row: str,
     name: str,
     field: str,
-    label: str,
     kind: Kind,
     was: str,
     now: str,
@@ -160,7 +160,8 @@ export object Row {
     date: str = "",
 }
 
-// Headings name a Row's parts. A part without one is never drawn.
+// Headings say which value each of a Row's parts shows, by its id in the
+// Screen's labels. A part without one is never drawn.
 export object Headings {
     name: str,
     code: str = "",
@@ -239,7 +240,8 @@ export object Place {
 
 // Screen is everything a person sees. went arrives with the id of the place
 // picked, and with the rows to select there when a link led to it. said is
-// news, and takes the place of status while it is set.
+// news, and takes the place of status while it is set. labels is the one
+// name each field and column has, by id, wherever it is drawn.
 export object Screen::<G> {
     title: str,
     places: [Place] = [],
@@ -247,6 +249,7 @@ export object Screen::<G> {
     went: G? = null,
     actions: [Action::<G>] = [],
     list: List::<G>,
+    labels: {str: str} = {},
     edits: Edits::<G>? = null,
     sheet: Sheet::<G>? = null,
     status: str = "",
@@ -352,6 +355,21 @@ fun quoted(field: str, value: str) > str {
 
 fun plural(count: int, word: str) > str { return if (count == 1) "1 {word}" else "{count} {word}s"; }
 
+// called is the one name of the field or column id.
+fun called(s: Screen::<any>, id: str) > str { return s.labels[id] ?? ""; }
+
+// titled is the label b is drawn under.
+fun titled(s: Screen::<any>, b: Block::<any>) > str { return if (b.id == "") b.label else called(s, id: b.id); }
+
+// headed is the headings with the labels they stand for.
+fun headed(s: Screen::<any>) > Headings {
+    final h = s.list.headings;
+    return Headings{
+        name = called(s, id: h.name), code = called(s, id: h.code), who = called(s, id: h.who), where = called(s, id: h.where),
+        next = called(s, id: h.next), value = called(s, id: h.value), floor = called(s, id: h.floor), date = called(s, id: h.date),
+    };
+}
+
 fun waiting(s: Screen::<any>) > [Change] { return s.edits?.staged ?? [<Change>]; }
 
 fun findStaged(all: [Change], row: str, field: str) > int {
@@ -416,7 +434,7 @@ fun put(all: mut [Change], c: Change, holds: str) > void {
         all.remove(at);
     }
     if (c.now == holds) { return; }
-    all.append(Change{ row = c.row, name = c.name, field = c.field, label = c.label, kind = c.kind, was = was, now = c.now, wasShown = wasShown, nowShown = c.nowShown });
+    all.append(Change{ row = c.row, name = c.name, field = c.field, kind = c.kind, was = was, now = c.now, wasShown = wasShown, nowShown = c.nowShown });
 }
 
 // moved_ is what the record holds instead of what a change started from.
@@ -447,13 +465,13 @@ fun lost(before: Screen::<any>, after: Screen::<any>) > str {
     foreach (c in waiting(before)) {
         if (findStaged(waiting(after), row: c.row, field: c.field) >= 0) { continue; }
         final holds = after.edits?.value(c.row, field: c.field);
-        if (holds == null or holds! != c.now) { return "The change to {c.label} of {c.name} is neither applied nor still waiting."; }
+        if (holds == null or holds! != c.now) { return "The change to {called(after, id: c.field)} of {c.name} is neither applied nor still waiting."; }
         final a = before.list.selected;
         final b = after.list.selected;
         if (a.len() != 1 or b.len() != 1 or a[0] != c.row or b[0] != c.row) { continue; }
         final old = before.list.detail?.history;
         final new = after.list.detail?.history;
-        if (old != null and new != null and old!.len() == new!.len()) { return "The change to {c.label} of {c.name} was applied and its History does not say so."; }
+        if (old != null and new != null and old!.len() == new!.len()) { return "The change to {called(after, id: c.field)} of {c.name} was applied and its History does not say so."; }
     }
     return "";
 }
@@ -664,16 +682,17 @@ fun drawList(held: Held, s: Screen::<any>) > pine\Node::<any> {
     var tab = held.cursor;
     if (!has(all, id: tab)) { tab = if (s.list.selected.len() > 0) s.list.selected[0] else if (all.len() > 0) all[0] else ""; }
     final parts = mut [<pine\Node::<any> >];
+    final h = headed(s);
     foreach (part in s.list.parts) {
         if (part.rows.len() == 0) { continue; }
         final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(part.heading), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
         foreach (r in part.rows) {
-            drawn.append(row(held, r: r, h: s.list.headings, on: has(s.list.selected, id: r.id), tab: r.id == tab));
+            drawn.append(row(held, r: r, h: h, on: has(s.list.selected, id: r.id), tab: r.id == tab));
         }
         parts.append(node("div", class: "part", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}, {part.rows.len()}")]));
     }
     return node("div", class: "list", children: [node("div", class: "table", children: [
-        columns(s.list.headings),
+        columns(h),
         node("div", class: "rows", children: parts, more: [
             pine\attr("role", value: "listbox"), pine\attr("aria-multiselectable", value: "true"),
             pine\attr("aria-label", value: s.title), pine\attr("data-keys", value: "rows"),
@@ -722,9 +741,9 @@ fun version(all: [Piece], how: int) > pine\Node::<any> {
 
 // changeLine is a change beside its label. What undoes it stands with the
 // label, so it is never lost in the middle of a long text.
-fun changeLine(c: Change, undo: pine\Node::<any>? = null) > pine\Node::<any> {
+fun changeLine(c: Change, label: str, undo: pine\Node::<any>? = null) > pine\Node::<any> {
     final long = runsLong(c);
-    final drawn = mut [words("span", class: "of", content: c.label)];
+    final drawn = mut [words("span", class: "of", content: label)];
     if (!long) { drawn.append(drawChange(c)); }
     if (undo -> button) { drawn.append(button); }
     if (long) { drawn.append(drawChange(c)); }
@@ -806,8 +825,9 @@ fun control(b: Block::<any>, now: Shown, typed: str?) > pine\Node::<any> {
 
 fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
     final now = shown(held.screen, b: b);
+    final name = titled(held.screen, b: b);
     if (held.editing and now.editable) {
-        return node("label", class: if (b.kind == Kind.lines) "line tall" else "line", children: [words("span", class: "of", content: b.label), control(b, now: now, typed: held.typed[b.id])]);
+        return node("label", class: if (b.kind == Kind.lines) "line tall" else "line", children: [words("span", class: "of", content: name), control(b, now: now, typed: held.typed[b.id])]);
     }
     var value = if (now.mixed) "Mixed" else optionLabel(b.options, id: now.value);
     var class = "is";
@@ -815,15 +835,15 @@ fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
         class = if (b.wants == "") "is soft" else "is due";
         value = if (b.wants == "") b.empty else b.wants;
     }
-    if (now.change != null and runsLong(now.change!)) { return changeLine(now.change!); }
+    if (now.change != null and runsLong(now.change!)) { return changeLine(now.change!, label: name); }
     final link = b.link;
-    final said = mut [if (link != null and link!.name == value) linked(link!, within: b.label) else pine\text::<any>(value)];
+    final said = mut [if (link != null and link!.name == value) linked(link!, within: name) else pine\text::<any>(value)];
     if (now.waits) { said.append(words("span", class: "soft", content: ", not applied")); }
-    final label = if (link != null and link!.name == b.label) node("span", class: "of", children: [linked(link!, within: b.label)]) else words("span", class: "of", content: b.label);
+    final label = if (link != null and link!.name == name) node("span", class: "of", children: [linked(link!, within: name)]) else words("span", class: "of", content: name);
     final drawn = mut [label, if (now.change != null) drawChange(now.change!) else node("span", class: class, children: said)];
     final acts = b.act != null and !held.editing;
-    if (acts) { drawn.append(act(b.act!, within: "{within}-{b.label}")); }
-    return node("div", class: "line", children: drawn, more: if (!acts) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: b.label)]);
+    if (acts) { drawn.append(act(b.act!, within: "{within}-{name}")); }
+    return node("div", class: "line", children: drawn, more: if (!acts) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: name)]);
 }
 
 fun track(p: Progress) > pine\Node::<any> {
@@ -887,10 +907,12 @@ fun bar(held: Held, s: Screen::<any>) > pine\Node::<any> {
         if (held.trail.len() > 0) press("return", sends: Wire{ did = Did.returned }, class: "b", children: [symbol("back"), words("span", class: "label", content: "Back")])
         else press("back", sends: Wire{ did = Did.back }, class: "b", children: [symbol("back"), words("span", class: "label", content: if (held.selecting) "{count} Selected" else s.title)]),
     ];
-    if (held.selecting) { kept.append(own("edit", label: "Edit {count}", did: Did.edit, enabled: count > 0)); }
+    // A phone draws the first and a desktop the second, so one answer serves both.
+    final can = count > 0 and editable(s).len() > 0;
+    if (held.selecting and can) { kept.append(own("edit", label: "Edit {count}", did: Did.edit)); }
     if (s.list.detail -> d) {
         if (count > 0) {
-            if (editable(s).len() > 0) { kept.append(own("change", label: "Edit", did: Did.edit)); }
+            if (can) { kept.append(own("change", label: "Edit", did: Did.edit)); }
             if (count == 1 and d.history != null) { kept.append(own("history", label: "History", did: Did.history)); }
             foreach (a in d.actions) { if (a.subject == Subject.record) { kept.append(act(a)); } }
         }
@@ -915,7 +937,7 @@ fun drawHistory(held: Held, s: Screen::<any>, d: Detail::<any>) > pine\Node::<an
         if (entry.said != "") { lines.append(words("p", class: "", content: entry.said)); } else if (held.raw) {
             lines.append(drawRaw(s, row: s.list.selected[0], changes: entry.changes));
         } else {
-            foreach (c in entry.changes) { lines.append(changeLine(c)); }
+            foreach (c in entry.changes) { lines.append(changeLine(c, label: called(s, id: c.field))); }
         }
         drawn.append(node("li", class: "group", children: lines));
     }
@@ -945,15 +967,15 @@ fun drawReview(held: Held, s: Screen::<any>) > pine\Node::<any> {
         foreach (c in changes) {
             final id = "{c.row}-{c.field}";
             if (!held.raw) {
-                lines.append(changeLine(c, undo: press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")], more: [pine\attr("aria-label", value: "Undo the change to {c.label}")])));
+                lines.append(changeLine(c, label: called(s, id: c.field), undo: press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")], more: [pine\attr("aria-label", value: "Undo the change to {called(s, id: c.field)}")])));
             }
-            if (c.problem != "") { lines.append(words("p", class: "due", content: "{c.label} was not changed. {c.problem}")); }
+            if (c.problem != "") { lines.append(words("p", class: "due", content: "{called(s, id: c.field)} was not changed. {c.problem}")); }
             if (gone(s, c: c)) {
-                lines.append(words("p", class: "due", content: "{c.label} can no longer be changed here. Undo it to apply the rest."));
+                lines.append(words("p", class: "due", content: "{called(s, id: c.field)} can no longer be changed here. Undo it to apply the rest."));
                 if (held.raw) { lines.append(node("div", class: "ask", children: [press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")])])); }
             } else if (moved_(s, c: c) -> holds) {
                 final theirs = if (holds == "") "empty" else holds;
-                lines.append(words("p", class: "due", content: "{c.label} became {theirs} after you changed it. Which one do you want?"));
+                lines.append(words("p", class: "due", content: "{called(s, id: c.field)} became {theirs} after you changed it. Which one do you want?"));
                 lines.append(node("div", class: "ask", children: [
                     press("mine-{id}", sends: Wire{ did = Did.mine, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Keep Mine")]),
                     press("theirs-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Use the New One")]),
@@ -1068,7 +1090,7 @@ fun status(held: Held, s: Screen::<any>) > pine\Node::<any> {
 }
 
 fun options(held: Held, b: Block::<any>) > pine\Node::<any> {
-    final drawn = mut [words("legend", class: "heard", content: b.label)];
+    final drawn = mut [words("legend", class: "heard", content: titled(held.screen, b: b))];
     final now = held.answers[b.id] ?? b.value;
     foreach (o in b.options) {
         final attrs = mut [pine\attr("type", value: "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "option-{b.id}-{o.id}")];
@@ -1085,7 +1107,7 @@ fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
     final blocks = mut [<pine\Node::<any> >];
     foreach (b in s.blocks) {
         if (b.kind == Kind.choice) { blocks.append(options(held, b: b)); } else if (b.kind == Kind.reading) { blocks.append(line(held, b: b, within: "sheet")); } else {
-            blocks.append(node("label", class: "line asked", children: [words("span", class: "of", content: b.label), control(b, now: Shown{ value = b.value }, typed: held.answers[b.id])]));
+            blocks.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), control(b, now: Shown{ value = b.value }, typed: held.answers[b.id])]));
         }
     }
     final drawn = mut [node("div", class: "", children: about), node("div", class: "blocks", children: blocks, more: [pine\attr("data-keys", value: "sheet")])];
@@ -1107,7 +1129,7 @@ fun asking(held: Held) > Sheet::<any>? {
 }
 
 fun renaming(d: Detail::<any>) > Block::<any>? {
-    return if (d.renames == "") null else field::<any>(d.renames, label: "Name", value: d.name);
+    return if (d.renames == "") null else field::<any>(d.renames, value: d.name);
 }
 
 fun inDetail(s: Screen::<any>) > [Block::<any>] {
@@ -1132,9 +1154,17 @@ fun refuse(s: Screen::<any>) > str {
         foreach (a in d.actions) { acts.append(a); }
         foreach (e in d.history ?? [<Entry>]) {
             if ((e.said == "") == (e.changes.len() == 0)) { return "The entry of {e.when} says what happened or lists changes, and never both."; }
+            foreach (c in e.changes) { if (called(s, id: c.field) == "") { return "The entry of {e.when} changes {c.field}, which has no label on this Screen."; } }
         }
     }
-    foreach (c in waiting(s)) { if (c.was == c.now) { return "The change to {c.label} of {c.name} changes nothing."; } }
+    foreach (c in waiting(s)) {
+        if (called(s, id: c.field) == "") { return "The change to {c.field} of {c.name} has no label on this Screen."; }
+        if (c.was == c.now) { return "The change to {called(s, id: c.field)} of {c.name} changes nothing."; }
+    }
+    final h = s.list.headings;
+    foreach (id in [h.name, h.code, h.who, h.where, h.next, h.value, h.floor, h.date]) {
+        if (id != "" and called(s, id: id) == "") { return "The column {id} has no label on this Screen."; }
+    }
     final labels = mut {<str: bool>};
     var filled = 0;
     foreach (a in acts) {
@@ -1151,9 +1181,11 @@ fun refuse(s: Screen::<any>) > str {
     }
     foreach (b in blocks) {
         if (b.act -> a) { acts.append(a); }
-        if (b.link -> l) { if (l.name != b.label and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {b.label}."; } }
+        if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
         if (b.kind == Kind.reading) { continue; }
-        if (b.id == "") { return "The field {b.label} has no id."; }
+        if (b.id == "") { return "A field holding {b.value} has no id."; }
+        if (b.label != "") { return "The field {b.id} brings its own label. Put it in the Screen's labels."; }
+        if (called(s, id: b.id) == "") { return "The field {b.id} has no label on this Screen."; }
         if (ids[b.id] != null) { return "Two fields on this Screen have the id {b.id}."; }
         ids[b.id] = true;
     }
@@ -1359,7 +1391,7 @@ fun finish(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
             final holds = s.edits!.value(id, field: b.id);
             if (holds == null) { continue; }
             final choice = b.kind == Kind.choice;
-            put(next, c: Change{ row = id, name = rowName(s, id: id), field = b.id, label = b.label, kind = b.kind, was = holds!, now = now,
+            put(next, c: Change{ row = id, name = rowName(s, id: id), field = b.id, kind = b.kind, was = holds!, now = now,
                 wasShown = if (choice) optionLabel(b.options, id: holds!) else "", nowShown = if (choice) optionLabel(b.options, id: now) else "" }, holds: holds!);
         }
     }
@@ -1376,7 +1408,7 @@ fun putBack(held: Held, tell: Tell, at: int, page: pine\Event) > [pine\Effect::<
     foreach (c in s.list.detail!.history![at].changes) {
         final holds = s.edits!.value(row, field: c.field);
         if (holds == null) { continue; }
-        put(next, c: Change{ row = row, name = rowName(s, id: row), field = c.field, label = c.label, kind = c.kind, was = holds!, now = c.was,
+        put(next, c: Change{ row = row, name = rowName(s, id: row), field = c.field, kind = c.kind, was = holds!, now = c.was,
             wasShown = if (holds! == c.now) c.nowShown else "", nowShown = c.wasShown }, holds: holds!);
     }
     held.history = false;
@@ -1394,7 +1426,7 @@ fun settled(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect
         if (c.row != wire.row or c.field != wire.id) { next.append(c); continue; }
         final holds = held.screen.edits!.value(c.row, field: c.field);
         if (wire.did == Did.unstage or holds == null or holds! == c.now) { continue; }
-        next.append(Change{ row = c.row, name = c.name, field = c.field, label = c.label, kind = c.kind, was = holds!, now = c.now, nowShown = c.nowShown });
+        next.append(Change{ row = c.row, name = c.name, field = c.field, kind = c.kind, was = holds!, now = c.now, nowShown = c.nowShown });
     }
     if (next.len() == 0) { held.reviewing = false; }
     return joined(focus(if (next.len() == 0) ["change", "row-{held.cursor}", "select"] else ["apply", "cancel"]), rest: stage(held, tell: tell, next: next, page: page));

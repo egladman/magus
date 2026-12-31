@@ -143,6 +143,13 @@ export const measure = ({ touch }) => {
     if (Math.abs(middle(sign) - middle(range)) > 4) say("row", `the ${sign.textContent} of "${sign.nextSibling.textContent.slice(0, 40)}" is on another line`);
   }
 
+  // Icons along the bottom are level, however long a place's name is
+  const icons = all(".places:not(.all) .place .ic").filter((el) => shown(el) && getComputedStyle(el.closest(".places")).display === "grid");
+  for (const icon of icons.slice(1)) {
+    const off = icon.getBoundingClientRect().top - icons[0].getBoundingClientRect().top;
+    if (Math.abs(off) > 0.5) say("row", `the icon of ${title(icon.closest(".place"))} is ${px(off)} from the first place's; they stand on one line`);
+  }
+
   // More only when the places do not fit, and never beside an ellipsis
   const more = document.getElementById("places-more");
   if (more && shown(more)) {
@@ -268,6 +275,7 @@ export const breaks = [
   { rule: "hidden", on: "one item", css: ".places { display: none !important; }" },
   { rule: "row", on: "the list", css: ".row .who { display: block; margin-bottom: 10px; }" },
   { rule: "row", on: "the list", phone: true, css: ".row .who { display: block; margin-bottom: 10px; }" },
+  { rule: "row", on: "the list", phone: true, css: ".place { align-content: center; }" },
   { rule: "row", on: "reviewing", css: ".held { white-space: normal; } .sign { margin-inline-end: 100%; }" },
   { rule: "row", on: "reviewing", css: ".long .b { align-self: center; margin-top: 60px; }" },
   { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },

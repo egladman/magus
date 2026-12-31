@@ -13,9 +13,9 @@ fun update(model: Model, msg: int, event: views\Event) > [pine\Effect::<int>] {
 fun view(model: Model) > views\Screen::<int> {
     final row = views\Row{ id = "a", name = "Letter", next = "To send", due = true };
     return views\Screen::<int>{
-        title = "Post",
+        title = "Post", labels = { "name": "Name", "next": "Next" },
         list = views\List::<int>{
-            headings = views\Headings{ name = "Name", next = "Next" },
+            headings = views\Headings{ name = "name", next = "next" },
             parts = [views\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
             selected = if (model.gone) [] else ["a"],
             selects = 0,

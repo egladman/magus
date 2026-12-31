@@ -50,6 +50,10 @@ of it: build, serve `gen/` and open `gallery.html`. Add
 `?selected=K7Q2,M3XD` to start with those rows, or
 `?selected=K7Q2&sheet=pack` for the sheet.
 
+A Screen's `labels` names each field and column once, by id. The list's
+headings, the detail, Edit, Review and History all read it, so one field cannot
+have two names. A field or column with no label shows that in place of the page.
+
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
 keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that

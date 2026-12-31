@@ -122,7 +122,8 @@ p { overflow-wrap: anywhere; }
 .app { container: app / inline-size; }
 .places { grid-area: foot; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: var(--s1) var(--s3) max(var(--s3), env(safe-area-inset-bottom)); background: var(--side); }
 .places:empty, .cap, .places .close, .places .count, .places .far { display: none; }
-.place { display: grid; justify-items: center; align-content: center; gap: var(--s1); min-height: 3.25rem; border-radius: var(--corner); color: var(--soft); font-size: var(--small); text-align: center; overflow-wrap: anywhere; }
+/* Icons start on one line, however many lines a name takes. */
+.place { display: grid; justify-items: center; align-content: start; gap: var(--s1); min-height: 3.25rem; padding-block: var(--s2); border-radius: var(--corner); color: var(--soft); font-size: var(--small); text-align: center; overflow-wrap: anywhere; }
 .place .ic { width: 1.4rem; height: 1.4rem; }
 .place[aria-current], .place.here { background: var(--here); color: var(--ink); font-weight: 600; }
 .place[aria-current] .ic, .place.here .ic { color: var(--accent); }
