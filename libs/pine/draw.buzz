@@ -1,0 +1,461 @@
+namespace draw;
+
+// What is on screen at one moment: finished words, and no looks. A renderer
+// draws it and sends back the id of what a person used.
+
+// DrawEvent is what a person used, and what it holds now: the whole text of a
+// field, or whether a box is ticked.
+export object DrawEvent {
+    id: str,
+    value: str = "",
+    on: bool = false,
+}
+
+// DrawSymbol is a meaning. Each renderer has its own picture for it.
+export enum<str> DrawSymbol { none = "", back = "back", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin", share = "share", plug = "plug", barcode = "barcode", phone = "phone", help = "help" }
+
+// DrawAction is one thing to press. label holds its ellipsis already. spoken is
+// what a screen reader says in place of label, and hint is what a mouse
+// resting there is told.
+export object DrawAction {
+    id: str,
+    label: str,
+    spoken: str = "",
+    hint: str = "",
+    symbol: DrawSymbol = DrawSymbol.none,
+    filled: bool = false,
+    destructive: bool = false,
+    disabled: bool = false,
+}
+
+// DrawPicture is an address to fetch. One with no source is still to be taken.
+// face says pine drew it for a person.
+export object DrawPicture {
+    source: str = "",
+    alt: str = "",
+    face: bool = false,
+}
+
+// DrawPlace is somewhere to go. here is the one a person is in.
+export object DrawPlace {
+    id: str,
+    label: str,
+    symbol: DrawSymbol,
+    group: str = "",
+    count: int? = null,
+    here: bool = false,
+}
+
+// DrawPlaces is all of them. open says they cover the screen, which is then out
+// of reach. menu opens them, close puts them away, and more does either.
+export object DrawPlaces {
+    all: [DrawPlace] = [],
+    open: bool = false,
+    menu: DrawAction,
+    close: DrawAction,
+    more: DrawAction,
+}
+
+export object DrawPeriod {
+    name: str,
+    earlier: DrawAction,
+    later: DrawAction,
+}
+
+// DrawRow is one thing in a list or on a home. A part the list has no heading for
+// is empty. spoken is the whole row as one line. A row with no picture leaves
+// the room for one.
+export object DrawRow {
+    id: str,
+    name: str,
+    picture: DrawPicture? = null,
+    more: str = "",
+    code: str = "",
+    who: str = "",
+    where: str = "",
+    next: str = "",
+    due: bool = false,
+    value: str = "",
+    floor: str = "",
+    date: str = "",
+    spoken: str = "",
+    on: bool = false,
+}
+
+export object DrawHeadings {
+    name: str = "",
+    code: str = "",
+    who: str = "",
+    where: str = "",
+    next: str = "",
+    value: str = "",
+    floor: str = "",
+    date: str = "",
+}
+
+// DrawPart is rows under a heading, or why there are none.
+export object DrawPart {
+    heading: str,
+    rows: [DrawRow] = [],
+    why: str = "",
+}
+
+export object DrawEmpty {
+    why: str,
+    act: DrawAction? = null,
+}
+
+// DrawList is rows in parts, or empty. cursor is the id of the row the arrow keys
+// leave. down, up and all are ids too: the next row, the one before and every
+// row. all is "" where only one can be selected. pictured is false when no row
+// ever has a picture.
+export object DrawList {
+    name: str,
+    headings: DrawHeadings = DrawHeadings{},
+    parts: [DrawPart] = [],
+    cursor: str = "",
+    selecting: bool = false,
+    pictured: bool = false,
+    down: str = "",
+    up: str = "",
+    all: str = "",
+    empty: DrawEmpty? = null,
+}
+
+// DrawPaused is a guide a person left, and the way back into it.
+export object DrawPaused {
+    says: str,
+    act: DrawAction,
+}
+
+export object DrawHome {
+    says: str,
+    blocks: [DrawBlock] = [],
+    problem: str = "",
+    next: DrawAction? = null,
+    paused: DrawPaused? = null,
+    parts: [DrawPart] = [],
+    pictured: bool = false,
+}
+
+// DrawProgress is a run of steps, of which steps[at] is the current one. needed
+// says that step waits on a person.
+export object DrawProgress {
+    steps: [str],
+    at: int,
+    needed: bool = false,
+}
+
+// DrawGuide is one step at a time. count says which, for a screen reader.
+export object DrawGuide {
+    title: str,
+    progress: DrawProgress,
+    count: str,
+    asks: str,
+    says: str = "",
+    blocks: [DrawBlock] = [],
+    problem: str = "",
+    act: DrawAction? = null,
+    leave: DrawAction,
+    back: DrawAction? = null,
+    next: DrawAction,
+}
+
+// DrawPair is one label and its value.
+export object DrawPair {
+    label: str,
+    value: str,
+}
+
+// DrawLink opens another record. card is what a mouse resting there sees.
+export object DrawLink {
+    id: str,
+    card: [DrawPair] = [],
+}
+
+// DrawText is words that may lead somewhere: to a record, or to a web page at
+// address.
+export object DrawText {
+    said: str,
+    link: DrawLink? = null,
+    address: str = "",
+}
+
+// DrawPiece is a run of words. marked says the other side does not have them.
+export object DrawPiece {
+    said: str,
+    marked: bool = false,
+}
+
+// DrawChange is a value before and after. A long one needs lines of its own, and
+// has no pieces on a side with no value. A short one has a single piece on
+// each side. by says how far a number went.
+export object DrawChange {
+    label: str,
+    was: [DrawPiece],
+    now: [DrawPiece],
+    long: bool = false,
+    by: str = "",
+    undo: DrawAction? = null,
+}
+
+export enum DrawSide { both, was, now }
+
+// DrawStored is one line of a record as it is stored, and which side has it.
+export object DrawStored {
+    said: str,
+    side: DrawSide = DrawSide.both,
+}
+
+// DrawFact is a value to read. none says there is no value, and due that a person
+// has to give one. note is a quiet addition. change takes the value's place.
+export object DrawFact {
+    label: DrawText,
+    value: DrawText,
+    none: bool = false,
+    due: bool = false,
+    note: str = "",
+    change: DrawChange? = null,
+    act: DrawAction? = null,
+}
+
+export enum DrawKind { words, number, lines, choice, secret, code, file }
+
+// DrawOption is one answer to pick. value is what an Event carries for it.
+export object DrawOption {
+    id: str = "",
+    value: str,
+    label: str,
+    note: str = "",
+    on: bool = false,
+}
+
+// DrawField is a value to give. empty stands in for no value, and wants says a
+// person has to fill it. accept is the kinds of file to offer.
+export object DrawField {
+    id: str,
+    label: str,
+    kind: DrawKind,
+    value: str = "",
+    empty: str = "",
+    wants: bool = false,
+    options: [DrawOption] = [],
+    accept: str = "",
+}
+
+// DrawChoice is options all in view. several says any number can be on. name
+// tells one choice from another on the same screen.
+export object DrawChoice {
+    name: str,
+    label: str,
+    several: bool = false,
+    options: [DrawOption],
+}
+
+// DrawPairing brings another device in: scan is for its camera, and address and
+// code are typed by hand. Once joined says so, the rest is empty.
+export object DrawPairing {
+    scan: DrawPicture = DrawPicture{},
+    says: str = "",
+    visit: str = "",
+    address: str = "",
+    enter: str = "",
+    code: str = "",
+    failing: str = "",
+    checks: [str] = [],
+    joined: str = "",
+}
+
+// DrawShot is one picture a person takes. id is on its name. take and choose are
+// there while it is wanted. total is what sending counts up to, and 0 when it
+// is not being sent.
+export object DrawShot {
+    id: str,
+    name: str,
+    says: str = "",
+    state: str = "",
+    failed: bool = false,
+    picture: DrawPicture = DrawPicture{},
+    loaded: int = 0,
+    total: int = 0,
+    take: DrawAction? = null,
+    choose: DrawAction? = null,
+    resend: DrawAction? = null,
+    remove: DrawAction? = null,
+}
+
+// DrawShots also offers pictures that belong to no one Shot yet. Its choose takes
+// several at once.
+export object DrawShots {
+    all: [DrawShot] = [],
+    take: DrawAction? = null,
+    choose: DrawAction? = null,
+}
+
+// DrawLive is what the camera sees, or in refused why there is none. seen is the
+// newest thing it read.
+export object DrawLive {
+    wide: bool = false,
+    seen: str = "",
+    refused: str = "",
+}
+
+// DrawBlock is exactly one of these.
+export object DrawBlock {
+    fact: DrawFact? = null,
+    field: DrawField? = null,
+    choice: DrawChoice? = null,
+    pairing: DrawPairing? = null,
+    shots: DrawShots? = null,
+    live: DrawLive? = null,
+}
+
+// DrawMode is one way to show changes. on is the one in use.
+export object DrawMode {
+    id: str,
+    label: str,
+    on: bool = false,
+}
+
+// DrawBar is over the detail. doing names what a person is in the middle of. ways
+// lead around, and acts are what the record itself offers.
+export object DrawBar {
+    doing: str = "",
+    modes: [DrawMode] = [],
+    ways: [DrawAction] = [],
+    acts: [DrawAction] = [],
+}
+
+// DrawThumb is a small picture that shows itself large when pressed.
+export object DrawThumb {
+    id: str,
+    spoken: str,
+    picture: DrawPicture,
+}
+
+// DrawPictures is one large and the rest small, or a fan of one for each record
+// selected.
+export object DrawPictures {
+    fan: [DrawPicture] = [],
+    large: DrawPicture? = null,
+    rest: [DrawThumb] = [],
+    adds: DrawAction? = null,
+}
+
+export object DrawGroup {
+    heading: str = "",
+    blocks: [DrawBlock] = [],
+    note: str = "",
+}
+
+export object DrawRecord {
+    pictures: DrawPictures? = null,
+    face: DrawPicture? = null,
+    name: str,
+    code: DrawAction? = null,
+    date: str = "",
+    about: str = "",
+    warnings: [str] = [],
+    acts: [DrawAction] = [],
+    progress: DrawProgress? = null,
+    groups: [DrawGroup] = [],
+    note: str = "",
+}
+
+// DrawEntry is one thing that happened: in said, in changes, or in stored.
+export object DrawEntry {
+    when: str,
+    who: str,
+    said: str = "",
+    changes: [DrawChange] = [],
+    stored: [DrawStored] = [],
+    back: DrawAction? = null,
+}
+
+// DrawHistory is newest first.
+export object DrawHistory {
+    name: str,
+    entries: [DrawEntry],
+}
+
+// DrawDetail is a record, its history, or in says what to do to see one.
+export object DrawDetail {
+    bar: DrawBar,
+    says: str = "",
+    record: DrawRecord? = null,
+    history: DrawHistory? = null,
+}
+
+// DrawStatus is the line at the foot. news says it holds something a person has
+// not seen, so it is shown where there is little room.
+export object DrawStatus {
+    says: str = "",
+    waiting: str = "",
+    review: DrawAction? = null,
+    undo: DrawAction? = null,
+    news: bool = false,
+}
+
+// DrawSheet is over the rest of the screen, which is then out of reach.
+export object DrawSheet {
+    title: str,
+    about: str = "",
+    code: str = "",
+    text: str = "",
+    blocks: [DrawBlock] = [],
+    progress: DrawProgress? = null,
+    problem: str = "",
+    cancel: DrawAction? = null,
+    back: DrawAction? = null,
+    answer: DrawAction,
+}
+
+// DrawWaiting is one change not applied yet. problem is why it could not be, and
+// asks what a person has to settle first, with its answers.
+export object DrawWaiting {
+    change: DrawChange? = null,
+    problem: str = "",
+    asks: str = "",
+    answers: [DrawAction] = [],
+}
+
+// DrawReviewed is the changes waiting on one record. goes says what else they
+// reach.
+export object DrawReviewed {
+    picture: DrawPicture? = null,
+    name: str,
+    goes: str,
+    stored: [DrawStored] = [],
+    changes: [DrawWaiting] = [],
+}
+
+// DrawReview is over the screen as a Sheet is.
+export object DrawReview {
+    title: str,
+    modes: [DrawMode],
+    records: [DrawReviewed],
+    discard: DrawAction,
+    cancel: DrawAction,
+    apply: DrawAction,
+}
+
+// DrawScreen is all of it. It shows a list with its detail, a home or a guide.
+// enter and leave are the ids the Enter and Escape keys mean. open says the
+// detail is what a narrow window shows. broken replaces everything.
+export object DrawScreen {
+    broken: str = "",
+    title: str = "",
+    places: DrawPlaces? = null,
+    actions: [DrawAction] = [],
+    period: DrawPeriod? = null,
+    list: DrawList? = null,
+    detail: DrawDetail? = null,
+    home: DrawHome? = null,
+    guide: DrawGuide? = null,
+    status: DrawStatus = DrawStatus{},
+    sheet: DrawSheet? = null,
+    review: DrawReview? = null,
+    enter: str = "",
+    leave: str = "",
+    open: bool = false,
+}

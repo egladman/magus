@@ -956,8 +956,11 @@ func (s *ProgramSuite) TestViewsRefuseAPlaceWithNoSymbol() {
 func (s *ProgramSuite) TestViewsDrawEverySymbol() {
 	line := regexp.MustCompile(`enum<str> Symbol \{([^}]*)\}`).FindStringSubmatch(Views)
 	s.Require().Len(line, 2)
+	drawn := regexp.MustCompile(`enum<str> DrawSymbol \{([^}]*)\}`).FindStringSubmatch(Draw)
+	s.Require().Len(drawn, 2)
 	for _, name := range regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(line[1], -1) {
 		s.Contains(look, ".ic."+name[1]+" {")
+		s.Contains(drawn[1], `"`+name[1]+`"`)
 	}
 }
 

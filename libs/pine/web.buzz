@@ -1,0 +1,670 @@
+namespace web;
+
+// This draws a draw\DrawScreen as a page. It decides nothing about what is on
+// screen: every word and every id arrives ready.
+
+import "draw";
+import "pine";
+
+/// @private
+extern fun Look() > str;
+
+fun words(tag: str, class: str, content: str) > pine\Node::<any> {
+    return node(tag, class: class, children: [pine\text::<any>(content)]);
+}
+
+fun node(tag: str, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
+    final attrs = mut [pine\attr("class", value: class)];
+    foreach (a in more) { attrs.append(a); }
+    return pine\element::<any>(tag, attrs: attrs, children: children);
+}
+
+fun symbol(name: str) > pine\Node::<any> {
+    return node("span", class: "ic {name}", children: [], more: [pine\attr("aria-hidden", value: "true")]);
+}
+
+// spelled is a code as a screen reader says it, one letter at a time.
+fun spelled(code: str) > str {
+    final all = mut [<str>];
+    foreach (i in 0..code.len()) { all.append(code.sub(i, len: 1)); }
+    return all.join(", ");
+}
+
+fun picture(shows: draw\DrawPicture?) > pine\Node::<any> {
+    if (shows == null) { return node("span", class: "pic blank", children: []); }
+    final p = shows!;
+    if (p.source == "") { return node("span", class: "pic", children: []); }
+    return pine\element::<any>("img", attrs: [pine\attr("class", value: if (p.face) "pic face" else "pic"), pine\attr("src", value: p.source), pine\attr("alt", value: p.alt)], children: []);
+}
+
+fun press(id: str, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
+    final attrs = mut [pine\attr("class", value: class), pine\attr("id", value: id)];
+    foreach (a in more) { attrs.append(a); }
+    return pine\button::<any>(attrs, click: draw\DrawEvent{ id = id }, children: children);
+}
+
+fun act(a: draw\DrawAction) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (a.destructive) { drawn.append(symbol("bin")); } else if (a.symbol != draw\DrawSymbol.none) { drawn.append(symbol(a.symbol.value)); }
+    drawn.append(words("span", class: "label", content: a.label));
+    final more = mut [<pine\Attr>];
+    if (a.spoken != "") { more.append(pine\attr("aria-label", value: a.spoken)); }
+    if (a.hint != "") { more.append(pine\attr("title", value: a.hint)); }
+    if (a.disabled) { more.append(pine\attr("disabled", value: "")); }
+    return press(a.id, class: if (a.destructive) "b bad" else if (a.filled) "b main" else "b", children: drawn, more: more);
+}
+
+// sign is an action drawn as its picture alone.
+fun sign(a: draw\DrawAction, class: str, shows: str, more: [pine\Attr] = []) > pine\Node::<any> {
+    final all = mut [pine\attr("aria-label", value: a.label), pine\attr("title", value: a.label)];
+    if (a.disabled) { all.append(pine\attr("disabled", value: "")); }
+    foreach (m in more) { all.append(m); }
+    return press(a.id, class: class, children: [symbol(shows)], more: all);
+}
+
+// under keeps Tab out of what the open places cover.
+fun under(s: draw\DrawScreen, more: [pine\Attr]) > [pine\Attr] {
+    if (s.places == null or !s.places!.open) { return more; }
+    final attrs = more.cloneMutable();
+    attrs.append(pine\attr("inert", value: ""));
+    return attrs;
+}
+
+fun columns(h: draw\DrawHeadings) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (class, heading in { "name": h.name, "code": h.code, "who": h.who, "where": h.where, "next": h.next, "value": h.value, "floor": h.floor, "date": h.date }) {
+        drawn.append(words("span", class: class, content: heading));
+    }
+    return node("div", class: "cols", children: drawn, more: [pine\attr("aria-hidden", value: "true")]);
+}
+
+fun named(r: draw\DrawRow) > pine\Node::<any> {
+    final name = mut [pine\text::<any>(r.name)];
+    if (r.more != "") { name.append(words("span", class: "soft", content: ", {r.more}")); }
+    return node("span", class: "name", children: name);
+}
+
+fun row(l: draw\DrawList, r: draw\DrawRow) > pine\Node::<any> {
+    return press(r.id, class: "row", children: [
+        if (l.selecting) node("span", class: "tick", children: [symbol("check")]) else picture(r.picture),
+        named(r),
+        words("span", class: "code", content: r.code),
+        node("span", class: "at", children: [words("span", class: "who", content: r.who), words("span", class: "where", content: r.where)]),
+        words("span", class: if (r.due) "next due" else "next", content: r.next),
+        words("span", class: "value", content: r.value),
+        words("span", class: "floor", content: r.floor),
+        words("span", class: "date", content: r.date),
+    ], more: [
+        pine\attr("role", value: "option"),
+        pine\attr("aria-selected", value: if (r.on) "true" else "false"),
+        pine\attr("aria-label", value: r.spoken),
+        pine\attr("tabindex", value: if (r.id == l.cursor) "0" else "-1"),
+    ]);
+}
+
+fun list(s: draw\DrawScreen, l: draw\DrawList) > pine\Node::<any> {
+    if (l.empty -> e) {
+        final why = mut [words("p", class: "why", content: e.why)];
+        if (e.act -> a) { why.append(act(a)); }
+        return node("div", class: "list", children: [node("div", class: "none", children: why)], more: under(s, more: []));
+    }
+    final parts = mut [<pine\Node::<any> >];
+    foreach (part in l.parts) {
+        if (part.rows.len() == 0) {
+            parts.append(node("div", class: "part", children: [words("div", class: "grp", content: part.heading), words("p", class: "why soft", content: part.why)], more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}. {part.why}")]));
+            continue;
+        }
+        final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(part.heading), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
+        foreach (r in part.rows) { drawn.append(row(l, r: r)); }
+        parts.append(node("div", class: "part", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}, {part.rows.len()}")]));
+    }
+    return node("div", class: "list", children: [node("div", class: if (l.selecting or l.pictured) "table" else "table bare", children: [
+        columns(l.headings),
+        node("div", class: "rows", children: parts, more: [
+            pine\attr("role", value: "listbox"), pine\attr("aria-multiselectable", value: if (l.all == "") "false" else "true"),
+            pine\attr("aria-label", value: l.name), pine\attr("data-keys", value: "rows"),
+        ]),
+    ])], more: under(s, more: []));
+}
+
+fun leading(r: draw\DrawRow) > pine\Node::<any> {
+    return press(r.id, class: "row", children: [
+        picture(r.picture),
+        named(r),
+        words("span", class: if (r.due) "next due" else "next", content: r.next),
+        words("span", class: "value", content: r.value),
+    ]);
+}
+
+fun problem(says: str) > pine\Node::<any> {
+    return node("p", class: "problem", children: [pine\text::<any>(says)], more: [pine\attr("role", value: "status")]);
+}
+
+fun home(s: draw\DrawScreen, h: draw\DrawHome) > pine\Node::<any> {
+    final first = mut [words("h2", class: "title why", content: h.says)];
+    if (h.blocks.len() > 0) {
+        first.append(node("div", class: "blocks", children: asked(h.blocks), more: [pine\attr("data-keys", value: "home")]));
+        first.append(problem(h.problem));
+    }
+    if (h.next -> a) { first.append(act(a)); }
+    final drawn = mut [node("div", class: "none", children: first)];
+    if (h.paused -> left) { drawn.append(node("div", class: "resume", children: [words("p", class: "", content: left.says), act(left.act)])); }
+    final parts = mut [<pine\Node::<any> >];
+    foreach (part in h.parts) {
+        final lines = mut [words("h3", class: "grp", content: part.heading)];
+        foreach (r in part.rows) { lines.append(leading(r)); }
+        parts.append(node("div", class: "part", children: lines));
+    }
+    if (parts.len() > 0) { drawn.append(node("div", class: if (h.pictured) "table" else "table bare", children: parts)); }
+    return node("div", class: "list", children: [node("div", class: "home", children: drawn)], more: under(s, more: []));
+}
+
+fun guide(s: draw\DrawScreen, g: draw\DrawGuide) > pine\Node::<any> {
+    final drawn = mut [
+        track(g.progress),
+        node("div", class: "", children: [
+            node("h2", class: "title", children: [words("span", class: "heard", content: "{g.count}. "), pine\text::<any>(g.asks)], more: [pine\attr("id", value: "guide-step"), pine\attr("tabindex", value: "-1")]),
+            words("p", class: "", content: g.says),
+        ]),
+        node("div", class: "blocks", children: asked(g.blocks), more: [pine\attr("data-keys", value: "guide")]),
+        problem(g.problem),
+    ];
+    if (g.act -> a) { drawn.append(node("div", class: "", children: [act(a)])); }
+    final ways = mut [act(g.leave)];
+    if (g.back -> a) { ways.append(act(a)); }
+    ways.append(act(g.next));
+    drawn.append(node("div", class: "answers", children: ways));
+    return node("div", class: "list", children: [node("section", class: "home guide", children: drawn, more: [pine\attr("aria-label", value: g.title)])], more: under(s, more: []));
+}
+
+fun hidden(shows: str) > pine\Node::<any> {
+    return node("span", class: "sign", children: [pine\text::<any>(shows)], more: [pine\attr("aria-hidden", value: "true")]);
+}
+
+fun marked(tag: str, shows: str, heard: str, content: str) > pine\Node::<any> {
+    // The sign never parts from the first word when a line breaks.
+    final first = content.split(" ")[0];
+    return node(tag, class: "", children: [
+        words("span", class: "heard", content: heard),
+        node("span", class: "held", children: [hidden(shows), pine\text::<any>(first)]),
+        pine\text::<any>(content.sub(first.len())),
+    ]);
+}
+
+// version is one side of a long change as a whole text.
+fun version(all: [draw\DrawPiece], tag: str, class: str, shows: str, heard: str) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (p in all) {
+        if (drawn.len() > 0) { drawn.append(pine\text::<any>(" ")); }
+        drawn.append(if (p.marked) words(tag, class: "", content: p.said) else pine\text::<any>(p.said));
+    }
+    if (drawn.len() == 0) { drawn.append(words("span", class: "soft", content: "None")); }
+    return node("span", class: class, children: [words("span", class: "heard", content: heard), hidden(shows), node("span", class: "", children: drawn)]);
+}
+
+// sides is a short change on one line, or a long one as two texts.
+fun sides(c: draw\DrawChange) > pine\Node::<any> {
+    if (c.long) {
+        return node("span", class: "is diff", children: [
+            version(c.was, tag: "del", class: "version was", shows: "−", heard: "was "),
+            version(c.now, tag: "ins", class: "version", shows: "+", heard: "now "),
+        ]);
+    }
+    final drawn = mut [
+        marked("del", shows: "−", heard: "was ", content: c.was[0].said),
+        pine\text::<any>(" "),
+        marked("ins", shows: "+", heard: "now ", content: c.now[0].said),
+    ];
+    if (c.by != "") {
+        drawn.append(pine\text::<any>(" "));
+        drawn.append(words("span", class: "soft", content: c.by));
+    }
+    return node("span", class: "is diff", children: drawn);
+}
+
+// change is one beside its label. What undoes it stands with the label, so it
+// is never lost in the middle of a long text.
+fun change(c: draw\DrawChange) > pine\Node::<any> {
+    final drawn = mut [words("span", class: "of", content: c.label)];
+    if (!c.long) { drawn.append(sides(c)); }
+    if (c.undo -> a) { drawn.append(act(a)); }
+    if (c.long) { drawn.append(sides(c)); }
+    return node("div", class: if (c.long) "line long" else "line", children: drawn);
+}
+
+fun stored(all: [draw\DrawStored]) > pine\Node::<any> {
+    final lines = mut [<pine\Node::<any> >];
+    foreach (l in all) {
+        lines.append(match (l.side) {
+            .both -> words("div", class: "", content: l.said),
+            .was -> words("div", class: "cut", content: "−{l.said}"),
+            .now -> words("div", class: "new", content: "+{l.said}"),
+        });
+    }
+    return node("div", class: "stored", children: lines);
+}
+
+fun modes(all: [draw\DrawMode]) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (m in all) { drawn.append(press(m.id, class: "mode", children: [words("span", class: "label", content: m.label)], more: [pine\attr("aria-pressed", value: if (m.on) "true" else "false")])); }
+    return node("div", class: "modes", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "Show changes as")]);
+}
+
+fun text(t: draw\DrawText) > pine\Node::<any> {
+    if (t.link -> l) {
+        final drawn = mut [press(l.id, class: "link", children: [pine\text::<any>(t.said)])];
+        if (l.card.len() > 0) {
+            final lines = mut [words("b", class: "", content: t.said)];
+            foreach (p in l.card) { lines.append(node("span", class: "fact", children: [words("span", class: "soft", content: p.label), words("span", class: "", content: p.value)])); }
+            drawn.append(node("span", class: "card", children: lines, more: [pine\attr("aria-hidden", value: "true")]));
+        }
+        return node("span", class: "hold", children: drawn);
+    }
+    if (t.address == "") { return pine\text::<any>(t.said); }
+    return node("a", class: "link", children: [pine\text::<any>(t.said), symbol("away"), words("span", class: "heard", content: ", opens in the browser")], more: [
+        pine\attr("href", value: t.address), pine\attr("target", value: "_blank"), pine\attr("rel", value: "noopener noreferrer"),
+    ]);
+}
+
+fun control(f: draw\DrawField) > pine\Node::<any> {
+    final attrs = mut [pine\attr("id", value: f.id)];
+    final used = draw\DrawEvent{ id = f.id };
+    if (f.kind == draw\DrawKind.file) {
+        attrs.append(pine\attr("type", value: "file"));
+        if (f.accept != "") { attrs.append(pine\attr("accept", value: f.accept)); }
+        return pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: used);
+    }
+    if (f.kind == draw\DrawKind.choice) {
+        final options = mut [<pine\Node::<any> >];
+        foreach (o in f.options) { options.append(pine\element::<any>("option", attrs: [pine\attr("value", value: o.value)], children: [pine\text::<any>(o.label)])); }
+        attrs.append(pine\attr("value", value: f.value));
+        return pine\on::<any>(pine\element::<any>("select", attrs: attrs, children: options), event: pine\On.change, msg: used);
+    }
+    attrs.append(pine\attr("placeholder", value: f.empty));
+    attrs.append(pine\attr("value", value: f.value));
+    if (f.wants) { attrs.append(pine\attr("class", value: "wants")); }
+    if (f.kind == draw\DrawKind.secret) { attrs.append(pine\attr("type", value: "password")); }
+    if (f.kind == draw\DrawKind.number) { attrs.append(pine\attr("inputmode", value: "decimal")); }
+    if (f.kind == draw\DrawKind.lines) { attrs.append(pine\attr("rows", value: "4")); attrs.append(pine\attr("data-keys", value: "lines")); }
+    if (f.kind == draw\DrawKind.code) {
+        attrs.append(pine\attr("autocomplete", value: "one-time-code"));
+        attrs.append(pine\attr("autocapitalize", value: "characters"));
+        attrs.append(pine\attr("spellcheck", value: "false"));
+    } else { attrs.append(pine\attr("autocomplete", value: "off")); }
+    final drawn = pine\element::<any>(if (f.kind == draw\DrawKind.lines) "textarea" else "input", attrs: attrs, children: []);
+    return pine\on::<any>(pine\on::<any>(drawn, event: pine\On.input, msg: used), event: pine\On.change, msg: used);
+}
+
+fun fact(f: draw\DrawFact) > pine\Node::<any> {
+    if (f.change != null and f.change!.long) { return change(f.change!); }
+    final said = mut [text(f.value)];
+    if (f.note != "") { said.append(words("span", class: "soft", content: ", {f.note}")); }
+    final drawn = mut [
+        node("span", class: "of", children: [text(f.label)]),
+        if (f.change != null) sides(f.change!) else node("span", class: if (f.due) "is due" else if (f.none) "is soft" else "is", children: said),
+    ];
+    if (f.act -> a) { drawn.append(act(a)); }
+    return node("div", class: if (f.act != null and f.value.said.len() > 24) "line told" else "line", children: drawn, more: if (f.act == null) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: f.label.said)]);
+}
+
+fun line(b: draw\DrawBlock) > pine\Node::<any> {
+    if (b.field -> f) { return node("label", class: if (f.kind == draw\DrawKind.lines) "line tall" else "line", children: [words("span", class: "of", content: f.label), control(f)]); }
+    return fact(b.fact!);
+}
+
+fun track(p: draw\DrawProgress) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (i, name in p.steps) {
+        final class = if (i < p.at) "past" else if (i > p.at) "" else if (p.needed) "now needed" else "now";
+        final mark = if (i < p.at) symbol("check") else pine\text::<any>("{i + 1}");
+        final said = mut [node("i", class: "", children: [mark], more: [pine\attr("aria-hidden", value: "true")]), words("span", class: "", content: name)];
+        if (i < p.at) { said.append(words("span", class: "heard", content: ", done")); }
+        drawn.append(node("li", class: class, children: said, more: if (i == p.at) [pine\attr("aria-current", value: "step")] else []));
+    }
+    return node("ol", class: "track", children: drawn, more: [pine\attr("aria-label", value: "Progress"), pine\attr("role", value: "list")]);
+}
+
+fun pictures(p: draw\DrawPictures) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (p.fan.len() > 0) {
+        foreach (each in p.fan) { drawn.append(picture(each)); }
+        return node("div", class: "fan", children: drawn);
+    }
+    if (p.large != null) { drawn.append(node("div", class: "large", children: [picture(p.large)])); }
+    final rest = mut [<pine\Node::<any> >];
+    foreach (t in p.rest) { rest.append(press(t.id, class: "shot", children: [picture(t.picture)], more: [pine\attr("aria-label", value: t.spoken)])); }
+    if (p.adds -> a) { rest.append(sign(a, class: "shot add", shows: "add")); }
+    drawn.append(node("div", class: "strip", children: rest));
+    return node("div", class: if (p.large == null) "shots bare" else "shots", children: drawn);
+}
+
+fun acts(all: [draw\DrawAction]) > pine\Node::<any> {
+    final lead = mut [<pine\Node::<any> >];
+    final rest = mut [<pine\Node::<any> >];
+    foreach (a in all) { if (a.filled) { lead.append(act(a)); } else { rest.append(act(a)); } }
+    return node("div", class: "acts", children: [node("div", class: "lead", children: lead), node("div", class: "rest", children: rest)]);
+}
+
+fun bar(b: draw\DrawBar) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (b.doing != "") { drawn.append(words("b", class: "doing", content: b.doing)); }
+    if (b.modes.len() > 0) { drawn.append(modes(b.modes)); }
+    foreach (a in b.ways) { drawn.append(act(a)); }
+    foreach (a in b.acts) { drawn.append(act(a)); }
+    return node("div", class: "bar", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "Record")]);
+}
+
+fun history(h: draw\DrawHistory) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (e in h.entries) {
+        final top = mut [node("span", class: "when", children: [words("b", class: "", content: e.when), words("span", class: "soft", content: " {e.who}")])];
+        if (e.back -> a) { top.append(act(a)); }
+        final lines = mut [node("div", class: "head", children: top)];
+        if (e.said != "") { lines.append(words("p", class: "", content: e.said)); }
+        if (e.stored.len() > 0) { lines.append(stored(e.stored)); }
+        foreach (c in e.changes) { lines.append(change(c)); }
+        drawn.append(node("li", class: "group", children: lines));
+    }
+    return node("ol", class: "log", children: drawn, more: [pine\attr("role", value: "list"), pine\attr("aria-label", value: "History, newest first")]);
+}
+
+fun dialog(title: str, class: str, children: [pine\Node::<any>]) > pine\Node::<any> {
+    return node("div", class: "veil", children: [node("section", class: class, children: children, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: title)])]);
+}
+
+fun review(r: draw\DrawReview) > pine\Node::<any> {
+    final groups = mut [<pine\Node::<any> >];
+    foreach (each in r.records) {
+        final lines = mut [node("div", class: "whose", children: [picture(each.picture), node("div", class: "", children: [words("b", class: "", content: each.name), words("p", class: "soft", content: each.goes)])])];
+        if (each.stored.len() > 0) { lines.append(stored(each.stored)); }
+        foreach (w in each.changes) {
+            if (w.change -> c) { lines.append(change(c)); }
+            if (w.problem != "") { lines.append(words("p", class: "due", content: w.problem)); }
+            if (w.asks != "") { lines.append(words("p", class: "due", content: w.asks)); }
+            if (w.answers.len() > 0) {
+                final ways = mut [<pine\Node::<any> >];
+                foreach (a in w.answers) { ways.append(act(a)); }
+                lines.append(node("div", class: "ask", children: ways));
+            }
+        }
+        groups.append(node("div", class: "group", children: lines));
+    }
+    return dialog(r.title, class: "sheet wide", children: [
+        node("div", class: "head", children: [words("h2", class: "title", content: r.title), modes(r.modes)]),
+        node("div", class: "waits", children: groups),
+        node("div", class: "answers", children: [act(r.discard), act(r.cancel), act(r.apply)]),
+    ]);
+}
+
+fun record(r: draw\DrawRecord, offers: bool) > [pine\Node::<any>] {
+    final drawn = mut [<pine\Node::<any> >];
+    if (r.pictures -> p) { drawn.append(pictures(p)); }
+    final about = mut [words("h2", class: "title", content: r.name)];
+    final meta = mut [<pine\Node::<any> >];
+    if (r.code -> a) { meta.append(press(a.id, class: "code", children: [pine\text::<any>(a.label), symbol("copy")], more: [pine\attr("aria-label", value: a.spoken), pine\attr("title", value: a.hint)])); }
+    if (r.date != "") { meta.append(words("span", class: "", content: r.date)); }
+    if (meta.len() > 0) { about.append(node("p", class: "meta", children: meta)); }
+    if (r.about != "") { about.append(words("p", class: "soft", content: r.about)); }
+    if (r.face != null) {
+        drawn.append(node("div", class: "about whose", children: [picture(r.face), node("div", class: "", children: about)]));
+    } else {
+        drawn.append(node("div", class: "about", children: about));
+    }
+    if (r.warnings.len() > 0) {
+        final lines = mut [<pine\Node::<any> >];
+        foreach (w in r.warnings) { lines.append(node("li", class: "", children: [symbol("warn"), words("span", class: "", content: w)])); }
+        drawn.append(node("ul", class: "warnings", children: lines, more: [pine\attr("role", value: "list"), pine\attr("aria-label", value: "Warnings")]));
+    }
+    // A narrow window moves the bar's acts in here, so the room is kept for them.
+    if (r.acts.len() > 0 or offers) { drawn.append(acts(r.acts)); }
+    if (r.progress -> p) { drawn.append(track(p)); }
+    foreach (g in r.groups) {
+        final lines = mut [<pine\Node::<any> >];
+        if (g.heading != "") { lines.append(words("h3", class: "", content: g.heading)); }
+        foreach (b in g.blocks) { lines.append(line(b)); }
+        if (g.note != "") { lines.append(words("p", class: "soft", content: g.note)); }
+        drawn.append(node("div", class: "group", children: lines));
+    }
+    if (r.note != "") { drawn.append(words("p", class: "soft", content: r.note)); }
+    return drawn;
+}
+
+fun detail(s: draw\DrawScreen, d: draw\DrawDetail) > pine\Node::<any> {
+    final drawn = mut [bar(d.bar)];
+    if (d.says != "") { drawn.append(words("p", class: "soft", content: d.says)); }
+    if (d.history -> h) {
+        drawn.append(words("h2", class: "title", content: h.name));
+        drawn.append(history(h));
+    }
+    if (d.record -> r) { foreach (each in record(r, offers: d.bar.acts.len() > 0)) { drawn.append(each); } }
+    return node("section", class: "detail", children: drawn, more: under(s, more: [pine\attr("aria-label", value: "Selected")]));
+}
+
+// places draws them once. A wide window lists all, a middling one keeps them
+// behind the header's button, and a phone shows four and More.
+fun places(p: draw\DrawPlaces) > pine\Node::<any> {
+    final count = p.all.len();
+    final many = count > 5;
+    final open = pine\attr("aria-expanded", value: if (p.open) "true" else "false");
+    final drawn = mut [<pine\Node::<any> >];
+    var group = "";
+    var far = false;
+    if (count > 0) { drawn.append(press(p.close.id, class: "place close", children: [words("span", class: "label", content: p.close.label)])); }
+    foreach (i, each in p.all) {
+        final beyond = many and i > 3;
+        far = far or (beyond and each.here);
+        if (each.group != group) {
+            group = each.group;
+            drawn.append(words("div", class: "cap", content: group));
+        }
+        final said = mut [symbol(each.symbol.value), words("span", class: "label", content: each.label)];
+        if (each.count -> n) { said.append(words("span", class: "count", content: "{n}")); }
+        drawn.append(press(each.id, class: if (beyond) "place far" else "place", children: said, more: if (each.here) [pine\attr("aria-current", value: "page")] else []));
+    }
+    if (many) { drawn.append(press(p.more.id, class: if (far) "place more here" else "place more", children: [symbol("drawer"), words("span", class: "label", content: p.more.label)], more: [open])); }
+    final class = if (count < 9) "places eight" else if (count == 9) "places nine" else if (count == 10) "places ten" else "places";
+    return node("nav", class: if (p.open) "{class} all" else class, children: drawn, more: [pine\attr("aria-label", value: "Places")]);
+}
+
+fun top(s: draw\DrawScreen) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (s.places -> p) {
+        if (p.all.len() > 0) { drawn.append(sign(p.menu, class: "b sq menu", shows: "drawer", more: [pine\attr("aria-expanded", value: if (p.open) "true" else "false")])); }
+    }
+    drawn.append(words("h1", class: "", content: s.title));
+    if (s.period -> p) {
+        drawn.append(node("div", class: "period", children: [
+            sign(p.earlier, class: "b sq", shows: "back"),
+            node("span", class: "", children: [pine\text::<any>(p.name)], more: [pine\attr("role", value: "status")]),
+            sign(p.later, class: "b sq", shows: "ahead"),
+        ]));
+    }
+    foreach (a in s.actions) { drawn.append(act(a)); }
+    return node("header", class: if (s.period == null and s.actions.len() == 1) "top lone" else "top", children: drawn, more: under(s, more: []));
+}
+
+fun status(s: draw\DrawScreen) > pine\Node::<any> {
+    final now = s.status;
+    final drawn = mut [<pine\Node::<any> >];
+    if (now.says != "" or now.waiting == "") { drawn.append(words("span", class: "", content: now.says)); }
+    if (now.waiting != "") { drawn.append(words("b", class: "", content: now.waiting)); }
+    if (now.review -> a) { drawn.append(act(a)); }
+    if (now.undo -> a) { drawn.append(press(a.id, class: "undo", children: [pine\text::<any>(a.label)])); }
+    return node("div", class: "status", children: drawn, more: under(s, more: [pine\attr("role", value: "status")]));
+}
+
+fun choice(c: draw\DrawChoice, alone: bool) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (o in c.options) {
+        final attrs = mut [pine\attr("type", value: if (c.several) "checkbox" else "radio"), pine\attr("name", value: c.name), pine\attr("value", value: o.value), pine\attr("id", value: o.id)];
+        if (o.on) { attrs.append(pine\attr("checked", value: "")); }
+        final box = pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: draw\DrawEvent{ id = o.id });
+        drawn.append(node("label", class: "option", children: [box, words("span", class: "label", content: o.label), words("span", class: "soft", content: o.note)]));
+    }
+    return node("fieldset", class: "choices", children: [words("legend", class: if (alone) "heard" else "of", content: c.label), node("div", class: "options", children: drawn)]);
+}
+
+// coded is a code to read, spelled for a screen reader.
+fun coded(code: str, class: str) > pine\Node::<any> {
+    return node("p", class: class, children: [
+        node("span", class: "", children: [pine\text::<any>(code)], more: [pine\attr("aria-hidden", value: "true")]),
+        words("span", class: "heard", content: spelled(code)),
+    ]);
+}
+
+// pairing keeps its last line in the page from the start, so a screen reader
+// hears the device arrive.
+fun pairing(p: draw\DrawPairing) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (p.joined == "") {
+        final typed = mut [words("p", class: "", content: p.says), words("p", class: "soft", content: p.visit), words("p", class: "way", content: p.address)];
+        if (p.code != "") {
+            typed.append(words("p", class: "soft", content: p.enter));
+            typed.append(coded(p.code, class: "way"));
+        }
+        drawn.append(node("div", class: "ways", children: [
+            pine\element::<any>("img", attrs: [pine\attr("class", value: "scan"), pine\attr("src", value: p.scan.source), pine\attr("alt", value: p.scan.alt)], children: []),
+            node("div", class: "typed", children: typed),
+        ]));
+        final tries = mut [<pine\Node::<any> >];
+        foreach (c in p.checks) { tries.append(words("li", class: "", content: c)); }
+        drawn.append(node("div", class: "checks", children: [words("h3", class: "", content: p.failing), node("ol", class: "", children: tries)]));
+    }
+    drawn.append(node("p", class: "joined", children: if (p.joined != "") [symbol("check"), pine\text::<any>(p.joined)] else [], more: [pine\attr("role", value: "status")]));
+    return node("div", class: "pairing", children: drawn);
+}
+
+// taker is a button over the browser's own picker, which needs no leave to
+// use the camera. With camera it goes straight there. slot is one that takes
+// a single picture, drawn as its sign.
+fun taker(a: draw\DrawAction, camera: bool, slot: bool) > pine\Node::<any> {
+    final verb = if (camera) "take" else "choose";
+    final attrs = mut [pine\attr("id", value: a.id), pine\attr("type", value: "file"), pine\attr("accept", value: "image/*"), pine\attr("data-again", value: ""), pine\attr("aria-label", value: if (a.spoken == "") a.label else a.spoken)];
+    if (camera) { attrs.append(pine\attr("capture", value: "environment")); }
+    if (!slot and !camera) { attrs.append(pine\attr("multiple", value: "")); }
+    return node("span", class: if (slot) "b {verb} slot" else "b {verb}", children: [
+        if (slot) symbol(if (camera) "camera" else "add") else words("span", class: "label", content: a.label),
+        pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: draw\DrawEvent{ id = a.id }),
+    ]);
+}
+
+fun shot(s: draw\DrawShot) > pine\Node::<any> {
+    final about = mut [node("h3", class: "", children: [pine\text::<any>(s.name)], more: [pine\attr("id", value: s.id), pine\attr("tabindex", value: "-1")])];
+    if (s.says != "") { about.append(words("p", class: "soft", content: s.says)); }
+    about.append(node("p", class: if (s.failed) "stage problem" else "stage soft", children: [pine\text::<any>(s.state)], more: [pine\attr("role", value: "status")]));
+    if (s.total > 0) {
+        about.append(pine\element::<any>("progress", attrs: [pine\attr("value", value: "{s.loaded}"), pine\attr("max", value: "{s.total}"), pine\attr("aria-label", value: "{s.name}, sent so far")], children: []));
+    }
+    if (s.take != null) {
+        return node("li", class: "taken", children: [taker(s.take!, camera: true, slot: true), taker(s.choose!, camera: false, slot: true), node("div", class: "", children: about)]);
+    }
+    final ways = mut [<pine\Node::<any> >];
+    if (s.resend -> a) { ways.append(act(a)); }
+    if (s.remove -> a) { ways.append(act(a)); }
+    if (s.failed) { about.append(node("div", class: "acts", children: ways)); }
+    final drawn = mut [picture(s.picture), node("div", class: "", children: about)];
+    if (!s.failed and ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
+    return node("li", class: if (s.failed) "taken failed" else "taken", children: drawn);
+}
+
+fun shots(s: draw\DrawShots) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
+    if (s.all.len() > 0) {
+        final each = mut [<pine\Node::<any> >];
+        foreach (one in s.all) { each.append(shot(one)); }
+        drawn.append(node("ul", class: "takes", children: each));
+    }
+    final ways = mut [<pine\Node::<any> >];
+    if (s.take -> a) { ways.append(taker(a, camera: true, slot: false)); }
+    if (s.choose -> a) { ways.append(taker(a, camera: false, slot: false)); }
+    if (ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
+    return node("div", class: "waits", children: drawn);
+}
+
+fun live(l: draw\DrawLive) > pine\Node::<any> {
+    final view = if (l.refused != "") words("p", class: "problem", content: l.refused)
+        else pine\element::<any>("canvas", attrs: [pine\attr("id", value: "camera"), pine\attr("width", value: "960"), pine\attr("height", value: if (l.wide) "480" else "960"), pine\attr("role", value: "img"), pine\attr("aria-label", value: "What the camera sees")], children: []);
+    return node("div", class: "live", children: [view, node("p", class: "seen", children: [pine\text::<any>(l.seen)], more: [pine\attr("role", value: "status")])]);
+}
+
+// asked is blocks to answer. The camera goes before the rest, so none of them
+// can move it.
+fun asked(blocks: [draw\DrawBlock]) > [pine\Node::<any>] {
+    final drawn = mut [<pine\Node::<any> >];
+    foreach (b in blocks) { if (b.live -> l) { drawn.append(live(l)); } }
+    foreach (b in blocks) {
+        if (b.pairing -> p) { drawn.append(pairing(p)); }
+        if (b.shots -> s) { drawn.append(shots(s)); }
+        if (b.choice -> c) { drawn.append(choice(c, alone: blocks.len() == 1)); }
+        if (b.fact -> f) { drawn.append(fact(f)); }
+        if (b.field -> f) { drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: f.label), control(f)])); }
+    }
+    return drawn;
+}
+
+fun sheet(s: draw\DrawSheet) > pine\Node::<any> {
+    final about = mut [words("h2", class: "title", content: s.title)];
+    if (s.about != "") { about.append(words("p", class: "soft", content: s.about)); }
+    if (s.code != "") { about.append(coded(s.code, class: "mark")); }
+    final drawn = mut [<pine\Node::<any> >];
+    if (s.progress -> p) { drawn.append(track(p)); }
+    drawn.append(node("div", class: "", children: about));
+    if (s.text != "") {
+        final told = mut [<pine\Node::<any> >];
+        foreach (p in s.text.split("\n\n")) { told.append(words("p", class: "", content: p)); }
+        drawn.append(node("div", class: "text", children: told, more: [pine\attr("id", value: "sheet-text"), pine\attr("tabindex", value: "0"), pine\attr("role", value: "region"), pine\attr("aria-label", value: s.title)]));
+    }
+    drawn.append(node("div", class: "blocks", children: asked(s.blocks), more: [pine\attr("data-keys", value: "sheet")]));
+    drawn.append(problem(s.problem));
+    final answers = mut [<pine\Node::<any> >];
+    if (s.cancel -> a) { answers.append(act(a)); }
+    if (s.back -> a) { answers.append(act(a)); }
+    answers.append(act(s.answer));
+    drawn.append(node("div", class: "answers", children: answers));
+    var wide = s.text != "";
+    foreach (b in s.blocks) { wide = wide or b.pairing != null; }
+    return dialog(s.title, class: if (wide) "sheet wide" else "sheet", children: drawn);
+}
+
+// screen draws all of it.
+export fun screen(s: draw\DrawScreen) > pine\Node::<any> {
+    if (s.broken != "") { return pine\element::<any>("p", attrs: [pine\attr("role", value: "alert")], children: [pine\text::<any>(s.broken)]); }
+    final panes = mut [places(s.places!), top(s)];
+    if (s.guide -> g) { panes.append(guide(s, g: g)); }
+    if (s.home -> h) { panes.append(home(s, h: h)); }
+    if (s.list -> l) { panes.append(list(s, l: l)); }
+    panes.append(status(s));
+    if (s.detail -> d) { panes.append(detail(s, d: d)); }
+    final parts = mut [
+        pine\element::<any>("style", attrs: [], children: [pine\text::<any>(Look())]),
+        node("div", class: if (s.list != null) "app" else "app whole", children: panes, more: if (s.sheet != null or s.review != null) [pine\attr("inert", value: "")] else []),
+    ];
+    if (s.sheet -> over) { parts.append(sheet(over)); }
+    if (s.review -> r) { parts.append(review(r)); }
+    var class = "screen";
+    if (s.status.news) { class = "{class} telling"; }
+    if (s.open) { class = "{class} open"; }
+    if (s.list != null and s.list!.selecting) { class = "{class} selecting"; }
+    return node("div", class: class, children: parts);
+}
+
+// keys is what the keyboard does on s. A list takes the arrows only while the
+// focus is among its rows.
+export fun keys(s: draw\DrawScreen) > [pine\Key::<any>] {
+    final all = mut [<pine\Key::<any> >];
+    if (s.leave != "") { all.append(pine\Key::<any>{ name = "Escape", msg = draw\DrawEvent{ id = s.leave }, typing = true }); }
+    if (s.enter != "") {
+        all.append(pine\Key::<any>{ name = "Enter", msg = draw\DrawEvent{ id = s.enter }, typing = true, area = if (s.sheet != null) "sheet" else if (s.guide != null) "guide" else "home" });
+    }
+    if (s.sheet != null or s.review != null) { return all; }
+    if (s.list -> l) {
+        foreach (name, id in { "ArrowDown": l.down, "ArrowUp": l.up }) { if (id != "") { all.append(pine\Key::<any>{ name = name, msg = draw\DrawEvent{ id = id }, area = "rows" }); } }
+        if (l.all != "") { all.append(pine\Key::<any>{ name = "a", msg = draw\DrawEvent{ id = l.all }, command = true, area = "rows" }); }
+    }
+    return all;
+}
+
+// heard fills an Event in with what the browser reported.
+export fun heard(used: draw\DrawEvent, page: pine\Event) > draw\DrawEvent {
+    return draw\DrawEvent{ id = used.id, value = page.value, on = page.checked };
+}

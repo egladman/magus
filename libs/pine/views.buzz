@@ -3,14 +3,13 @@ namespace views;
 // A program says what each thing is. This module decides how it looks, where
 // it goes at each window size, and what the keyboard does.
 
+import "draw";
 import "pine";
 import "portrait";
 import "result";
 import "scan";
 import "std";
-
-/// @private
-extern fun Look() > str;
+import "web";
 
 // Symbol is a picture pine draws beside a place or an action.
 export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin", share = "share", plug = "plug", barcode = "barcode", phone = "phone", help = "help" }
@@ -461,9 +460,9 @@ export object Program::<M, G> {
     hosted: fun (model: M) > [pine\Hosted::<G>] = fun (model: M) > [pine\Hosted::<G>] => [],
 }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, saved, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent }
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent }
 
-// Wire is what the page sends this module.
+// Wire is what a thing on screen does when a person uses it.
 object Wire {
     did: Did,
     id: str = "",
@@ -513,6 +512,9 @@ object Held {
     scans: str = "",
     code: str = "",
     broken: str = "",
+    // drawn is what is on screen, and uses is what each id on it does.
+    drawn: draw\DrawScreen = draw\DrawScreen{},
+    uses: mut {str: Wire},
 }
 
 fun has(ids: [str], id: str) > bool {
@@ -533,13 +535,6 @@ fun guiding(s: Screen::<any>) > Guide::<any>? {
 
 // ticks is the ids a several-choice holds in one value.
 fun ticks(value: str) > [str] { return if (value == "") [<str>] else value.split("\n"); }
-
-// spelled is a code as a screen reader says it, one letter at a time.
-fun spelled(code: str) > str {
-    final all = mut [<str>];
-    foreach (i in 0..code.len()) { all.append(code.sub(i, len: 1)); }
-    return all.join(", ");
-}
 
 fun rowIds(list: List::<any>) > [str] {
     final ids = mut [<str>];
@@ -834,42 +829,6 @@ fun difference(was: str, now: str) > str {
     return "{way} {b!.sign}{std\toInt((far - rest) / 100)}{cents}, {part}%";
 }
 
-fun words(tag: str, class: str, content: str) > pine\Node::<any> {
-    return node(tag, class: class, children: [pine\text::<any>(content)]);
-}
-
-fun node(tag: str, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
-    final attrs = mut [pine\attr("class", value: class)];
-    foreach (a in more) { attrs.append(a); }
-    return pine\element::<any>(tag, attrs: attrs, children: children);
-}
-
-fun symbol(name: str) > pine\Node::<any> {
-    return node("span", class: "ic {name}", children: [], more: [pine\attr("aria-hidden", value: "true")]);
-}
-
-fun picture(source: str, alt: str = "") > pine\Node::<any> {
-    if (source == "") { return node("span", class: "pic", children: []); }
-    return pine\element::<any>("img", attrs: [pine\attr("class", value: "pic"), pine\attr("src", value: source), pine\attr("alt", value: alt)], children: []);
-}
-
-fun face(person: str) > pine\Node::<any> {
-    return pine\element::<any>("img", attrs: [pine\attr("class", value: "pic face"), pine\attr("src", value: portrait\source(person)), pine\attr("alt", value: "")], children: []);
-}
-
-fun rowPicture(r: Row) > pine\Node::<any> {
-    if (r.person != "") { return face(r.person); }
-    if (r.picture -> p) { return picture(p); }
-    return node("span", class: "pic blank", children: []);
-}
-
-// table is the class of rows in columns. Rows that never have a picture leave
-// no room for one.
-fun table(parts: [Part]) > str {
-    foreach (part in parts) { foreach (r in part.rows) { if (r.person != "" or r.picture != null) { return "table"; } } }
-    return "table bare";
-}
-
 fun heading(s: Screen::<any>, part: Part) > str {
     foreach (p in s.places) { if (p.id == part.place) { return p.title; } }
     return part.heading;
@@ -893,11 +852,17 @@ fun domId(kind: str, id: str, within: str) > str {
     return if (within == "sheet") "{kind}-sheet-{id}" else "{kind}-{id}";
 }
 
-fun press(id: str, sends: Wire, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
-    final attrs = mut [pine\attr("class", value: class)];
-    if (id != "") { attrs.append(pine\attr("id", value: id)); }
-    foreach (a in more) { attrs.append(a); }
-    return pine\button::<any>(attrs, click: sends, children: children);
+// gives puts wire behind id, and answers the id to draw. A second thing asking
+// for the same id gets one of its own.
+fun gives(held: Held, id: str, wire: Wire) > str {
+    var free = id;
+    var n = 2;
+    while (held.uses[free] != null) {
+        free = "{id}-{n}";
+        n = n + 1;
+    }
+    held.uses[free] = wire;
+    return free;
 }
 
 fun asks(a: Action::<any>) > bool {
@@ -908,32 +873,39 @@ fun buttonId(a: Action::<any>, within: str) > str {
     return if (a.tone == Tone.needed) "act-needed" else "act-{within}-{a.label}";
 }
 
-fun act(a: Action::<any>, within: str = "", filled: bool = false, sends: Wire? = null) > pine\Node::<any> {
-    final class = if (a.tone == Tone.destructive) "b bad" else if (filled or a.tone == Tone.needed) "b main" else "b";
-    final drawn = mut [<pine\Node::<any> >];
-    if (a.tone == Tone.destructive) { drawn.append(symbol("bin")); } else if (a.symbol != Symbol.none) { drawn.append(symbol(a.symbol.value)); }
-    drawn.append(words("span", class: "label", content: if (asks(a) and sends == null) "{a.label}…" else a.label));
+// act is an action as it is drawn. sends is what it does in a sheet, where the
+// answer is not the action's own message.
+fun act(held: Held, a: Action::<any>, within: str = "", filled: bool = false, sends: Wire? = null) > draw\DrawAction {
     final id = buttonId(a, within: within);
-    final more = mut [<pine\Attr>];
-    if (a.tone == Tone.destructive) { more.append(pine\attr("title", value: a.label)); }
-    if (!a.enabled) { more.append(pine\attr("disabled", value: "")); }
-    return press(id, sends: sends ?? Wire{ did = Did.acted, id = id, act = a }, class: class, children: drawn, more: more);
+    final bad = a.tone == Tone.destructive;
+    return draw\DrawAction{
+        id = gives(held, id: id, wire: sends ?? Wire{ did = Did.acted, id = id, act = a }),
+        label = if (asks(a) and sends == null) "{a.label}…" else a.label,
+        hint = if (bad) a.label else "",
+        symbol = if (bad) draw\DrawSymbol.none else draw\DrawSymbol(a.symbol.value)!,
+        filled = !bad and (filled or a.tone == Tone.needed),
+        destructive = bad,
+        disabled = !a.enabled,
+    };
 }
 
-// under keeps Tab out of what the open places cover.
-fun under(held: Held, more: [pine\Attr]) > [pine\Attr] {
-    if (!held.places) { return more; }
-    final attrs = more.cloneMutable();
-    attrs.append(pine\attr("inert", value: ""));
-    return attrs;
+// own is one of pine's own actions.
+fun own(held: Held, id: str, label: str, did: Did, spoken: str = "", at: int = 0, filled: bool = false, disabled: bool = false) > draw\DrawAction {
+    return draw\DrawAction{ id = gives(held, id: id, wire: Wire{ did = did, id = id, at = at }), label = label, spoken = spoken, filled = filled, disabled = disabled };
 }
 
-fun columns(h: Headings) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    foreach (class, heading in { "name": h.name, "code": h.code, "who": h.who, "where": h.where, "next": h.next, "value": h.value, "floor": h.floor, "date": h.date }) {
-        drawn.append(words("span", class: class, content: heading));
-    }
-    return node("div", class: "cols", children: drawn, more: [pine\attr("aria-hidden", value: "true")]);
+fun face(person: str) > draw\DrawPicture { return draw\DrawPicture{ source = portrait\source(person), face = true }; }
+
+fun rowPicture(r: Row) > draw\DrawPicture? {
+    if (r.person != "") { return face(r.person); }
+    if (r.picture -> source) { return draw\DrawPicture{ source = source }; }
+    return null;
+}
+
+// pictured reports whether any row ever has a picture.
+fun pictured(parts: [Part]) > bool {
+    foreach (part in parts) { foreach (r in part.rows) { if (r.person != "" or r.picture != null) { return true; } } }
+    return false;
 }
 
 // spoken is a Row as one line, with the headings a sighted person reads
@@ -947,136 +919,98 @@ fun spoken(r: Row, h: Headings) > str {
     return said;
 }
 
-fun row(held: Held, r: Row, h: Headings, on: bool, tab: bool) > pine\Node::<any> {
-    final name = mut [pine\text::<any>(r.name)];
-    if (r.more != "") { name.append(words("span", class: "soft", content: ", {r.more}")); }
-    return press("row-{r.id}", sends: Wire{ did = Did.row, id = r.id }, class: "row", children: [
-        if (held.selecting) node("span", class: "tick", children: [symbol("check")]) else rowPicture(r),
-        node("span", class: "name", children: name),
-        words("span", class: "code", content: if (h.code == "") "" else r.code),
-        node("span", class: "at", children: [
-            words("span", class: "who", content: if (h.who == "") "" else r.who),
-            words("span", class: "where", content: if (h.where == "") "" else r.where),
-        ]),
-        words("span", class: if (r.due) "next due" else "next", content: if (h.next == "") "" else r.next),
-        words("span", class: "value", content: if (h.value == "") "" else r.value),
-        words("span", class: "floor", content: if (h.floor == "") "" else r.floor),
-        words("span", class: "date", content: if (h.date == "") "" else r.date),
-    ], more: [
-        pine\attr("role", value: "option"),
-        pine\attr("aria-selected", value: if (on) "true" else "false"),
-        pine\attr("aria-label", value: spoken(r, h: h)),
-        pine\attr("tabindex", value: if (tab) "0" else "-1"),
-    ]);
+fun toRow(held: Held, r: Row, h: Headings, on: bool) > draw\DrawRow {
+    return draw\DrawRow{
+        id = gives(held, id: "row-{r.id}", wire: Wire{ did = Did.row, id = r.id }),
+        name = r.name,
+        more = r.more,
+        picture = if (held.selecting) null else rowPicture(r),
+        code = if (h.code == "") "" else r.code,
+        who = if (h.who == "") "" else r.who,
+        where = if (h.where == "") "" else r.where,
+        next = if (h.next == "") "" else r.next,
+        due = r.due,
+        value = if (h.value == "") "" else r.value,
+        floor = if (h.floor == "") "" else r.floor,
+        date = if (h.date == "") "" else r.date,
+        spoken = spoken(r, h: h),
+        on = on,
+    };
 }
 
-fun drawList(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final all = rowIds(listed(s));
-    var tab = held.cursor;
-    if (!has(all, id: tab)) { tab = if (listed(s).selected.len() > 0) listed(s).selected[0] else if (all.len() > 0) all[0] else ""; }
+fun toList(held: Held, s: Screen::<any>) > draw\DrawList {
+    final l = listed(s);
+    final all = rowIds(l);
     if (all.len() == 0) {
-        final e = listed(s).empty!;
-        final why = mut [words("p", class: "why", content: e.why)];
-        if (e.act -> a) { why.append(act(a, within: "empty")); }
-        return node("div", class: "list", children: [node("div", class: "none", children: why)], more: under(held, more: []));
+        final e = l.empty!;
+        return draw\DrawList{ name = s.title, selecting = held.selecting, empty = draw\DrawEmpty{ why = e.why, act = if (e.act -> a) act(held, a: a, within: "empty") else null } };
     }
-    final parts = mut [<pine\Node::<any> >];
+    var cursor = held.cursor;
+    if (!has(all, id: cursor)) { cursor = if (l.selected.len() > 0) l.selected[0] else all[0]; }
     final h = headed(s);
-    foreach (part in listed(s).parts) {
-        if (part.rows.len() == 0) {
-            if (part.why != "") {
-                parts.append(node("div", class: "part", children: [words("div", class: "grp", content: heading(s, part: part)), words("p", class: "why soft", content: part.why)], more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{heading(s, part: part)}. {part.why}")]));
-            }
-            continue;
-        }
-        final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(heading(s, part: part)), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
-        foreach (r in part.rows) {
-            drawn.append(row(held, r: r, h: h, on: has(listed(s).selected, id: r.id), tab: r.id == tab));
-        }
-        parts.append(node("div", class: "part", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{heading(s, part: part)}, {part.rows.len()}")]));
+    final parts = mut [<draw\DrawPart>];
+    foreach (part in l.parts) {
+        if (part.rows.len() == 0 and part.why == "") { continue; }
+        final rows = mut [<draw\DrawRow>];
+        foreach (r in part.rows) { rows.append(toRow(held, r: r, h: h, on: has(l.selected, id: r.id))); }
+        parts.append(draw\DrawPart{ heading = heading(s, part: part), rows = rows, why = part.why });
     }
-    return node("div", class: "list", children: [node("div", class: if (held.selecting) "table" else table(listed(s).parts), children: [
-        columns(h),
-        node("div", class: "rows", children: parts, more: [
-            pine\attr("role", value: "listbox"), pine\attr("aria-multiselectable", value: if (listed(s).one) "false" else "true"),
-            pine\attr("aria-label", value: s.title), pine\attr("data-keys", value: "rows"),
-        ]),
-    ])], more: under(held, more: []));
+    return draw\DrawList{
+        name = s.title,
+        headings = draw\DrawHeadings{ name = h.name, code = h.code, who = h.who, where = h.where, next = h.next, value = h.value, floor = h.floor, date = h.date },
+        parts = parts,
+        cursor = "row-{cursor}",
+        selecting = held.selecting,
+        pictured = pictured(l.parts),
+        down = gives(held, id: "rows-down", wire: Wire{ did = Did.moved, at = 1 }),
+        up = gives(held, id: "rows-up", wire: Wire{ did = Did.moved, at = -1 }),
+        all = if (l.one) "" else gives(held, id: "rows-all", wire: Wire{ did = Did.everything }),
+    };
 }
 
-fun leading(r: Row) > pine\Node::<any> {
-    final id = "home-{r.place}-{r.id}";
-    final name = mut [pine\text::<any>(r.name)];
-    if (r.more != "") { name.append(words("span", class: "soft", content: ", {r.more}")); }
-    return press(id, sends: Wire{ did = Did.linked, id = r.place, row = r.id, act = Action::<any>{ label = id, does = 0 } }, class: "row", children: [
-        rowPicture(r),
-        node("span", class: "name", children: name),
-        words("span", class: if (r.due) "next due" else "next", content: r.next),
-        words("span", class: "value", content: r.value),
-    ]);
-}
-
-fun drawHome(held: Held, h: Home::<any>) > pine\Node::<any> {
-    final first = mut [words("h2", class: "title why", content: h.says)];
-    if (h.blocks.len() > 0) {
-        first.append(node("div", class: "blocks", children: drawAsked(held, blocks: h.blocks, within: "home"), more: [pine\attr("data-keys", value: "home")]));
-        first.append(node("p", class: "problem", children: [pine\text::<any>(h.problem)], more: [pine\attr("role", value: "status")]));
-    }
-    if (h.next -> a) { first.append(act(a, within: "home")); }
-    final drawn = mut [node("div", class: "none", children: first)];
-    if (h.guide -> g) {
-        drawn.append(node("div", class: "resume", children: [
-            words("p", class: "", content: "{g.title}, step {g.at + 1} of {g.steps.len()}: {g.steps[g.at]}"),
-            own("guide-open", label: "Continue", did: Did.guideOpened),
-        ]));
-    }
-    final parts = mut [<pine\Node::<any> >];
+fun toHome(held: Held, h: Home::<any>) > draw\DrawHome {
+    final parts = mut [<draw\DrawPart>];
     foreach (part in h.parts) {
         if (part.rows.len() == 0) { continue; }
-        final lines = mut [words("h3", class: "grp", content: heading(held.screen, part: part))];
-        foreach (r in part.rows) { lines.append(leading(r)); }
-        parts.append(node("div", class: "part", children: lines));
+        final rows = mut [<draw\DrawRow>];
+        foreach (r in part.rows) {
+            final id = "home-{r.place}-{r.id}";
+            rows.append(draw\DrawRow{
+                id = gives(held, id: id, wire: Wire{ did = Did.linked, id = r.place, row = r.id, act = Action::<any>{ label = id, does = 0 } }),
+                name = r.name, more = r.more, picture = rowPicture(r), next = r.next, due = r.due, value = r.value,
+            });
+        }
+        parts.append(draw\DrawPart{ heading = heading(held.screen, part: part), rows = rows });
     }
-    if (parts.len() > 0) { drawn.append(node("div", class: table(h.parts), children: parts)); }
-    return node("div", class: "list", children: [node("div", class: "home", children: drawn)], more: under(held, more: []));
+    return draw\DrawHome{
+        says = h.says,
+        blocks = asked(held, blocks: h.blocks, within: "home"),
+        problem = h.problem,
+        next = if (h.next -> a) act(held, a: a, within: "home") else null,
+        paused = if (h.guide -> g) draw\DrawPaused{ says = "{g.title}, step {g.at + 1} of {g.steps.len()}: {g.steps[g.at]}", act = own(held, id: "guide-open", label: "Continue", did: Did.guideOpened) } else null,
+        parts = parts,
+        pictured = pictured(h.parts),
+    };
 }
 
-// drawGuide fills what the step still wants, and the way on once it is done.
-fun drawGuide(held: Held, g: Guide::<any>) > pine\Node::<any> {
+// toGuide fills what the step still wants, and the way on once it is done.
+fun toGuide(held: Held, g: Guide::<any>) > draw\DrawGuide {
     final wants = g.act != null and !g.done;
     final last = g.at == g.steps.len() - 1;
-    final drawn = mut [
-        track(Progress{ steps = g.steps, at = g.at }),
-        node("div", class: "", children: [
-            node("h2", class: "title", children: [words("span", class: "heard", content: "Step {g.at + 1} of {g.steps.len()}. "), pine\text::<any>(g.asks)], more: [pine\attr("id", value: "guide-step"), pine\attr("tabindex", value: "-1")]),
-            words("p", class: "", content: g.says),
-        ]),
-        node("div", class: "blocks", children: drawAsked(held, blocks: g.blocks, within: "guide"), more: [pine\attr("data-keys", value: "guide")]),
-        node("p", class: "problem", children: [pine\text::<any>(g.problem)], more: [pine\attr("role", value: "status")]),
-    ];
-    if (g.act -> a) { drawn.append(node("div", class: "", children: [act(a, within: "guide", filled: wants)])); }
-    final ways = mut [own("guide-leave", label: "Leave for Now", did: Did.guideLeft)];
-    if (g.at > 0) { ways.append(press("guide-back", sends: Wire{ did = Did.stepped, at = g.at - 1 }, class: "b", children: [words("span", class: "label", content: "Back")])); }
-    ways.append(press("guide-next", sends: Wire{ did = Did.stepped, at = g.at + 1 }, class: if (wants) "b" else "b main", children: [words("span", class: "label", content: if (last) "Finish" else if (wants) "Skip" else "Next")]));
-    drawn.append(node("div", class: "answers", children: ways));
-    return node("div", class: "list", children: [node("section", class: "home guide", children: drawn, more: [pine\attr("aria-label", value: g.title)])], more: under(held, more: []));
+    return draw\DrawGuide{
+        title = g.title,
+        progress = draw\DrawProgress{ steps = g.steps, at = g.at },
+        count = "Step {g.at + 1} of {g.steps.len()}",
+        asks = g.asks,
+        says = g.says,
+        blocks = asked(held, blocks: g.blocks, within: "guide"),
+        problem = g.problem,
+        act = if (g.act -> a) act(held, a: a, within: "guide", filled: wants) else null,
+        leave = own(held, id: "guide-leave", label: "Leave for Now", did: Did.guideLeft),
+        back = if (g.at > 0) own(held, id: "guide-back", label: "Back", did: Did.stepped, at: g.at - 1) else null,
+        next = own(held, id: "guide-next", label: if (last) "Finish" else if (wants) "Skip" else "Next", did: Did.stepped, at: g.at + 1, filled: !wants),
+    };
 }
-
-fun marked(tag: str, sign: str, heard: str, content: str) > pine\Node::<any> {
-    // The sign never parts from the first word when a line breaks.
-    final first = content.split(" ")[0];
-    return node(tag, class: "", children: [
-        words("span", class: "heard", content: heard),
-        node("span", class: "held", children: [
-            node("span", class: "sign", children: [pine\text::<any>(sign)], more: [pine\attr("aria-hidden", value: "true")]),
-            pine\text::<any>(first),
-        ]),
-        pine\text::<any>(content.sub(first.len())),
-    ]);
-}
-
-fun left_(content: str) > pine\Node::<any> { return marked("del", sign: "−", heard: "was ", content: content); }
-fun came(content: str) > pine\Node::<any> { return marked("ins", sign: "+", heard: "now ", content: content); }
 
 // runsLong reports whether a change needs lines of its own to be read.
 fun runsLong(c: Change) > bool {
@@ -1084,248 +1018,221 @@ fun runsLong(c: Change) > bool {
     return c.kind == Kind.lines or c.was.len() + c.now.len() > 48;
 }
 
-// version is one side of a long change as a whole text, with the words only
-// that side has marked.
-fun version(all: [Piece], how: int) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    foreach (p in all) {
-        if (p.how != 0 and p.how != how) { continue; }
-        if (drawn.len() > 0) { drawn.append(pine\text::<any>(" ")); }
-        drawn.append(if (p.how == 0) pine\text::<any>(p.said) else words(if (how < 0) "del" else "ins", class: "", content: p.said));
-    }
-    if (drawn.len() == 0) { drawn.append(words("span", class: "soft", content: "None")); }
-    return node("span", class: if (how < 0) "version was" else "version", children: [
-        words("span", class: "heard", content: if (how < 0) "was " else "now "),
-        node("span", class: "sign", children: [pine\text::<any>(if (how < 0) "−" else "+")], more: [pine\attr("aria-hidden", value: "true")]),
-        node("span", class: "", children: drawn),
-    ]);
+// side is the pieces one side of a long change holds.
+fun side(all: [Piece], how: int) > [draw\DrawPiece] {
+    final kept = mut [<draw\DrawPiece>];
+    foreach (p in all) { if (p.how == 0 or p.how == how) { kept.append(draw\DrawPiece{ said = p.said, marked = p.how != 0 }); } }
+    return kept;
 }
 
-// changeLine is a change beside its label. What undoes it stands with the
-// label, so it is never lost in the middle of a long text.
-fun changeLine(c: Change, label: str, undo: pine\Node::<any>? = null) > pine\Node::<any> {
-    final long = runsLong(c);
-    final drawn = mut [words("span", class: "of", content: label)];
-    if (!long) { drawn.append(drawChange(c)); }
-    if (undo -> button) { drawn.append(button); }
-    if (long) { drawn.append(drawChange(c)); }
-    return node("div", class: if (long) "line long" else "line", children: drawn);
-}
-
-// drawChange is a short change on one line, or a long one as two texts.
-fun drawChange(c: Change) > pine\Node::<any> {
+fun toChange(c: Change, label: str, undo: draw\DrawAction? = null) > draw\DrawChange {
     if (runsLong(c)) {
         final all = pieces(c.was, now: c.now);
-        return node("span", class: "is diff", children: [version(all, how: -1), version(all, how: 1)]);
+        return draw\DrawChange{ label = label, was = side(all, how: -1), now = side(all, how: 1), long = true, undo = undo };
     }
     final was = if (c.wasShown != "") c.wasShown else c.was;
     final now = if (c.nowShown != "") c.nowShown else c.now;
-    final drawn = mut [<pine\Node::<any> >];
-    drawn.append(left_(if (was == "") "None" else was));
-    drawn.append(pine\text::<any>(" "));
-    drawn.append(came(if (now == "") "None" else now));
-    final by = if (c.kind == Kind.number) difference(was, now: now) else "";
-    if (by != "") {
-        drawn.append(pine\text::<any>(" "));
-        drawn.append(words("span", class: "soft", content: by));
-    }
-    return node("span", class: "is diff", children: drawn);
+    return draw\DrawChange{
+        label = label,
+        was = [draw\DrawPiece{ said = if (was == "") "None" else was }],
+        now = [draw\DrawPiece{ said = if (now == "") "None" else now }],
+        by = if (c.kind == Kind.number) difference(was, now: now) else "",
+        undo = undo,
+    };
 }
 
-// drawRaw is the same changes as lines of the stored record.
-fun drawRaw(s: Screen::<any>, row: str, changes: [Change]) > pine\Node::<any> {
+// toStored is changes as lines of the stored record.
+fun toStored(s: Screen::<any>, row: str, changes: [Change]) > [draw\DrawStored] {
     final raw = s.edits?.raw ?? (fun (field: str, value: str) > str => quoted(field, value: value));
-    final lines = mut [words("div", class: "", content: "  \{"), words("div", class: "", content: "    {quoted("id", value: row)},")];
+    final lines = mut [draw\DrawStored{ said = "  \{" }, draw\DrawStored{ said = "    {quoted("id", value: row)}," }];
     foreach (i, c in changes) {
         final comma = if (i < changes.len() - 1) "," else "";
-        lines.append(words("div", class: "cut", content: "−   {raw(c.field, value: c.was)}{comma}"));
-        lines.append(words("div", class: "new", content: "+   {raw(c.field, value: c.now)}{comma}"));
+        lines.append(draw\DrawStored{ said = "   {raw(c.field, value: c.was)}{comma}", side = draw\DrawSide.was });
+        lines.append(draw\DrawStored{ said = "   {raw(c.field, value: c.now)}{comma}", side = draw\DrawSide.now });
     }
-    lines.append(words("div", class: "", content: "  \}"));
-    return node("div", class: "stored", children: lines);
+    lines.append(draw\DrawStored{ said = "  \}" });
+    return lines;
 }
 
-fun modes(held: Held) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
+fun modes(held: Held) > [draw\DrawMode] {
+    final all = mut [<draw\DrawMode>];
     foreach (label, did in { "Plain": Did.plain, "Raw": Did.raw }) {
-        drawn.append(press("show-{label}", sends: Wire{ did = did, id = "show-{label}" }, class: "mode", children: [words("span", class: "label", content: label)], more: [pine\attr("aria-pressed", value: if (held.raw == (did == Did.raw)) "true" else "false")]));
+        all.append(draw\DrawMode{ id = gives(held, id: "show-{label}", wire: Wire{ did = did }), label = label, on = held.raw == (did == Did.raw) });
     }
-    return node("div", class: "modes", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "Show changes as")]);
+    return all;
 }
 
-fun linked(l: Link, within: str) > pine\Node::<any> {
-    final id = "link-{within}";
-    final drawn = mut [press(id, sends: Wire{ did = Did.linked, id = l.place, row = l.row, act = Action::<any>{ label = id, does = 0 } }, class: "link", children: [pine\text::<any>(l.name)])];
-    if (l.card.size() > 0) {
-        final lines = mut [words("b", class: "", content: l.name)];
-        foreach (label, value in l.card) { lines.append(node("span", class: "fact", children: [words("span", class: "soft", content: label), words("span", class: "", content: value)])); }
-        drawn.append(node("span", class: "card", children: lines, more: [pine\attr("aria-hidden", value: "true")]));
+// toText is said, leading where l or p does when one is named that.
+fun toText(held: Held, said: str, l: Link?, p: Page?, within: str) > draw\DrawText {
+    if (l != null and l!.name == said) {
+        final id = "link-{within}";
+        final card = mut [<draw\DrawPair>];
+        foreach (label, value in l!.card) { card.append(draw\DrawPair{ label = label, value = value }); }
+        return draw\DrawText{ said = said, link = draw\DrawLink{ id = gives(held, id: id, wire: Wire{ did = Did.linked, id = l!.place, row = l!.row, act = Action::<any>{ label = id, does = 0 } }), card = card } };
     }
-    return node("span", class: "hold", children: drawn);
+    return draw\DrawText{ said = said, address = if (p != null and p!.name == said) p!.address else "" };
 }
 
-fun opens(p: Page) > pine\Node::<any> {
-    return node("a", class: "link", children: [pine\text::<any>(p.name), symbol("away"), words("span", class: "heard", content: ", opens in the browser")], more: [
-        pine\attr("href", value: p.address), pine\attr("target", value: "_blank"), pine\attr("rel", value: "noopener noreferrer"),
-    ]);
+fun toKind(kind: Kind) > draw\DrawKind {
+    return match (kind) {
+        .number -> draw\DrawKind.number,
+        .lines -> draw\DrawKind.lines,
+        .choice -> draw\DrawKind.choice,
+        .secret -> draw\DrawKind.secret,
+        .code -> draw\DrawKind.code,
+        .file -> draw\DrawKind.file,
+        else -> draw\DrawKind.words,
+    };
 }
 
-fun control(b: Block::<any>, now: Shown, typed: str?, within: str = "") > pine\Node::<any> {
-    final attrs = mut [pine\attr("id", value: domId("field", id: b.id, within: within))];
-    final saved = Wire{ did = Did.saved, id = b.id };
-    if (b.kind == Kind.choice) {
-        final options = mut [<pine\Node::<any> >];
-        if (now.mixed) { options.append(pine\element::<any>("option", attrs: [pine\attr("value", value: "")], children: [pine\text::<any>("Mixed")])); }
-        foreach (o in b.options) { options.append(pine\element::<any>("option", attrs: [pine\attr("value", value: o.id)], children: [pine\text::<any>(o.label)])); }
-        attrs.append(pine\attr("value", value: typed ?? now.value));
-        return pine\on::<any>(pine\element::<any>("select", attrs: attrs, children: options), event: pine\On.change, msg: saved);
-    }
+fun toField(held: Held, b: Block::<any>, now: Shown, typed: str?, within: str = "") > draw\DrawField {
     final wants = b.wants != "" and now.value == "" and !now.mixed;
-    attrs.append(pine\attr("placeholder", value: if (now.mixed) "Mixed" else if (wants) b.wants else b.empty));
-    attrs.append(pine\attr("value", value: typed ?? now.value));
-    if (wants) { attrs.append(pine\attr("class", value: "wants")); }
-    if (b.kind == Kind.secret) { attrs.append(pine\attr("type", value: "password")); }
-    if (b.kind == Kind.number) { attrs.append(pine\attr("inputmode", value: "decimal")); }
-    if (b.kind == Kind.lines) { attrs.append(pine\attr("rows", value: "4")); attrs.append(pine\attr("data-keys", value: "lines")); }
-    if (b.kind == Kind.code) {
-        attrs.append(pine\attr("autocomplete", value: "one-time-code"));
-        attrs.append(pine\attr("autocapitalize", value: "characters"));
-        attrs.append(pine\attr("spellcheck", value: "false"));
-    } else { attrs.append(pine\attr("autocomplete", value: "off")); }
-    final drawn = pine\element::<any>(if (b.kind == Kind.lines) "textarea" else "input", attrs: attrs, children: []);
-    return pine\on::<any>(pine\on::<any>(drawn, event: pine\On.input, msg: Wire{ did = Did.typed, id = b.id }), event: pine\On.change, msg: saved);
+    final options = mut [<draw\DrawOption>];
+    if (b.kind == Kind.choice and now.mixed) { options.append(draw\DrawOption{ value = "", label = "Mixed" }); }
+    foreach (o in b.options) { options.append(draw\DrawOption{ value = o.id, label = o.label }); }
+    return draw\DrawField{
+        id = gives(held, id: domId("field", id: b.id, within: within), wire: Wire{ did = if (b.kind == Kind.file) Did.filed else Did.typed, id = b.id }),
+        label = titled(held.screen, b: b),
+        kind = toKind(b.kind),
+        value = if (b.kind == Kind.file) "" else typed ?? now.value,
+        empty = if (now.mixed) "Mixed" else if (wants) b.wants else b.empty,
+        wants = wants,
+        options = options,
+        accept = b.accept,
+    };
 }
 
-fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
-    final now = shown(held.screen, b: b);
+fun toFact(held: Held, b: Block::<any>, now: Shown, within: str) > draw\DrawFact {
     final name = titled(held.screen, b: b);
-    if (held.editing and now.editable) {
-        return node("label", class: if (b.kind == Kind.lines) "line tall" else "line", children: [words("span", class: "of", content: name), control(b, now: now, typed: held.typed[b.id])]);
-    }
-    var value = if (now.mixed) "Mixed" else optionLabel(b.options, id: now.value);
-    var class = "is";
-    if (value == "") {
-        class = if (b.wants == "") "is soft" else "is due";
-        value = if (b.wants == "") b.empty else b.wants;
-    }
-    if (now.change != null and runsLong(now.change!)) { return changeLine(now.change!, label: name); }
-    final link = b.link;
-    final page = b.page;
-    final said = mut [if (link != null and link!.name == value) linked(link!, within: name) else if (page != null and page!.name == value) opens(page!) else pine\text::<any>(value)];
-    if (now.waits) { said.append(words("span", class: "soft", content: ", not applied")); }
-    final label = if (link != null and link!.name == name) node("span", class: "of", children: [linked(link!, within: name)])
-        else if (page != null and page!.name == name) node("span", class: "of", children: [opens(page!)])
-        else words("span", class: "of", content: name);
-    final drawn = mut [label, if (now.change != null) drawChange(now.change!) else node("span", class: class, children: said)];
-    final acts = b.act != null and !held.editing;
-    if (acts) { drawn.append(act(b.act!, within: "{within}-{name}")); }
-    return node("div", class: if (acts and value.len() > 24) "line told" else "line", children: drawn, more: if (!acts) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: name)]);
+    final change = if (now.change -> c) toChange(c, label: name) else null;
+    if (change != null and change!.long) { return draw\DrawFact{ label = draw\DrawText{ said = name }, value = draw\DrawText{ said = "" }, change = change }; }
+    final value = if (now.mixed) "Mixed" else optionLabel(b.options, id: now.value);
+    final none = value == "";
+    final said = if (!none) value else if (b.wants == "") b.empty else b.wants;
+    return draw\DrawFact{
+        label = toText(held, said: name, l: b.link, p: b.page, within: name),
+        value = if (change != null) draw\DrawText{ said = said } else toText(held, said: said, l: b.link, p: b.page, within: name),
+        none = none,
+        due = none and b.wants != "",
+        note = if (now.waits) "not applied" else "",
+        change = change,
+        act = if (b.act != null and !held.editing) act(held, a: b.act!, within: "{within}-{name}") else null,
+    };
 }
 
-fun track(p: Progress) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    foreach (i, name in p.steps) {
-        final class = if (i < p.at) "past" else if (i > p.at) "" else if (p.needed) "now needed" else "now";
-        final mark = if (i < p.at) symbol("check") else pine\text::<any>("{i + 1}");
-        final said = mut [node("i", class: "", children: [mark], more: [pine\attr("aria-hidden", value: "true")]), words("span", class: "", content: name)];
-        if (i < p.at) { said.append(words("span", class: "heard", content: ", done")); }
-        drawn.append(node("li", class: class, children: said, more: if (i == p.at) [pine\attr("aria-current", value: "step")] else []));
-    }
-    return node("ol", class: "track", children: drawn, more: [pine\attr("aria-label", value: "Progress"), pine\attr("role", value: "list")]);
+// line is one value of the detail: a field while a person edits it.
+fun line(held: Held, b: Block::<any>, within: str) > draw\DrawBlock {
+    final now = shown(held.screen, b: b);
+    if (held.editing and now.editable) { return draw\DrawBlock{ field = toField(held, b: b, now: now, typed: held.typed[b.id]) }; }
+    return draw\DrawBlock{ fact = toFact(held, b: b, now: now, within: within) };
 }
 
-fun shots(held: Held, d: Detail::<any>, several: bool) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    if (several) {
-        foreach (p in d.pictures) { drawn.append(picture(p)); }
-        return node("div", class: "fan", children: drawn);
+fun toProgress(p: Progress?) > draw\DrawProgress? {
+    return if (p -> now) draw\DrawProgress{ steps = now.steps, at = now.at, needed = now.needed } else null;
+}
+
+fun toPictures(held: Held, d: Detail::<any>, several: bool) > draw\DrawPictures {
+    final fan = mut [<draw\DrawPicture>];
+    if (several and d.pictures.len() > 0) {
+        foreach (p in d.pictures) { fan.append(draw\DrawPicture{ source = p }); }
+        return draw\DrawPictures{ fan = fan };
     }
     final count = d.pictures.len();
     final at = if (held.shown < count) held.shown else 0;
-    if (count > 0) { drawn.append(node("div", class: "large", children: [picture(d.pictures[at], alt: "Picture {at + 1} of {count}")])); }
-    final rest = mut [<pine\Node::<any> >];
+    final rest = mut [<draw\DrawThumb>];
     foreach (i, p in d.pictures) {
         if (i == at) { continue; }
-        rest.append(press("shot-{i}", sends: Wire{ did = Did.shown, at = i }, class: "shot", children: [picture(p)], more: [pine\attr("aria-label", value: "Show picture {i + 1}")]));
+        rest.append(draw\DrawThumb{ id = gives(held, id: "shot-{i}", wire: Wire{ did = Did.shown, at = i }), spoken = "Show picture {i + 1}", picture = draw\DrawPicture{ source = p } });
     }
-    if (d.adds != null) {
-        rest.append(press("shot-add", sends: Wire{ did = Did.added, id = "shot-add" }, class: "shot add", children: [symbol("add")], more: [pine\attr("aria-label", value: "Add Pictures…"), pine\attr("title", value: "Add Pictures…")]));
-    }
-    drawn.append(node("div", class: "strip", children: rest));
-    return node("div", class: if (count == 0) "shots bare" else "shots", children: drawn);
+    return draw\DrawPictures{
+        large = if (count > 0) draw\DrawPicture{ source = d.pictures[at], alt = "Picture {at + 1} of {count}" } else null,
+        rest = rest,
+        adds = if (d.adds != null) own(held, id: "shot-add", label: "Add Pictures…", did: Did.added) else null,
+    };
 }
 
-fun drawActions(all: [Action::<any>]) > pine\Node::<any> {
-    final lead = mut [<pine\Node::<any> >];
-    final rest = mut [<pine\Node::<any> >];
-    foreach (a in all) {
-        if (a.subject == Subject.record) { continue; }
-        if (a.tone == Tone.needed) { lead.append(act(a)); } else { rest.append(act(a)); }
-    }
-    return node("div", class: "acts", children: [node("div", class: "lead", children: lead), node("div", class: "rest", children: rest)]);
-}
-
-fun own(id: str, label: str, did: Did, enabled: bool = true) > pine\Node::<any> {
-    return press(id, sends: Wire{ did = did, id = id }, class: "b", children: [words("span", class: "label", content: label)], more: if (enabled) [] else [pine\attr("disabled", value: "")]);
-}
-
-// bar holds what acts on the record.
-fun bar(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final more = [pine\attr("role", value: "group"), pine\attr("aria-label", value: "Record")];
+// toBar holds what acts on the record.
+fun toBar(held: Held, s: Screen::<any>) > draw\DrawBar {
     if (held.editing) {
-        return node("div", class: "bar", children: [words("b", class: "doing", content: "Editing"), own("drop", label: "Cancel", did: Did.drop), own("keep", label: "Done", did: Did.keep)], more: more);
+        return draw\DrawBar{ doing = "Editing", ways = [own(held, id: "drop", label: "Cancel", did: Did.drop), own(held, id: "keep", label: "Done", did: Did.keep)] };
     }
     if (held.history) {
-        return node("div", class: "bar", children: [words("b", class: "doing", content: "History"), modes(held), own("unhistory", label: "Close", did: Did.unhistory)], more: more);
+        return draw\DrawBar{ doing = "History", modes = modes(held), ways = [own(held, id: "unhistory", label: "Close", did: Did.unhistory)] };
     }
     final count = listed(s).selected.len();
-    final kept = mut [
-        if (held.trail.len() > 0) press("return", sends: Wire{ did = Did.returned }, class: "b", children: [symbol("back"), words("span", class: "label", content: "Back")])
-        else press("back", sends: Wire{ did = Did.back }, class: "b", children: [symbol("back"), words("span", class: "label", content: if (held.selecting) "{count} Selected" else s.title)]),
-    ];
+    final back = if (held.trail.len() > 0) gives(held, id: "return", wire: Wire{ did = Did.returned }) else gives(held, id: "back", wire: Wire{ did = Did.back });
+    final ways = mut [draw\DrawAction{ id = back, label = if (held.trail.len() > 0) "Back" else if (held.selecting) "{count} Selected" else s.title, symbol = draw\DrawSymbol.back }];
+    final acts = mut [<draw\DrawAction>];
     // A phone draws the first and a desktop the second, so one answer serves both.
     final can = changeable(s).len();
-    if (held.selecting and can > 0) { kept.append(own("edit", label: "Edit {can}", did: Did.edit)); }
+    if (held.selecting and can > 0) { ways.append(own(held, id: "edit", label: "Edit {can}", did: Did.edit)); }
     if (listed(s).detail -> d) {
         if (count > 0) {
-            if (can > 0) { kept.append(own("change", label: "Edit", did: Did.edit)); }
-            if (count == 1 and d.history != null) { kept.append(own("history", label: "History", did: Did.history)); }
-            foreach (a in d.actions) { if (a.subject == Subject.record) { kept.append(act(a)); } }
+            if (can > 0) { ways.append(own(held, id: "change", label: "Edit", did: Did.edit)); }
+            if (count == 1 and d.history != null) { ways.append(own(held, id: "history", label: "History", did: Did.history)); }
+            foreach (a in d.actions) { if (a.subject == Subject.record) { acts.append(act(held, a: a)); } }
         }
     }
-    return node("div", class: "bar", children: kept, more: more);
+    return draw\DrawBar{ ways = ways, acts = acts };
 }
 
-// drawHistory lists a record's entries, the newest first.
-fun drawHistory(held: Held, s: Screen::<any>, d: Detail::<any>) > pine\Node::<any> {
+// toHistory lists a record's entries, the newest first.
+fun toHistory(held: Held, s: Screen::<any>, d: Detail::<any>) > draw\DrawHistory {
     final all = d.history!;
-    final drawn = mut [<pine\Node::<any> >];
+    final entries = mut [<draw\DrawEntry>];
     foreach (n in 0..all.len()) {
         final at = all.len() - 1 - n;
         final entry = all[at];
-        final top = mut [node("span", class: "when", children: [words("b", class: "", content: entry.when), words("span", class: "soft", content: " {entry.who}")])];
         var back = entry.changes.len() > 0 and s.edits != null;
         if (back) { foreach (c in entry.changes) { if (gone(s, c: c)) { back = false; } } }
-        if (back) {
-            top.append(press("put-back-{at}", sends: Wire{ did = Did.putBack, at = at }, class: "b", children: [words("span", class: "label", content: "Put Back")], more: [pine\attr("aria-label", value: "Put Back the values from before {entry.when}")]));
-        }
-        final lines = mut [node("div", class: "head", children: top)];
-        if (entry.said != "") { lines.append(words("p", class: "", content: entry.said)); } else if (held.raw) {
-            lines.append(drawRaw(s, row: listed(s).selected[0], changes: entry.changes));
-        } else {
-            foreach (c in entry.changes) { lines.append(changeLine(c, label: called(s, id: c.field))); }
-        }
-        drawn.append(node("li", class: "group", children: lines));
+        final changes = mut [<draw\DrawChange>];
+        if (entry.said == "" and !held.raw) { foreach (c in entry.changes) { changes.append(toChange(c, label: called(s, id: c.field))); } }
+        entries.append(draw\DrawEntry{
+            when = entry.when,
+            who = entry.who,
+            said = entry.said,
+            changes = changes,
+            stored = if (entry.said == "" and held.raw) toStored(s, row: listed(s).selected[0], changes: entry.changes) else [],
+            back = if (back) own(held, id: "put-back-{at}", label: "Put Back", did: Did.putBack, spoken: "Put Back the values from before {entry.when}", at: at) else null,
+        });
     }
-    return node("ol", class: "log", children: drawn, more: [pine\attr("role", value: "list"), pine\attr("aria-label", value: "History, newest first")]);
+    return draw\DrawHistory{ name = d.name, entries = entries };
 }
 
-// drawReview lists every waiting change by record, and asks before any is
+// settling is one of the answers to a change that is waiting.
+fun settling(held: Held, c: Change, verb: str, label: str, did: Did, spoken: str = "") > draw\DrawAction {
+    return draw\DrawAction{ id = gives(held, id: "{verb}-{c.row}-{c.field}", wire: Wire{ did = did, id = c.field, row = c.row }), label = label, spoken = spoken };
+}
+
+fun toWaiting(held: Held, s: Screen::<any>, c: Change) > draw\DrawWaiting {
+    final name = called(s, id: c.field);
+    var asks = "";
+    var answers = [<draw\DrawAction>];
+    if (gone(s, c: c)) {
+        asks = "{name} can no longer be changed here. Undo it to apply the rest.";
+        if (held.raw) { answers = [settling(held, c: c, verb: "unstage", label: "Undo", did: Did.unstage)]; }
+    } else if (moved_(s, c: c) -> holds) {
+        final theirs = if (holds == "") "empty" else holds;
+        asks = "{name} became {theirs} after you changed it. Which one do you want?";
+        answers = [
+            settling(held, c: c, verb: "mine", label: "Keep Mine", did: Did.mine),
+            settling(held, c: c, verb: "theirs", label: "Use the New One", did: Did.unstage),
+        ];
+    }
+    return draw\DrawWaiting{
+        change = if (held.raw) null else toChange(c, label: name, undo: settling(held, c: c, verb: "unstage", label: "Undo", did: Did.unstage, spoken: "Undo the change to {name}")),
+        problem = if (c.problem == "") "" else "{name} was not changed. {c.problem}",
+        asks = asks,
+        answers = answers,
+    };
+}
+
+// toReview lists every waiting change by record, and asks before any is
 // written.
-fun drawReview(held: Held, s: Screen::<any>) > pine\Node::<any> {
+fun toReview(held: Held, s: Screen::<any>) > draw\DrawReview {
     final all = waiting(s);
     final done = mut {<str: bool>};
-    final groups = mut [<pine\Node::<any> >];
+    final records = mut [<draw\DrawReviewed>];
     foreach (first in all) {
         if (done[first.row] != null) { continue; }
         done[first.row] = true;
@@ -1333,331 +1240,211 @@ fun drawReview(held: Held, s: Screen::<any>) > pine\Node::<any> {
         final fields = mut [<str>];
         foreach (c in all) { if (c.row == first.row) { changes.append(c); fields.append(c.field); } }
         final goes = s.edits!.goes(first.row, fields: fields);
-        var shows = picture("");
+        var shows: draw\DrawPicture? = draw\DrawPicture{};
         foreach (part in listed(s).parts) { foreach (r in part.rows) { if (r.id == first.row) { shows = rowPicture(r); } } }
-        final lines = mut [node("div", class: "whose", children: [shows, node("div", class: "", children: [
-            words("b", class: "", content: first.name),
-            words("p", class: "soft", content: if (goes == "") "Changes nothing outside this app." else goes),
-        ])])];
-        if (held.raw) { lines.append(drawRaw(s, row: first.row, changes: changes)); }
-        foreach (c in changes) {
-            final id = "{c.row}-{c.field}";
-            if (!held.raw) {
-                lines.append(changeLine(c, label: called(s, id: c.field), undo: press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")], more: [pine\attr("aria-label", value: "Undo the change to {called(s, id: c.field)}")])));
-            }
-            if (c.problem != "") { lines.append(words("p", class: "due", content: "{called(s, id: c.field)} was not changed. {c.problem}")); }
-            if (gone(s, c: c)) {
-                lines.append(words("p", class: "due", content: "{called(s, id: c.field)} can no longer be changed here. Undo it to apply the rest."));
-                if (held.raw) { lines.append(node("div", class: "ask", children: [press("unstage-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Undo")])])); }
-            } else if (moved_(s, c: c) -> holds) {
-                final theirs = if (holds == "") "empty" else holds;
-                lines.append(words("p", class: "due", content: "{called(s, id: c.field)} became {theirs} after you changed it. Which one do you want?"));
-                lines.append(node("div", class: "ask", children: [
-                    press("mine-{id}", sends: Wire{ did = Did.mine, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Keep Mine")]),
-                    press("theirs-{id}", sends: Wire{ did = Did.unstage, id = c.field, row = c.row }, class: "b", children: [words("span", class: "label", content: "Use the New One")]),
-                ]));
-            }
-        }
-        groups.append(node("div", class: "group", children: lines));
+        final each = mut [<draw\DrawWaiting>];
+        foreach (c in changes) { each.append(toWaiting(held, s: s, c: c)); }
+        records.append(draw\DrawReviewed{
+            picture = shows,
+            name = first.name,
+            goes = if (goes == "") "Changes nothing outside this app." else goes,
+            stored = if (held.raw) toStored(s, row: first.row, changes: changes) else [],
+            changes = each,
+        });
     }
-    final apply = press("apply", sends: Wire{ did = Did.apply }, class: "b main", children: [words("span", class: "label", content: "Apply")], more: if (unsettled(s)) [pine\attr("disabled", value: "")] else []);
-    final title = "Apply {plural(all.len(), word: "Change")}?";
-    return node("div", class: "veil", children: [node("section", class: "sheet wide", children: [
-        node("div", class: "head", children: [words("h2", class: "title", content: title), modes(held)]),
-        node("div", class: "waits", children: groups),
-        node("div", class: "answers", children: [
-            press("discard", sends: Wire{ did = Did.discard }, class: "b bad", children: [symbol("bin"), words("span", class: "label", content: "Discard All")]),
-            press("cancel", sends: Wire{ did = Did.unreview }, class: "b", children: [words("span", class: "label", content: "Cancel")]),
-            apply,
-        ]),
-    ], more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: title)])]);
+    return draw\DrawReview{
+        title = "Apply {plural(all.len(), word: "Change")}?",
+        modes = modes(held),
+        records = records,
+        discard = draw\DrawAction{ id = gives(held, id: "discard", wire: Wire{ did = Did.discard }), label = "Discard All", destructive = true },
+        cancel = own(held, id: "cancel", label: "Cancel", did: Did.unreview),
+        apply = own(held, id: "apply", label: "Apply", did: Did.apply, filled: true, disabled: unsettled(s)),
+    };
 }
 
-fun drawDetail(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final count = listed(s).selected.len();
-    final drawn = mut [bar(held, s: s)];
-    if (count == 0) {
-        if (rowIds(listed(s)).len() > 0) { drawn.append(words("p", class: "soft", content: "Pick from the list to see it here.")); }
-    } else if (held.history and listed(s).detail != null) {
-        drawn.append(words("h2", class: "title", content: listed(s).detail!.name));
-        drawn.append(drawHistory(held, s: s, d: listed(s).detail!));
-    } else if (listed(s).detail -> d) {
-        final several = count > 1;
-        if (d.pictures.len() > 0 or d.adds != null) { drawn.append(shots(held, d: d, several: several)); }
-        final about = mut [words("h2", class: "title", content: d.name)];
-        final meta = mut [<pine\Node::<any> >];
-        if (d.code != "") {
-            meta.append(press("copy", sends: Wire{ did = Did.copy, id = d.code }, class: "code", children: [pine\text::<any>(d.code), symbol("copy")], more: [pine\attr("aria-label", value: "Copy code {d.code}"), pine\attr("title", value: "Copy Code")]));
-        }
-        if (d.date != "") { meta.append(words("span", class: "", content: d.date)); }
-        if (meta.len() > 0) { about.append(node("p", class: "meta", children: meta)); }
-        if (d.about != "") { about.append(words("p", class: "soft", content: d.about)); }
-        if (d.person == "") {
-            drawn.append(node("div", class: "about", children: about));
-        } else {
-            drawn.append(node("div", class: "about whose", children: [face(d.person), node("div", class: "", children: about)]));
-        }
-        if (d.warnings.len() > 0) {
-            final lines = mut [<pine\Node::<any> >];
-            foreach (w in d.warnings) { lines.append(node("li", class: "", children: [symbol("warn"), words("span", class: "", content: w)])); }
-            drawn.append(node("ul", class: "warnings", children: lines, more: [pine\attr("role", value: "list"), pine\attr("aria-label", value: "Warnings")]));
-        }
-        if (d.actions.len() > 0 and !held.editing) { drawn.append(drawActions(d.actions)); }
-        if (d.progress -> p) { drawn.append(track(p)); }
-        if (renaming(d) -> b) {
-            final now = shown(s, b: b);
-            if (now.waits or (held.editing and now.editable)) { drawn.append(node("div", class: "group", children: [line(held, b: b, within: "")])); }
-        }
-        foreach (g in d.groups) {
-            final lines = mut [<pine\Node::<any> >];
-            if (g.heading != "") { lines.append(words("h3", class: "", content: g.heading)); }
-            foreach (b in g.blocks) { lines.append(line(held, b: b, within: g.heading)); }
-            if (g.note != "") { lines.append(words("p", class: "soft", content: g.note)); }
-            drawn.append(node("div", class: "group", children: lines));
-        }
-        if (d.note != "") { drawn.append(words("p", class: "soft", content: d.note)); }
+fun toRecord(held: Held, s: Screen::<any>, d: Detail::<any>) > draw\DrawRecord {
+    final acts = mut [<draw\DrawAction>];
+    if (!held.editing) { foreach (a in d.actions) { if (a.subject != Subject.record) { acts.append(act(held, a: a)); } } }
+    final groups = mut [<draw\DrawGroup>];
+    if (renaming(d) -> b) {
+        final now = shown(s, b: b);
+        if (now.waits or (held.editing and now.editable)) { groups.append(draw\DrawGroup{ blocks = [line(held, b: b, within: "")] }); }
     }
-    return node("section", class: "detail", children: drawn, more: under(held, more: [pine\attr("aria-label", value: "Selected")]));
+    foreach (g in d.groups) {
+        final blocks = mut [<draw\DrawBlock>];
+        foreach (b in g.blocks) { blocks.append(line(held, b: b, within: g.heading)); }
+        groups.append(draw\DrawGroup{ heading = g.heading, blocks = blocks, note = g.note });
+    }
+    return draw\DrawRecord{
+        pictures = if (d.pictures.len() > 0 or d.adds != null) toPictures(held, d: d, several: listed(s).selected.len() > 1) else null,
+        face = if (d.person == "") null else face(d.person),
+        name = d.name,
+        code = if (d.code == "") null else draw\DrawAction{ id = gives(held, id: "copy", wire: Wire{ did = Did.copy, id = d.code }), label = d.code, spoken = "Copy code {d.code}", hint = "Copy Code" },
+        date = d.date,
+        about = d.about,
+        warnings = d.warnings,
+        acts = acts,
+        progress = toProgress(d.progress),
+        groups = groups,
+        note = d.note,
+    };
 }
 
-// places draws them once. A wide window lists all, a middling one keeps them
-// behind the header's button, and a phone shows four and More.
-fun places(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final many = s.places.len() > 5;
-    final drawn = mut [<pine\Node::<any> >];
-    var group = "";
-    var far = false;
-    if (s.places.len() > 0) {
-        drawn.append(press("places-close", sends: Wire{ did = Did.places }, class: "place close", children: [words("span", class: "label", content: "Close")]));
+fun toDetail(held: Held, s: Screen::<any>) > draw\DrawDetail {
+    final bar = toBar(held, s: s);
+    if (listed(s).selected.len() == 0) {
+        return draw\DrawDetail{ bar = bar, says = if (rowIds(listed(s)).len() > 0) "Pick from the list to see it here." else "" };
     }
-    foreach (i, p in s.places) {
-        final here = p.id == s.at;
-        final beyond = many and i > 3;
-        far = far or (beyond and here);
-        if (p.group != group) {
-            group = p.group;
-            drawn.append(words("div", class: "cap", content: group));
-        }
-        final said = mut [symbol(p.symbol.value), words("span", class: "label", content: p.title)];
-        if (p.count -> count) { said.append(words("span", class: "count", content: "{count}")); }
-        drawn.append(press("place-{p.id}", sends: Wire{ did = Did.went, id = p.id }, class: if (beyond) "place far" else "place", children: said, more: if (here) [pine\attr("aria-current", value: "page")] else []));
+    if (listed(s).detail -> d) {
+        return if (held.history) draw\DrawDetail{ bar = bar, history = toHistory(held, s: s, d: d) } else draw\DrawDetail{ bar = bar, record = toRecord(held, s: s, d: d) };
     }
-    if (many) {
-        drawn.append(press("places-more", sends: Wire{ did = Did.places }, class: if (far) "place more here" else "place more", children: [symbol("drawer"), words("span", class: "label", content: if (held.places) "Less" else "More")], more: [pine\attr("aria-expanded", value: if (held.places) "true" else "false")]));
-    }
-    final class = if (s.places.len() < 9) "places eight" else if (s.places.len() == 9) "places nine" else if (s.places.len() == 10) "places ten" else "places";
-    return node("nav", class: if (held.places) "{class} all" else class, children: drawn, more: [pine\attr("aria-label", value: "Places")]);
+    return draw\DrawDetail{ bar = bar };
 }
 
-fun top(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    if (s.places.len() > 0) {
-        drawn.append(press("places-open", sends: Wire{ did = Did.places }, class: "b sq menu", children: [symbol("drawer")], more: [pine\attr("aria-label", value: "Places"), pine\attr("title", value: "Places"), pine\attr("aria-expanded", value: if (held.places) "true" else "false")]));
+fun toPlaces(held: Held, s: Screen::<any>) > draw\DrawPlaces {
+    final all = mut [<draw\DrawPlace>];
+    foreach (p in s.places) {
+        all.append(draw\DrawPlace{ id = gives(held, id: "place-{p.id}", wire: Wire{ did = Did.went, id = p.id }), label = p.title, symbol = draw\DrawSymbol(p.symbol.value)!, group = p.group, count = p.count, here = p.id == s.at });
     }
-    drawn.append(words("h1", class: "", content: if (held.selecting) "{listed(s).selected.len()} Selected" else s.title));
-    if (s.period -> p) {
-        drawn.append(node("div", class: "period", children: [
-            turner("earlier", label: "Earlier", by: -1, sign: "back", ends: p.earlier == null),
-            node("span", class: "", children: [pine\text::<any>(p.name)], more: [pine\attr("role", value: "status")]),
-            turner("later", label: "Later", by: 1, sign: "ahead", ends: p.later == null),
-        ]));
-    }
-    if (held.selecting) { drawn.append(own("all", label: "Select All", did: Did.everything)); }
-    final several = rowIds(listed(s)).len() > 0 and !listed(s).one;
-    if (held.selecting or several) { drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting)); }
-    if (!held.selecting) { foreach (a in s.actions) { drawn.append(act(a, within: "top")); } }
-    final buttons = s.actions.len() + (if (several) 1 else 0);
-    return node("header", class: if (!held.selecting and s.period == null and buttons == 1) "top lone" else "top", children: drawn, more: under(held, more: []));
+    return draw\DrawPlaces{
+        all = all,
+        open = held.places,
+        menu = own(held, id: "places-open", label: "Places", did: Did.places),
+        close = own(held, id: "places-close", label: "Close", did: Did.places),
+        more = own(held, id: "places-more", label: if (held.places) "Less" else "More", did: Did.places),
+    };
 }
 
-fun turner(id: str, label: str, by: int, sign: str, ends: bool) > pine\Node::<any> {
-    final more = mut [pine\attr("aria-label", value: label), pine\attr("title", value: label)];
-    if (ends) { more.append(pine\attr("disabled", value: "")); }
-    return press(id, sends: Wire{ did = Did.moment, at = by }, class: "b sq", children: [symbol(sign)], more: more);
+// tops is the actions over the whole screen.
+fun tops(held: Held, s: Screen::<any>) > [draw\DrawAction] {
+    final all = mut [<draw\DrawAction>];
+    if (held.selecting) {
+        all.append(own(held, id: "all", label: "Select All", did: Did.everything));
+        all.append(own(held, id: "select", label: "Done", did: Did.selecting));
+        return all;
+    }
+    if (rowIds(listed(s)).len() > 0 and !listed(s).one) { all.append(own(held, id: "select", label: "Select Multiple", did: Did.selecting)); }
+    foreach (a in s.actions) { all.append(act(held, a: a, within: "top")); }
+    return all;
 }
 
-fun status(held: Held, s: Screen::<any>) > pine\Node::<any> {
+fun toStatus(held: Held, s: Screen::<any>) > draw\DrawStatus {
     final count = waiting(s).len();
-    final news = if (held.said != "") held.said else if (s.said != "") s.said else if (count > 0) "" else s.status;
-    final drawn = mut [<pine\Node::<any> >];
-    if (news != "" or count == 0) { drawn.append(words("span", class: "", content: news)); }
-    if (count > 0) {
-        drawn.append(words("b", class: "", content: "{plural(count, word: "change")} not applied"));
-        drawn.append(own("review", label: "Review…", did: Did.review));
-    }
-    if (held.undo != null or held.dropped != null) { drawn.append(press("undo", sends: Wire{ did = Did.undone }, class: "undo", children: [pine\text::<any>("Undo")])); }
-    return node("div", class: "status", children: drawn, more: under(held, more: [pine\attr("role", value: "status")]));
+    return draw\DrawStatus{
+        says = if (held.said != "") held.said else if (s.said != "") s.said else if (count > 0) "" else s.status,
+        waiting = if (count > 0) "{plural(count, word: "change")} not applied" else "",
+        review = if (count > 0) own(held, id: "review", label: "Review…", did: Did.review) else null,
+        undo = if (held.undo != null or held.dropped != null) own(held, id: "undo", label: "Undo", did: Did.undone) else null,
+        news = count > 0 or held.said != "" or s.said != "",
+    };
 }
 
-fun options(held: Held, b: Block::<any>, alone: bool, within: str) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
+fun toChoice(held: Held, b: Block::<any>, within: str) > draw\DrawChoice {
     final now = held.answers[b.id] ?? b.value;
     final many = b.kind == Kind.several;
+    final options = mut [<draw\DrawOption>];
     foreach (o in b.options) {
-        final attrs = mut [pine\attr("type", value: if (many) "checkbox" else "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "{domId("option", id: b.id, within: within)}-{o.id}")];
-        if (if (many) has(ticks(now), id: o.id) else o.id == now) { attrs.append(pine\attr("checked", value: "")); }
-        final box = pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = if (many) Did.ticked else Did.answering, id = b.id, row = o.id });
-        drawn.append(node("label", class: "option", children: [box, words("span", class: "label", content: o.label), words("span", class: "soft", content: o.note)]));
+        options.append(draw\DrawOption{
+            id = gives(held, id: "{domId("option", id: b.id, within: within)}-{o.id}", wire: Wire{ did = if (many) Did.ticked else Did.answering, id = b.id, row = o.id }),
+            value = o.id, label = o.label, note = o.note,
+            on = if (many) has(ticks(now), id: o.id) else o.id == now,
+        });
     }
-    return node("fieldset", class: "choices", children: [words("legend", class: if (alone) "heard" else "of", content: titled(held.screen, b: b)), node("div", class: "options", children: drawn)]);
+    return draw\DrawChoice{ name = b.id, label = titled(held.screen, b: b), several = many, options = options };
 }
 
-fun chooser(b: Block::<any>, within: str) > pine\Node::<any> {
-    final attrs = mut [pine\attr("id", value: domId("field", id: b.id, within: within)), pine\attr("type", value: "file")];
-    if (b.accept != "") { attrs.append(pine\attr("accept", value: b.accept)); }
-    return pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.filed, id = b.id });
-}
-
-// drawPairing keeps its last line in the page from the start, so a screen
-// reader hears the device arrive.
-fun drawPairing(held: Held, p: Pairing) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    if (!p.joined) {
-        if (held.scans != p.scans) {
-            held.scans = p.scans;
-            held.code = scan\source(p.scans)!;
-        }
-        final typed = mut [
-            words("p", class: "", content: "Point the {p.device}’s camera at the code, then open what it finds."),
-            words("p", class: "soft", content: "Or open this address on the {p.device}:"),
-            words("p", class: "way", content: p.address),
-        ];
-        if (p.code != "") {
-            typed.append(words("p", class: "soft", content: "It asks for this code:"));
-            typed.append(node("p", class: "way", children: [
-                node("span", class: "", children: [pine\text::<any>(p.code)], more: [pine\attr("aria-hidden", value: "true")]),
-                words("span", class: "heard", content: spelled(p.code)),
-            ]));
-        }
-        drawn.append(node("div", class: "ways", children: [
-            pine\element::<any>("img", attrs: [pine\attr("class", value: "scan"), pine\attr("src", value: held.code), pine\attr("alt", value: "Code for the {p.device}’s camera")], children: []),
-            node("div", class: "typed", children: typed),
-        ]));
-        final tries = mut [<pine\Node::<any> >];
-        foreach (c in p.checks) { tries.append(words("li", class: "", content: c)); }
-        drawn.append(node("div", class: "checks", children: [words("h3", class: "", content: "If it does not connect"), node("ol", class: "", children: tries)]));
+fun toPairing(held: Held, p: Pairing) > draw\DrawPairing {
+    if (p.joined) { return draw\DrawPairing{ joined = "The {p.device} is connected." }; }
+    if (held.scans != p.scans) {
+        held.scans = p.scans;
+        held.code = scan\source(p.scans)!;
     }
-    drawn.append(node("p", class: "joined", children: if (p.joined) [symbol("check"), pine\text::<any>("The {p.device} is connected.")] else [], more: [pine\attr("role", value: "status")]));
-    return node("div", class: "pairing", children: drawn);
-}
-
-// taker is a button over the browser's own picker, which needs no leave to
-// use the camera. With camera it goes straight there.
-fun taker(shot: str, name: str, camera: bool, another: bool) > pine\Node::<any> {
-    final several = shot == "";
-    final verb = if (camera) "take" else "choose";
-    final label = if (camera) (if (another) "Take Another" else "Take Picture") else if (another) "Choose More" else if (several) "Choose Pictures" else "Choose Picture";
-    final attrs = mut [pine\attr("id", value: "{verb}-{shot}"), pine\attr("type", value: "file"), pine\attr("accept", value: "image/*"), pine\attr("data-again", value: ""), pine\attr("aria-label", value: if (name == "") label else "{label}, {name}")];
-    if (camera) { attrs.append(pine\attr("capture", value: "environment")); }
-    if (several and !camera) { attrs.append(pine\attr("multiple", value: "")); }
-    return node("span", class: if (several) "b {verb}" else "b {verb} slot", children: [
-        if (several) words("span", class: "label", content: label) else symbol(if (camera) "camera" else "add"),
-        pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.took, id = shot }),
-    ], more: []);
-}
-
-fun drawShot(s: Shot) > pine\Node::<any> {
-    final says = match (s.stage) {
-        .wanted -> "",
-        .held -> "Not sent yet",
-        .sending -> "Sending",
-        .sent -> "Sent",
-        .failed -> s.problem,
+    return draw\DrawPairing{
+        scan = draw\DrawPicture{ source = held.code, alt = "Code for the {p.device}’s camera" },
+        says = "Point the {p.device}’s camera at the code, then open what it finds.",
+        visit = "Or open this address on the {p.device}:",
+        address = p.address,
+        enter = if (p.code == "") "" else "It asks for this code:",
+        code = p.code,
+        failing = "If it does not connect",
+        checks = p.checks,
     };
-    final about = mut [
-        node("h3", class: "", children: [pine\text::<any>(s.name)], more: [pine\attr("id", value: "shot-{s.id}"), pine\attr("tabindex", value: "-1")]),
-    ];
-    if (s.stage == Stage.wanted and s.says != "") { about.append(words("p", class: "soft", content: s.says)); }
-    about.append(node("p", class: if (s.stage == Stage.failed) "stage problem" else "stage soft", children: [pine\text::<any>(says)], more: [pine\attr("role", value: "status")]));
-    if (s.stage == Stage.sending) {
-        about.append(pine\element::<any>("progress", attrs: [pine\attr("value", value: "{s.loaded}"), pine\attr("max", value: "{if (s.total > 0) s.total else 1}"), pine\attr("aria-label", value: "{s.name}, sent so far")], children: []));
-    }
-    final ways = mut [<pine\Node::<any> >];
-    if (s.stage == Stage.failed) { ways.append(press("resend-{s.id}", sends: Wire{ did = Did.resent, id = s.id }, class: "b", children: [words("span", class: "label", content: "Try Again")], more: [pine\attr("aria-label", value: "Try Again, {s.name}")])); }
-    if (s.stage == Stage.failed or s.stage == Stage.held) { ways.append(press("untake-{s.id}", sends: Wire{ did = Did.untook, id = s.id }, class: "b", children: [words("span", class: "label", content: "Remove")], more: [pine\attr("aria-label", value: "Remove, {s.name}")])); }
-    if (s.stage == Stage.wanted) {
-        return node("li", class: "taken", children: [taker(s.id, name: s.name, camera: true, another: false), taker(s.id, name: s.name, camera: false, another: false), node("div", class: "", children: about)]);
-    }
+}
+
+// taker asks for the pictures of one shot, or for any with no shot.
+fun taker(held: Held, shot: str, name: str, camera: bool, another: bool) > draw\DrawAction {
+    final label = if (camera) (if (another) "Take Another" else "Take Picture") else if (another) "Choose More" else if (shot == "") "Choose Pictures" else "Choose Picture";
+    return draw\DrawAction{ id = gives(held, id: "{if (camera) "take" else "choose"}-{shot}", wire: Wire{ did = Did.took, id = shot }), label = label, spoken = if (name == "") "" else "{label}, {name}" };
+}
+
+fun toShot(held: Held, s: Shot) > draw\DrawShot {
+    final wanted = s.stage == Stage.wanted;
     final failed = s.stage == Stage.failed;
-    if (failed) { about.append(node("div", class: "acts", children: ways)); }
-    final drawn = mut [picture(s.source, alt: if (s.source == "") "" else "{s.name}, as taken"), node("div", class: "", children: about)];
-    if (!failed and ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
-    return node("li", class: if (failed) "taken failed" else "taken", children: drawn);
+    return draw\DrawShot{
+        id = "shot-{s.id}",
+        name = s.name,
+        says = if (wanted) s.says else "",
+        state = match (s.stage) {
+            .wanted -> "",
+            .held -> "Not sent yet",
+            .sending -> "Sending",
+            .sent -> "Sent",
+            .failed -> s.problem,
+        },
+        failed = failed,
+        picture = draw\DrawPicture{ source = s.source, alt = if (s.source == "") "" else "{s.name}, as taken" },
+        loaded = s.loaded,
+        total = if (s.stage != Stage.sending) 0 else if (s.total > 0) s.total else 1,
+        take = if (wanted) taker(held, shot: s.id, name: s.name, camera: true, another: false) else null,
+        choose = if (wanted) taker(held, shot: s.id, name: s.name, camera: false, another: false) else null,
+        resend = if (failed) draw\DrawAction{ id = gives(held, id: "resend-{s.id}", wire: Wire{ did = Did.resent, id = s.id }), label = "Try Again", spoken = "Try Again, {s.name}" } else null,
+        remove = if (failed or s.stage == Stage.held) draw\DrawAction{ id = gives(held, id: "untake-{s.id}", wire: Wire{ did = Did.untook, id = s.id }), label = "Remove", spoken = "Remove, {s.name}" } else null,
+    };
 }
 
-fun drawShots(s: Shots::<any>) > pine\Node::<any> {
-    final drawn = mut [<pine\Node::<any> >];
-    if (s.all.len() > 0) {
-        final each = mut [<pine\Node::<any> >];
-        foreach (one in s.all) { each.append(drawShot(one)); }
-        drawn.append(node("ul", class: "takes", children: each));
-    }
+fun toShots(held: Held, s: Shots::<any>) > draw\DrawShots {
+    final all = mut [<draw\DrawShot>];
     var wants = false;
-    foreach (one in s.all) { wants = wants or one.stage == Stage.wanted; }
-    final ways = mut [<pine\Node::<any> >];
-    if (s.more) { ways.append(taker("", name: "", camera: true, another: s.all.len() > 0)); }
-    if (s.more or wants) { ways.append(taker("", name: "", camera: false, another: s.all.len() > 0 and !wants)); }
-    if (ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
-    return node("div", class: "waits", children: drawn);
+    foreach (one in s.all) {
+        all.append(toShot(held, s: one));
+        wants = wants or one.stage == Stage.wanted;
+    }
+    final some = s.all.len() > 0;
+    return draw\DrawShots{
+        all = all,
+        take = if (s.more) taker(held, shot: "", name: "", camera: true, another: some) else null,
+        choose = if (s.more or wants) taker(held, shot: "", name: "", camera: false, another: some and !wants) else null,
+    };
 }
 
-fun drawLive(l: Live) > pine\Node::<any> {
-    final view = if (l.refused != "") words("p", class: "problem", content: l.refused)
-        else pine\element::<any>("canvas", attrs: [pine\attr("id", value: "camera"), pine\attr("width", value: "960"), pine\attr("height", value: if (l.wide) "480" else "960"), pine\attr("role", value: "img"), pine\attr("aria-label", value: "What the camera sees")], children: []);
-    return node("div", class: "live", children: [view, node("p", class: "seen", children: [pine\text::<any>(l.seen)], more: [pine\attr("role", value: "status")])]);
-}
-
-fun drawAsked(held: Held, blocks: [Block::<any>], within: str) > [pine\Node::<any>] {
-    final drawn = mut [<pine\Node::<any> >];
-    foreach (b in blocks) { if (b.live -> l) { drawn.append(drawLive(l)); } }
+fun asked(held: Held, blocks: [Block::<any>], within: str) > [draw\DrawBlock] {
+    final all = mut [<draw\DrawBlock>];
     foreach (b in blocks) {
-        if (b.live != null) { continue; }
-        if (b.pairing -> p) {
-            drawn.append(drawPairing(held, p: p));
-            continue;
-        }
-        if (b.shots -> s) {
-            drawn.append(drawShots(s));
-            continue;
-        }
-        if (b.kind == Kind.choice or b.kind == Kind.several) { drawn.append(options(held, b: b, alone: blocks.len() == 1, within: within)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
-            final box = if (b.kind == Kind.file) chooser(b, within: within) else control(b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within);
-            drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), box]));
-        }
+        all.append(match (b.kind) {
+            .live -> draw\DrawBlock{ live = draw\DrawLive{ wide = b.live!.wide, seen = b.live!.seen, refused = b.live!.refused } },
+            .pairing -> draw\DrawBlock{ pairing = toPairing(held, p: b.pairing!) },
+            .shots -> draw\DrawBlock{ shots = toShots(held, s: b.shots!) },
+            .choice, .several -> draw\DrawBlock{ choice = toChoice(held, b: b, within: within) },
+            .reading -> line(held, b: b, within: within),
+            else -> draw\DrawBlock{ field = toField(held, b: b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within) },
+        });
     }
-    return drawn;
+    return all;
 }
 
-fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
-    final about = mut [words("h2", class: "title", content: s.title)];
-    if (s.about != "") { about.append(words("p", class: "soft", content: s.about)); }
-    if (s.code != "") {
-        about.append(node("p", class: "mark", children: [
-            node("span", class: "", children: [pine\text::<any>(s.code)], more: [pine\attr("aria-hidden", value: "true")]),
-            words("span", class: "heard", content: spelled(s.code)),
-        ]));
-    }
-    final drawn = mut [<pine\Node::<any> >];
-    if (s.progress -> p) { drawn.append(track(p)); }
-    drawn.append(node("div", class: "", children: about));
-    if (s.text != "") {
-        final told = mut [<pine\Node::<any> >];
-        foreach (p in s.text.split("\n\n")) { told.append(words("p", class: "", content: p)); }
-        drawn.append(node("div", class: "text", children: told, more: [pine\attr("id", value: "sheet-text"), pine\attr("tabindex", value: "0"), pine\attr("role", value: "region"), pine\attr("aria-label", value: s.title)]));
-    }
-    drawn.append(node("div", class: "blocks", children: drawAsked(held, blocks: s.blocks, within: "sheet"), more: [pine\attr("data-keys", value: "sheet")]));
-    drawn.append(node("p", class: "problem", children: [pine\text::<any>(s.problem)], more: [pine\attr("role", value: "status")]));
-    final answers = mut [<pine\Node::<any> >];
-    if (s.cancels != null) { answers.append(press("cancel", sends: Wire{ did = Did.cancelled }, class: "b", children: [words("span", class: "label", content: "Cancel")])); }
-    if (s.backs != null) { answers.append(own("sheet-back", label: "Back", did: Did.backed)); }
-    answers.append(act(s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }));
-    drawn.append(node("div", class: "answers", children: answers));
-    return node("div", class: "veil", children: [node("section", class: if (s.text == "" and !pairs(s)) "sheet" else "sheet wide", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
-}
-
-fun pairs(s: Sheet::<any>) > bool {
-    foreach (b in s.blocks) { if (b.kind == Kind.pairing) { return true; } }
-    return false;
+fun toSheet(held: Held, s: Sheet::<any>) > draw\DrawSheet {
+    return draw\DrawSheet{
+        title = s.title,
+        about = s.about,
+        code = s.code,
+        text = s.text,
+        blocks = asked(held, blocks: s.blocks, within: "sheet"),
+        progress = toProgress(s.progress),
+        problem = s.problem,
+        cancel = if (s.cancels == null) null else own(held, id: "cancel", label: "Cancel", did: Did.cancelled),
+        back = if (s.backs == null) null else own(held, id: "sheet-back", label: "Back", did: Did.backed),
+        answer = act(held, a: s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }),
+    };
 }
 
 // asking is the sheet on screen: the program's, or this module's own before
@@ -1849,49 +1636,46 @@ fun refuse(s: Screen::<any>) > str {
     return "";
 }
 
-fun drawScreen(held: Held) > pine\Node::<any> {
+// toScreen is what is on screen now, with what each id on it does kept in uses.
+fun toScreen(held: Held) > draw\DrawScreen {
     final s = held.screen;
+    held.uses = mut {<str: Wire>};
+    final leave = gives(held, id: "leave", wire: Wire{ did = Did.left });
     final broken = if (held.broken != "") held.broken else refuse(s);
-    if (broken != "") { return pine\element::<any>("p", attrs: [pine\attr("role", value: "alert")], children: [pine\text::<any>(broken)]); }
-    final sheet = asking(held);
-    final panes = mut [places(held, s: s), top(held, s: s)];
-    if (guiding(s) -> g) { panes.append(drawGuide(held, g: g)); } else if (s.home -> h) { panes.append(drawHome(held, h: h)); } else { panes.append(drawList(held, s: s)); }
-    panes.append(status(held, s: s));
-    if (s.home == null) { panes.append(drawDetail(held, s: s)); }
-    final parts = mut [
-        pine\element::<any>("style", attrs: [], children: [pine\text::<any>(Look())]),
-        node("div", class: if (s.home == null) "app" else "app whole", children: panes, more: if (sheet != null or held.reviewing) [pine\attr("inert", value: "")] else []),
-    ];
-    if (sheet -> asked) { parts.append(drawSheet(held, s: asked)); } else if (held.reviewing) { parts.append(drawReview(held, s: s)); }
-    var class = "screen";
-    if (waiting(s).len() > 0 or held.said != "" or s.said != "") { class = "{class} telling"; }
-    if (held.open) { class = "{class} open"; }
-    if (held.selecting) { class = "{class} selecting"; }
-    return node("div", class: class, children: parts);
+    if (broken != "") { return draw\DrawScreen{ broken = broken, leave = leave }; }
+    final over = asking(held);
+    final guide = if (guiding(s) -> g) toGuide(held, g: g) else null;
+    final home = if (guide == null and s.home != null) toHome(held, h: s.home!) else null;
+    final sheet = if (over -> asks) toSheet(held, s: asks) else null;
+    final review = if (sheet == null and held.reviewing) toReview(held, s: s) else null;
+    var enter = "";
+    if (sheet != null) { enter = sheet!.answer.id; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; }
+    return draw\DrawScreen{
+        title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
+        places = toPlaces(held, s: s),
+        actions = tops(held, s: s),
+        period = if (s.period -> p) draw\DrawPeriod{
+            name = p.name,
+            earlier = own(held, id: "earlier", label: "Earlier", did: Did.moment, at: -1, disabled: p.earlier == null),
+            later = own(held, id: "later", label: "Later", did: Did.moment, at: 1, disabled: p.later == null),
+        } else null,
+        list = if (s.home == null) toList(held, s: s) else null,
+        detail = if (s.home == null) toDetail(held, s: s) else null,
+        home = home,
+        guide = guide,
+        status = toStatus(held, s: s),
+        sheet = sheet,
+        review = review,
+        enter = enter,
+        leave = leave,
+        open = held.open,
+    };
 }
 
 // The checker never passes a generic of G as one of any, so these cast.
 fun effects(sent: any) > [pine\Effect::<any>] { return (sent as? [pine\Effect::<any>])!; }
 fun hosts(sent: any) > [pine\Hosted::<any>] { return (sent as? [pine\Hosted::<any>])!; }
 fun plain(screen: any) > Screen::<any> { return (screen as? Screen::<any>)!; }
-
-fun keys(held: Held) > [pine\Key::<any>] {
-    final all = mut [pine\Key::<any>{ name = "Escape", msg = Wire{ did = Did.left }, typing = true }];
-    if (asking(held) != null) {
-        all.append(pine\Key::<any>{ name = "Enter", msg = Wire{ did = Did.answered }, typing = true, area = "sheet" });
-        return all;
-    }
-    if (held.reviewing) { return all; }
-    if (guiding(held.screen) -> g) {
-        all.append(pine\Key::<any>{ name = "Enter", msg = Wire{ did = Did.stepped, at = g.at + 1 }, typing = true, area = "guide" });
-        return all;
-    }
-    if (held.screen.home?.next -> next) { all.append(pine\Key::<any>{ name = "Enter", msg = Wire{ did = Did.acted, id = buttonId(next, within: "home"), act = next }, typing = true, area = "home" }); }
-    all.append(pine\Key::<any>{ name = "ArrowDown", msg = Wire{ did = Did.moved, at = 1 }, area = "rows" });
-    all.append(pine\Key::<any>{ name = "ArrowUp", msg = Wire{ did = Did.moved, at = -1 }, area = "rows" });
-    if (!listed(held.screen).one) { all.append(pine\Key::<any>{ name = "a", msg = Wire{ did = Did.everything }, command = true, area = "rows" }); }
-    return all;
-}
 
 fun joined(first: pine\Effect::<any>, rest: [pine\Effect::<any>]) > [pine\Effect::<any>] {
     final all = rest.cloneMutable();
@@ -2309,17 +2093,17 @@ fun back(held: Held) > [pine\Effect::<any>] {
 }
 
 // STAYS is what a person does without leaving the fields they are editing.
-final STAYS = [Did.typed, Did.saved, Did.drop, Did.shown, Did.copy, Did.copied, Did.stuck, Did.left, Did.places];
+final STAYS = [Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.stuck, Did.left, Did.places];
 
 // answer keeps an unfinished round of edits when a person goes elsewhere.
-fun answer(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<any>] {
+fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: pine\Event) > [pine\Effect::<any>] {
     held.said = "";
-    if (!held.editing or STAYS.indexOf(wire.did) != null) { return does(held, tell: tell, wire: wire, page: page); }
+    if (!held.editing or STAYS.indexOf(wire.did) != null) { return does(held, tell: tell, wire: wire, used: used, page: page); }
     final kept = finish(held, tell: tell, page: page);
-    return both(kept, second: does(held, tell: tell, wire: wire, page: page));
+    return both(kept, second: does(held, tell: tell, wire: wire, used: used, page: page));
 }
 
-fun does(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<any>] {
+fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: pine\Event) > [pine\Effect::<any>] {
     final rows = listed(held.screen).selected;
     match (wire.did) {
         .acted -> {
@@ -2396,7 +2180,7 @@ fun does(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<
         .returned -> { return returned(held, tell: tell, page: page); },
         .stepped -> { return told(held, tell: tell, msg: guiding(held.screen)!.goes, step: wire.at, page: page); },
         .guideLeft -> { return told(held, tell: tell, msg: guiding(held.screen)!.leaves, step: guiding(held.screen)!.at, page: page); },
-        .ticked -> { tick(held, id: wire.id, option: wire.row, on: page.checked); },
+        .ticked -> { tick(held, id: wire.id, option: wire.row, on: used.on); },
         .filed -> { filed(held, id: wire.id, page: page); },
         .moment -> { return moment(held, tell: tell, by: wire.at, page: page); },
         .backed -> {
@@ -2410,12 +2194,9 @@ fun does(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<
         .back -> { return back(held); },
         .shown -> { held.shown = wire.at; },
         .typed -> {
-            if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: page.value); } else { held.typed = with(held.typed, id: wire.id, value: page.value); }
+            if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: used.value); } else if (held.editing) { held.typed = with(held.typed, id: wire.id, value: used.value); }
         },
-        .answering -> { held.answers = with(held.answers, id: wire.id, value: page.value); },
-        .saved -> {
-            if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: page.value); } else if (held.editing) { held.typed = with(held.typed, id: wire.id, value: page.value); }
-        },
+        .answering -> { held.answers = with(held.answers, id: wire.id, value: wire.row); },
         .answered -> { return answered(held, tell: tell, page: page); },
         .cancelled -> { return cancelled(held, tell: tell, page: page); },
         .undone -> {
@@ -2437,12 +2218,15 @@ export fun run::<M, G>(program: Program::<M, G>) > result\Result::<bool> {
     return pine\mount::<Held, any>("app", program: pine\Program::<Held, any>{
         init = fun (flags: {str: str}) > Held {
             final model = program.init(flags);
-            return mut Held{ model = model, screen = plain(program.view(model)) };
+            return mut Held{ model = model, screen = plain(program.view(model)), uses = mut {<str: Wire>} };
         },
         start = fun (held: Held) > [pine\Effect::<any>] => effects(program.start(held.model)),
-        view = fun (held: Held) > pine\Node::<any> => drawScreen(held),
+        view = fun (held: Held) > pine\Node::<any> {
+            held.drawn = toScreen(held);
+            return web\screen(held.drawn);
+        },
         hosted = fun (held: Held) > [pine\Hosted::<any>] => hosts(program.hosted(held.model)),
-        keys = fun (held: Held) > [pine\Key::<any>] => keys(held),
+        keys = fun (held: Held) > [pine\Key::<any>] => web\keys(held.drawn),
         update = fun (held: Held, msg: any, event: pine\Event) > [pine\Effect::<any>] {
             final tell = Tell{
                 send = fun (sent: any, about: Event) > [pine\Effect::<any>] {
@@ -2453,7 +2237,9 @@ export fun run::<M, G>(program: Program::<M, G>) > result\Result::<bool> {
                     return sends;
                 },
             };
-            if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, page: event); }
+            // An id that has left the screen does nothing.
+            if (msg as? draw\DrawEvent -> used) { return if (held.uses[used.id] -> wire) answer(held, tell: tell, wire: wire, used: web\heard(used, page: event), page: event) else []; }
+            if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event); }
             final was = held.screen.sheet;
             return turned(held, was: was, sent: tell.send(msg, event: Event{ page = event }));
         },
