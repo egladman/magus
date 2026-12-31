@@ -102,7 +102,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                       |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                                    |
 | [libs/oci](libs/oci/MAGUS.md)                                               |       8 | `magus query project=libs/oci`                        | `lint`, `golangci-lint`, `format`                       |
-| libs/pine                                                                   |       5 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                   |
+| libs/pine                                                                   |       6 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                   |
 | [libs/proofread](libs/proofread/MAGUS.md)                                   |      14 | `magus query project=libs/proofread`                  | `proofread-build`, `custom-gcl`, `lint`                 |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                         |
 | [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                       |
@@ -233,13 +233,14 @@ The workspace root is `.`. Follow a project link for its target list or find its
 
 ## Project: libs/pine
 
-| Target  | What it does                                                                                                                       |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `ci`    | ci runs lint, then test, then build.                                                                                               |
-| `size`  | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
-| `build` | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
-| `lint`  | lint runs the shared prose and comment checks over the project's files.                                                            |
-| `test`  | test runs the loading screen in node, against a fake page.                                                                         |
+| Target    | What it does                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `screens` | screens measures the gallery in a real browser at three sizes, both colour schemes and two text sizes.                             |
+| `ci`      | ci runs lint, then test, then build.                                                                                               |
+| `size`    | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
+| `build`   | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
+| `lint`    | lint runs the shared prose and comment checks over the project's files.                                                            |
+| `test`    | test runs the loading screen in node, against a fake page.                                                                         |
 
 ## Project: libs/proofread/train
 

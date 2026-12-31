@@ -10,6 +10,9 @@ import "../../magusfiles/quality/prose-lint" as prose;
 magus\project({
     "depends_on": ["../proofread"],
     "sources": ["*.buzz", "*.css", "*.go", "*.js", "*.mjs", "demo/*", "testdata/*"],
+    "targets": {
+        "screens": {"skip_cache": "measures in whichever Chrome is installed, which changes independently of this tree"},
+    },
 });
 
 // build compiles cmd/pine to gen/pine.wasm with stock Go and lays the
@@ -50,6 +53,14 @@ export fun lint(ctx: magus\Context, args: [str]) > void !> any {
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["pine.js", "pine.test.mjs"]);
     _ = proc\exec("node", ["--test", "pine.test.mjs"], ".");
+}
+
+// screens measures the gallery in a real browser at three sizes, both colour
+// schemes and two text sizes. It needs Chrome or Chromium.
+export fun screens(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(build);
+    ctx.readsFiles(["screens.mjs", "measure.mjs", "demo/gallery.screens.mjs"]);
+    _ = proc\exec("node", ["screens.mjs", "gen", "demo/gallery.screens.mjs"], ".");
 }
 
 // ci runs lint, then test, then build.

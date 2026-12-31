@@ -547,7 +547,8 @@ fun places(held: Held, s: Screen::<any>) > pine\Node::<any> {
     if (many) {
         drawn.append(press("places-more", sends: Wire{ did = Did.places }, class: if (far) "place more here" else "place more", children: [symbol("drawer"), words("span", class: "label", content: if (held.places) "Less" else "More")], more: [pine\attr("aria-expanded", value: if (held.places) "true" else "false")]));
     }
-    return node("nav", class: if (held.places) "places all" else "places", children: drawn, more: [pine\attr("aria-label", value: "Places")]);
+    final class = if (s.places.len() < 9) "places eight" else "places";
+    return node("nav", class: if (held.places) "{class} all" else class, children: drawn, more: [pine\attr("aria-label", value: "Places")]);
 }
 
 fun top(held: Held, s: Screen::<any>) > pine\Node::<any> {

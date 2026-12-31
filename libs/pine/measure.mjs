@@ -1,0 +1,228 @@
+// measure runs inside the page, so it uses nothing from outside itself.
+export const measure = ({ touch }) => {
+  const found = [];
+  const say = (rule, says) => found.push({ rule, says });
+  const all = (css, from = document) => [...from.querySelectorAll(css)];
+  const px = (n) => Math.round(n * 10) / 10;
+  // Words kept for a screen reader are clipped to nothing.
+  const clipped = (el) => getComputedStyle(el).clipPath !== "none";
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest("[inert]") && !clipped(el);
+  const title = (el) => (el.getAttribute("aria-label") || el.closest("label")?.querySelector(".of")?.textContent || el.textContent || el.id).trim().slice(0, 40);
+  const PANES = { top: "the header", detail: "the detail", sheet: "the sheet", list: "the list", places: "the places", status: "the status line" };
+  const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status");
+  const paneName = (pane) => PANES[Object.keys(PANES).find((name) => pane.classList.contains(name))];
+  // A scrolled strip or a sticky bar covers what passes under it, so those are apart.
+  const layer = (el) => el.closest(".strip, .lead, .answers, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
+  const NEAR = 8;
+  const EDGE = 16;
+
+  const refused = document.querySelector("[role=alert]");
+  if (refused) say("refused", `pine refused the screen: ${refused.textContent}`);
+
+  const controls = all("button, input, select, textarea").filter(shown);
+  const solid = controls.filter((el) => el.matches(".b, .shot, .code, .undo, .line input, .line select, .line textarea"));
+
+  // Corners
+  const corner = getComputedStyle(document.documentElement).getPropertyValue("--corner").trim();
+  for (const el of controls.filter((el) => el.matches(".b, .place, .row, .shot, .line :is(input, select, textarea)"))) {
+    const got = getComputedStyle(el).borderTopLeftRadius;
+    if (got !== corner) say("corner", `${title(el)} has a corner of ${got}; its neighbours have ${corner}`);
+  }
+
+  // Gaps between controls, and from each to its pane's edge
+  for (const [i, a] of solid.entries()) {
+    const p = a.getBoundingClientRect();
+    const pane = paneOf(a);
+    const box = pane.getBoundingClientRect();
+    const left = p.left - box.left - pane.clientLeft;
+    const right = box.left + pane.clientLeft + pane.clientWidth - p.right;
+    for (const [side, room] of [["left", left], ["right", right]]) {
+      if (room < EDGE - 0.5) say("gap", `${title(a)} is ${px(room)} from the ${side} edge of ${paneName(pane)}; at least ${EDGE}`);
+    }
+    for (const b of solid.slice(i + 1)) {
+      if (layer(a) !== layer(b)) continue;
+      const q = b.getBoundingClientRect();
+      const across = Math.max(q.left - p.right, p.left - q.right);
+      const down = Math.max(q.top - p.bottom, p.top - q.bottom);
+      if (Math.max(across, down) < NEAR - 0.5) say("gap", `${title(a)} is ${px(Math.max(across, down))} from ${title(b)}; at least ${NEAR}`);
+    }
+  }
+
+  // One width down a column of buttons
+  for (const group of all(".group").filter(shown)) {
+    const wide = all(".b", group).filter(shown);
+    for (const b of wide.slice(1)) {
+      const [w, first] = [b.offsetWidth, wide[0].offsetWidth];
+      if (Math.abs(w - first) > 1) say("width", `${title(b)} is ${w} wide under ${title(wide[0])}, which is ${first}; one column has one width`);
+    }
+  }
+
+  // One height for buttons of one line, and air round them in a bar
+  const wraps = (el) => {
+    const label = el.querySelector(".label");
+    return label && label.offsetHeight > 2 * parseFloat(getComputedStyle(label).fontSize);
+  };
+  const single = controls.filter((el) => el.matches(".b") && !wraps(el));
+  for (const b of single.slice(1)) {
+    const [h, first] = [b.offsetHeight, single[0].offsetHeight];
+    if (Math.abs(h - first) > 1) say("height", `${title(b)} is ${h} high and ${title(single[0])} is ${first}; buttons share one height`);
+  }
+  for (const bar of all(".top, .status, .answers, .lead").filter(shown)) {
+    if (bar.matches(".lead") && getComputedStyle(bar).position !== "sticky") continue;
+    const box = bar.getBoundingClientRect();
+    for (const b of all("button", bar).filter(shown)) {
+      const p = b.getBoundingClientRect();
+      const air = Math.min(p.top - box.top, box.bottom - p.bottom);
+      if (air < NEAR - 0.5) say("bar", `${title(b)} has ${px(air)} above or below it in its bar; at least ${NEAR}`);
+    }
+  }
+
+  // Labels on one edge, values on another
+  for (const pane of all(".detail").filter(shown)) {
+    const edges = { labels: [], values: [] };
+    for (const el of all(".group .of", pane).filter(shown)) edges.labels.push([el, el.getBoundingClientRect().left]);
+    for (const el of all(".group :is(.is, input, select, textarea)", pane).filter(shown)) {
+      const style = getComputedStyle(el);
+      edges.values.push([el, el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)]);
+    }
+    for (const [kind, list] of Object.entries(edges)) {
+      for (const [el, x] of list.slice(1)) {
+        if (Math.abs(x - list[0][1]) > 1) say("edge", `${title(el)} starts ${px(x - list[0][1])} from ${title(list[0][0])}; ${kind} share one left edge`);
+      }
+    }
+  }
+
+  // Everything the program gave is in view
+  const closed = document.querySelector(".selecting:not(.open)") && !document.querySelector(".top .menu")?.checkVisibility();
+  for (const el of all("[id^='act-']")) {
+    const pane = paneOf(el);
+    if (!pane?.checkVisibility({ visibilityProperty: true }) || el.closest("[inert]")) continue;
+    if (!shown(el) && !(closed && el.closest(".group"))) say("hidden", `${title(el)} is not in view in ${paneName(pane)}, and nothing says so`);
+  }
+  for (const row of all(".row").filter(shown)) {
+    for (const el of all(".name, .next, .value", row)) {
+      if (el.textContent && !shown(el)) say("hidden", `the ${el.classList[0]} of ${title(row)} is not in view`);
+    }
+    const name = row.querySelector(".name");
+    const least = 4 * parseFloat(getComputedStyle(name).fontSize);
+    if (name.scrollWidth > name.clientWidth && name.clientWidth < least) say("cut", `the name in ${title(row)} has ${name.clientWidth} to show itself in; at least ${least}`);
+  }
+
+  // More only when the places do not fit, and never beside an ellipsis
+  const more = document.getElementById("places-more");
+  if (more && shown(more)) {
+    const places = all(".places .place:not(.more, .close)");
+    const each = 3.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const style = getComputedStyle(more.parentElement);
+    const room = more.parentElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (places.length * each <= room) say("more", `More hides places that fit: ${places.length} need ${px(places.length * each)} of ${px(room)}`);
+  }
+  for (const el of controls.filter((el) => /^(More|…|\.\.\.)$/.test(el.textContent.trim()))) {
+    const beside = [...el.parentElement.children].find((other) => other !== el && shown(other) && /(…|\.\.\.)$/.test(other.textContent.trim()));
+    if (beside) say("more", `${title(el)} is beside ${title(beside)}, and both promise more`);
+  }
+
+  // Text: nothing cut off, nothing over anything else, and enough contrast
+  const colour = (css) => {
+    const [r, g, b, a = 1] = css.match(/[\d.]+/g).map(Number);
+    return { r, g, b, a };
+  };
+  const over = (top, under) => ({
+    r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1,
+  });
+  const behind = (el) => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) {
+      const c = colour(getComputedStyle(at).backgroundColor);
+      if (c.a > 0) layers.push(c);
+      if (c.a === 1) break;
+    }
+    return layers.reverse().reduce((under, top) => over(top, under), { r: 255, g: 255, b: 255, a: 1 });
+  };
+  const bright = ({ r, g, b }) => {
+    const [x, y, z] = [r, g, b].map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  };
+  const contrast = (el, css) => {
+    const under = behind(el);
+    const [hi, lo] = [bright(over(colour(css), under)), bright(under)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const texts = [];
+  const nodes = document.createTreeWalker(document.querySelector(".app")?.parentElement ?? document.body, NodeFilter.SHOW_TEXT);
+  while (nodes.nextNode()) {
+    const el = nodes.currentNode.parentElement;
+    if (!nodes.currentNode.data.trim() || el.closest("style, script, option, textarea") || !shown(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(nodes.currentNode);
+    texts.push({ el, says: nodes.currentNode.data.trim().slice(0, 40), rects: [...range.getClientRects()] });
+  }
+  for (const t of texts) {
+    const holder = t.el.closest("button, .option, .sheet, .detail, .top, .status, .places, .list");
+    const box = holder.getBoundingClientRect();
+    const trimmed = t.el.closest(".row");
+    for (const r of trimmed ? [] : t.rects) {
+      const past = Math.max(box.left - r.left, r.right - box.right);
+      if (past > 1) { say("cut", `"${t.says}" runs ${px(past)} past ${holder.matches("button") ? "its button" : paneName(holder) ?? "its option"}`); break; }
+    }
+    if (!t.el.closest(":disabled")) {
+      const ratio = contrast(t.el, getComputedStyle(t.el).color);
+      if (ratio < 4.5) say("contrast", `"${t.says}" has a contrast of ${ratio.toFixed(2)}; at least 4.5`);
+    }
+  }
+  for (const el of controls.filter((el) => el.placeholder && !el.value)) {
+    const ratio = contrast(el, getComputedStyle(el, "::placeholder").color);
+    if (ratio < 4.5) say("contrast", `"${el.placeholder}" has a contrast of ${ratio.toFixed(2)}; at least 4.5`);
+  }
+  for (const [i, a] of texts.entries()) {
+    for (const b of texts.slice(i + 1)) {
+      if (a.el.closest(".row") || layer(a.el) !== layer(b.el)) continue;
+      const hit = a.rects.some((p) => b.rects.some((q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3));
+      if (hit) say("overlap", `"${a.says}" is drawn over "${b.says}"`);
+    }
+  }
+  for (const pane of all(".detail, .sheet, .list, .top, .places, .status").filter(shown)) {
+    if (pane.scrollWidth > pane.clientWidth + 1) say("cut", `${paneName(pane)} is ${pane.scrollWidth} wide in a space of ${pane.clientWidth}`);
+  }
+
+  // Fingers
+  if (touch) {
+    for (const el of controls) {
+      const box = (el.matches(".option input") ? el.closest(".option") : el).getBoundingClientRect();
+      if (Math.min(box.width, box.height) < 43.5) say("touch", `${title(el)} is ${px(box.width)} by ${px(box.height)}; at least 44 by 44 for a finger`);
+    }
+  }
+
+  // Keyboard, from the walk made before this ran
+  if (window.reached) {
+    for (const el of controls) {
+      if (el.disabled || window.reached.has(el)) continue;
+      if (el.matches(".row") && all(".row").some((r) => window.reached.has(r))) continue;
+      if (el.type === "radio" && all("input[type=radio]").some((r) => r.name === el.name && window.reached.has(r))) continue;
+      say("keyboard", `Tab never reaches ${title(el)}`);
+    }
+    for (const el of window.ringless) if (el.isConnected) say("ring", `${title(el)} shows no focus ring`);
+  }
+  return found;
+};
+
+// breaks spoil a drawn page once for each check in measure.
+export const breaks = [
+  { rule: "refused", on: "one item", js: `document.body.insertAdjacentHTML("beforeend", "<p role=alert>A rule</p>")` },
+  { rule: "corner", on: "one item", css: ".acts .b { border-radius: 999px; }" },
+  { rule: "gap", on: "one item", css: ".group { margin-inline-end: -14px; }" },
+  { rule: "gap", on: "one item", css: ".bar { gap: 2px; }" },
+  { rule: "width", on: "one item", css: ".line .b { justify-self: end; }" },
+  { rule: "height", on: "one item", css: ".top .b { min-height: 0; height: 20px; }" },
+  { rule: "bar", on: "a deleted item", css: ".status { padding-block: 2px !important; }" },
+  { rule: "edge", on: "one item", css: ".line:nth-of-type(2) .is { padding-left: 4px; }" },
+  { rule: "hidden", on: "one item", css: ".acts .rest .b:last-child { display: none; }" },
+  { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },
+  { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
+  { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },
+  { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
+  { rule: "touch", on: "one item", phone: true, css: ".b { min-height: 30px; }" },
+  { rule: "contrast", on: "one item", css: ".soft, .of { color: #aaa; }" },
+  { rule: "ring", on: "one item", css: ".b:focus-visible { outline: none; }" },
+  { rule: "keyboard", on: "one item", js: `document.getElementById("copy").tabIndex = -1` },
+];

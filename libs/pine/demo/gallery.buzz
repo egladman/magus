@@ -113,7 +113,34 @@ fun picked(model: Model, codes: [str]) > [Item] {
 
 fun init(flags: {str: str}) > Model {
     final asked = flags["selected"] ?? "D2VJ";
-    return mut Model{ items = stock(), selected = asked.split(","), packing = flags["sheet"] == "pack" };
+    return mut Model{ items = worded(stock(), words: flags["words"] ?? ""), selected = asked.split(","), packing = flags["sheet"] == "pack" };
+}
+
+// worded gives every item long words, or leaves out what may be missing.
+fun worded(items: [Item], words: str) > [Item] {
+    if (words == "") { return items; }
+    final model = mut Model{ items = items };
+    final codes = mut [<str>];
+    foreach (i in items) { codes.append(i.code); }
+    change(model, codes: codes, with: fun (i: mut Item) > void {
+        if (words == "missing") {
+            i.shots = 0;
+            i.brand = "";
+            i.size = "";
+            i.about = "";
+            i.ask = 0;
+            i.floor = 0;
+            return;
+        }
+        i.title = "{i.title} with the original box, both spare laces and the receipt from the shop";
+        i.own = "Maximiliane Featherstonehaugh";
+        i.brand = "Donaudampfschifffahrtsgesellschaft";
+        i.size = "Between 32 x 32 and 34 x 34";
+        i.about = "{i.about} {i.about} {i.about} {i.about}";
+        i.ask = i.ask * 1000;
+        i.floor = i.floor * 1000;
+    });
+    return model.items;
 }
 
 fun say(model: Model, said: str) > void { model.said = said; }
