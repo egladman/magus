@@ -1,0 +1,125 @@
+import "std";
+import "./import_report" as imports;
+
+final MAIN = "\{\"Path\": \"ex.test/app\", \"Main\": true\}";
+final OUTSIDE = "\{\"Path\": \"ex.test/lib\", \"Version\": \"v1.0.0\"\}";
+final IMPORT = "package store\n\nimport \"ex.test/codec/v2\"\n\n";
+
+// entry is one package as go list -json prints it.
+fun entry(path: str, name: str, dir: str, mod: str, uses: [str], named: bool = false) > str {
+    final quoted = uses.map(fun (i: int, p: str) > str => "\"{p}\"").join(", ");
+    return "\{\n\t\"ImportPath\": \"{path}\",\n\t\"Name\": \"{name}\",\n\t\"Dir\": \"{dir}\",\n\t\"DepOnly\": {!named},\n\t\"Module\": {mod},\n\t\"GoFiles\": [\"a.go\", \"b.go\"],\n\t\"Imports\": [{quoted}]\n\}\n";
+}
+
+// app imports store and web, which both import shared. Only store imports
+// codec, which brings in codec/asm and codec/obj.
+fun fixture() > str {
+    return entry("ex.test/codec/obj", name: "obj", dir: "/mod/codec/obj", mod: OUTSIDE, uses: [<str>])
+        + entry("ex.test/codec/asm", name: "asm", dir: "/mod/codec/asm", mod: OUTSIDE, uses: ["ex.test/codec/obj"])
+        + entry("ex.test/codec/v2", name: "codec", dir: "/mod/codec", mod: OUTSIDE, uses: ["ex.test/codec/asm"])
+        + entry("ex.test/shared", name: "shared", dir: "/mod/shared", mod: OUTSIDE, uses: [<str>])
+        + entry("ex.test/app/store", name: "store", dir: "/r/store", mod: MAIN, uses: ["ex.test/codec/v2", "ex.test/shared"])
+        + entry("ex.test/app/web", name: "web", dir: "/r/web", mod: MAIN, uses: ["ex.test/shared"])
+        + entry("ex.test/app", name: "main", dir: "/r", mod: MAIN, uses: ["ex.test/app/store", "ex.test/app/web"], named: true);
+}
+
+fun measured(sources: {str: str}) > imports\Report {
+    return imports\report(imports\parsePackages(fixture(), root: "/r").value!, sources: sources);
+}
+
+// codecUse is how store uses codec when its two files hold a and b.
+fun codecUse(a: str, b: str = "package store\n") > imports\Usage {
+    foreach (e in measured({"/r/store/a.go": a, "/r/store/b.go": b}).edges) {
+        if (e.imported == "ex.test/codec/v2") {
+            return e.use;
+        }
+    }
+    return imports\Usage{ names = -1, files = -1, only = "no such edge", dot = false };
+}
+
+fun show(u: imports\Usage) > str => "{u.names} {u.files} {u.only}";
+
+fun problem(text: str) > str {
+    if (imports\parsePackages(text, root: "/r").error -> e) {
+        return e.message;
+    }
+    return "";
+}
+
+test "an import counts every package that arrives only through it, most first" {
+    final r = measured({<str: str>});
+    final rows = r.edges.map(fun (i: int, e: imports\Edge) > str => "{e.packages} {e.importer}>{e.imported}").join("; ");
+    std\assert(rows == "4 .>store; 3 store>ex.test/codec/v2; 1 .>web", message: rows);
+    std\assert(r.reached == 6, message: "{r.reached} reached");
+}
+
+test "a package two importers share is left out and counted" {
+    final r = measured({<str: str>});
+    std\assert(r.shared == 2, message: "{r.shared} left out");
+    final text = imports\render(r).join("\n");
+    std\assert(text.indexOf("ex.test/shared") == null, message: text);
+    std\assert(text.indexOf("Left out: 2 imports") != null, message: text);
+}
+
+test "the output says counts are not sizes and names come from a text scan" {
+    final text = imports\render(measured({<str: str>})).join("\n");
+    std\assert(text.indexOf("not sizes") != null and text.indexOf("text scan") != null, message: text);
+}
+
+test "a versioned path is read by its package name" {
+    final got = codecUse("{IMPORT}func load() \{\n\tcodec.Open(codec.Fast)\n\}\n\nfunc save() \{\n\tcodec.Open(1)\n\}\n");
+    std\assert(show(got) == "2 1 a.go", message: show(got));
+}
+
+test "an alias is read by the name the file gives it" {
+    final got = codecUse("package store\n\nimport (\n\tcd \"ex.test/codec/v2\"\n)\n\nfunc load() \{\n\tcd.Open()\n\tcodec.Not()\n\}\n");
+    std\assert(show(got) == "1 1 a.go, load", message: show(got));
+}
+
+test "a single using function is named, with its receiver" {
+    final got = codecUse("{IMPORT}func (s *Set[K]) Load(o ...codec.Option) \{\n\}\n");
+    std\assert(show(got) == "1 1 a.go, Set.Load", message: show(got));
+}
+
+test "a use outside any function is the package level" {
+    final got = codecUse("{IMPORT}type T struct \{\n\tcodec string\n\topts  codec.Option\n\}\n");
+    std\assert(show(got) == "1 1 a.go, package level", message: show(got));
+}
+
+test "two using files name no single user" {
+    final text = "{IMPORT}func f() \{\n\tcodec.Open()\n\}\n";
+    final got = codecUse(text, b: text);
+    std\assert(show(got) == "1 2 ", message: show(got));
+}
+
+test "blank and dot imports say what they are" {
+    final blank = codecUse("package store\n\nimport _ \"ex.test/codec/v2\"\n");
+    std\assert(show(blank) == "0 1 a.go, blank import", message: show(blank));
+    final dot = codecUse("package store\n\nimport . \"ex.test/codec/v2\"\n");
+    std\assert(dot.dot and dot.only == "a.go, dot import", message: show(dot));
+}
+
+test "comments and strings hold no names, and a // in a string ends nothing" {
+    final got = codecUse("package store\n\nimport (\n\t// \"ex.test/codec/v2\"\n\t\"ex.test/codec/v2\" // codec.Zero\n)\n\nfunc f() \{\n\tx := \"http://h \\\" codec.One\" + codec.Url /* codec.Two\n\tcodec.Three */ + `codec.Four\ncodec.Five` + codec.Raw('\"')\n\tcodec.Last()\n\}\n");
+    std\assert(show(got) == "3 1 a.go, f", message: show(got));
+}
+
+test "a local variable named like the package adds no name until its scope ends" {
+    final got = codecUse("{IMPORT}func f(\n\tcodec *codec.Codec,\n) \{\n\tcodec.Field = 1\n\}\n\nfunc g() \{\n\tif ok \{\n\t\tcodec := codec.New()\n\t\tcodec.Close()\n\t\}\n\tfor _, codec := range all \{\n\t\tcodec.Next()\n\t\}\n\tcodec.Open(T\{codec: 1\})\n\}\n");
+    std\assert(show(got) == "3 1 a.go", message: show(got));
+}
+
+test "a list with its last newline trimmed is read" {
+    std\assert(problem(fixture().trim()) == "", message: problem(fixture().trim()));
+}
+
+test "bad input is refused with what is wrong" {
+    std\assert(problem("not json\n").indexOf("not go list JSON") != null, message: problem("not json\n"));
+    std\assert(problem("").indexOf("names 0") != null, message: problem(""));
+    final two = fixture() + entry("ex.test/app/cmd", name: "main", dir: "/r/cmd", mod: MAIN, uses: [<str>], named: true);
+    std\assert(problem(two).indexOf("names 2") != null, message: problem(two));
+    final outside = entry("ex.test/lib", name: "lib", dir: "/mod/lib", mod: OUTSIDE, uses: [<str>], named: true);
+    std\assert(problem(outside).indexOf("not a package of a Go module in /r") != null, message: problem(outside));
+    final missing = entry("ex.test/app", name: "main", dir: "/r", mod: MAIN, uses: ["ex.test/gone"], named: true);
+    std\assert(problem(missing).indexOf("imports ex.test/gone") != null, message: problem(missing));
+}
