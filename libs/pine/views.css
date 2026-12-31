@@ -5,6 +5,7 @@
   --button: light-dark(#fff, #2d2d31); --rim: light-dark(#d2d2cf, #4a4a51); --box: light-dark(#f4f4f2, #242427); --here: light-dark(#e2e2df, #38383d);
   --line: light-dark(#e8e8e6, #303034); --pick: light-dark(#dfeafa, #263a57);
   --accent: light-dark(#1560d4, #4b8ff5); --fill: light-dark(#1560d4, #2b6be0); --due: light-dark(#a34700, #f2a65a); --bad: light-dark(#c9252d, #ff6961);
+  --gone: light-dark(#b3202a, #ff8a83); --came: light-dark(#17692f, #6fd08c);
 }
 
 /* The scale. Every gap, corner and text size below is one of these, and lint refuses a number of its own. */
@@ -55,11 +56,14 @@ p { overflow-wrap: anywhere; }
 /* A phone, or any window too small for two panes: one pane at a time, places at the bottom. */
 .app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status" "foot"; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
-.top h1 { flex: 1 1 auto; font-size: var(--big); }
+.top h1 { flex: 1 1 100%; font-size: var(--big); }
+.top .b { white-space: nowrap; }
 .top .menu { display: none; }
 .list { grid-area: list; overflow: auto; container-type: inline-size; padding: 0 var(--s3) var(--s3); }
-.status { grid-area: status; display: flex; align-items: center; gap: var(--s4); min-height: 1.9rem; padding: var(--s2) var(--s5); background: var(--side); color: var(--soft); font-size: var(--small); }
-.status:has(.undo) { padding-block: var(--s3); }
+.status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-height: 1.9rem; padding: var(--s2) var(--s5); background: var(--side); color: var(--soft); font-size: var(--small); }
+.status:has(button) { padding-block: var(--s3); }
+.status b { color: var(--ink); }
+.status .b { margin-inline-start: auto; color: var(--ink); font-size: var(--text); }
 .undo { min-height: var(--hit); min-width: var(--hit); color: var(--accent); font-weight: 600; }
 
 /* A row's padding comes out of its first track, so that track is wider than the picture. */
@@ -133,11 +137,15 @@ p { overflow-wrap: anywhere; }
 .all .count { display: block; margin-inline-start: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 .detail { display: none; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--s5); padding: var(--s5); overflow: auto; background: var(--back); }
-.open .detail { display: grid; position: fixed; inset: 0; z-index: 3; }
-.open :is(.top, .list, .status, .places) { visibility: hidden; }
+.open .detail { display: grid; grid-area: 1 / 1 / 3 / 2; z-index: 3; }
+.open :is(.top, .list) { visibility: hidden; }
+.open .places:not(.all), .open:not(.telling) .status { display: none; }
 .detail > * { grid-column: 1 / -1; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-#back { margin-inline-end: auto; }
+#back, #return, .doing { margin-inline-end: auto; }
+.modes { display: inline-flex; border-radius: var(--corner); background: var(--here); }
+.mode { display: inline-flex; align-items: center; justify-content: center; min-height: var(--hit); min-width: var(--hit); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--corner); color: var(--ink); }
+.mode[aria-pressed="true"] { border-color: var(--rim); background: var(--button); font-weight: 600; }
 #edit { display: none; }
 .shots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s3); }
 .shots .large { grid-column: 1 / 6; }
@@ -185,6 +193,26 @@ p { overflow-wrap: anywhere; }
 .line + .line:has(.b) { margin-top: var(--s3); }
 .line.tall { align-items: start; }
 .tall .of { padding-top: var(--s2); }
+del, ins { text-decoration-thickness: 1px; }
+del { color: var(--gone); }
+ins { color: var(--came); text-decoration: none; font-weight: 600; }
+.sign { display: inline-block; margin-inline-end: var(--s1); text-decoration: none; }
+.held { white-space: nowrap; }
+.group .due { color: var(--due); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.log { display: grid; gap: var(--s5); list-style: none; }
+.log .head { min-height: var(--hit); margin-bottom: var(--s1); }
+.stored { padding: var(--s3); border-radius: var(--corner); background: var(--box); font-family: ui-monospace, monospace; font-size: var(--less); white-space: pre-wrap; overflow-wrap: anywhere; }
+.stored .cut { color: var(--gone); }
+.stored .new { color: var(--came); }
+/* Resting on a link shows its card. A finger never sees one, so nothing is only there. */
+.hold { position: relative; display: inline-block; }
+.link { min-height: var(--hit); min-width: var(--hit); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.card { display: none; }
+@media (hover: hover) {
+  .hold:hover .card { display: grid; gap: var(--s1); position: absolute; inset-inline-start: 0; bottom: 100%; z-index: 2; width: max-content; max-width: 14rem; padding: var(--s3) var(--s4); border: 1px solid var(--rim); border-radius: var(--outer); background: var(--back); color: var(--ink); box-shadow: 0 4px 16px #0003; }
+}
+.fact { display: flex; justify-content: space-between; gap: var(--s4); }
 /* A field's text sits where the plain value did, so its box reaches out to the left. */
 .line :is(input, select, textarea) { grid-column: 2 / -1; width: calc(100% + var(--s3)); min-height: var(--hit); margin-inline-start: calc(-1 * var(--s3)); padding: var(--s1) calc(var(--s3) - 1px); border: 1px solid var(--rim); border-radius: var(--corner); background: var(--box); appearance: none; text-overflow: ellipsis; }
 .line textarea { padding-block: var(--s2); resize: none; line-height: 1.35; field-sizing: content; }
@@ -194,6 +222,12 @@ p { overflow-wrap: anywhere; }
 
 .veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: end stretch; background: #0006; }
 .sheet { display: grid; gap: var(--s5); max-height: 100dvh; overflow: auto; padding: var(--s5) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); border-radius: var(--outer) var(--outer) 0 0; background: var(--back); box-shadow: 0 20px 60px #0006; }
+.waits { display: grid; gap: var(--s5); }
+.waits .line + .line, label.line { margin-top: var(--s3); }
+.whose { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); --pic: 2.625rem; }
+.whose .pic { flex: none; }
+.whose:not(:has(img)) .pic { display: none; }
+.ask { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s3); margin-block: var(--s3); }
 .blocks { display: grid; gap: var(--s4); }
 .blocks:empty, .problem:empty { display: none; }
 .problem { color: var(--due); }
@@ -205,14 +239,14 @@ p { overflow-wrap: anywhere; }
 .option input { flex: none; width: 1.1em; height: 1.1em; accent-color: var(--accent); outline: none; }
 .line.asked :is(input, textarea) { width: 100%; margin: 0; }
 .answers { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s3); padding-block: var(--s3); background: var(--back); }
-
+#discard { margin-inline-end: auto; }
 /* While selecting on a phone, the closed detail is a bar holding only its actions, so none is drawn twice. */
 @media (width < 37.5em) or (height < 30em) {
   .top .b { position: relative; }
   .selecting .places { display: none; }
   .selecting:not(.open) .detail { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) var(--s5) max(var(--s4), env(safe-area-inset-bottom)); background: var(--side); }
   .selecting:not(.open) .detail > :not(.bar, .acts) { display: none; }
-  .selecting:not(.open) :is(#back, #change, #history) { display: none; }
+  .selecting:not(.open) :is(#back, #return, #change, #history) { display: none; }
   .selecting:not(.open) #edit { display: inline-flex; }
   .selecting:not(.open) :is(.acts, .rest, .bar) { display: contents; }
   .selecting:not(.open) .bad { order: 1; margin-inline-start: auto; }
@@ -221,26 +255,28 @@ p { overflow-wrap: anywhere; }
 @media (min-width: 37.5em) and (min-height: 30em) {
   .app { grid-template: auto minmax(0, 1fr) auto / minmax(14rem, 1fr) minmax(16rem, 23rem); grid-template-areas: "top detail" "list detail" "status detail"; }
   .top { min-height: 3rem; padding: var(--s3) var(--s5); }
-  .top h1 { font-size: var(--head); }
+  .top h1 { flex: 1 1 auto; font-size: var(--head); }
   .top .menu { display: inline-flex; }
   .places:not(.all) { display: none; }
   .places.all { inset: 0 auto 0 0; width: 16rem; border-radius: 0; }
   .places.all .close { width: fit-content; min-height: var(--hit); border: 1px solid var(--rim); background: var(--button); }
   .row[aria-selected="true"] { background: var(--pick); }
   .detail, .open .detail { grid-area: detail; position: static; display: grid; border-inline-start: 1px solid var(--line); }
-  .open :is(.top, .list, .status, .places) { visibility: visible; }
+  .open :is(.top, .list) { visibility: visible; }
+  .open:not(.telling) .status { display: flex; }
   #back { display: none; }
   .bar .bad { margin-inline-start: auto; }
   .app .acts:has(.lead > *) { display: flex; }
   .lead { order: 0; position: static; margin: 0; padding: 0; background: none; }
   .veil { place-items: center; }
-  .sheet { width: 24rem; max-width: calc(100% - 2rem); border-radius: var(--outer); }
+  .sheet { width: 24rem; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem); border-radius: var(--outer); }
+  .sheet.wide { width: 34rem; }
 }
 
 @media (min-width: 64em) and (min-height: 30em) {
   .app:has(.place) { grid-template: auto minmax(0, 1fr) auto / 10.5rem minmax(0, 1fr) 23rem; grid-template-areas: "side top detail" "side list detail" "side status detail"; }
   .top .menu, .places:not(.all) .close, .places .more { display: none; }
-  .places:not(:empty), .places.all { grid-area: side; position: static; display: block; width: auto; overflow: auto; padding: var(--s4) var(--s3); border-inline-end: 1px solid var(--line); box-shadow: none; }
+  .places:not(:empty), .places.all, .open .places:not(:empty) { grid-area: side; position: static; display: block; width: auto; overflow: auto; padding: var(--s4) var(--s3); border-inline-end: 1px solid var(--line); box-shadow: none; }
   .places .cap { display: block; padding: var(--s4) var(--s3) var(--s2); color: var(--soft); font-size: var(--small); font-weight: 650; }
   .places .place:not(.close, .more) { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: max(1.75rem, var(--hit)); padding: 0 var(--s3); color: var(--ink); font-size: inherit; text-align: start; }
   .places .place .ic { width: 1.3em; height: 1.3em; }

@@ -527,7 +527,7 @@ func (s *ProgramSuite) TestGallerySheetTakesTheFocusAndGivesItBack() {
 	s.hit("act--Something Else", Event{})
 	s.change("option-box-Medium box, 12 x 10 x 4", "Medium box, 12 x 10 x 4")
 	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "sheet"}))
-	s.Contains(s.page(), "Packed in: Medium box, 12 x 10 x 4")
+	s.Contains(s.page(), `id="link-Packed in"`)
 	s.NotContains(s.page(), `role="dialog"`)
 }
 
@@ -546,6 +546,109 @@ func (s *ProgramSuite) TestViewsRefuseAnUnaskedSheet() {
 	s.mountWith(source, map[string]string{"selected": "K7Q2"})
 	s.hit("act--Something Else", Event{})
 	s.Contains(s.rec.HTML("app"), "does not say that it asks")
+}
+
+func (s *ProgramSuite) TestGalleryEditStagesUntilApplied() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.NotContains(s.page(), `id="field-ask"`)
+	s.hit("change", Event{})
+	s.Contains(s.page(), ">Editing<")
+	s.NotContains(s.page(), `id="act--Delete"`)
+	s.NotContains(s.page(), ">Take Down…<")
+	s.change("field-ask", "129")
+	s.hit("keep", Event{})
+	s.Contains(s.page(), "down $11, 8%")
+	s.Contains(s.page(), ">1 change not applied<")
+	s.Contains(s.page(), "Asking $140", "the row keeps what is stored")
+	s.hit("review", Event{})
+	s.Contains(s.page(), "Apply 1 Change?")
+	s.Contains(s.page(), "Also changes the live listing on eBay.")
+	s.hit("apply", Event{})
+	s.Contains(s.page(), "Applied 1 change.")
+	s.Contains(s.page(), "Asking $129")
+	s.NotContains(s.page(), `id="review"`)
+}
+
+func (s *ProgramSuite) TestGalleryCancelDropsOnlyThisRound() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "two"})
+	s.Contains(s.page(), ">3 changes not applied<", "they outlive the page")
+	s.hit("change", Event{})
+	s.change("field-brand", "Dickies")
+	s.hit("drop", Event{})
+	s.Contains(s.page(), ">3 changes not applied<")
+	s.NotContains(s.page(), "Dickies")
+}
+
+func (s *ProgramSuite) TestGalleryLeavingAnItemKeepsItsEdits() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.hit("change", Event{})
+	s.change("field-ask", "129")
+	s.hit("row-H1RS", Event{})
+	s.Equal([]string{"H1RS"}, s.selected())
+	s.Contains(s.page(), ">1 change not applied<")
+}
+
+func (s *ProgramSuite) TestGalleryEditsSeveralItems() {
+	s.mountGallery(map[string]string{"selected": "M3XD,B4HW,G5ZK"})
+	s.hit("change", Event{})
+	s.change("field-own", "Nora")
+	s.hit("keep", Event{})
+	s.Contains(s.page(), ">2 changes not applied<", "the sold item keeps its owner")
+}
+
+func (s *ProgramSuite) TestGalleryReviewUndoesOneOrAll() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "two"})
+	s.hit("review", Event{})
+	s.hit("unstage-G5ZK-ask", Event{})
+	s.Contains(s.page(), "Apply 2 Changes?")
+	s.hit("discard", Event{})
+	s.Contains(s.page(), "Discarded 2 changes.")
+	s.hit("undo", Event{})
+	s.Contains(s.page(), ">2 changes not applied<")
+}
+
+func (s *ProgramSuite) TestGalleryAFailedChangeStaysAndSaysWhy() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "two", "write": "fails"})
+	s.hit("review", Event{})
+	s.hit("apply", Event{})
+	s.Contains(s.page(), "Apply 2 Changes?", "the one on no listing went through")
+	s.Contains(s.page(), "Asking was not changed. eBay did not answer.")
+}
+
+func (s *ProgramSuite) TestGalleryAsksAboutAValueThatMoved() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "staged": "moved"})
+	s.hit("review", Event{})
+	s.Contains(s.page(), "Asking became $140 after you changed it.")
+	s.Contains(s.page(), `id="apply" disabled`)
+	s.hit("mine-G5ZK-ask", Event{})
+	s.NotContains(s.page(), "after you changed it")
+	s.NotContains(s.page(), `id="apply" disabled`)
+	s.Contains(s.page(), "down $11, 8%")
+}
+
+func (s *ProgramSuite) TestGalleryPutBackStagesTheOldValue() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.NotContains(s.page(), `class="log"`, "history is never open by itself")
+	s.hit("history", Event{})
+	first := strings.Index(s.page(), "Dec 28, 2:14 PM")
+	s.Require().Positive(first)
+	s.Less(first, strings.Index(s.page(), "Dec 22, 9:40 AM"), "the newest is first")
+	s.hit("show-Raw", Event{})
+	s.Contains(s.page(), `&quot;ask&quot;: 14000`)
+	s.hit("put-back-3", Event{})
+	s.Contains(s.page(), ">1 change not applied<")
+	s.Contains(s.page(), "up $15, 11%")
+	s.Contains(s.page(), "Asking $140", "nothing was applied")
+}
+
+func (s *ProgramSuite) TestGalleryALinkOpensItsRecordAndReturns() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.hit("link-Owner", Event{})
+	s.Equal([]string{"Sam"}, s.selected())
+	s.Equal([]string{"return"}, s.rec.Focused())
+	s.hit("return", Event{})
+	s.Equal([]string{"G5ZK"}, s.selected())
+	s.Equal("link-Owner", s.rec.Focused()[0])
 }
 
 func (s *ProgramSuite) TestGalleryCopiesACode() {
@@ -582,6 +685,10 @@ func (s *ProgramSuite) TestViewsRefuseANeededActionWhenNobodyIsNeeded() {
 
 func (s *ProgramSuite) TestViewsRefuseTwoWordsForOneAct() {
 	s.Contains(s.broken(`does: 2`, `does: 1`), "start both with the same word")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAnActionNamedAsTheirOwn() {
+	s.Contains(s.broken(`"Archive"`, `"History"`), "pine draws History itself")
 }
 
 func (s *ProgramSuite) TestViewsRefuseADueRowWithoutWords() {

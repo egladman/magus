@@ -41,6 +41,17 @@ of it: build, serve `gen/` and open `gallery.html`. Add
 `?selected=K7Q2,M3XD` to start with those rows, or
 `?selected=K7Q2&sheet=pack` for the sheet.
 
+A detail is plain text until a person presses Edit. Give the Screen an `Edits`
+and pine draws the fields, the waiting changes, Review and History. The program
+keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that
+outlives the page, because pine stores nothing. It writes the changes when
+`applies` arrives, and leaves a failed one in `staged` with its `problem`. The
+gallery starts with changes waiting at `?selected=G5ZK&staged=two`, with a value
+that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
+
+`./magus run screens libs/pine` measures every gallery screen in Chrome. Set
+`PINE_ONLY=reviewing` to measure only the screens whose names hold that word.
+
 For a change to event handling, start with [module_test.go](module_test.go).
 The [recorder](recorder.go) lets a test dispatch events, answer requests,
 and compare the rendered HTML without a browser.

@@ -5,7 +5,7 @@ import "std";
 // The gallery is made-up stock in every state the views draw. Nothing in it
 // is saved.
 
-enum Do { pick, place, make, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, set }
+enum Do { pick, place, make, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply }
 
 object Item {
     code: str,
@@ -32,6 +32,11 @@ object Model {
     selected: [str] = [],
     packing: bool = false,
     said: str = "",
+    at: str = "all",
+    staged: [views\Change] = [],
+    log: {str: [views\Entry]} = {},
+    // fails makes eBay refuse every change, to show one that stays.
+    fails: bool = false,
 }
 
 final groups = ["To Ship", "Getting Ready", "Listed"];
@@ -113,7 +118,108 @@ fun picked(model: Model, codes: [str]) > [Item] {
 
 fun init(flags: {str: str}) > Model {
     final asked = flags["selected"] ?? "D2VJ";
-    return mut Model{ items = worded(stock(), words: flags["words"] ?? ""), selected = asked.split(","), packing = flags["sheet"] == "pack" };
+    return mut Model{ items = worded(stock(), words: flags["words"] ?? ""), selected = asked.split(","), packing = flags["sheet"] == "pack",
+        staged = started(flags["staged"] ?? ""), log = past(), fails = flags["write"] == "fails" };
+}
+
+fun edit(row: str, name: str, field: str, label: str, kind: views\Kind, was: str, now: str) > views\Change {
+    return views\Change{ row = row, name = name, field = field, label = label, kind = kind, was = was, now = now };
+}
+
+// started is what was left waiting when the gallery was last closed. moved
+// starts from a price that somebody has changed since.
+fun started(staged: str) > [views\Change] {
+    if (staged == "") { return []; }
+    final jacket = "Carhartt Detroit jacket";
+    return [
+        edit("G5ZK", name: jacket, field: "ask", label: "Asking", kind: views\Kind.number, was: if (staged == "moved") "$150" else "$140", now: "$129"),
+        edit("G5ZK", name: jacket, field: "about", label: "Description", kind: views\Kind.lines, was: "Blanket lined. Frayed at the left cuff, see picture 3.", now: "Blanket lined. Frayed at both cuffs, see pictures 3 and 4."),
+        edit("H1RS", name: "Birkenstock Arizona", field: "floor", label: "Minimum", kind: views\Kind.number, was: "$35", now: "$30"),
+    ];
+}
+
+fun past() > {str: [views\Entry]} {
+    final jacket = "Carhartt Detroit jacket";
+    return {
+        "G5ZK": [
+            views\Entry{ when = "Dec 20, 6:05 PM", who = "You", said = "Listed on eBay at $155." },
+            views\Entry{ when = "Dec 22, 9:40 AM", who = "You", changes = [
+                edit("G5ZK", name: jacket, field: "about", label: "Description", kind: views\Kind.lines, was: "Blanket lined.", now: "Blanket lined. Frayed at the left cuff, see picture 3."),
+                edit("G5ZK", name: jacket, field: "floor", label: "Minimum", kind: views\Kind.number, was: "$120", now: "$110"),
+            ] },
+            views\Entry{ when = "Dec 28, 2:14 PM", who = "You", changes = [
+                edit("G5ZK", name: jacket, field: "ask", label: "Asking", kind: views\Kind.number, was: "$155", now: "$140"),
+            ] },
+        ],
+    };
+}
+
+fun record(model: Model, code: str, entry: views\Entry) > void {
+    final log = model.log.cloneMutable();
+    final entries = (log[code] ?? [<views\Entry>]).cloneMutable();
+    entries.append(entry);
+    log[code] = entries;
+    model.log = log;
+}
+
+fun did(model: Model, codes: [str], said: str) > void {
+    foreach (code in codes) { record(model, code: code, entry: views\Entry{ when = "Today", who = "You", said = said }); }
+}
+
+fun history(model: Model, i: Item) > [views\Entry] {
+    final all = mut [views\Entry{ when = i.added, who = "You", said = "Added to the gallery." }];
+    foreach (entry in model.log[i.code] ?? [<views\Entry>]) { all.append(entry); }
+    return all;
+}
+
+// value is what an item holds, or null once it is sold.
+fun value(model: Model, code: str, field: str) > str? {
+    foreach (i in model.items) {
+        if (i.code == code) {
+            if (i.group == "To Ship") { return null; }
+            final held: {str: str} = { "title": i.title, "ask": money(i.ask), "floor": money(i.floor), "own": i.own, "hand": i.hand, "brand": i.brand, "size": i.size, "about": i.about };
+            return held[field];
+        }
+    }
+    return null;
+}
+
+// soon is a value with its waiting change made.
+fun soon(model: Model, i: Item, field: str) > str {
+    foreach (c in model.staged) { if (c.row == i.code and c.field == field) { return c.now; } }
+    return value(model, code: i.code, field: field) ?? (if (field == "ask") money(i.ask) else i.own);
+}
+
+fun stored(field: str, value: str) > str {
+    final names: {str: str} = { "ask": "ask", "floor": "min_price", "own": "owner", "hand": "handoff", "about": "description" };
+    final name = names[field] ?? field;
+    if (field == "ask" or field == "floor") { return "\"{name}\": {dollars(value) * 100}"; }
+    return "\"{name}\": \"{value}\"";
+}
+
+fun goes(model: Model, code: str, fields: [str]) > str {
+    foreach (i in model.items) {
+        if (i.code != code or i.on == "") { continue; }
+        foreach (f in fields) { if (f != "own" and f != "hand" and f != "floor") { return "Also changes the live listing on {i.on}."; } }
+    }
+    return "";
+}
+
+fun apply(model: Model, all: [views\Change]) > void {
+    final left = mut [<views\Change>];
+    final done = mut {<str: [views\Change]>};
+    foreach (c in all) {
+        if (model.fails and goes(model, code: c.row, fields: [c.field]) != "") {
+            left.append(views\Change{ row = c.row, name = c.name, field = c.field, label = c.label, kind = c.kind, was = c.was, now = c.now, wasShown = c.wasShown, nowShown = c.nowShown, problem = "eBay did not answer." });
+            continue;
+        }
+        change(model, codes: [c.row], with: fun (i: mut Item) > void { set(i, field: c.field, value: c.now); });
+        final mine = (done[c.row] ?? [<views\Change>]).cloneMutable();
+        mine.append(c);
+        done[c.row] = mine;
+    }
+    foreach (code, changes in done) { record(model, code: code, entry: views\Entry{ when = "Today", who = "You", changes = changes }); }
+    model.staged = left;
 }
 
 // worded gives every item long words, or leaves out what may be missing.
@@ -160,6 +266,7 @@ fun change(model: Model, codes: [str], with: fun (i: mut Item) > void) > void {
 }
 
 fun set(i: mut Item, field: str, value: str) > void {
+    if (field == "title") { i.title = value; }
     if (field == "own") { i.own = value; }
     if (field == "hand") { i.hand = value; }
     if (field == "brand") { i.brand = value; }
@@ -178,6 +285,7 @@ fun pack(model: Model, codes: [str], with: str) > void {
         i.next = "To ship";
     });
     model.packing = false;
+    did(model, codes: codes, said: "Packed in {with}.");
     say(model, said: "{codes[0]} is packed.");
 }
 
@@ -185,12 +293,22 @@ fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
     model.said = "";
     match (msg) {
         .pick -> { model.selected = event.rows; },
+        .place -> {
+            if (event.place != "all" and records(model, place: event.place).len() == 0) {
+                say(model, said: "That part isn’t in this gallery.");
+                return [];
+            }
+            model.at = event.place;
+            final ids = shownIds(model);
+            model.selected = if (event.rows.len() > 0) event.rows else if (ids.len() > 0) [ids[0]] else [<str>];
+        },
         .pack -> pack(model, codes: event.rows, with: boxes[0].id),
         .other -> { model.packing = true; },
         .packed -> pack(model, codes: event.rows, with: event.fields["box"] ?? ""),
         .cancel -> { model.packing = false; },
         .ship -> {
             change(model, codes: event.rows, with: fun (i: mut Item) > void { if (i.next == "To ship") { i.next = "Shipped"; } });
+            did(model, codes: event.rows, said: "Shipped.");
             say(model, said: if (event.rows.len() == 1) "{event.rows[0]} is shipped." else "Marked as shipped.");
         },
         .delete -> {
@@ -208,10 +326,8 @@ fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
             model.selected = model.wasSelected;
             say(model, said: "Put back.");
         },
-        .set -> {
-            change(model, codes: event.rows, with: fun (i: mut Item) > void { set(i, field: event.field, value: event.value); });
-            say(model, said: if (event.rows.len() == 1) "Saved." else "Changed {event.rows.len()} items.");
-        },
+        .stage -> { model.staged = event.staged; },
+        .apply -> apply(model, all: event.staged),
         else -> say(model, said: "That part isn’t in this gallery."),
     }
     return [];
@@ -255,60 +371,116 @@ fun acts(i: Item) > [views\Action::<Do>] {
     return all;
 }
 
-final owners = [views\Option{ id = "Nora", label = "Nora" }, views\Option{ id = "Sam", label = "Sam" }, views\Option{ id = "Ines", label = "Ines" }];
+// Named is a record of another kind, with the few lines there are about it.
+object Named {
+    id: str,
+    lines: {str: str},
+}
+
+fun records(model: Model, place: str) > [Named] {
+    if (place == "supplies") {
+        final all = mut [<Named>];
+        foreach (b in boxes) { all.append(Named{ id = b.id, lines = { "On hand": b.note } }); }
+        return all;
+    }
+    if (place == "platforms") { return [counted(model, id: "eBay", place: place), counted(model, id: "Poshmark", place: place)]; }
+    final all = mut [<Named>];
+    if (place != "people") { return all; }
+    final done = mut {<str: bool>};
+    foreach (i in model.items) {
+        if (done[i.own] == null) {
+            done[i.own] = true;
+            all.append(counted(model, id: i.own, place: place));
+        }
+    }
+    return all;
+}
+
+fun counted(model: Model, id: str, place: str) > Named {
+    var count = 0;
+    var total = 0;
+    foreach (i in model.items) {
+        if ((if (place == "people") i.own else i.on) != id) { continue; }
+        count = count + 1;
+        total = total + i.ask;
+    }
+    return Named{ id = id, lines = { "Items": "{count}", "Asking": "${total}" } };
+}
+
+fun shownIds(model: Model) > [str] {
+    final ids = mut [<str>];
+    if (model.at == "all") { foreach (i in model.items) { ids.append(i.code); } }
+    foreach (n in records(model, place: model.at)) { ids.append(n.id); }
+    return ids;
+}
+
+fun link(model: Model, place: str, id: str) > views\Link? {
+    foreach (n in records(model, place: place)) { if (n.id == id) { return views\Link{ name = id, place = place, row = id, card = n.lines }; } }
+    return null;
+}
+
+fun owners(model: Model) > [views\Option] {
+    final all = mut [<views\Option>];
+    foreach (n in records(model, place: "people")) { all.append(views\Option{ id = n.id, label = n.id }); }
+    return all;
+}
+
+fun about(n: Named) > views\Detail::<Do> {
+    final blocks = mut [<views\Block::<Do> >];
+    foreach (label, value in n.lines) { blocks.append(views\reading::<Do>(label, value: value)); }
+    return views\Detail::<Do>{ name = n.id, groups = [views\Group::<Do>{ heading = "Now", blocks = blocks }] };
+}
 final hands = [views\Option{ id = "Ships", label = "Ships" }, views\Option{ id = "Pickup", label = "Pickup" }, views\Option{ id = "Either", label = "Either" }];
 
-fun one(i: Item) > views\Detail::<Do> {
+fun one(model: Model, i: Item) > views\Detail::<Do> {
     final sold = i.group == "To Ship";
-    final saves = if (sold) null else Do.set;
     final pictures = mut [<str>];
     foreach (turn in 0..i.shots) { pictures.append(picture(i.code, turn: turn)); }
     final places = mut [<views\Block::<Do> >];
     if (i.on != "") {
-        places.append(views\reading::<Do>(i.on, value: if (sold) "Sold, {i.shots} pictures" else "Up, {i.shots} pictures", act: if (sold) null else views\action::<Do>("Take Down", does: Do.take, asks: true)));
+        places.append(views\reading::<Do>(i.on, value: if (sold) "Sold, {i.shots} pictures" else "Up, {i.shots} pictures", act: if (sold) null else views\action::<Do>("Take Down", does: Do.take, asks: true), link: link(model, place: "platforms", id: i.on)));
     }
     if (!sold) {
         foreach (p in ["eBay", "Poshmark"]) {
             if (p == i.on) { continue; }
             final lists = views\action::<Do>("List", does: Do.send, asks: true, enabled: i.ask > 0);
-            places.append(views\reading::<Do>(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to list") null else lists));
+            places.append(views\reading::<Do>(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to list") null else lists, link: link(model, place: "platforms", id: p)));
         }
     }
     final on = if (i.on == "") "eBay" else i.on;
-    final fee = siteFee(on, ask: i.ask);
-    final cut = std\toInt((i.ask * 100 - fee) * 0.3);
+    final ask = dollars(soon(model, i: i, field: "ask"));
+    final fee = siteFee(on, ask: ask);
+    final cut = std\toInt((ask * 100 - fee) * 0.3);
     final price = mut [
-        views\field::<Do>("ask", label: "Asking", value: money(i.ask), saves: saves, kind: views\Kind.number, wants: "Set a price"),
-        views\field::<Do>("floor", label: "Minimum", value: money(i.floor), saves: saves, kind: views\Kind.number),
+        views\field::<Do>("ask", label: "Asking", value: money(i.ask), kind: views\Kind.number, wants: "Set a price"),
+        views\field::<Do>("floor", label: "Minimum", value: money(i.floor), kind: views\Kind.number),
     ];
-    if (i.ask > 0) {
+    if (ask > 0) {
         price.append(views\reading::<Do>("{on} fee", value: "about {cents(fee)}"));
-        price.append(views\reading::<Do>("{i.own} gets", value: "about {cents(i.ask * 100 - fee - cut)}"));
+        price.append(views\reading::<Do>("{soon(model, i: i, field: "own")} gets", value: "about {cents(ask * 100 - fee - cut)}"));
         price.append(views\reading::<Do>("You get", value: "about {cents(cut)}"));
     }
+    final details = mut [
+        views\choice::<Do>("own", label: "Owner", options: owners(model), value: i.own, link: link(model, place: "people", id: i.own)),
+        views\field::<Do>("brand", label: "Brand", value: i.brand),
+        views\field::<Do>("size", label: "Size", value: i.size),
+        views\choice::<Do>("hand", label: "Handoff", options: hands, value: i.hand),
+        views\field::<Do>("about", label: "Description", value: i.about, kind: views\Kind.lines),
+    ];
+    if (i.pack != "") { details.append(views\reading::<Do>("Packed in", value: i.pack, link: link(model, place: "supplies", id: i.pack))); }
     return views\Detail::<Do>{
         pictures = pictures, adds = if (sold) null else Do.add,
-        name = i.title, code = i.code, date = "Added {i.added}",
+        name = i.title, renames = "title", code = i.code, date = "Added {i.added}", history = history(model, i: i),
         actions = acts(i), progress = steps(i),
         groups = [
             views\Group::<Do>{ heading = "Price", blocks = price },
             views\Group::<Do>{ heading = if (sold) "Where It Sold" else "Where It Goes", blocks = places },
-            views\Group::<Do>{
-                heading = "Details",
-                blocks = [
-                    views\choice::<Do>("own", label: "Owner", options: owners, value: i.own, saves: saves),
-                    views\field::<Do>("brand", label: "Brand", value: i.brand, saves: saves),
-                    views\field::<Do>("size", label: "Size", value: i.size, saves: saves),
-                    views\choice::<Do>("hand", label: "Handoff", options: hands, value: i.hand, saves: saves),
-                    views\field::<Do>("about", label: "Description", value: i.about, saves: saves, kind: views\Kind.lines),
-                ],
-            },
+            views\Group::<Do>{ heading = "Details", blocks = details },
         ],
-        note = if (i.pack == "") "" else "Packed in: {i.pack}",
     };
 }
 
-fun several(all: [Item]) > views\Detail::<Do> {
+fun several(model: Model, all: [Item]) > views\Detail::<Do> {
     final pictures = mut [<str>];
     var total = 0;
     var due = 0;
@@ -318,8 +490,8 @@ fun several(all: [Item]) > views\Detail::<Do> {
         pictures.append(picture(i.code, turn: 0));
         total = total + i.ask;
         if (i.next == "To ship") { due = due + 1; }
-        if (i.own != own) { own = ""; }
-        if (i.hand != hand) { hand = ""; }
+        if (i.own != own) { own = "Mixed"; }
+        if (i.hand != hand) { hand = "Mixed"; }
     }
     final acts = mut [<views\Action::<Do> >];
     if (due > 0) { acts.append(views\action::<Do>("Mark {due} as Shipped", does: Do.ship)); }
@@ -331,9 +503,10 @@ fun several(all: [Item]) > views\Detail::<Do> {
         groups = [views\Group::<Do>{
             heading = "",
             blocks = [
-                views\choice::<Do>("own", label: "Owner", options: owners, value: own, saves: Do.set, mixed: own == ""),
-                views\choice::<Do>("hand", label: "Handoff", options: hands, value: hand, saves: Do.set, mixed: hand == ""),
+                views\choice::<Do>("own", label: "Owner", options: owners(model), value: own),
+                views\choice::<Do>("hand", label: "Handoff", options: hands, value: hand),
             ],
+            note = "A sold item keeps what it has.",
         }],
     };
 }
@@ -341,7 +514,14 @@ fun several(all: [Item]) > views\Detail::<Do> {
 fun view(model: Model) > views\Screen::<Do> {
     final parts = mut [<views\Part>];
     var total = 0;
-    foreach (g in groups) {
+    final all = model.at == "all";
+    final others = records(model, place: model.at);
+    if (!all) {
+        final rows = mut [<views\Row>];
+        foreach (n in others) { rows.append(views\Row{ id = n.id, name = n.id, value = n.lines["Asking"] ?? "", next = n.lines["Items"] ?? n.lines["On hand"] ?? "" }); }
+        parts.append(views\Part{ heading = "All", rows = rows });
+    }
+    foreach (g in if (all) groups else [<str>]) {
         final rows = mut [<views\Row>];
         foreach (i in model.items) { if (i.group == g) { rows.append(row(i)); } }
         parts.append(views\Part{ heading = g, rows = rows });
@@ -349,11 +529,13 @@ fun view(model: Model) > views\Screen::<Do> {
     foreach (i in model.items) { total = total + i.ask; }
     final chosen = picked(model, codes: model.selected);
     var detail: views\Detail::<Do>? = null;
-    if (chosen.len() == 1) { detail = one(chosen[0]); }
-    if (chosen.len() > 1) { detail = several(chosen); }
+    if (chosen.len() == 1) { detail = one(model, i: chosen[0]); }
+    if (chosen.len() > 1) { detail = several(model, all: chosen); }
+    foreach (n in others) { if (model.selected.len() == 1 and n.id == model.selected[0]) { detail = about(n); } }
+    final titles: {str: str} = { "all": "All Items", "people": "People", "platforms": "Platforms", "supplies": "Supplies" };
     return views\Screen::<Do>{
-        title = "All Items",
-        at = "all",
+        title = titles[model.at]!,
+        at = model.at,
         went = Do.place,
         places = [
             views\Place{ id = "ready", title = "Getting Ready", group = "Selling", count = 4, symbol = views\Symbol.tray },
@@ -365,9 +547,16 @@ fun view(model: Model) > views\Screen::<Do> {
             views\Place{ id = "platforms", title = "Platforms", group = "Records", count = 2, symbol = views\Symbol.cart },
             views\Place{ id = "supplies", title = "Supplies", group = "Records", count = 3, symbol = views\Symbol.crate },
         ],
+        edits = views\Edits::<Do>{
+            staged = model.staged, stages = Do.stage, applies = Do.apply,
+            value = fun (row: str, field: str) > str? => value(model, code: row, field: field),
+            goes = fun (row: str, fields: [str]) > str => goes(model, code: row, fields: fields),
+            reads = fun (field: str, typed: str) > str => if (field == "ask" or field == "floor") money(dollars(typed)) else typed.trim(),
+            raw = fun (field: str, value: str) > str => stored(field, value: value),
+        },
         actions = [views\action::<Do>("New Item", does: Do.make, asks: true, symbol: views\Symbol.add)],
         list = views\List::<Do>{
-            headings = views\Headings{ name = "Item", code = "Code", who = "Owner", where = "Listed on", next = "Next", value = "Asking", floor = "Floor", date = "Added" },
+            headings = if (!all) views\Headings{ name = "Name", next = if (model.at == "supplies") "On hand" else "Items", value = if (model.at == "supplies") "" else "Asking" } else views\Headings{ name = "Item", code = "Code", who = "Owner", where = "Listed on", next = "Next", value = "Asking", floor = "Floor", date = "Added" },
             parts = parts, selected = model.selected, selects = Do.pick, detail = detail,
         },
         sheet = if (!model.packing or chosen.len() != 1) null else views\Sheet::<Do>{
@@ -376,7 +565,7 @@ fun view(model: Model) > views\Screen::<Do> {
             answer = views\action::<Do>("Pack", does: Do.packed),
             cancels = Do.cancel,
         },
-        status = "{model.items.len()} items, asking ${total}",
+        status = if (all) "{model.items.len()} items, asking ${total}" else "{others.len()} in all",
         said = model.said,
     };
 }
