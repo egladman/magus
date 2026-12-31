@@ -576,6 +576,10 @@ func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
 	s.Contains(s.broken(`"Archive"`, `"Send"`), "on this Screen twice")
 }
 
+func (s *ProgramSuite) TestViewsRefuseANeededActionNobodyIsNeededFor() {
+	s.Contains(s.broken(`actions = [`, `progress = views\Progress{ steps = ["Send"], at = 0 }, actions = [`), "waits on nobody")
+}
+
 func (s *ProgramSuite) TestViewsRefuseTwoWordsForOneAct() {
 	s.Contains(s.broken(`does: 2`, `does: 1`), "start both with the same word")
 }

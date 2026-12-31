@@ -252,7 +252,7 @@ fun has(ids: [str], id: str) > bool {
     return false;
 }
 
-fun rowsOf(list: List::<any>) > [str] {
+fun rowIds(list: List::<any>) > [str] {
     final ids = mut [<str>];
     foreach (part in list.parts) { foreach (r in part.rows) { ids.append(r.id); } }
     return ids;
@@ -303,7 +303,7 @@ fun asks(a: Action::<any>) > bool {
     return a.asks or (a.tone == Tone.destructive and a.undo == null);
 }
 
-fun idOf(a: Action::<any>, within: str) > str {
+fun buttonId(a: Action::<any>, within: str) > str {
     return if (a.tone == Tone.needed) "act-needed" else "act-{within}-{a.label}";
 }
 
@@ -312,7 +312,7 @@ fun act(a: Action::<any>, within: str = "", filled: bool = false, sends: Wire? =
     final drawn = mut [<pine\Node::<any> >];
     if (a.tone == Tone.destructive) { drawn.append(symbol("bin")); } else if (a.symbol != Symbol.none) { drawn.append(symbol(a.symbol.value)); }
     drawn.append(words("span", class: "label", content: if (asks(a) and sends == null) "{a.label}…" else a.label));
-    final id = idOf(a, within: within);
+    final id = buttonId(a, within: within);
     final more = mut [<pine\Attr>];
     if (a.tone == Tone.destructive) { more.append(pine\attr("title", value: a.label)); }
     if (!a.enabled) { more.append(pine\attr("disabled", value: "")); }
@@ -370,7 +370,7 @@ fun row(held: Held, r: Row, h: Headings, on: bool, tab: bool) > pine\Node::<any>
 }
 
 fun drawList(held: Held, s: Screen::<any>) > pine\Node::<any> {
-    final all = rowsOf(s.list);
+    final all = rowIds(s.list);
     var tab = held.cursor;
     if (!has(all, id: tab)) { tab = if (s.list.selected.len() > 0) s.list.selected[0] else if (all.len() > 0) all[0] else ""; }
     final parts = mut [<pine\Node::<any> >];
@@ -616,8 +616,8 @@ fun inDetail(s: Screen::<any>) > [Block::<any>] {
     return all;
 }
 
-fun ownEnding(label: str) > bool {
-    return label.endsWith("…") or label.endsWith("...");
+fun ownEllipsis(label: str) > bool {
+    return label.indexOf("…") != null or label.indexOf("...") != null;
 }
 
 // refuse answers which rule a Screen breaks, or "".
@@ -652,10 +652,13 @@ fun refuse(s: Screen::<any>) > str {
                 return "{b.label} and {a.label} do the same thing, so start both with the same word.";
             }
         }
-        if (ownEnding(a.label)) { return "pine adds the ellipsis, so {a.label} must not end with one."; }
+        if (ownEllipsis(a.label)) { return "pine adds the ellipsis, so {a.label} must not hold one."; }
         if (a.tone == Tone.needed) { filled = filled + 1; }
     }
     if (filled > 1) { return "A Screen has at most one needed action, and this one has {filled}."; }
+    if (filled > 0 and s.list.detail?.progress != null and !s.list.detail!.progress!.needed) {
+        return "An action is needed, and the progress says its step waits on nobody.";
+    }
     final rows = mut {<str: bool>};
     foreach (part in s.list.parts) {
         foreach (r in part.rows) {
@@ -756,7 +759,7 @@ fun starts(s: Sheet::<any>) > [str] {
 }
 
 fun picked(held: Held, tell: Tell, id: str, page: pine\Event) > [pine\Effect::<any>] {
-    final all = rowsOf(held.screen.list);
+    final all = rowIds(held.screen.list);
     final now = held.screen.list.selected;
     held.cursor = id;
     var next = [id];
@@ -777,7 +780,7 @@ fun picked(held: Held, tell: Tell, id: str, page: pine\Event) > [pine\Effect::<a
 }
 
 fun moved(held: Held, tell: Tell, by: int, page: pine\Event) > [pine\Effect::<any>] {
-    final all = rowsOf(held.screen.list);
+    final all = rowIds(held.screen.list);
     var at = place_(all, id: held.cursor);
     if (at < 0 and held.screen.list.selected.len() > 0) { at = place_(all, id: held.screen.list.selected[0]); }
     if (at < 0) { at = 0; }
@@ -798,7 +801,7 @@ fun selecting(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
     held.selecting = !held.selecting;
     var next = if (held.open) now else [<str>];
     if (!held.selecting) {
-        final all = rowsOf(held.screen.list);
+        final all = rowIds(held.screen.list);
         next = if (now.len() > 0) [now[0]] else if (all.len() > 0) [all[0]] else [<str>];
     }
     held.open = false;
@@ -914,7 +917,7 @@ fun answer(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect:
         },
         .row -> { return picked(held, tell: tell, id: wire.id, page: page); },
         .moved -> { return moved(held, tell: tell, by: wire.at, page: page); },
-        .everything -> { return selectRows(held, tell: tell, ids: rowsOf(held.screen.list), page: page); },
+        .everything -> { return selectRows(held, tell: tell, ids: rowIds(held.screen.list), page: page); },
         .selecting -> { return selecting(held, tell: tell, page: page); },
         .edit -> {
             held.open = true;

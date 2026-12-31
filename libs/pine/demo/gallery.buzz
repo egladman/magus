@@ -89,8 +89,8 @@ fun cents(all: int) > str {
     return "${std\toInt((all - rest) / 100)}.{pad}{rest}";
 }
 
-// feeOf is a site's part of a sale in cents, at made-up rates.
-fun feeOf(on: str, ask: int) > int {
+// siteFee is a site's part of a sale in cents, at made-up rates.
+fun siteFee(on: str, ask: int) > int {
     return if (on == "eBay") std\toInt(ask * 13.6) + 40 else ask * 20;
 }
 
@@ -248,7 +248,7 @@ fun one(i: Item) > views\Detail::<Do> {
         }
     }
     final on = if (i.on == "") "eBay" else i.on;
-    final fee = feeOf(on, ask: i.ask);
+    final fee = siteFee(on, ask: i.ask);
     final cut = std\toInt((i.ask * 100 - fee) * 0.3);
     final price = mut [
         views\field::<Do>("ask", label: "Asking", value: money(i.ask), saves: saves, kind: views\Kind.number, wants: "Set a price"),
