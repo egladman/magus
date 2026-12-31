@@ -88,6 +88,7 @@ and the instruction loop gains no barrier.
 | Each interpreter keeps a scratch root list for the results of callbacks and re-entrant calls, so nested interpreters collect too.                                                                 | `libs/gopherbuzz/vm/collector.go`, `libs/gopherbuzz/vm/operators.go`, `libs/gopherbuzz/session.go` | in progress |
 | pine opts in and returns to the default build.                                                                                                                                                    | `libs/pine`                                                                                        | proposed    |
 | A daemon pool worker's session opts in. Its bindings pin what they keep, and an encoder's results stay held until the call that takes them returns.                                               | `internal/interp/runtime.go`, `internal/interp/bindings`, `libs/gopherbuzz/vm/owner.go`            | in progress |
+| A `magus buzz` script's session and a target run with no pool opt in. Each can be one call that runs for hours.                                                                                    | `internal/interp/script_run.go`, `internal/interp/runtime.go`                                      | in progress |
 | Collection is on for every session, with the floor set above the peak object count of one magusfile evaluation.                                                                                   | `libs/gopherbuzz`                                                                                  | proposed    |
 | The long-session test covers small objects, built strings, long built strings, the unowned count, a suspended fiber, a pinned value, a collectable dropped in a later call, and a pooled session. | `libs/gopherbuzz/session_e2e_test.go`, behind the `e2e` tag                                        | in progress |
 | pine builds with `buzz_safe` until it can opt in, and the README says so.                                                                                                                         | `libs/pine/magusfile.buzz`                                                                         | in progress |
@@ -369,6 +370,29 @@ One test failed: `TestSpellSecretProviderFailsFastWithoutATerminal` asserts a pr
 fails in under a second, and took 1.27 s under the switch and `-race`. It passes
 without the switch. The pool worker's session opts in: `NewBuzzWorkerFunc` passes
 `buzz.WithCollection()`.
+
+Scripts and unpooled targets opt in too. The bindings were already audited for the
+pool, so the check was for what only a script reaches or what no test had held across
+a collection. Reading every native that keeps a value found four, each with a test
+that read a freed value before its fix:
+
+| what kept a value no mark reached                                      | now                                             |
+| ---------------------------------------------------------------------- | ----------------------------------------------- |
+| a throw a native returns after later calls, as `ctx.uses` does         | held as the call's result is                    |
+| the throw a finished fiber raises again at `resolve`                   | an edge of the fiber                            |
+| a built-in method read and called later, as `final pop = points.pop`   | the method names its receiver                   |
+| the function behind `ffi\callback`, and a saved `ctx.withEnv`          | pinned for the session; captured by the closure |
+
+`buffer` leaked for another reason. `Buffer` set `readZAt` twice, and the first
+function left the map before any session claimed it, so each buffer kept one slot for
+the life of the process. A value a host overwrites before handing it over has no owner.
+
+Running the repository's own Buzz tests with `buzz_collect_eager` found one more.
+`WithCollection` replaces a session's owner, and `NewSession` applied it after the
+session had registered its test queue and claimed its builtins with the first one. The
+queue was a root of an owner nobody marked, so a script's second `test` block was freed
+before it ran, and the builtins outlived `Close`. Options now apply before anything
+registers.
 
 ### Principles checked
 
