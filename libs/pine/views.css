@@ -50,7 +50,12 @@ p { overflow-wrap: anywhere; }
 .ic.warn { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4L2.5 20h19zM12 10v5M12 17.5h.01'/%3E%3C/svg%3E"); }
 .ic.away { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17L17 7M9 7h8v8'/%3E%3C/svg%3E"); }
 .ic.drawer { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM9 5v14'/%3E%3C/svg%3E"); }
-.ic:not([class*=" "]), .place > .ic:not(.home, .tray, .tag, .box, .done, .grid, .people, .cart, .crate, .coin, .drawer) { visibility: hidden; }
+.ic.share { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2'/%3E%3C/svg%3E"); }
+.ic.plug { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'/%3E%3C/svg%3E"); }
+.ic.barcode { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5v14M8 5v14M11.5 5v14M16 5v14M20 5v14'/%3E%3C/svg%3E"); }
+.ic.phone { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3h10v18H7zM11 18h2'/%3E%3C/svg%3E"); }
+.ic.help { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9.500 9.500c0-3.500 5-3.300 5-.3 0 2-2.500 2-2.500 4.300M12 16.800h.01'/%3E%3C/svg%3E"); }
+.ic.camera { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'/%3E%3C/svg%3E"); }
 
 .b { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--hit); min-width: var(--hit); padding: var(--s1) calc(var(--hit) * .36); border: 1px solid var(--rim); border-radius: var(--corner); background: var(--button); font-weight: 500; text-align: center; }
 .b.sq { padding: 0; }
@@ -209,8 +214,12 @@ p { overflow-wrap: anywhere; }
 .track .now i { background: var(--ink); border-color: transparent; color: var(--back); }
 .track .needed i { background: var(--due); }
 
-/* Lines share their group's columns, so buttons under one another are all as wide as the longest. */
-.group { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; column-gap: var(--s3); }
+/* Lines share their group's columns, so buttons under one another are all as wide as the longest. The label and the
+   value grow together until each has what it needs, so a short one leaves its room to the other. */
+.group { display: grid; grid-template-columns: minmax(min-content, max-content) minmax(min-content, auto) min-content; column-gap: var(--s3); }
+.group > :not(.line), .group > .long > :is(.of, .is) { contain: inline-size; }
+.group .of { min-width: 6.5rem; }
+.group .line > :is(.b, .undo) { white-space: nowrap; }
 .group > * { grid-column: 1 / -1; }
 .group h3 { margin-bottom: var(--s1); }
 .line { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; column-gap: var(--s3); align-items: center; min-height: var(--hit); }
@@ -218,9 +227,14 @@ p { overflow-wrap: anywhere; }
 .line .of { color: var(--soft); overflow-wrap: anywhere; }
 .line .is { overflow-wrap: anywhere; }
 .line .is:last-child { grid-column: 2 / -1; }
+/* The room is inside the words, so one line keeps its height and two never touch the next. */
+.line :is(.of, .is):not(:has(.link)), .line .link { padding-block: var(--s2); }
 .line .is.due { color: var(--due); }
 .line + .line:has(.b) { margin-top: var(--s3); }
 .line.tall { align-items: start; }
+/* Beside a sentence a button would squeeze it, so it goes under. */
+.line.told > .b { grid-column: 2 / -1; justify-self: start; }
+.line.told > .is { grid-column: 2 / -1; }
 .tall .of { padding-top: var(--s2); }
 /* Changed words keep the colour of text. The tint and the sign say what happened to them. */
 del, ins { padding-inline: var(--s1); border-radius: var(--inner); text-decoration: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -283,15 +297,21 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .checks li { overflow-wrap: anywhere; }
 .joined { display: flex; align-items: center; gap: var(--s3); font-weight: 600; }
 .takes { display: grid; gap: var(--s5); list-style: none; }
-.taken { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s4); --pic: 6rem; }
+.taken { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s4); --pic: 4.5rem; }
 .taken .pic { border-radius: var(--corner); }
 .taken > div { display: grid; align-content: start; gap: var(--s2); }
 .taken progress { width: 100%; accent-color: var(--accent); }
 .b:is(.take, .choose) { position: relative; overflow: hidden; }
 :is(.take, .choose) input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .b:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The empty box is the button that fills it: the camera where there is one, the files elsewhere. */
+.slot { width: var(--pic); height: var(--pic); padding: 0; color: var(--accent); }
+.slot .ic { width: 1.6rem; height: 1.6rem; }
 .take { display: none; }
-@media (any-pointer: coarse) { .take { display: inline-flex; } }
+@media (any-pointer: coarse) {
+  .take { display: inline-flex; }
+  .slot.choose { display: none; }
+}
 .live { display: grid; gap: var(--s3); }
 .live canvas { display: block; width: 100%; height: auto; border-radius: var(--corner); background: #000; }
 .seen { font-weight: 600; }
@@ -307,6 +327,12 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 [type="file"] { align-content: center; }
 ::file-selector-button { margin: 0 var(--s3) 0 0; padding: var(--s1) var(--s3); border: 1px solid var(--rim); border-radius: var(--inner); background: var(--button); color: inherit; font: inherit; font-weight: 500; }
 .answers { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s3); padding-block: var(--s3); background: var(--back); }
+/* The answers cover the sheet to its edges, so nothing passes beside or under them. */
+.sheet .answers { --end: max(var(--s5), env(safe-area-inset-bottom)); bottom: calc(-1 * var(--end)); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--end)); padding: var(--s3) var(--s5) var(--end); }
+/* Words fade out above the answers while there are more below, and stop at the end. */
+.sheet .answers::before { content: ""; position: absolute; inset: auto 0 100%; height: 3rem; background: linear-gradient(transparent, var(--back)); pointer-events: none; opacity: 0; animation: below linear; animation-timeline: scroll(); }
+@keyframes below { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@supports not (animation-timeline: scroll()) { .sheet .answers::before { height: 1rem; opacity: 1; } }
 #discard { margin-inline-end: auto; }
 /* While selecting on a phone, the closed detail is a bar holding only its actions, so none is drawn twice. */
 @media (width < 37.5em) or (height < 30em) {
@@ -353,7 +379,9 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 
 /* Large text in a narrow window: a label goes above its value, the steps run down the page, and two places fit beside More. */
 @media (width < 20em) {
-  .taken { grid-template-columns: minmax(0, 1fr); }
+  .taken:not(:has(.slot)) { grid-template-columns: minmax(0, 1fr); }
+  .group .line > :is(.b, .undo) { white-space: normal; }
+  .line.told > :is(.is, .b) { grid-column: 1 / -1; }
   .places:not(.all) .place:nth-of-type(n + 4):not(.more) { display: none; }
   .option { flex-wrap: wrap; }
   .option .soft { flex: 1 1 100%; padding-inline-start: calc(var(--tick) + var(--s3)); }

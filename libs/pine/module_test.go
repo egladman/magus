@@ -905,12 +905,13 @@ func (s *ProgramSuite) TestGalleryShowsEachPictureBeforeItIsSent() {
 	s.pick("take-front", File{ID: 1, Name: "a.jpg"})
 	s.Contains(s.page(), `alt="Front, as taken"`)
 	s.Equal([]string{"resend-front", "untake-front"}, s.rec.Focused()[:2])
-	s.pick("choose-", File{ID: 2, Name: "b.jpg"}, File{ID: 3, Name: "c.jpg"})
-	s.Contains(s.page(), "Picture 5")
-	s.Contains(s.page(), "Send 3 Pictures")
+	s.pick("choose-", File{ID: 2, Name: "b.jpg"}, File{ID: 3, Name: "c.jpg"}, File{ID: 4, Name: "d.jpg"})
+	s.Contains(s.page(), `alt="Tag, as taken"`, "several chosen together fill what is wanted first")
+	s.Contains(s.page(), "Picture 4")
+	s.Contains(s.page(), "Send 4 Pictures")
 
-	s.hit("untake-more-4", Event{})
-	s.NotContains(s.page(), "Picture 5")
+	s.hit("untake-more-3", Event{})
+	s.NotContains(s.page(), "Picture 4")
 	s.hit("act-needed", Event{})
 	s.Contains(s.page(), `<progress value="41" max="100" aria-label="Front, sent so far">`)
 	s.NotContains(s.page(), "Remove", "a picture on its way is not taken back")
@@ -940,6 +941,24 @@ func (s *ProgramSuite) TestViewsDrawTheLiveCameraFirst() {
 	page := s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [], takes = 1, removes = 2, retries = 3, more = true }), views\live::<int>(views\Live{})] `)
 	s.Require().Contains(page, "<canvas")
 	s.Less(strings.Index(page, "<canvas"), strings.Index(page, `id="take-"`))
+}
+
+func (s *ProgramSuite) TestViewsOfferOneWayToChooseForEverySlot() {
+	page := s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [views\Shot{ id = "a", name = "Front" }], takes = 1, removes = 2, retries = 3 })] `)
+	s.Contains(page, `aria-label="Choose Pictures"`)
+	s.NotContains(page, `id="take-"`, "nothing more is asked for")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAPlaceWithNoSymbol() {
+	s.Contains(s.broken(`        list = `, `        places = [views\Place{ id = "all", title = "Exports", symbol = views\Symbol.none }], list = `), "The place Exports has no picture beside its name.")
+}
+
+func (s *ProgramSuite) TestViewsDrawEverySymbol() {
+	line := regexp.MustCompile(`enum<str> Symbol \{([^}]*)\}`).FindStringSubmatch(Views)
+	s.Require().Len(line, 2)
+	for _, name := range regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(line[1], -1) {
+		s.Contains(look, ".ic."+name[1]+" {")
+	}
 }
 
 func (s *ProgramSuite) TestViewsRefuseAPairingWithOneWayIn() {

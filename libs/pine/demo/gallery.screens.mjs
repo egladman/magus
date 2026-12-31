@@ -45,6 +45,8 @@ export const screens = [
   { name: "adding an item over an open one", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "back|row-G5ZK", "act-top-New Item"] },
   { name: "people", path: "gallery.html?at=people&selected=Nora", steps: ["row-Nora"] },
   { name: "a month", path: "gallery.html?at=money" },
+  { name: "what was paid for", path: "gallery.html?at=money&selected=Nora", steps: ["row-Nora"] },
+  { name: "a connection's settings", path: "gallery.html?at=connections&selected=eBay", steps: ["row-eBay"] },
   { name: "a month before", path: "gallery.html?at=money", steps: ["earlier"] },
   { name: "an empty month", path: "gallery.html?at=money", steps: ["earlier", "earlier"] },
   { name: "ticking several", path: "gallery.html?at=connections&selected=Poshmark", steps: ["row-Poshmark", "act-needed", "option-sheet-sends-price"] },

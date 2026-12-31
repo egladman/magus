@@ -30,10 +30,19 @@ export const measure = ({ touch }) => {
   }
 
   // A picture's buttons start under its name
-  for (const el of all(".taken .acts").filter(shown)) {
+  for (const el of all(".taken.failed .acts").filter(shown)) {
     const first = all(".b", el).find(shown);
     const off = first.getBoundingClientRect().left - el.closest(".taken").querySelector("h3").getBoundingClientRect().left;
     if (Math.abs(off) > 1) say("edge", `${title(first)} starts ${px(off)} from the name above it`);
+  }
+
+  // A picture still to take is one short row, and its empty box is the only button
+  for (const el of all(".taken:has(.slot)").filter(shown)) {
+    const buttons = all(".b", el).filter(shown);
+    const name = el.querySelector("h3").getBoundingClientRect();
+    const box = buttons[0]?.getBoundingClientRect();
+    if (buttons.length !== 1) say("slot", `${title(el)} has ${buttons.length} buttons; its empty box is the one`);
+    else if (name.top > box.bottom || name.left < box.right) say("slot", `${title(el)} is not beside its empty box`);
   }
 
   // Options start under the words that ask for them
@@ -91,14 +100,51 @@ export const measure = ({ touch }) => {
     }
   }
 
-  // Labels on one edge, values on another
+  // Words of a node, as the boxes they are drawn in
+  const inked = (el) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const boxes = [];
+    while (walk.nextNode()) {
+      if (!walk.currentNode.data.trim() || !shown(walk.currentNode.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      boxes.push(...range.getClientRects());
+    }
+    return boxes;
+  };
+  const reach = (el) => { const boxes = inked(el); return boxes.length ? Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left)) : 0; };
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+  for (const group of all(".group").filter(shown)) {
+    // Rows that wrap keep apart
+    const lines = all(".line", group).filter((el) => shown(el) && inked(el).length);
+    for (const [i, el] of lines.slice(1).entries()) {
+      const gap = Math.min(...inked(el).map((r) => r.top)) - Math.max(...inked(lines[i]).map((r) => r.bottom));
+      if (gap < 7) say("air", `${title(el)} is ${px(gap)} under ${title(lines[i])}; at least 7 between rows`);
+    }
+
+    // A label wraps only when the values beside it need the room
+    const pairs = lines.filter((el) => !el.matches(".long")).map((el) => [el.querySelector(".of"), el.querySelector(".is")]).filter(([of, is]) => of && is);
+    const beside = pairs.filter(([of, is]) => is.getBoundingClientRect().left > of.getBoundingClientRect().left + 1);
+    const folded = (el) => new Set(inked(el).map((r) => Math.round(r.top))).size > 1;
+    const wraps = beside.some(([, is]) => folded(is)) ? null : beside.find(([of]) => folded(of));
+    const spare = Math.min(...beside.map(([, is]) => is.getBoundingClientRect().width - reach(is)));
+    if (wraps && spare > 24) say("room", `${title(wraps[0])} wraps while every value beside it has ${px(spare)} to spare`);
+  }
+
+  // Labels on one edge, values on another. A group with a longer label moves its own values.
   for (const pane of all(".detail, .waits").filter(shown)) {
     const edges = { labels: [], values: [] };
+    const moved = new Map();
     for (const el of all(".group .of", pane).filter(shown)) edges.labels.push([el, el.getBoundingClientRect().left]);
     for (const el of all(".line:not(.long) :is(.is, input, select, textarea)", pane).filter(shown)) {
       const style = getComputedStyle(el);
-      edges.values.push([el, el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)]);
+      const at = [el, el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)];
+      const group = el.closest(".group");
+      if (!group || !all(".of", group).some((of) => reach(of) > 6.5 * rem)) edges.values.push(at);
+      else moved.set(group, [...(moved.get(group) ?? []), at]);
     }
+    for (const [group, list] of moved) edges[`values under ${title(group.querySelector("h3") ?? group)}`] = list;
     for (const [kind, list] of Object.entries(edges)) {
       for (const [el, x] of list.slice(1)) {
         if (Math.abs(x - list[0][1]) > 1) say("edge", `${title(el)} starts ${px(x - list[0][1])} from ${title(list[0][0])}; ${kind} share one left edge`);
@@ -178,6 +224,17 @@ export const measure = ({ touch }) => {
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < 48) say("far", `the code ${title(el)} is ${px(size)} high; at least 48 to be read from arm's length`);
     if (el.getClientRects().length > 1) say("far", `the code ${title(el)} breaks over ${el.getClientRects().length} lines`);
+  }
+
+  // A sheet that goes on below its answers shows it
+  for (const el of all(".sheet").filter((el) => shown(el) && el.scrollHeight - el.clientHeight > 1 && el.scrollTop < 1)) {
+    const fade = getComputedStyle(el.querySelector(".answers"), "::before");
+    if (!(parseFloat(fade.height) >= 1.5 * rem && (fade.opacity === "1" || fade.animationName === "below") && fade.content !== "none" && fade.backgroundImage.includes("gradient"))) say("below", `the sheet goes on under ${title(el.querySelector(".answers"))} and does not show it`);
+  }
+
+  // Every place has a picture beside its name
+  for (const el of all(".place:not(.close) .ic").filter(shown)) {
+    if (!getComputedStyle(el).maskImage.includes("url")) say("symbol", `${title(el.closest(".place"))} has no picture beside its name`);
   }
 
   // Icons along the bottom are level, however long a place's name is
@@ -298,11 +355,11 @@ export const breaks = [
   { rule: "height", on: "one item", css: ".top .b { min-height: 0; height: 20px; }" },
   { rule: "height", on: "a deleted item", css: ".undo { min-height: 0; height: 18px; }" },
   { rule: "height", on: "the packing sheet", css: ".answers .b { min-height: 0; height: 18px; }" },
-  { rule: "bar", on: "the packing sheet", css: ".answers { padding-block: 2px; }" },
+  { rule: "bar", on: "the packing sheet", css: ".sheet .answers { padding-block: 2px; }" },
   { rule: "bar", on: "a deleted item", css: ".status { padding-block: 2px !important; }" },
   { rule: "height", on: "reviewing", css: ".waits .b { min-height: 0; height: 18px; }" },
   { rule: "height", on: "history as stored", css: ".mode { min-height: 0; height: 18px; }" },
-  { rule: "bar", on: "reviewing", css: ".answers { padding-block: 2px; }" },
+  { rule: "bar", on: "reviewing", css: ".sheet .answers { padding-block: 2px; }" },
   { rule: "bar", on: "changes waiting", css: ".status { padding-block: 2px !important; }" },
   { rule: "edge", on: "reviewing", css: ".waits .line:nth-of-type(3) .of { margin-left: 4px; }" },
   { rule: "edge", on: "one item", css: ".line:nth-of-type(2) .is { padding-left: 4px; }" },
@@ -321,7 +378,13 @@ export const breaks = [
   { rule: "scan", on: "connecting a phone", css: ".scan { aspect-ratio: 2; }" },
   { rule: "scan", on: "connecting a phone", css: ".sheet { opacity: .8; }" },
   { rule: "touch", on: "pictures to take", phone: true, css: ".take { min-height: 30px; }" },
-  { rule: "edge", on: "pictures to take", css: ".taken .b { margin-inline: 8px; }" },
+  { rule: "edge", on: "a picture that failed", css: ".taken .b { margin-inline: 8px; }" },
+  { rule: "slot", on: "pictures to take", css: ".slot { display: inline-flex !important; }" },
+  { rule: "slot", on: "pictures to take", css: ".taken { grid-template-columns: 1fr !important; }" },
+  { rule: "air", on: "what was paid for", css: ".line * { padding-block: 0 !important; }" },
+  { rule: "room", on: "what was paid for", css: ".group { grid-template-columns: 6.5rem minmax(0, 1fr) auto !important; }" },
+  { rule: "below", on: "connecting a phone", phone: true, css: ".answers::before { content: none !important; }" },
+  { rule: "symbol", on: "the list", css: ".place .ic { mask-image: none; }" },
   { rule: "ring", on: "pictures to take", css: ".b:has(input:focus-visible) { outline: none; }" },
   { rule: "edge", on: "an empty list", css: ".why { padding-inline: 0; }" },
   { rule: "keyboard", on: "a connection to finish", js: `document.querySelector("a.link").tabIndex = -1` },

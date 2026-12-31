@@ -13,7 +13,7 @@ import "std";
 extern fun Look() > str;
 
 // Symbol is a picture pine draws beside a place or an action.
-export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin" }
+export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin", share = "share", plug = "plug", barcode = "barcode", phone = "phone", help = "help" }
 
 export enum Tone { quiet, needed, destructive }
 
@@ -94,7 +94,8 @@ export object Shot {
 
 // Shots is the pictures a person takes or chooses, each seen before it goes.
 // takes arrives with Event.shot and Event.pictures, removes and retries with
-// Event.shot. more lets a person add any number, and then shot is "".
+// Event.shot. A shot of "" is several chosen at once. They fill the wanted ones
+// in order, and more keeps any left over.
 export object Shots::<G> {
     all: [Shot],
     takes: G,
@@ -406,12 +407,14 @@ export object Period::<G> {
     later: G? = null,
 }
 
+// Place is somewhere a person can go. Each one has a symbol, so a place is
+// found by its picture as well as its name.
 export object Place {
     id: str,
     title: str,
+    symbol: Symbol,
     group: str = "",
     count: int? = null,
-    symbol: Symbol = Symbol.none,
 }
 
 // Screen is everything a person sees. went arrives with the id of the place
@@ -1216,7 +1219,7 @@ fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
     final drawn = mut [label, if (now.change != null) drawChange(now.change!) else node("span", class: class, children: said)];
     final acts = b.act != null and !held.editing;
     if (acts) { drawn.append(act(b.act!, within: "{within}-{name}")); }
-    return node("div", class: "line", children: drawn, more: if (!acts) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: name)]);
+    return node("div", class: if (acts and value.len() > 24) "line told" else "line", children: drawn, more: if (!acts) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: name)]);
 }
 
 fun track(p: Progress) > pine\Node::<any> {
@@ -1540,20 +1543,17 @@ fun drawPairing(held: Held, p: Pairing) > pine\Node::<any> {
 
 // taker is a button over the browser's own picker, which needs no leave to
 // use the camera. With camera it goes straight there.
-fun taker(shot: str, name: str, camera: bool, several: bool, another: bool) > pine\Node::<any> {
+fun taker(shot: str, name: str, camera: bool, another: bool) > pine\Node::<any> {
+    final several = shot == "";
     final verb = if (camera) "take" else "choose";
     final label = if (camera) (if (another) "Take Another" else "Take Picture") else if (another) "Choose More" else if (several) "Choose Pictures" else "Choose Picture";
     final attrs = mut [pine\attr("id", value: "{verb}-{shot}"), pine\attr("type", value: "file"), pine\attr("accept", value: "image/*"), pine\attr("data-again", value: ""), pine\attr("aria-label", value: if (name == "") label else "{label}, {name}")];
     if (camera) { attrs.append(pine\attr("capture", value: "environment")); }
     if (several and !camera) { attrs.append(pine\attr("multiple", value: "")); }
-    return node("span", class: "b {verb}", children: [
-        words("span", class: "label", content: label),
+    return node("span", class: if (several) "b {verb}" else "b {verb} slot", children: [
+        if (several) words("span", class: "label", content: label) else symbol(if (camera) "camera" else "add"),
         pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.took, id = shot }),
     ], more: []);
-}
-
-fun takers(shot: str, name: str, several: bool = false, another: bool = false) > [pine\Node::<any>] {
-    return [taker(shot, name: name, camera: true, several: several, another: another), taker(shot, name: name, camera: false, several: several, another: another)];
 }
 
 fun drawShot(s: Shot) > pine\Node::<any> {
@@ -1572,11 +1572,17 @@ fun drawShot(s: Shot) > pine\Node::<any> {
     if (s.stage == Stage.sending) {
         about.append(pine\element::<any>("progress", attrs: [pine\attr("value", value: "{s.loaded}"), pine\attr("max", value: "{if (s.total > 0) s.total else 1}"), pine\attr("aria-label", value: "{s.name}, sent so far")], children: []));
     }
-    final ways = if (s.stage == Stage.wanted) takers(s.id, name: s.name).cloneMutable() else mut [<pine\Node::<any> >];
+    final ways = mut [<pine\Node::<any> >];
     if (s.stage == Stage.failed) { ways.append(press("resend-{s.id}", sends: Wire{ did = Did.resent, id = s.id }, class: "b", children: [words("span", class: "label", content: "Try Again")], more: [pine\attr("aria-label", value: "Try Again, {s.name}")])); }
     if (s.stage == Stage.failed or s.stage == Stage.held) { ways.append(press("untake-{s.id}", sends: Wire{ did = Did.untook, id = s.id }, class: "b", children: [words("span", class: "label", content: "Remove")], more: [pine\attr("aria-label", value: "Remove, {s.name}")])); }
-    if (ways.len() > 0) { about.append(node("div", class: "acts", children: ways)); }
-    return node("li", class: "taken", children: [picture(s.source, alt: if (s.source == "") "" else "{s.name}, as taken"), node("div", class: "", children: about)]);
+    if (s.stage == Stage.wanted) {
+        return node("li", class: "taken", children: [taker(s.id, name: s.name, camera: true, another: false), taker(s.id, name: s.name, camera: false, another: false), node("div", class: "", children: about)]);
+    }
+    final failed = s.stage == Stage.failed;
+    if (failed) { about.append(node("div", class: "acts", children: ways)); }
+    final drawn = mut [picture(s.source, alt: if (s.source == "") "" else "{s.name}, as taken"), node("div", class: "", children: about)];
+    if (!failed and ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
+    return node("li", class: if (failed) "taken failed" else "taken", children: drawn);
 }
 
 fun drawShots(s: Shots::<any>) > pine\Node::<any> {
@@ -1586,7 +1592,12 @@ fun drawShots(s: Shots::<any>) > pine\Node::<any> {
         foreach (one in s.all) { each.append(drawShot(one)); }
         drawn.append(node("ul", class: "takes", children: each));
     }
-    if (s.more) { drawn.append(node("div", class: "acts", children: takers("", name: "", several: true, another: s.all.len() > 0))); }
+    var wants = false;
+    foreach (one in s.all) { wants = wants or one.stage == Stage.wanted; }
+    final ways = mut [<pine\Node::<any> >];
+    if (s.more) { ways.append(taker("", name: "", camera: true, another: s.all.len() > 0)); }
+    if (s.more or wants) { ways.append(taker("", name: "", camera: false, another: s.all.len() > 0 and !wants)); }
+    if (ways.len() > 0) { drawn.append(node("div", class: "acts", children: ways)); }
     return node("div", class: "waits", children: drawn);
 }
 
@@ -1725,6 +1736,7 @@ fun refuseHome(s: Screen::<any>, h: Home::<any>) > str {
 fun refuse(s: Screen::<any>) > str {
     final acts = mut [<Action::<any> >];
     foreach (a in s.actions) { acts.append(a); }
+    foreach (p in s.places) { if (p.symbol == Symbol.none) { return "The place {p.title} has no picture beside its name. Give it a symbol."; } }
     if ((s.list == null) == (s.home == null)) { return "The Screen {s.title} shows a list or a home, never both and never neither."; }
     if (s.home -> h) {
         final wrong = refuseHome(s, h: h);

@@ -60,6 +60,8 @@ person reads it and presses its answer. Give it a `code` when they copy one by
 hand. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
 reading opens a web page outside the app.
 
+Every Place has a `symbol`, drawn beside its name. One without is refused.
+
 A place that is no list is a `Home`. It says in one sentence what needs a
 person now, offers one thing to do first, and lists rows that each open their
 own record. A row that does not say what it needs is refused. A `Guide` takes
@@ -87,6 +89,8 @@ in another device: pine draws `scans` as a code for its camera, with the address
 and code to type beside it and what to try when it does not connect. Set
 `joined` and it says the device is connected. `shots` are pictures to take or
 choose, each seen before it is sent, with its progress and a way to try again.
+The empty box of a wanted picture is the button that takes it. Several chosen at
+once arrive with `Event.shot` empty, and the program fills the wanted ones in order.
 Taking one needs no permission, so it works when the browser refuses a live
 camera. `live` is that live camera: the module that reads it draws into the
 canvas whose id is `camera`, which stays through every redraw.

@@ -451,8 +451,14 @@ fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
                 restage(model, id: event.shot, stage: views\Stage.held);
                 return [];
             }
-            final all = model.shots.cloneMutable();
-            foreach (_ in event.pictures) { all.append(shot(views\Shot{ id = "more-{all.len()}", name = "Picture {all.len() + 1}" }, stage: views\Stage.held)); }
+            final all = mut [<views\Shot>];
+            var left = event.pictures.len();
+            foreach (each in model.shots) {
+                final fills = model.at == "phone" and left > 0 and each.stage == views\Stage.wanted;
+                if (fills) { left = left - 1; }
+                all.append(if (fills) shot(each, stage: views\Stage.held) else each);
+            }
+            foreach (_ in 0..left) { all.append(shot(views\Shot{ id = "more-{all.len()}", name = "Picture {all.len() + 1}" }, stage: views\Stage.held)); }
             model.shots = all;
         },
         .removed -> { restage(model, id: event.shot, stage: views\Stage.wanted); },
@@ -546,7 +552,25 @@ fun acts(i: Item) > [views\Action::<Do>] {
 object Named {
     id: str,
     lines: {str: str},
+    more: [views\Group::<Do>] = [],
 }
+
+// paid is what each person was paid for, by the item's whole name.
+fun paid(who: str, month: int) > [views\Group::<Do>] {
+    if (who != "Nora" or month != 0) { return []; }
+    final item = fun (code: str, name: str, got: str) > views\Block::<Do> => views\reading::<Do>(name, value: got, link: views\Link{ name = name, place = "all", row = code });
+    return [views\Group::<Do>{ heading = "Paid for", blocks = [
+        item("G5ZK", name: "Carhartt Detroit jacket, blanket lined, brown duck, large", got: "$64.20"),
+        item("K7Q2", name: "Levi's 501 jeans, made in the USA, 32 by 34", got: "$31.05"),
+        views\reading::<Do>("Postage", value: "-$3.75"),
+    ] }];
+}
+
+final settings = [views\Group::<Do>{ heading = "Settings", blocks = [
+    views\reading::<Do>("When something sells elsewhere", value: "Take it down here within five minutes, and say so on Home"),
+    views\reading::<Do>("Checks for sales", value: "Every five minutes while this computer is awake", act: views\action::<Do>("Check Now", does: Do.again)),
+    views\reading::<Do>("Offers", value: "Refuse any offer below the item's minimum price"),
+] }];
 
 // recordName is the name a record's id stands for. Two people here are named Nora.
 fun recordName(id: str) > str { return id.split(" #")[0]; }
@@ -556,7 +580,7 @@ fun isPerson(id: str) > bool { return ["Nora", "Sam", "Ines"].indexOf(recordName
 fun records(model: Model, place: str) > [Named] {
     if (place == "money") {
         final all = mut [<Named>];
-        foreach (who, got in earned[model.month]) { all.append(Named{ id = who, lines = { "Sold for": got } }); }
+        foreach (who, got in earned[model.month]) { all.append(Named{ id = who, lines = { "Sold for": got }, more = paid(who, month: model.month) }); }
         return all;
     }
     if (place == "supplies") {
@@ -564,7 +588,7 @@ fun records(model: Model, place: str) > [Named] {
         foreach (b in boxes) { all.append(Named{ id = b.id, lines = { "On hand": b.note } }); }
         return all;
     }
-    if (place == "connections") { return [counted(model, id: "eBay", place: place), counted(model, id: "Poshmark", place: place)]; }
+    if (place == "connections") { return [counted(model, id: "eBay", place: place, more: settings), counted(model, id: "Poshmark", place: place)]; }
     final all = mut [<Named>];
     if (place != "people") { return all; }
     final done = mut {<str: bool>};
@@ -577,7 +601,7 @@ fun records(model: Model, place: str) > [Named] {
     return all;
 }
 
-fun counted(model: Model, id: str, place: str) > Named {
+fun counted(model: Model, id: str, place: str, more: [views\Group::<Do>] = []) > Named {
     var count = 0;
     var total = 0;
     foreach (i in model.items) {
@@ -585,7 +609,7 @@ fun counted(model: Model, id: str, place: str) > Named {
         count = count + 1;
         total = total + i.ask;
     }
-    return Named{ id = id, lines = { "Items": "{count}", "Asking": "${total}" } };
+    return Named{ id = id, lines = { "Items": "{count}", "Asking": "${total}" }, more = more };
 }
 
 fun shownIds(model: Model) > [str] {
@@ -609,9 +633,12 @@ fun owners(model: Model) > [views\Option] {
 fun about(n: Named) > views\Detail::<Do> {
     final blocks = mut [<views\Block::<Do> >];
     foreach (label, value in n.lines) { blocks.append(views\reading::<Do>(label, value: value)); }
+    final groups = mut [<views\Group::<Do> >];
     final site = n.id == "Poshmark";
     if (site) { blocks.append(views\reading::<Do>("Setup guide", value: "poshmark.com", page: views\Page{ name = "poshmark.com", address = "https://poshmark.com" })); }
-    return views\Detail::<Do>{ name = recordName(n.id), person = if (isPerson(n.id)) n.id else "", warnings = if (site) ["Setup is not finished."] else [], actions = if (site) [views\needed::<Do>("Connect Poshmark", does: Do.connect, asks: true)] else [], groups = [views\Group::<Do>{ heading = "Now", blocks = blocks }] };
+    groups.append(views\Group::<Do>{ heading = "Now", blocks = blocks });
+    foreach (g in n.more) { groups.append(g); }
+    return views\Detail::<Do>{ name = recordName(n.id), person = if (isPerson(n.id)) n.id else "", warnings = if (site) ["Setup is not finished."] else [], actions = if (site) [views\needed::<Do>("Connect Poshmark", does: Do.connect, asks: true)] else [], groups = groups };
 }
 
 // limits is the longest name each site takes, at made-up lengths.
@@ -897,7 +924,7 @@ fun view(model: Model) > views\Screen::<Do> {
             views\Place{ id = "sold", title = "Sold", group = "Selling", count = if (model.items.len() == 0) 0 else 27, symbol = views\Symbol.done },
             views\Place{ id = "all", title = "All Items", group = "Records", count = model.items.len(), symbol = views\Symbol.grid },
             views\Place{ id = "people", title = "People", group = "Records", count = records(model, place: "people").len(), symbol = views\Symbol.people },
-            views\Place{ id = "connections", title = "Connections", group = "Records", count = 2, symbol = views\Symbol.cart },
+            views\Place{ id = "connections", title = "Connections", group = "Records", count = 2, symbol = views\Symbol.plug },
             views\Place{ id = "supplies", title = "Supplies", group = "Records", count = 3, symbol = views\Symbol.crate },
             views\Place{ id = "money", title = "Money", group = "Records", symbol = views\Symbol.coin },
         ],
