@@ -15,11 +15,9 @@ export type Probe = {
   isMagusSource: boolean
   hasLocalBinary: boolean
   pathBinary: string | null
-  // The binary the hooks run: ./magus when present, else the one on PATH.
+  // The binary the hooks run: ./magus when present, else the one on PATH. null when it was
+  // not asked, as when no server runs to compare it with.
   binary: BinaryInfo | null
-  head: string | null
-  // Commits from binary.commit to head; null when the commit is not an ancestor of head.
-  behind: number | null
   // null when the server could not be asked at all.
   server: ServerInfo | null
 }
