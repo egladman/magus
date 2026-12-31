@@ -19,6 +19,7 @@ fun view(model: Model) > views\Screen::<int> {
             parts = [views\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
             selected = if (model.gone) [] else ["a"],
             selects = 0,
+            empty = views\Empty::<int>{ why = "No post." },
             detail = views\Detail::<int>{
                 name = "Letter",
                 actions = [

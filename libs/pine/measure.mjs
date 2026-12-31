@@ -19,7 +19,7 @@ export const measure = ({ touch }) => {
   const refused = document.querySelector("[role=alert]");
   if (refused) say("refused", `pine refused the screen: ${refused.textContent}`);
 
-  const controls = all("button, input, select, textarea").filter(shown);
+  const controls = all("button, input, select, textarea, a[href]").filter(shown);
   const solid = controls.filter((el) => el.matches(".b, .shot, .code, .undo, .line input, .line select, .line textarea"));
 
   // Corners
@@ -93,7 +93,7 @@ export const measure = ({ touch }) => {
   }
 
   // The title, the headings and the rows of a list start on one line
-  const starts = [...[...(document.querySelector(".top")?.children ?? [])].filter(shown).slice(0, 1), ...all(".grp").filter((el) => el.checkVisibility() && !el.closest("[inert]")), ...all(".row > :first-child").filter(shown)].map((el) => {
+  const starts = [...[...(document.querySelector(".top")?.children ?? [])].filter(shown).slice(0, 1), ...all(".grp").filter((el) => el.checkVisibility() && !el.closest("[inert]")), ...all(".why").filter(shown), ...all(".row > :first-child").filter(shown)].map((el) => {
     const inside = el.matches("button") ? 0 : parseFloat(getComputedStyle(el).paddingLeft);
     return [el, el.getBoundingClientRect().left + inside];
   });
@@ -141,6 +141,13 @@ export const measure = ({ touch }) => {
     range.setStart(sign.nextSibling, 0);
     range.setEnd(sign.nextSibling, 1);
     if (Math.abs(middle(sign) - middle(range)) > 4) say("row", `the ${sign.textContent} of "${sign.nextSibling.textContent.slice(0, 40)}" is on another line`);
+  }
+
+  // A code copied by hand reads from arm's length, on one line
+  for (const el of all(".mark > :first-child").filter(shown)) {
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (size < 48) say("far", `the code ${title(el)} is ${px(size)} high; at least 48 to be read from arm's length`);
+    if (el.getClientRects().length > 1) say("far", `the code ${title(el)} breaks over ${el.getClientRects().length} lines`);
   }
 
   // Icons along the bottom are level, however long a place's name is
@@ -278,6 +285,10 @@ export const breaks = [
   { rule: "row", on: "the list", phone: true, css: ".place { align-content: center; }" },
   { rule: "row", on: "reviewing", css: ".held { white-space: normal; } .sign { margin-inline-end: 100%; }" },
   { rule: "row", on: "reviewing", css: ".long .b { align-self: center; margin-top: 60px; }" },
+  { rule: "far", on: "a code to copy", css: ".mark { font-size: 24px; }" },
+  { rule: "far", on: "a code to copy", css: ".mark { width: 100px; overflow-wrap: anywhere; }" },
+  { rule: "edge", on: "an empty list", css: ".why { padding-inline: 0; }" },
+  { rule: "keyboard", on: "a connection to finish", js: `document.querySelector("a.link").tabIndex = -1` },
   { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },
   { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
   { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },

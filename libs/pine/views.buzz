@@ -73,6 +73,15 @@ export object Block::<G> {
     wants: str = "",
     act: Action::<G>? = null,
     link: Link? = null,
+    page: Page? = null,
+}
+
+// Page is a web page outside the app, such as a live listing. A Block whose
+// label or value is name opens it in the browser. address starts with
+// https:// or http://.
+export object Page {
+    name: str,
+    address: str,
 }
 
 // Link names another record. A Block whose label or value is name links to
@@ -86,8 +95,8 @@ export object Link {
 }
 
 // reading is a value a person cannot change, with at most one action.
-export fun reading::<G>(label: str, value: str, act: Action::<G>? = null, link: Link? = null) > Block::<G> {
-    return Block::<G>{ kind = Kind.reading, label = label, value = value, act = act, link = link };
+export fun reading::<G>(label: str, value: str, act: Action::<G>? = null, link: Link? = null, page: Page? = null) > Block::<G> {
+    return Block::<G>{ kind = Kind.reading, label = label, value = value, act = act, link = link, page = page };
 }
 
 // field is a value a person can edit. In a detail it is plain text until
@@ -175,9 +184,19 @@ export object Headings {
     date: str = "",
 }
 
+// Part is rows under one heading. why says what no rows means here, and a
+// Part with neither is not drawn.
 export object Part {
     heading: str,
     rows: [Row],
+    why: str = "",
+}
+
+// Empty is what a List with no rows says instead. act is the one thing to do
+// about it, unless an action of the Screen does that already.
+export object Empty::<G> {
+    why: str,
+    act: Action::<G>? = null,
 }
 
 // Progress is a run of steps, of which steps[at] is the current one. needed
@@ -196,7 +215,8 @@ export object Group::<G> {
 
 // Detail describes what is selected. pine draws its parts in this order.
 // adds asks for more pictures. renames is the id name is edited under.
-// history is oldest first, the order it was written in.
+// history is oldest first, the order it was written in. warnings are
+// sentences a person has to act on, such as why this cannot be listed yet.
 export object Detail::<G> {
     pictures: [str] = [],
     adds: G? = null,
@@ -205,6 +225,7 @@ export object Detail::<G> {
     code: str = "",
     date: str = "",
     about: str = "",
+    warnings: [str] = [],
     history: [Entry]? = null,
     actions: [Action::<G>] = [],
     progress: Progress? = null,
@@ -213,22 +234,27 @@ export object Detail::<G> {
 }
 
 // List is rows in parts, and the detail of the selected ones. selects
-// arrives with the ids now selected, in the order they are listed.
+// arrives with the ids now selected, in the order they are listed. A List
+// that can have no rows needs an empty.
 export object List::<G> {
     headings: Headings,
     parts: [Part],
     selected: [str],
     selects: G,
     detail: Detail::<G>? = null,
+    empty: Empty::<G>? = null,
 }
 
-// Sheet asks one question over the Screen.
+// Sheet asks one question over the Screen. Without cancels it asks nothing:
+// a person reads it and presses its answer. code is copied by hand onto
+// something else, so it is drawn to be read from arm's length.
 export object Sheet::<G> {
     title: str,
     about: str = "",
+    code: str = "",
     blocks: [Block::<G>] = [],
     answer: Action::<G>,
-    cancels: G,
+    cancels: G? = null,
     problem: str = "",
 }
 
@@ -328,6 +354,13 @@ object Held {
 fun has(ids: [str], id: str) > bool {
     foreach (one in ids) { if (one == id) { return true; } }
     return false;
+}
+
+// spelled is a code as a screen reader says it, one letter at a time.
+fun spelled(code: str) > str {
+    final all = mut [<str>];
+    foreach (i in 0..code.len()) { all.append(code.sub(i, len: 1)); }
+    return all.join(", ");
 }
 
 fun rowIds(list: List::<any>) > [str] {
@@ -717,10 +750,21 @@ fun drawList(held: Held, s: Screen::<any>) > pine\Node::<any> {
     final all = rowIds(s.list);
     var tab = held.cursor;
     if (!has(all, id: tab)) { tab = if (s.list.selected.len() > 0) s.list.selected[0] else if (all.len() > 0) all[0] else ""; }
+    if (all.len() == 0) {
+        final e = s.list.empty!;
+        final why = mut [words("p", class: "why", content: e.why)];
+        if (e.act -> a) { why.append(act(a, within: "empty")); }
+        return node("div", class: "list", children: [node("div", class: "none", children: why)], more: under(held, more: []));
+    }
     final parts = mut [<pine\Node::<any> >];
     final h = headed(s);
     foreach (part in s.list.parts) {
-        if (part.rows.len() == 0) { continue; }
+        if (part.rows.len() == 0) {
+            if (part.why != "") {
+                parts.append(node("div", class: "part", children: [words("div", class: "grp", content: part.heading), words("p", class: "why soft", content: part.why)], more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}. {part.why}")]));
+            }
+            continue;
+        }
         final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(part.heading), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
         foreach (r in part.rows) {
             drawn.append(row(held, r: r, h: h, on: has(s.list.selected, id: r.id), tab: r.id == tab));
@@ -838,6 +882,12 @@ fun linked(l: Link, within: str) > pine\Node::<any> {
     return node("span", class: "hold", children: drawn);
 }
 
+fun opens(p: Page) > pine\Node::<any> {
+    return node("a", class: "link", children: [pine\text::<any>(p.name), symbol("away"), words("span", class: "heard", content: ", opens in the browser")], more: [
+        pine\attr("href", value: p.address), pine\attr("target", value: "_blank"), pine\attr("rel", value: "noopener noreferrer"),
+    ]);
+}
+
 fun control(b: Block::<any>, now: Shown, typed: str?) > pine\Node::<any> {
     final attrs = mut [pine\attr("id", value: "field-{b.id}")];
     final saved = Wire{ did = Did.saved, id = b.id };
@@ -873,9 +923,12 @@ fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
     }
     if (now.change != null and runsLong(now.change!)) { return changeLine(now.change!, label: name); }
     final link = b.link;
-    final said = mut [if (link != null and link!.name == value) linked(link!, within: name) else pine\text::<any>(value)];
+    final page = b.page;
+    final said = mut [if (link != null and link!.name == value) linked(link!, within: name) else if (page != null and page!.name == value) opens(page!) else pine\text::<any>(value)];
     if (now.waits) { said.append(words("span", class: "soft", content: ", not applied")); }
-    final label = if (link != null and link!.name == name) node("span", class: "of", children: [linked(link!, within: name)]) else words("span", class: "of", content: name);
+    final label = if (link != null and link!.name == name) node("span", class: "of", children: [linked(link!, within: name)])
+        else if (page != null and page!.name == name) node("span", class: "of", children: [opens(page!)])
+        else words("span", class: "of", content: name);
     final drawn = mut [label, if (now.change != null) drawChange(now.change!) else node("span", class: class, children: said)];
     final acts = b.act != null and !held.editing;
     if (acts) { drawn.append(act(b.act!, within: "{within}-{name}")); }
@@ -1037,7 +1090,7 @@ fun drawDetail(held: Held, s: Screen::<any>) > pine\Node::<any> {
     final count = s.list.selected.len();
     final drawn = mut [bar(held, s: s)];
     if (count == 0) {
-        drawn.append(words("p", class: "soft", content: "Pick from the list to see it here."));
+        if (rowIds(s.list).len() > 0) { drawn.append(words("p", class: "soft", content: "Pick from the list to see it here.")); }
     } else if (held.history and s.list.detail != null) {
         drawn.append(words("h2", class: "title", content: s.list.detail!.name));
         drawn.append(drawHistory(held, s: s, d: s.list.detail!));
@@ -1053,6 +1106,11 @@ fun drawDetail(held: Held, s: Screen::<any>) > pine\Node::<any> {
         if (meta.len() > 0) { about.append(node("p", class: "meta", children: meta)); }
         if (d.about != "") { about.append(words("p", class: "soft", content: d.about)); }
         drawn.append(node("div", class: "about", children: about));
+        if (d.warnings.len() > 0) {
+            final lines = mut [<pine\Node::<any> >];
+            foreach (w in d.warnings) { lines.append(node("li", class: "", children: [symbol("warn"), words("span", class: "", content: w)])); }
+            drawn.append(node("ul", class: "warnings", children: lines, more: [pine\attr("role", value: "list"), pine\attr("aria-label", value: "Warnings")]));
+        }
         if (d.actions.len() > 0 and !held.editing) { drawn.append(drawActions(d.actions)); }
         if (d.progress -> p) { drawn.append(track(p)); }
         if (renaming(d) -> b) {
@@ -1107,7 +1165,7 @@ fun top(held: Held, s: Screen::<any>) > pine\Node::<any> {
     }
     drawn.append(words("h1", class: "", content: if (held.selecting) "{s.list.selected.len()} Selected" else s.title));
     if (held.selecting) { drawn.append(own("all", label: "Select All", did: Did.everything)); }
-    drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting));
+    if (held.selecting or rowIds(s.list).len() > 0) { drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting)); }
     if (!held.selecting) { foreach (a in s.actions) { drawn.append(act(a, within: "top")); } }
     return node("header", class: "top", children: drawn, more: under(held, more: []));
 }
@@ -1140,6 +1198,12 @@ fun options(held: Held, b: Block::<any>) > pine\Node::<any> {
 fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
     final about = mut [words("h2", class: "title", content: s.title)];
     if (s.about != "") { about.append(words("p", class: "soft", content: s.about)); }
+    if (s.code != "") {
+        about.append(node("p", class: "mark", children: [
+            node("span", class: "", children: [pine\text::<any>(s.code)], more: [pine\attr("aria-hidden", value: "true")]),
+            words("span", class: "heard", content: spelled(s.code)),
+        ]));
+    }
     final blocks = mut [<pine\Node::<any> >];
     foreach (b in s.blocks) {
         if (b.kind == Kind.choice) { blocks.append(options(held, b: b)); } else if (b.kind == Kind.reading) { blocks.append(line(held, b: b, within: "sheet")); } else {
@@ -1148,10 +1212,10 @@ fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
     }
     final drawn = mut [node("div", class: "", children: about), node("div", class: "blocks", children: blocks, more: [pine\attr("data-keys", value: "sheet")])];
     drawn.append(node("p", class: "problem", children: [pine\text::<any>(s.problem)], more: [pine\attr("role", value: "status")]));
-    drawn.append(node("div", class: "answers", children: [
-        press("cancel", sends: Wire{ did = Did.cancelled }, class: "b", children: [words("span", class: "label", content: "Cancel")]),
-        act(s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }),
-    ]));
+    final answers = mut [<pine\Node::<any> >];
+    if (s.cancels != null) { answers.append(press("cancel", sends: Wire{ did = Did.cancelled }, class: "b", children: [words("span", class: "label", content: "Cancel")])); }
+    answers.append(act(s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }));
+    drawn.append(node("div", class: "answers", children: answers));
     return node("div", class: "veil", children: [node("section", class: "sheet", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
 }
 
@@ -1186,7 +1250,12 @@ final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multi
 fun refuse(s: Screen::<any>) > str {
     final acts = mut [<Action::<any> >];
     foreach (a in s.actions) { acts.append(a); }
+    if (rowIds(s.list).len() == 0) {
+        if (s.list.empty == null or s.list.empty!.why == "") { return "The list {s.title} is empty and does not say why. Give it an Empty."; }
+        if (s.list.empty!.act -> a) { acts.append(a); }
+    }
     if (s.list.detail -> d) {
+        foreach (w in d.warnings) { if (w == "") { return "A warning about {d.name} says nothing."; } }
         foreach (a in d.actions) {
             acts.append(a);
             final wrong = miscounts(s, a: a);
@@ -1219,11 +1288,21 @@ fun refuse(s: Screen::<any>) > str {
         final wrong = miscounts(s, a: sheet.answer);
         if (wrong != "") { return wrong; }
         if (sheet.answer.tone == Tone.needed) { return "A sheet's answer is filled already, so {sheet.answer.label} cannot be the needed action."; }
+        if (sheet.cancels == null) {
+            var asked = sheet.answer.tone == Tone.destructive;
+            foreach (b in sheet.blocks) { asked = asked or b.kind != Kind.reading; }
+            if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
+        }
         foreach (b in sheet.blocks) { blocks.append(b); }
     }
     foreach (b in blocks) {
         if (b.act -> a) { acts.append(a); }
         if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
+        if (b.page -> p) {
+            if (p.name != titled(s, b: b) and p.name != b.value) { return "The page {p.name} is neither the label nor the value of {titled(s, b: b)}."; }
+            if (b.link != null and b.link!.name == p.name) { return "{p.name} leads to a record and to a web page. Put one on the label and one on the value."; }
+            if (!p.address.startsWith("https://") and !p.address.startsWith("http://")) { return "The page {p.name} has no address starting with https:// or http://."; }
+        }
         if (b.kind == Kind.reading) { continue; }
         if (b.id == "") { return "A field holding {b.value} has no id."; }
         if (b.label != "") { return "The field {b.id} brings its own label. Put it in the Screen's labels."; }
@@ -1337,12 +1416,27 @@ fun perform(held: Held, tell: Tell, a: Action::<any>, button: str, event: Event)
         return joined(focus([if (a.undo != null) "undo" else "", "row-{held.cursor}", "select"]), rest: sent);
     }
     if (held.screen.sheet != null and !before) {
-        if (!a.asks) { held.broken = "{a.label} opened a sheet and does not say that it asks."; }
-        held.answers = {};
+        if (!a.asks and held.screen.sheet!.cancels != null) { held.broken = "{a.label} opened a sheet and does not say that it asks."; }
         held.asked = button;
-        return joined(focus(starts(held.screen.sheet!)), rest: sent);
+        return opened(held, sent: sent);
     }
     return joined(home(held, first: button), rest: sent);
+}
+
+// opened starts a sheet that has just appeared: no answers yet, and the
+// focus inside it.
+fun opened(held: Held, sent: [pine\Effect::<any>]) > [pine\Effect::<any>] {
+    held.answers = {};
+    return joined(focus(starts(held.screen.sheet!)), rest: sent);
+}
+
+// turned follows a sheet that came, went or gave way to another. was is the
+// one on screen before.
+fun turned(held: Held, was: Sheet::<any>?, sent: [pine\Effect::<any>]) > [pine\Effect::<any>] {
+    final now = held.screen.sheet;
+    if (now != null and (was == null or was!.title != now!.title)) { return opened(held, sent: sent); }
+    if (now == null and was != null) { return closed(held, sent: sent); }
+    return sent;
 }
 
 fun starts(s: Sheet::<any>) > [str] {
@@ -1350,7 +1444,7 @@ fun starts(s: Sheet::<any>) > [str] {
     foreach (b in s.blocks) {
         if (b.kind == Kind.choice) { ids.append("option-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-{b.id}"); }
     }
-    ids.append("cancel");
+    ids.append(if (s.cancels == null) buttonId(s.answer, within: "sheet") else "cancel");
     return ids;
 }
 
@@ -1552,7 +1646,7 @@ fun answered(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
         final event = Event{ rows = reached(held.screen, a: s.answer), fields = fields, page = page };
         if (s.answer.tone == Tone.destructive) { return perform(held, tell: tell, a: s.answer, button: held.asked, event: event); }
         held.undo = null;
-        return closed(held, sent: tell.send(s.answer.does, event: event));
+        return turned(held, was: s, sent: tell.send(s.answer.does, event: event));
     }
     return [];
 }
@@ -1562,7 +1656,10 @@ fun cancelled(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
         held.sure = null;
         return closed(held, sent: []);
     }
-    if (held.screen.sheet -> s) { return closed(held, sent: tell.send(s.cancels, event: Event{ rows = held.screen.list.selected, page = page })); }
+    if (held.screen.sheet -> s) {
+        if (s.cancels == null) { return answered(held, tell: tell, page: page); }
+        return closed(held, sent: tell.send(s.cancels, event: Event{ rows = held.screen.list.selected, page = page }));
+    }
     return [];
 }
 
@@ -1732,7 +1829,8 @@ export fun run::<M, G>(program: Program::<M, G>) > result\Result::<bool> {
                 },
             };
             if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, page: event); }
-            return tell.send(msg, event: Event{ page = event });
+            final was = held.screen.sheet;
+            return turned(held, was: was, sent: tell.send(msg, event: Event{ page = event }));
         },
     });
 }

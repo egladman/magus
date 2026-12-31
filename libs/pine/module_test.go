@@ -744,6 +744,64 @@ func (s *ProgramSuite) TestGalleryCallsAFieldOneThingEverywhere() {
 	s.NotContains(s.page(), "Floor")
 }
 
+func (s *ProgramSuite) TestGalleryAnEmptyListSaysWhy() {
+	s.mountGallery(map[string]string{"empty": "all"})
+	s.Contains(s.page(), "Nothing here yet.")
+	s.Contains(s.page(), `id="act-top-New Item"`)
+	s.NotContains(s.page(), "Select Multiple", "there is nothing to select")
+	s.NotContains(s.page(), "Pick from the list")
+	s.NotContains(s.page(), `role="listbox"`)
+	s.mountGallery(map[string]string{"empty": "ready"})
+	s.Contains(s.page(), "Nothing waiting. Every item is listed.")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAnEmptyListWithNoReason() {
+	s.mount(strings.NewReplacer(`empty = views\Empty::<int>{ why = "No post." },`, "", "gone: bool = false", "gone: bool = true").Replace(rulesSource))
+	s.Contains(s.rec.HTML("app"), "The list Post is empty and does not say why.")
+}
+
+func (s *ProgramSuite) TestGalleryAddingAnItemEndsWithItsCode() {
+	s.mountGallery(map[string]string{})
+	s.hit("act-top-New Item", Event{})
+	s.hit("act-sheet-Add", Event{})
+	s.Contains(s.page(), "Give it a name first.")
+	s.change("field-new", "Wool coat")
+	s.hit("act-sheet-Add", Event{})
+	s.Contains(s.page(), "Write This on the Bag")
+	s.Contains(s.page(), "Q, 8, T, N", "a screen reader spells it")
+	s.NotContains(s.page(), `id="cancel"`)
+	s.Equal([]string{"act-sheet-Done"}, s.rec.Focused())
+	s.hit("act-sheet-Done", Event{})
+	s.NotContains(s.page(), `role="dialog"`)
+	s.Equal([]string{"Q8TN"}, s.selected())
+}
+
+func (s *ProgramSuite) TestViewsRefuseAQuestionWithNoWayOut() {
+	s.mount(strings.Replace(rulesSource, `title = "Post",`, `title = "Post", sheet = views\Sheet::<int>{ title = "Who?", blocks = [views\field::<int>("name", value: "")], answer = views\action::<int>("Send It", does: 3) },`, 1))
+	s.Contains(s.rec.HTML("app"), "The sheet Who? asks something and cannot be cancelled.")
+}
+
+func (s *ProgramSuite) TestGalleryWarnsWhileANameIsTooLong() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.NotContains(s.page(), "too long for")
+	s.hit("change", Event{})
+	s.change("field-title", strings.Repeat("a", 81))
+	s.hit("keep", Event{})
+	s.Contains(s.page(), "The name is 1 character too long for eBay.")
+}
+
+func (s *ProgramSuite) TestGalleryAPageOpensInTheBrowser() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.Contains(s.page(), `href="https://example.com/G5ZK"`)
+	s.Contains(s.page(), ", opens in the browser")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAPageWithNoWebAddress() {
+	s.mount(strings.Replace(rulesSource, `                actions = [`, `                groups = [views\Group::<int>{ heading = "", blocks = [views\reading::<int>("Site", value: "Open", page: views\Page{ name = "Open", address = "javascript:alert(1)" })] }],
+                actions = [`, 1))
+	s.Contains(s.rec.HTML("app"), "The page Open has no address starting with https:// or http://.")
+}
+
 func (s *ProgramSuite) TestViewsRefuseAFieldWithNoLabel() {
 	s.mount(strings.Replace(rulesSource, `"next": "Next"`, `"later": "Next"`, 1))
 	s.Contains(s.rec.HTML("app"), "The column next has no label on this Screen.")

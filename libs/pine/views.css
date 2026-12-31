@@ -10,7 +10,7 @@
 }
 
 /* The scale. Every gap, corner and text size below is one of these, and lint refuses a number of its own. */
-:root { --s1: .125rem; --s2: .25rem; --s3: .5rem; --s4: .75rem; --s5: 1rem; --less: .9em; --head: 1.25em; --big: 1.6em; }
+:root { --s1: .125rem; --s2: .25rem; --s3: .5rem; --s4: .75rem; --s5: 1rem; --less: .9em; --head: 1.25em; --big: 1.6em; --far: 4rem; }
 
 /* Density follows the pointer. Every size that differs between a mouse and a finger is here. */
 :root { --text: .8125rem; --small: .6875rem; --hit: 1.625rem; --row: 1.875rem; --pic: 1.5rem; --inner: 3px; --corner: 5px; --outer: 10px; }
@@ -45,6 +45,8 @@ p { overflow-wrap: anywhere; }
 .ic.people { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM2 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.5.7 4 2.5 4 5.5'/%3E%3C/svg%3E"); }
 .ic.cart { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4h3l2.5 11h11L21 7H6M9 20h.01M17 20h.01'/%3E%3C/svg%3E"); }
 .ic.crate { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v5H3zM5 9v11h14V9M10 13h4'/%3E%3C/svg%3E"); }
+.ic.warn { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4L2.5 20h19zM12 10v5M12 17.5h.01'/%3E%3C/svg%3E"); }
+.ic.away { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17L17 7M9 7h8v8'/%3E%3C/svg%3E"); }
 .ic.drawer { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM9 5v14'/%3E%3C/svg%3E"); }
 .ic:not([class*=" "]), .place > .ic:not(.home, .tray, .tag, .box, .done, .grid, .people, .cart, .crate, .drawer) { visibility: hidden; }
 
@@ -59,7 +61,7 @@ p { overflow-wrap: anywhere; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
 .top .b { white-space: nowrap; }
-:is(#select, #all) + .b { margin-inline-start: auto; }
+:is(#select, #all) + .b, .top h1 + .b:not(#select, #all) { margin-inline-start: auto; }
 .top .menu { display: none; }
 .list { grid-area: list; overflow: auto; container-type: inline-size; padding: 0 var(--s3) var(--s3); }
 .status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-height: 1.9rem; padding: var(--s2) var(--s5); background: var(--side); color: var(--soft); font-size: var(--small); }
@@ -74,6 +76,10 @@ p { overflow-wrap: anywhere; }
 .cols { display: none; }
 .grp { grid-column: 1 / -1; position: sticky; top: 0; z-index: 1; padding: var(--s3) var(--s3) var(--s2); background: var(--back); font-weight: 650; }
 .grp .soft { margin-inline-start: var(--s2); font-weight: 400; }
+/* What a list says where rows would be starts on the rows' own edge. */
+.why { grid-column: 1 / -1; padding: 0 var(--s3); }
+.none { display: grid; justify-items: start; gap: var(--s4); padding-block: var(--s3); }
+.none .b { margin-inline: var(--s3); }
 .row { min-height: var(--row); padding: var(--s2) var(--s3); border-radius: var(--corner); }
 .row > *, .at > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row:focus-visible { outline-offset: -2px; }
@@ -164,6 +170,8 @@ p { overflow-wrap: anywhere; }
 .title { font-size: var(--head); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); color: var(--soft); }
 .code:is(button) { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--hit); color: var(--ink); font-family: ui-monospace, monospace; }
+.warnings { display: grid; gap: var(--s2); list-style: none; color: var(--due); }
+.warnings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); overflow-wrap: anywhere; }
 .acts, .acts .rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .acts > :empty { display: none; }
 .detail:not(:has(.fan)) .bad .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -219,6 +227,7 @@ ins { background: var(--new); }
 /* Resting on a link shows its card. A finger never sees one, so nothing is only there. */
 .hold { position: relative; display: inline-block; }
 .link { min-height: var(--hit); min-width: var(--hit); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+a.link { display: inline-flex; align-items: center; gap: var(--s1); position: relative; }
 .card { display: none; }
 @media (hover: hover) {
   .hold:hover .card { display: grid; gap: var(--s1); position: absolute; inset-inline-start: 0; bottom: 100%; z-index: 2; width: max-content; max-width: 14rem; padding: var(--s3) var(--s4); border: 1px solid var(--rim); border-radius: var(--outer); background: var(--back); color: var(--ink); box-shadow: 0 4px 16px #0003; }
@@ -242,6 +251,7 @@ ins { background: var(--new); }
 .blocks { display: grid; gap: var(--s4); }
 .blocks:empty, .problem:empty { display: none; }
 .problem { color: var(--due); }
+.mark { position: relative; margin-top: var(--s4); font: 650 var(--far)/1.2 ui-monospace, monospace; text-align: center; }
 .options { border: 0; border-radius: var(--corner); background: var(--box); overflow: hidden; }
 .option { display: flex; align-items: center; gap: var(--s3); min-height: max(2.1rem, var(--hit)); padding: var(--s1) var(--s3); }
 .option:has(:checked) { background: var(--pick); }

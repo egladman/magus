@@ -54,6 +54,12 @@ A Screen's `labels` names each field and column once, by id. The list's
 headings, the detail, Edit, Review and History all read it, so one field cannot
 have two names. A field or column with no label shows that in place of the page.
 
+A list that can have no rows takes an `Empty`, which says why it has none, and
+a `Part` says the same in `why`. A Sheet without `cancels` asks nothing: a
+person reads it and presses its answer. Give it a `code` when they copy one by
+hand. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
+reading opens a web page outside the app.
+
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
 keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that
