@@ -92,6 +92,15 @@ export const measure = ({ touch }) => {
     }
   }
 
+  // The title, the headings and the rows of a list start on one line
+  const starts = [...[...(document.querySelector(".top")?.children ?? [])].filter(shown).slice(0, 1), ...all(".grp").filter((el) => el.checkVisibility() && !el.closest("[inert]")), ...all(".row > :first-child").filter(shown)].map((el) => {
+    const inside = el.matches("button") ? 0 : parseFloat(getComputedStyle(el).paddingLeft);
+    return [el, el.getBoundingClientRect().left + inside];
+  });
+  for (const [el, x] of starts.slice(1)) {
+    if (Math.abs(x - starts[0][1]) > 0.5) say("edge", `${title(el.closest(".row") ?? el)} starts ${px(x - starts[0][1])} from ${title(starts[0][0])}; a list has one left edge`);
+  }
+
   // Everything the program gave is in view
   const closed = document.querySelector(".selecting:not(.open)") && !document.querySelector(".top .menu")?.checkVisibility();
   for (const el of all("[id^='act-']")) {
@@ -253,6 +262,8 @@ export const breaks = [
   { rule: "bar", on: "changes waiting", css: ".status { padding-block: 2px !important; }" },
   { rule: "edge", on: "reviewing", css: ".waits .line:nth-of-type(3) .of { margin-left: 4px; }" },
   { rule: "edge", on: "one item", css: ".line:nth-of-type(2) .is { padding-left: 4px; }" },
+  { rule: "edge", on: "the list", css: ".grp { padding-inline-start: 10px; }" },
+  { rule: "edge", on: "the list", phone: true, css: ".row { padding-inline-start: 10px; }" },
   { rule: "hidden", on: "one item", css: ".acts .rest .b:last-child { display: none; }" },
   { rule: "hidden", on: "one item", css: ".places { display: none !important; }" },
   { rule: "row", on: "the list", css: ".row .who { display: block; margin-bottom: 10px; }" },

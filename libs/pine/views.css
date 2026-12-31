@@ -59,6 +59,7 @@ p { overflow-wrap: anywhere; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
 .top .b { white-space: nowrap; }
+:is(#select, #all) + .b { margin-inline-start: auto; }
 .top .menu { display: none; }
 .list { grid-area: list; overflow: auto; container-type: inline-size; padding: 0 var(--s3) var(--s3); }
 .status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-height: 1.9rem; padding: var(--s2) var(--s5); background: var(--side); color: var(--soft); font-size: var(--small); }
@@ -199,7 +200,7 @@ del, ins { padding-inline: var(--s1); border-radius: var(--inner); text-decorati
 del { background: var(--cut); }
 ins { background: var(--new); }
 .sign { display: inline-block; margin-inline-end: var(--s1); font-weight: 650; }
-.version { display: grid; grid-template-columns: 1.25em minmax(0, 1fr); line-height: 1.5; }
+.version { display: grid; grid-template-columns: 1.25em minmax(0, 1fr); align-items: start; line-height: 1.5; }
 .version + .version { margin-top: var(--s2); }
 .version.was { color: var(--soft); }
 .version.was del { color: var(--ink); }
