@@ -6,6 +6,7 @@
 // Set CHROME to a Chrome or Chromium that is not in a usual place, and
 // PINE_ONLY to words from screen names to measure just those. Set PINE_HTML to
 // a folder to write each screen's HTML there, to compare with another build's.
+// A screen with says is not measured. It passes once the page shows that text.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -111,14 +112,14 @@ const hand = (send, address, found) => {
       const [ids, typed] = step.split("=");
       const pressed = await run(`(async () => {
         const at = ${JSON.stringify(ids.split("|"))}.map((id) => document.getElementById(id)).find((el) => el?.checkVisibility({ visibilityProperty: true }));
-        if (!at) return false;
+        if (!at) return document.querySelector("[role=alert]")?.textContent ?? "";
         const typed = ${JSON.stringify(typed ?? null)};
         if (typed === null) at.click();
         else { at.value = typed; for (const type of ["input", "change"]) at.dispatchEvent(new Event(type, { bubbles: true })); }
         await new Promise((done) => setTimeout(done, 60));
         return true;
       })()`);
-      if (!pressed.value) return `has no ${step} to press${pressed.failed ? `: ${pressed.failed}` : ""}`;
+      if (pressed.value !== true) return `has no ${step} to press: ${pressed.failed ?? pressed.value}`;
     }
     return "";
   };
@@ -180,6 +181,11 @@ const main = async () => {
       const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
       const failed = await open(screen, size, text);
       if (failed) return found.push(`${where}: ${failed}`);
+      if (screen.says) {
+        const shown = await run(`new Promise((done) => { const from = Date.now(); const look = () => { const now = document.body.innerText; now.includes(${JSON.stringify(screen.says)}) || Date.now() - from > 10000 ? done(now) : setTimeout(look, 30); }; look(); })`);
+        if (!shown.value?.includes(screen.says)) found.push(`${where}: does not say "${screen.says}": ${shown.failed ?? shown.value}`);
+        return;
+      }
       if (keep && text === 1) {
         const html = await run(HTML);
         if (html.failed) return found.push(`${where}: its HTML could not be read: ${html.failed}`);

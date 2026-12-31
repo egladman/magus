@@ -3,23 +3,27 @@
 package pine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
 	"strings"
 	"syscall/js"
 	"time"
+
+	"github.com/egladman/magus/libs/pine/device"
 )
 
-// Browser is the DOM of the page this wasm module runs in. Its listeners
-// stay registered for the life of the page.
-func Browser() DOM[browserElement] {
+// Browser is the DOM of the page this wasm module runs in, and what the
+// browser can do besides draw it. Pass both to Module. Its listeners stay
+// registered for the life of the page.
+func Browser() (DOM[browserElement], device.Device) {
 	doc := js.Global().Get("document")
 	b := &browser{doc: doc, measure: doc.Get("documentElement").Call("hasAttribute", "data-pine-measure").Bool()}
 	if b.measure {
 		js.Global().Set("pineMemStats", js.FuncOf(memStats))
 	}
-	return b
+	return b, device.Device{Platform: "a web page", Net: b, Clock: b, Clipboard: b}
 }
 
 // memStats answers the page's pineMemStats() with the Go heap's size in
@@ -83,6 +87,8 @@ func FetchText(url string) (string, error) {
 	return got.text, got.err
 }
 
+// browser is both halves of the platform, since a request may send a file
+// that was picked on the page.
 type browser struct {
 	doc js.Value
 	// measure turns Phase on.
@@ -190,14 +196,35 @@ func (b *browser) Now() int {
 	return int(js.Global().Get("performance").Call("now").Float())
 }
 
-func (b *browser) After(delay int, fn func()) {
+// Post uses a microtask. The browser starts one only when every goroutine is
+// waiting, so fn never meets a program in the middle of a call.
+func (b *browser) Post(fn func()) {
 	var cb js.Func
 	cb = js.FuncOf(func(js.Value, []js.Value) any {
 		cb.Release()
 		fn()
 		return nil
 	})
-	js.Global().Call("setTimeout", cb, delay)
+	js.Global().Call("queueMicrotask", cb)
+}
+
+// Wait uses the browser's timers and not Go's, which may swap two that end
+// together.
+func (b *browser) Wait(ctx context.Context, d time.Duration) error {
+	over := make(chan struct{}, 1)
+	cb := js.FuncOf(func(js.Value, []js.Value) any {
+		over <- struct{}{}
+		return nil
+	})
+	defer cb.Release()
+	id := js.Global().Call("setTimeout", cb, d.Milliseconds())
+	select {
+	case <-over:
+		return nil
+	case <-ctx.Done():
+		js.Global().Call("clearTimeout", id)
+		return ctx.Err()
+	}
 }
 
 // typing reports whether target takes typed text.
@@ -227,7 +254,7 @@ func (b *browser) event(e js.Value) Event {
 	if files := target.Get("files"); files.Truthy() {
 		for i := range files.Length() {
 			f := files.Index(i)
-			ev.Files = append(ev.Files, File{
+			ev.Files = append(ev.Files, device.File{
 				ID:   len(b.files),
 				Name: f.Get("name").String(),
 				Size: f.Get("size").Int(),
@@ -264,27 +291,25 @@ func (b *browser) Focus(root browserElement, ids []string) {
 	}
 }
 
-func (b *browser) Copy(text string, report func(error)) {
+// Copy cannot be called back once it has started, so it outlives its ctx.
+func (b *browser) Copy(_ context.Context, text string) error {
 	clipboard := js.Global().Get("navigator").Get("clipboard")
 	if !clipboard.Truthy() {
-		report(errors.New("this page may not use the clipboard"))
-		return
+		return errors.New("this page may not use the clipboard")
 	}
-	var done, failed js.Func
-	settle := func(err error) {
-		done.Release()
-		failed.Release()
-		report(err)
-	}
-	done = js.FuncOf(func(js.Value, []js.Value) any {
-		settle(nil)
+	answer := make(chan error, 1)
+	done := js.FuncOf(func(js.Value, []js.Value) any {
+		answer <- nil
 		return nil
 	})
-	failed = js.FuncOf(func(_ js.Value, args []js.Value) any {
-		settle(errors.New(args[0].Call("toString").String()))
+	defer done.Release()
+	failed := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		answer <- errors.New(args[0].Call("toString").String())
 		return nil
 	})
+	defer failed.Release()
 	clipboard.Call("writeText", text).Call("then", done, failed)
+	return <-answer
 }
 
 func (b *browser) PreviewURL(fileID int) (string, error) {
@@ -295,70 +320,36 @@ func (b *browser) PreviewURL(fileID int) (string, error) {
 	return js.Global().Get("URL").Call("createObjectURL", f).String(), nil
 }
 
-func (b *browser) Upload(req UploadRequest, report func(UploadState)) {
-	f, err := b.file(req.FileID)
-	if err != nil {
-		report(UploadState{Err: err})
-		return
-	}
-	form := js.Global().Get("FormData").New()
-	form.Call("append", req.Field, f, f.Get("name"))
-	xhr := js.Global().Get("XMLHttpRequest").New()
-
-	var funcs []js.Func
-	listen := func(target js.Value, event string, fn func(e js.Value)) {
-		cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
-			fn(args[0])
-			return nil
-		})
-		funcs = append(funcs, cb)
-		target.Call("addEventListener", event, cb)
-	}
-	finish := func(state UploadState) {
-		report(state)
-		for _, cb := range funcs {
-			cb.Release()
-		}
-	}
-	listen(xhr.Get("upload"), "progress", func(e js.Value) {
-		report(UploadState{Loaded: e.Get("loaded").Int(), Total: e.Get("total").Int()})
-	})
-	listen(xhr, "load", func(js.Value) {
-		status := xhr.Get("status").Int()
-		if status < 200 || status > 299 {
-			finish(UploadState{Status: status, Err: fmt.Errorf("the server answered %d", status)})
-			return
-		}
-		finish(UploadState{Status: status, Done: true})
-	})
-	listen(xhr, "error", func(js.Value) {
-		finish(UploadState{Err: errors.New("the upload could not reach the server")})
-	})
-	listen(xhr, "abort", func(js.Value) {
-		finish(UploadState{Err: errors.New("the upload was cancelled")})
-	})
-	xhr.Call("open", "POST", req.URL)
-	xhr.Call("send", form)
-}
-
-func (b *browser) Send(req Request, progress func(loaded, total int), report func(Response)) {
+func (b *browser) Send(ctx context.Context, req device.Request, progress func(loaded, total int)) (device.Response, error) {
 	var body any
+	// what names the work in an error a person may read.
+	what := "request"
 	xhr := js.Global().Get("XMLHttpRequest").New()
 	xhr.Call("open", req.Method, req.URL)
 	switch req.Body.Kind {
-	case BodyJSON:
+	case device.BodyJSON:
 		xhr.Call("setRequestHeader", "Content-Type", "application/json")
 		body = req.Body.Text
-	case BodyFile:
+	case device.BodyFile, device.BodyForm:
 		f, err := b.file(req.Body.FileID)
 		if err != nil {
-			report(Response{Err: err})
-			return
+			return device.Response{}, err
 		}
 		body = f
+		if req.Body.Kind == device.BodyForm {
+			what = "upload"
+			form := js.Global().Get("FormData").New()
+			form.Call("append", req.Body.Field, f, f.Get("name"))
+			body = form
+		}
 	}
 
 	var funcs []js.Func
+	defer func() {
+		for _, cb := range funcs {
+			cb.Release()
+		}
+	}()
 	listen := func(target js.Value, event string, fn func(e js.Value)) {
 		cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
 			fn(args[0])
@@ -367,31 +358,30 @@ func (b *browser) Send(req Request, progress func(loaded, total int), report fun
 		funcs = append(funcs, cb)
 		target.Call("addEventListener", event, cb)
 	}
-	finish := func(resp Response) {
-		report(resp)
-		for _, cb := range funcs {
-			cb.Release()
-		}
-	}
+	ended := make(chan error, 1)
 	if progress != nil {
 		listen(xhr.Get("upload"), "progress", func(e js.Value) {
 			progress(e.Get("loaded").Int(), e.Get("total").Int())
 		})
 	}
-	listen(xhr, "load", func(js.Value) {
-		finish(Response{
-			Status:  xhr.Get("status").Int(),
-			Body:    xhr.Get("responseText").String(),
-			Headers: headers(xhr.Call("getAllResponseHeaders").String()),
-		})
-	})
-	listen(xhr, "error", func(js.Value) {
-		finish(Response{Err: errors.New("the request could not reach the server")})
-	})
-	listen(xhr, "abort", func(js.Value) {
-		finish(Response{Err: errors.New("the request was cancelled")})
-	})
+	listen(xhr, "load", func(js.Value) { ended <- nil })
+	listen(xhr, "error", func(js.Value) { ended <- fmt.Errorf("the %s could not reach the server", what) })
+	listen(xhr, "abort", func(js.Value) { ended <- fmt.Errorf("the %s was cancelled", what) })
 	xhr.Call("send", body)
+	select {
+	case err := <-ended:
+		if err != nil {
+			return device.Response{}, err
+		}
+	case <-ctx.Done():
+		xhr.Call("abort")
+		return device.Response{}, ctx.Err()
+	}
+	return device.Response{
+		Status:  xhr.Get("status").Int(),
+		Body:    xhr.Get("responseText").String(),
+		Headers: headers(xhr.Call("getAllResponseHeaders").String()),
+	}, nil
 }
 
 // headers reads getAllResponseHeaders' CRLF-separated "name: value" lines.

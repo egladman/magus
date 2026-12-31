@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the browser does besides draw</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// A check must not write over what the person has copied.
+Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } });
+// A script cannot open the file picker, so this hands the page a file as a pick would.
+document.addEventListener("pine:started", () => {
+  const picked = new DataTransfer();
+  picked.items.add(new File(["a photo"], "front.jpg", { type: "image/jpeg" }));
+  const photo = document.getElementById("photo");
+  photo.files = picked.files;
+  photo.dispatchEvent(new Event("change", { bubbles: true }));
+});
+</script>
+<script type="text/buzz" src="device.buzz"></script>
+</body>
+</html>

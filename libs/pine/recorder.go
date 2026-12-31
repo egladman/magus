@@ -1,15 +1,20 @@
 package pine
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/egladman/magus/libs/pine/device"
 )
 
-// Recorder is a DOM held in memory, for testing a program without a
-// browser. It logs each change made to the page and lets a test fire events
-// and finish uploads by hand. It is not safe for concurrent use.
+// Recorder is a DOM held in memory, for testing a program without a browser.
+// It logs each change made to the page and lets a test fire events and answer
+// requests by hand. Its Device stands for the rest of the platform. It is not
+// safe for concurrent use.
 type Recorder struct {
 	roots     map[string]*recorded
 	flags     map[string]map[string]string
@@ -22,14 +27,22 @@ type Recorder struct {
 	now       int
 	timers    []timer
 	files     map[int]bool
-	pending   map[int]func(UploadState)
-	uploads   []UploadRequest
-	requests  []Request
-	answers   map[int]func(Response)
-	routes    map[string]Response
+	requests  []device.Request
+	answers   map[int]chan answer
+	routes    map[string]device.Response
 	steps     map[int]func(loaded, total int)
 	errs      []error
 	ops       []string
+	posts     []func()
+	// idle hears when the one goroutine at work waits or ends. The test's own
+	// goroutine stands still until then, so only one of the two ever runs.
+	idle chan struct{}
+}
+
+// answer is how a request ended.
+type answer struct {
+	resp device.Response
+	err  error
 }
 
 // Announcement is a custom event a program dispatched on the document.
@@ -39,8 +52,8 @@ type Announcement struct {
 }
 
 type timer struct {
-	due int
-	fn  func()
+	due  int
+	over chan struct{}
 }
 
 // recorded is one element or text node of a Recorder's page.
@@ -64,16 +77,46 @@ func NewRecorder() *Recorder {
 		keys:      map[*recorded]func(KeyPress) bool{},
 		page:      map[string][]func(detail string){},
 		files:     map[int]bool{},
-		pending:   map[int]func(UploadState){},
-		answers:   map[int]func(Response){},
-		routes:    map[string]Response{},
+		answers:   map[int]chan answer{},
+		routes:    map[string]device.Response{},
 		steps:     map[int]func(loaded, total int){},
+		idle:      make(chan struct{}),
 	}
 }
 
+// Device is the rest of the recorder's platform. Only a mounted program may
+// call it. A call waits until the test answers it and ignores its ctx.
+func (r *Recorder) Device() device.Device {
+	return device.Device{Platform: "a recorder", Net: r, Clock: r, Clipboard: r}
+}
+
+// begin runs work until it waits or ends, then whatever it posted.
+func (r *Recorder) begin(work func()) {
+	go func() {
+		work()
+		r.idle <- struct{}{}
+	}()
+	r.settle()
+}
+
+func (r *Recorder) settle() {
+	<-r.idle
+	r.runPosts()
+}
+
+func (r *Recorder) runPosts() {
+	posts := r.posts
+	r.posts = nil
+	for _, fn := range posts {
+		fn()
+	}
+}
+
+func (r *Recorder) Post(fn func()) { r.posts = append(r.posts, fn) }
+
 // Handle answers every later request matching pattern with resp at once.
 // pattern is "METHOD /path", matched against the URL without its query.
-func (r *Recorder) Handle(pattern string, resp Response) {
+func (r *Recorder) Handle(pattern string, resp device.Response) {
 	r.routes[pattern] = resp
 }
 
@@ -105,23 +148,32 @@ func (r *Recorder) HTML(rootID string) string {
 	return b.String()
 }
 
-// Uploads lists every upload started, oldest first.
-func (r *Recorder) Uploads() []UploadRequest { return slices.Clone(r.uploads) }
+// Requests lists every request sent, uploads included, oldest first. A
+// request's index here is how Respond and Fail name it; one a Handle route
+// answered is listed too.
+func (r *Recorder) Requests() []device.Request { return slices.Clone(r.requests) }
 
-// Requests lists every request sent, oldest first. A request's index here
-// is how Respond names it; one a Handle route answered is listed too.
-func (r *Recorder) Requests() []Request { return slices.Clone(r.requests) }
-
-// Respond ends request index with resp, as the network would. It fails when
+// Respond ends request index with resp, as a server would. It fails when
 // that request has no answer pending.
-func (r *Recorder) Respond(index int, resp Response) error {
-	report, ok := r.answers[index]
+func (r *Recorder) Respond(index int, resp device.Response) error {
+	return r.answer(index, answer{resp: resp})
+}
+
+// Fail ends request index with cause, as a network that got no response
+// would. It fails when that request has no answer pending.
+func (r *Recorder) Fail(index int, cause error) error {
+	return r.answer(index, answer{err: cause})
+}
+
+func (r *Recorder) answer(index int, a answer) error {
+	waiting, ok := r.answers[index]
 	if !ok {
 		return fmt.Errorf("pine: request %d is not waiting for a response", index)
 	}
 	delete(r.answers, index)
 	delete(r.steps, index)
-	report(resp)
+	waiting <- a
+	r.settle()
 	return nil
 }
 
@@ -134,6 +186,7 @@ func (r *Recorder) Progress(index, loaded, total int) error {
 		return fmt.Errorf("pine: request %d takes no progress", index)
 	}
 	step(loaded, total)
+	r.runPosts()
 	return nil
 }
 
@@ -167,8 +220,8 @@ func (r *Recorder) DispatchPage(name, detail string) error {
 	return nil
 }
 
-// Advance moves the page's clock on by ms, calling each After whose delay
-// ends in that time, in order. One set along the way counts too.
+// Advance moves the clock on by ms, ending each Wait that is over by then, in
+// order. One begun along the way counts too.
 func (r *Recorder) Advance(ms int) {
 	target := r.now + ms
 	for {
@@ -184,7 +237,8 @@ func (r *Recorder) Advance(ms int) {
 		t := r.timers[next]
 		r.timers = slices.Delete(r.timers, next, next+1)
 		r.now = t.due
-		t.fn()
+		t.over <- struct{}{}
+		r.settle()
 	}
 	r.now = target
 }
@@ -195,7 +249,7 @@ func (r *Recorder) Errors() []error { return slices.Clone(r.errs) }
 // Dispatch fires event at the element selector names under the root. A
 // selector is a tag, tag[n] for the n-th such element in document order
 // counting from 0, or #id. Files the event carries become known to PreviewURL and
-// Upload. It fails when no element matches or none at or above it handles
+// Send. It fails when no element matches or none at or above it handles
 // the event.
 func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 	root, ok := r.roots[rootID]
@@ -228,20 +282,6 @@ func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 		}
 	}
 	return fmt.Errorf("pine: nothing handles %s at %q", event, selector)
-}
-
-// ReportUpload reports state for the upload of fileID, as the network
-// would. It fails when no such upload is running.
-func (r *Recorder) ReportUpload(fileID int, state UploadState) error {
-	report, ok := r.pending[fileID]
-	if !ok {
-		return fmt.Errorf("pine: no upload of file %d is running", fileID)
-	}
-	if state.Done || state.Err != nil {
-		delete(r.pending, fileID)
-	}
-	report(state)
-	return nil
 }
 
 func (r *Recorder) Root(id string) (*recorded, map[string]string, error) {
@@ -288,9 +328,9 @@ func (r *Recorder) Focus(_ *recorded, ids []string) { r.focused = ids }
 // recorder has no layout, so it cannot say which of them took the focus.
 func (r *Recorder) Focused() []string { return slices.Clone(r.focused) }
 
-func (r *Recorder) Copy(text string, report func(error)) {
+func (r *Recorder) Copy(_ context.Context, text string) error {
 	r.copied = append(r.copied, text)
-	report(nil)
+	return nil
 }
 
 // Copied returns each text the program copied, in order.
@@ -298,22 +338,32 @@ func (r *Recorder) Copied() []string { return slices.Clone(r.copied) }
 
 func (r *Recorder) Now() int { return r.now }
 
-func (r *Recorder) After(delay int, fn func()) {
-	r.timers = append(r.timers, timer{due: r.now + max(delay, 0), fn: fn})
+func (r *Recorder) Wait(_ context.Context, d time.Duration) error {
+	over := make(chan struct{})
+	r.timers = append(r.timers, timer{due: r.now + max(int(d.Milliseconds()), 0), over: over})
+	r.idle <- struct{}{}
+	<-over
+	return nil
 }
 
-func (r *Recorder) Send(req Request, progress func(loaded, total int), report func(Response)) {
+func (r *Recorder) Send(_ context.Context, req device.Request, progress func(loaded, total int)) (device.Response, error) {
 	r.requests = append(r.requests, req)
+	if kind := req.Body.Kind; (kind == device.BodyFile || kind == device.BodyForm) && !r.files[req.Body.FileID] {
+		return device.Response{}, fmt.Errorf("no file %d was picked", req.Body.FileID)
+	}
 	path, _, _ := strings.Cut(req.URL, "?")
 	if resp, ok := r.routes[fmt.Sprintf("%s %s", req.Method, path)]; ok {
-		report(resp)
-		return
+		return resp, nil
 	}
 	index := len(r.requests) - 1
-	r.answers[index] = report
+	waiting := make(chan answer)
+	r.answers[index] = waiting
 	if progress != nil {
 		r.steps[index] = progress
 	}
+	r.idle <- struct{}{}
+	got := <-waiting
+	return got.resp, got.err
 }
 
 func (r *Recorder) PreviewURL(fileID int) (string, error) {
@@ -321,15 +371,6 @@ func (r *Recorder) PreviewURL(fileID int) (string, error) {
 		return "", fmt.Errorf("no file %d was picked", fileID)
 	}
 	return fmt.Sprintf("blob:recorder/%d", fileID), nil
-}
-
-func (r *Recorder) Upload(req UploadRequest, report func(UploadState)) {
-	r.uploads = append(r.uploads, req)
-	if !r.files[req.FileID] {
-		report(UploadState{Err: fmt.Errorf("no file %d was picked", req.FileID)})
-		return
-	}
-	r.pending[req.FileID] = report
 }
 
 func (r *Recorder) Report(err error) { r.errs = append(r.errs, err) }

@@ -1,6 +1,8 @@
 package pine
 
-// Page is the document around the roots: its custom events and its clock.
+import "github.com/egladman/magus/libs/pine/device"
+
+// Page is the document around the roots, as its custom events reach it.
 type Page interface {
 	// ListenPage calls fn with the detail of each custom event named name
 	// that a script dispatches on the document.
@@ -8,18 +10,16 @@ type Page interface {
 	// Announce dispatches a custom event on the document. A program that
 	// lists the same event hears it after the current update.
 	Announce(name, detail string)
-	// Now reports milliseconds since the page loaded and never runs backwards.
-	Now() int
-	// After calls fn once, delay milliseconds from now, and returns at once.
-	// A delay below zero counts as zero.
-	After(delay int, fn func())
 }
 
 // DOM is the page as the runtime drives it, its elements of type E. Browser
 // backs it with the real document and Recorder with an in-memory tree.
-// Every method is called from one goroutine at a time.
+// Every method but Post is called from one goroutine at a time.
 type DOM[E Element[E]] interface {
 	Page
+	// Post queues fn for the goroutine that drives the page and returns at
+	// once. Any goroutine may call it. Functions run in the order posted.
+	Post(fn func())
 	// Root finds the element a program mounts into. flags holds its data-
 	// attributes, keyed without the prefix. A missing element is an error.
 	Root(id string) (root E, flags map[string]string, err error)
@@ -36,18 +36,8 @@ type DOM[E Element[E]] interface {
 	// Focus moves the keyboard focus to the first element named in ids that
 	// can take it. When none can, focus stays put.
 	Focus(root E, ids []string)
-	// Copy puts text on the clipboard, then calls report exactly once, with
-	// nil when it worked.
-	Copy(text string, report func(error))
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
-	// Upload posts the file and returns at once. It calls report for each
-	// progress step, then exactly once with Done or Err set.
-	Upload(req UploadRequest, report func(UploadState))
-	// Send sends req to the page's own origin and returns at once. It calls
-	// progress, when not nil, for each step of a file body's upload, then
-	// report exactly once.
-	Send(req Request, progress func(loaded, total int), report func(Response))
 	// Report shows the person operating the page an error the program
 	// could not answer.
 	Report(err error)
@@ -73,7 +63,7 @@ type Event struct {
 	Checked bool
 	Shift   bool
 	Command bool
-	Files   []File
+	Files   []device.File
 }
 
 // KeyPress is a key press no element answered. Typing reports focus in a
@@ -86,63 +76,4 @@ type KeyPress struct {
 	Shift    bool
 	Command  bool
 	Area     string
-}
-
-// File names a picked file. ID is the DOM's handle for PreviewURL and Upload.
-type File struct {
-	ID   int
-	Name string
-	Size int
-	MIME string
-}
-
-// UploadRequest posts one file as a multipart form field.
-type UploadRequest struct {
-	FileID int
-	URL    string
-	Field  string
-}
-
-// BodyKind says what a Request's Body sends, matching pine.buzz's BodyKind.
-type BodyKind int
-
-const (
-	BodyNone BodyKind = iota
-	BodyJSON
-	BodyFile
-)
-
-// Body is what a Request sends: Text as application/json, or the picked
-// file FileID whole, typed with its MIME type.
-type Body struct {
-	Kind   BodyKind
-	Text   string
-	FileID int
-}
-
-// Request is one request to the page's own origin. URL carries the query
-// already encoded.
-type Request struct {
-	Method string
-	URL    string
-	Body   Body
-}
-
-// Response is how a Request ended. Err is set when no response came;
-// otherwise the rest hold what the server answered, whatever the status.
-type Response struct {
-	Status  int
-	Body    string
-	Headers map[string]string
-	Err     error
-}
-
-// UploadState is one report from an upload. Status is the HTTP status, 0
-// before a response arrives.
-type UploadState struct {
-	Loaded int
-	Total  int
-	Status int
-	Done   bool
-	Err    error
 }

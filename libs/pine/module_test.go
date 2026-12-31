@@ -13,6 +13,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/std"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/pine/device"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -46,11 +47,12 @@ var keeperSource string
 //go:embed testdata/faulty.buzz
 var faultySource string
 
-var backPhoto = File{ID: 7, Name: "back.jpg", Size: 100, MIME: "image/jpeg"}
+var backPhoto = device.File{ID: 7, Name: "back.jpg", Size: 100, MIME: "image/jpeg"}
 
 type ProgramSuite struct {
 	suite.Suite
 	rec  *Recorder
+	dev  device.Device
 	opts []Option
 	// beside are the modules a program gets as well as pine.
 	beside []buzz.Module
@@ -62,6 +64,7 @@ func TestProgramSuite(t *testing.T) {
 
 func (s *ProgramSuite) SetupTest() {
 	s.rec = NewRecorder()
+	s.dev = s.rec.Device()
 	s.opts = nil
 }
 
@@ -70,7 +73,7 @@ func (s *ProgramSuite) run(source string) error {
 	ctx := context.Background()
 	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection())
 	std.Register(sess)
-	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, append([]buzz.Module{Module(s.rec, s.opts...)}, s.beside...)...))
+	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, append([]buzz.Module{Module(s.rec, s.dev, s.opts...)}, s.beside...)...))
 	s.Require().NoError(sess.Exec(ctx, source))
 	_, err := sess.CallValue(ctx, sess.GetGlobal("main"), []vm.Value{vm.ListValue(nil)})
 	return err
@@ -95,7 +98,7 @@ func (s *ProgramSuite) click(selector string) {
 }
 
 func (s *ProgramSuite) pickBack() {
-	s.Require().NoError(s.rec.Dispatch("app", "input[1]", "change", Event{Files: []File{backPhoto}}))
+	s.Require().NoError(s.rec.Dispatch("app", "input[1]", "change", Event{Files: []device.File{backPhoto}}))
 }
 
 func (s *ProgramSuite) TestCounterDrawsItsFirstView() {
@@ -181,7 +184,11 @@ func (s *ProgramSuite) TestCapturePickPreviewsAndUploadsThePhoto() {
 
 	s.pickBack()
 
-	s.Equal([]UploadRequest{{FileID: 7, URL: "/items/42/photos", Field: "back"}}, s.rec.Uploads())
+	s.Equal([]device.Request{{
+		Method: "POST",
+		URL:    "/items/42/photos",
+		Body:   device.Body{Kind: device.BodyForm, FileID: 7, Field: "back"},
+	}}, s.rec.Requests())
 	html := s.rec.HTML("app")
 	s.Contains(html, `<img src="blob:recorder/7" alt="Your Back photo">`)
 	s.Contains(html, `<label>Retake the Back photo`)
@@ -193,7 +200,7 @@ func (s *ProgramSuite) TestCaptureProgressTouchesOnlyTheBar() {
 	s.pickBack()
 	s.rec.Ops()
 
-	s.Require().NoError(s.rec.ReportUpload(7, UploadState{Loaded: 40, Total: 100}))
+	s.Require().NoError(s.rec.Progress(0, 40, 100))
 
 	s.Equal([]string{`progress set value="40"`}, s.rec.Ops())
 }
@@ -202,33 +209,33 @@ func (s *ProgramSuite) TestCaptureCountsAFinishedUpload() {
 	s.mountCapture()
 	s.pickBack()
 
-	s.Require().NoError(s.rec.ReportUpload(7, UploadState{Status: 201, Done: true}))
+	s.Require().NoError(s.rec.Respond(0, device.Response{Status: 201}))
 
 	html := s.rec.HTML("app")
 	s.Contains(html, `<p role="status">Uploaded.</p>`)
 	s.Contains(html, `<p role="status">1 of 5 uploaded.</p>`)
-	s.Require().ErrorContains(s.rec.ReportUpload(7, UploadState{Done: true}), "no upload of file 7 is running")
+	s.Require().ErrorContains(s.rec.Respond(0, device.Response{Status: 201}), "request 0 is not waiting")
 }
 
 func (s *ProgramSuite) TestCaptureShowsAFailedUploadAndRetriesIt() {
 	s.mountCapture()
 	s.pickBack()
 
-	s.Require().NoError(s.rec.ReportUpload(7, UploadState{Status: 500, Err: errors.New("the server answered 500")}))
+	s.Require().NoError(s.rec.Respond(0, device.Response{Status: 500}))
 
 	s.Contains(s.rec.HTML("app"), `<p role="alert">Upload failed: the server answered 500. <button type="button"`)
 
 	s.click("button[0]")
 
-	s.Len(s.rec.Uploads(), 2)
+	s.Len(s.rec.Requests(), 2)
 	s.Contains(s.rec.HTML("app"), `<p role="status">Uploading `)
 	s.Empty(s.rec.Errors())
 }
 
-var frontPhoto = File{ID: 9, Name: "front.jpg", Size: 200, MIME: "image/jpeg"}
+var frontPhoto = device.File{ID: 9, Name: "front.jpg", Size: 200, MIME: "image/jpeg"}
 
 func (s *ProgramSuite) mountLoaded() {
-	s.rec.Handle("GET /v1/items/1", Response{Status: 200, Body: `{"name":"coat"}`})
+	s.rec.Handle("GET /v1/items/1", device.Response{Status: 200, Body: `{"name":"coat"}`})
 	s.mount(loaderSource)
 }
 
@@ -241,19 +248,19 @@ func (s *ProgramSuite) press(press KeyPress) bool {
 func (s *ProgramSuite) TestLoaderStartSendsItsLoadOnceTheViewIsUp() {
 	s.mount(loaderSource)
 
-	s.Equal([]Request{{Method: "GET", URL: "/v1/items/1"}}, s.rec.Requests())
+	s.Equal([]device.Request{{Method: "GET", URL: "/v1/items/1"}}, s.rec.Requests())
 	s.Contains(s.rec.HTML("app"), `<p role="status">Loading.</p>`)
 
-	s.Require().NoError(s.rec.Respond(0, Response{Status: 200, Body: `{"name":"coat"}`}))
+	s.Require().NoError(s.rec.Respond(0, device.Response{Status: 200, Body: `{"name":"coat"}`}))
 
 	html := s.rec.HTML("app")
 	s.Contains(html, `value="coat"`)
 	s.Contains(html, `<p role="status">Loaded 200.</p>`)
-	s.Require().ErrorContains(s.rec.Respond(0, Response{}), "request 0 is not waiting")
+	s.Require().ErrorContains(s.rec.Respond(0, device.Response{}), "request 0 is not waiting")
 }
 
 func (s *ProgramSuite) TestLoaderAnErrorStatusIsDoneNotFailed() {
-	s.rec.Handle("GET /v1/items/1", Response{Status: 500, Body: "oops"})
+	s.rec.Handle("GET /v1/items/1", device.Response{Status: 500, Body: "oops"})
 	s.mount(loaderSource)
 
 	s.Contains(s.rec.HTML("app"), `<p role="status">Bad answer: `)
@@ -262,9 +269,26 @@ func (s *ProgramSuite) TestLoaderAnErrorStatusIsDoneNotFailed() {
 func (s *ProgramSuite) TestLoaderNoResponseIsFailed() {
 	s.mount(loaderSource)
 
-	s.Require().NoError(s.rec.Respond(0, Response{Err: errors.New("the request could not reach the server")}))
+	s.Require().NoError(s.rec.Fail(0, errors.New("the request could not reach the server")))
 
 	s.Contains(s.rec.HTML("app"), `<p role="status">Offline: the request could not reach the server</p>`)
+}
+
+func (s *ProgramSuite) TestWorkAPlatformLacksFailsAndNamesBoth() {
+	s.dev.Net = nil
+
+	s.mount(loaderSource)
+
+	s.Contains(s.rec.HTML("app"), `<p role="status">Offline: the network is not available on a recorder</p>`)
+	s.Empty(s.rec.Requests())
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestModuleRefusesADeviceWithNoClock() {
+	s.dev.Clock = nil
+
+	sess := buzz.NewSession(context.Background())
+	s.Require().ErrorContains(sess.Provide(buzz.ModuleEnv{Ctx: context.Background()}, Module(s.rec, s.dev)), "needs a Device with a Clock")
 }
 
 func (s *ProgramSuite) TestLoaderEnterSavesWithItsQueryAndJSON() {
@@ -273,12 +297,12 @@ func (s *ProgramSuite) TestLoaderEnterSavesWithItsQueryAndJSON() {
 
 	s.True(s.press(KeyPress{Key: "Enter"}))
 
-	s.Equal(Request{
+	s.Equal(device.Request{
 		Method: "PATCH",
 		URL:    "/v1/items/1?request_id=r1",
-		Body:   Body{Kind: BodyJSON, Text: `{"name":"jacket"}`},
+		Body:   device.Body{Kind: device.BodyJSON, Text: `{"name":"jacket"}`},
 	}, s.rec.Requests()[1])
-	s.Require().NoError(s.rec.Respond(1, Response{Status: 200, Body: "{}"}))
+	s.Require().NoError(s.rec.Respond(1, device.Response{Status: 200, Body: "{}"}))
 	s.Contains(s.rec.HTML("app"), `<p role="status">Saved 200.</p>`)
 }
 
@@ -515,7 +539,7 @@ func (s *ProgramSuite) TestAStuckUpdateEndsAtTheHostsLimit() {
 func (s *ProgramSuite) TestModuleRefusesALimitNothingCouldMeet() {
 	sess := buzz.NewSession(context.Background())
 	s.Require().ErrorContains(
-		sess.Provide(buzz.ModuleEnv{Ctx: context.Background()}, Module(s.rec, WithEventLimit(0))),
+		sess.Provide(buzz.ModuleEnv{Ctx: context.Background()}, Module(s.rec, s.dev, WithEventLimit(0))),
 		"the event limit is 0s",
 	)
 }
@@ -891,7 +915,7 @@ func (s *ProgramSuite) TestGalleryAPageWithOneJobTakesACode() {
 	s.Contains(s.page(), "Bag G5ZK needs 3 more pictures.")
 }
 
-func (s *ProgramSuite) pick(id string, files ...File) {
+func (s *ProgramSuite) pick(id string, files ...device.File) {
 	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "change", Event{Files: files}))
 	s.Require().Empty(s.rec.Errors())
 }
@@ -902,10 +926,10 @@ func (s *ProgramSuite) TestGalleryShowsEachPictureBeforeItIsSent() {
 	s.pick("take-front")
 	s.NotContains(s.page(), "Not sent yet", "closing the camera takes nothing")
 
-	s.pick("take-front", File{ID: 1, Name: "a.jpg"})
+	s.pick("take-front", device.File{ID: 1, Name: "a.jpg"})
 	s.Contains(s.page(), `alt="Front, as taken"`)
 	s.Equal([]string{"resend-front", "untake-front"}, s.rec.Focused()[:2])
-	s.pick("choose-", File{ID: 2, Name: "b.jpg"}, File{ID: 3, Name: "c.jpg"}, File{ID: 4, Name: "d.jpg"})
+	s.pick("choose-", device.File{ID: 2, Name: "b.jpg"}, device.File{ID: 3, Name: "c.jpg"}, device.File{ID: 4, Name: "d.jpg"})
 	s.Contains(s.page(), `alt="Tag, as taken"`, "several chosen together fill what is wanted first")
 	s.Contains(s.page(), "Picture 4")
 	s.Contains(s.page(), "Send 4 Pictures")
@@ -928,7 +952,7 @@ func (s *ProgramSuite) TestGalleryTakesPicturesWithoutTheLiveCamera() {
 	s.mountGallery(map[string]string{"at": "camera"})
 	s.Contains(s.page(), `<canvas id="camera" width="960" height="480"`)
 	s.rec.Ops()
-	s.pick("choose-", File{ID: 1, Name: "a.jpg"})
+	s.pick("choose-", device.File{ID: 1, Name: "a.jpg"})
 	s.Contains(s.page(), "Not sent yet")
 	s.NotContains(strings.Join(s.rec.Ops(), "\n"), "canvas", "a redraw leaves the live picture alone")
 	s.mountGallery(map[string]string{"at": "camera", "camera": "refused"})
@@ -1036,7 +1060,7 @@ func (s *ProgramSuite) TestGalleryAsksInStepsAndKeepsEarlierAnswers() {
 	s.Equal(2, strings.Count(s.page(), ` checked=""`), "Back kept both ticks")
 	s.hit("act-sheet-Next", Event{})
 	s.change("field-sheet-key", "hunter2")
-	s.Require().NoError(s.rec.Dispatch("app", "#field-sheet-settings", "change", Event{Files: []File{backPhoto}}))
+	s.Require().NoError(s.rec.Dispatch("app", "#field-sheet-settings", "change", Event{Files: []device.File{backPhoto}}))
 	s.hit("act-sheet-Next", Event{})
 	s.Contains(s.page(), "It will not see your minimum price")
 	s.NotContains(s.page(), "hunter2")
@@ -1175,15 +1199,15 @@ func (s *ProgramSuite) TestViewsAskBeforeWhatCannotBeUndone() {
 func (s *ProgramSuite) TestLoaderSendsAPhotoAsTheWholeBody() {
 	s.mountLoaded()
 
-	s.Require().NoError(s.rec.Dispatch("app", "input[1]", "change", Event{Files: []File{frontPhoto}}))
+	s.Require().NoError(s.rec.Dispatch("app", "input[1]", "change", Event{Files: []device.File{frontPhoto}}))
 
-	s.Equal(Request{
+	s.Equal(device.Request{
 		Method: "POST",
 		URL:    "/v1/items/1/photos?shot=front",
-		Body:   Body{Kind: BodyFile, FileID: 9},
+		Body:   device.Body{Kind: device.BodyFile, FileID: 9},
 	}, s.rec.Requests()[1])
 	s.Require().NoError(s.rec.Progress(1, 40, 100))
 	s.Contains(s.rec.HTML("app"), `<p role="status">Sending 40 of 100.</p>`)
-	s.Require().NoError(s.rec.Respond(1, Response{Status: 201}))
+	s.Require().NoError(s.rec.Respond(1, device.Response{Status: 201}))
 	s.Contains(s.rec.HTML("app"), `<p role="status">Sent.</p>`)
 }

@@ -1,0 +1,79 @@
+// device.buzz asks the browser for everything pine can ask besides drawing. The
+// browser check waits for the line that says each one answered as it should.
+import "pine";
+
+enum Tag { began, picked, copied, stayed, found, lost, cut, first, second, moved, stored, refused, wrong }
+
+object Model {
+    said: {str: str},
+    timers: str = "",
+    waits: int = 8,
+}
+
+fun init(flags: {str: str}) > Model { return mut Model{ said = mut {<str: str>} }; }
+
+fun get(url: str, done: Tag, failed: Tag) > pine\Effect::<Tag> {
+    return pine\send::<Tag>(pine\Request{ url = url }, done: done, failed: failed);
+}
+
+fun put(file: pine\File, url: str, done: Tag, failed: Tag) > pine\Effect::<Tag> {
+    return pine\upload::<Tag>(file, url: url, field: "photo", progress: Tag.moved, done: done, failed: failed);
+}
+
+fun note(model: Model, what: str, says: str) > void {
+    model.said[what] = says;
+    model.waits = model.waits - 1;
+}
+
+fun update(model: Model, msg: Tag, event: pine\Event) > [pine\Effect::<Tag>] {
+    final why = event.error?.message ?? "no reason";
+    match (msg) {
+        .began -> {
+            return [
+                pine\copy::<Tag>("copied", done: Tag.copied, failed: Tag.stayed),
+                get("device.html", done: Tag.found, failed: Tag.wrong),
+                get("missing", done: Tag.lost, failed: Tag.wrong),
+                get("http://127.0.0.1:1/", done: Tag.wrong, failed: Tag.cut),
+                pine\after::<Tag>(20, done: Tag.first),
+                pine\after::<Tag>(20, done: Tag.second),
+            ];
+        },
+        .picked -> {
+            return [
+                put(event.files[0], url: "device.html", done: Tag.stored, failed: Tag.wrong),
+                put(event.files[0], url: "missing", done: Tag.wrong, failed: Tag.refused),
+            ];
+        },
+        .copied -> { note(model, what: "copy", says: "done"); },
+        .stayed -> { note(model, what: "copy", says: why); },
+        .found -> { note(model, what: "found", says: "{event.response?.status ?? 0}"); },
+        .lost -> { note(model, what: "lost", says: "{event.response?.status ?? 0}"); },
+        .cut -> { note(model, what: "cut", says: why); },
+        .first -> { model.timers = model.timers + "1"; note(model, what: "timers", says: model.timers); },
+        .second -> { model.timers = model.timers + "2"; note(model, what: "timers", says: model.timers); },
+        .moved -> { if (event.loaded == event.total) { model.said["moved"] = "whole"; } },
+        .stored -> { note(model, what: "stored", says: "done"); },
+        .refused -> { note(model, what: "refused", says: why); },
+        .wrong -> { note(model, what: "wrong", says: why); },
+    }
+    return [];
+}
+
+fun view(model: Model) > pine\Node::<Tag> {
+    final lines = mut [<str>];
+    foreach (what in ["copy", "found", "lost", "cut", "timers", "moved", "stored", "refused", "wrong"]) {
+        if (model.said[what] -> says) { lines.append("{what}: {says}"); }
+    }
+    return pine\div::<Tag>([pine\attr("class", value: "app")], children: [
+        pine\button::<Tag>([pine\attr("id", value: "begin")], click: Tag.began, children: [pine\text::<Tag>("Begin")]),
+        pine\fileInput::<Tag>("Photo", attrs: [pine\attr("id", value: "photo")], accept: "image/*", capture: pine\Capture.none, picked: Tag.picked),
+        pine\status::<Tag>([pine\text::<Tag>(if (model.waits == 0) lines.join("; ") else "Waiting for {model.waits}. {lines.join("; ")}")]),
+    ]);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Tag>("app", program: pine\Program::<Model, Tag>{ init = init, update = update, view = view });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

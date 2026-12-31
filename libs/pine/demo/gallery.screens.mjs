@@ -1,6 +1,13 @@
 // The gallery's screens. A step is the id of what to press, "a|b" is
 // whichever of the two is in view, and "a=b" types b into a.
 export const screens = [
+  {
+    name: "what the browser does besides draw",
+    path: "device.html",
+    only: [1200],
+    steps: ["begin"],
+    says: "copy: done; found: 200; lost: 404; cut: the request could not reach the server; timers: 12; moved: whole; stored: done; refused: the server answered 404",
+  },
   { name: "the list", path: "gallery.html" },
   { name: "one item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK"] },
   { name: "an item to pack", path: "gallery.html?selected=K7Q2", steps: ["row-K7Q2"] },

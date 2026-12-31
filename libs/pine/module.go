@@ -11,6 +11,7 @@ import (
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/pine/device"
 	"github.com/egladman/magus/libs/result"
 )
 
@@ -90,9 +91,11 @@ func (d deadline) Err() error {
 
 func (d deadline) Value(key any) any { return d.value(key) }
 
-// Module is the pine module rendering into dom. It provides the result module
-// too when the session has none, since pine's types name it.
-func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
+// Module is the pine module rendering into dom, with dev for whatever else a
+// program asks for. Work that needs an ability dev lacks fails and says so,
+// but dev must have a Clock. Module provides the result module too when the
+// session has none, since pine's types name it.
+func Module[E Element[E]](dom DOM[E], dev device.Device, opts ...Option) buzz.Module {
 	set := settings{limit: DefaultEventLimit}
 	for _, opt := range opts {
 		opt(&set)
@@ -103,6 +106,9 @@ func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
 		Bind: func(s *buzz.Session, _ buzz.ModuleEnv) error {
 			if dom == nil {
 				return errors.New("pine: Module needs a DOM")
+			}
+			if dev.Clock == nil {
+				return errors.New("pine: Module needs a Device with a Clock")
 			}
 			if set.limit <= 0 {
 				return fmt.Errorf("pine: the event limit is %s, want more than 0", set.limit)
@@ -123,7 +129,7 @@ func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
 			})
 			s.SetPrivateNatives(ModulePath, map[string]vm.Value{
 				"PineMount": vm.DirectValue("pine.PineMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
-					return mount(ctx, s, dom, set, args)
+					return mount(ctx, s, dom, dev, set, args)
 				}),
 			})
 			return nil
@@ -135,6 +141,7 @@ func Module[E Element[E]](dom DOM[E], opts ...Option) buzz.Module {
 type app[E Element[E]] struct {
 	sess     *buzz.Session
 	dom      DOM[E]
+	dev      device.Device
 	root     E
 	limit    time.Duration
 	render   vm.Value
@@ -192,11 +199,13 @@ type delivery struct {
 	msg vm.Value
 	// hold keeps msg while the delivery waits: an earlier answer's calls would
 	// otherwise leave nothing naming it.
-	hold     *vm.Pin
-	event    Event
-	state    UploadState
-	response *Response
-	failure  string
+	hold  *vm.Pin
+	event Event
+	// loaded and total say how far a file has got. status is a finished
+	// upload's.
+	loaded, total, status int
+	response              *device.Response
+	failure               string
 	// at is when the page got the event, before any wait in the queue.
 	at int
 }
@@ -204,7 +213,7 @@ type delivery struct {
 // mount backs PineMount(rootId, init, start, render, keys, hosted, step, run). It
 // answers "" or why the page cannot hold the program; a raising init, start,
 // view, keys or hosted is returned as raised.
-func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set settings, args []vm.Value) (vm.Value, error) {
+func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev device.Device, set settings, args []vm.Value) (vm.Value, error) {
 	if len(args) != 8 || !args[0].IsString() {
 		return vm.Null, errors.New("pine: PineMount takes (rootId, init, start, render, keys, hosted, step, run)")
 	}
@@ -217,6 +226,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set s
 	a := &app[E]{
 		sess:      s,
 		dom:       dom,
+		dev:       dev,
 		root:      root,
 		limit:     set.limit,
 		render:    args[3],
@@ -297,7 +307,7 @@ func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 // being answered waits its turn, so update never re-enters. An update that
 // raised may have changed half the model, so its result is not drawn.
 func (a *app[E]) deliver(ctx context.Context, d delivery) {
-	d.at = a.dom.Now()
+	d.at = a.dev.Clock.Now()
 	d.hold = a.sess.Pin(d.msg)
 	a.queue = append(a.queue, d)
 	if a.draining {
@@ -347,7 +357,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		sizes[i] = vm.IntValue(int64(f.Size))
 		mimes[i] = vm.StringValue(f.MIME)
 	}
-	status, body, headers := d.state.Status, "", vm.NewMap()
+	status, body, headers := d.status, "", vm.NewMap()
 	if r := d.response; r != nil {
 		status, body = r.Status, r.Body
 		for name, value := range r.Headers {
@@ -365,8 +375,8 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		vm.ListValue(names),
 		vm.ListValue(sizes),
 		vm.ListValue(mimes),
-		vm.IntValue(int64(d.state.Loaded)),
-		vm.IntValue(int64(d.state.Total)),
+		vm.IntValue(int64(d.loaded)),
+		vm.IntValue(int64(d.total)),
 		vm.IntValue(int64(status)),
 		vm.BoolValue(d.response != nil),
 		vm.StringValue(body),
@@ -405,11 +415,9 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 	case "run":
 		return a.run(ctx, effect, done, failed)
 	case "after":
-		// The timer fires long after this call's result is replaced.
-		held := a.sess.Pin(effect)
-		a.dom.After(int(f["delay"].AsInt()), func() {
-			defer held.Release()
-			a.deliver(ctx, delivery{msg: done})
+		delay := time.Duration(f["delay"].AsInt()) * time.Millisecond
+		a.await(ctx, effect, func() (delivery, error) {
+			return delivery{msg: done}, a.dev.Clock.Wait(ctx, delay)
 		})
 		return nil
 	case "announce":
@@ -422,15 +430,12 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 		}
 		return nil
 	case "copy":
-		// The browser answers after this call's result is replaced.
-		held := a.sess.Pin(effect)
-		a.dom.Copy(f["detail"].AsString(), func(err error) {
-			defer held.Release()
-			if err != nil {
-				a.deliver(ctx, delivery{msg: failed, failure: err.Error()})
-				return
+		text := f["detail"].AsString()
+		a.await(ctx, effect, func() (delivery, error) {
+			if err := a.copy(ctx, text); err != nil {
+				return delivery{msg: failed, failure: err.Error()}, nil
 			}
-			a.deliver(ctx, delivery{msg: done})
+			return delivery{msg: done}, nil
 		})
 		return nil
 	}
@@ -443,26 +448,85 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 	case "preview":
 		a.preview(ctx, id, done, failed)
 	case "upload":
-		progress := f["progress"]
-		req := UploadRequest{FileID: id, URL: f["url"].AsString(), Field: f["field"].AsString()}
-		// The transfer reports long after this call's result is replaced.
-		held := a.sess.Pin(effect)
-		a.dom.Upload(req, func(state UploadState) {
-			switch {
-			case state.Err != nil:
-				a.deliver(ctx, delivery{msg: failed, state: state, failure: state.Err.Error()})
-				held.Release()
-			case state.Done:
-				a.deliver(ctx, delivery{msg: done, state: state})
-				held.Release()
-			case !progress.IsNull():
-				a.deliver(ctx, delivery{msg: progress, state: state})
+		req := device.Request{
+			Method: "POST",
+			URL:    f["url"].AsString(),
+			Body:   device.Body{Kind: device.BodyForm, FileID: id, Field: f["field"].AsString()},
+		}
+		a.await(ctx, effect, func() (delivery, error) {
+			resp, err := a.transfer(ctx, req, f["progress"])
+			if err != nil {
+				return delivery{msg: failed, failure: err.Error()}, nil
 			}
+			if resp.Status < 200 || resp.Status > 299 {
+				return delivery{msg: failed, status: resp.Status, failure: fmt.Sprintf("the server answered %d", resp.Status)}, nil
+			}
+			return delivery{msg: done, status: resp.Status}, nil
 		})
 	default:
 		return fmt.Errorf("pine: unknown effect kind %q", kind)
 	}
 	return nil
+}
+
+// await does work away from the page's goroutine and delivers its answer back
+// on it. An error is reported and answers nothing.
+func (a *app[E]) await(ctx context.Context, effect vm.Value, work func() (delivery, error)) {
+	// The answer comes long after the call that returned effect is replaced.
+	held := a.sess.Pin(effect)
+	a.begin(func() {
+		d, err := work()
+		a.dom.Post(func() {
+			defer held.Release()
+			if err != nil {
+				a.dom.Report(err)
+				return
+			}
+			a.deliver(ctx, d)
+		})
+	})
+}
+
+// beginner is a DOM that starts work its own way, as a Recorder does.
+type beginner interface {
+	begin(work func())
+}
+
+// begin starts work on a goroutine of its own. A page has one thread, so work
+// reaches its first wait before begin returns. Two requests then leave in the
+// order the program gave them.
+func (a *app[E]) begin(work func()) {
+	if b, ok := a.dom.(beginner); ok {
+		b.begin(work)
+		return
+	}
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		work()
+	}()
+	<-started
+}
+
+func (a *app[E]) copy(ctx context.Context, text string) error {
+	if a.dev.Clipboard == nil {
+		return a.dev.Missing("the clipboard")
+	}
+	return a.dev.Clipboard.Copy(ctx, text)
+}
+
+// transfer sends req, delivering progress, unless it is null, for each step of
+// a file's upload.
+func (a *app[E]) transfer(ctx context.Context, req device.Request, progress vm.Value) (device.Response, error) {
+	if a.dev.Net == nil {
+		return device.Response{}, a.dev.Missing("the network")
+	}
+	if progress.IsNull() {
+		return a.dev.Net.Send(ctx, req, nil)
+	}
+	return a.dev.Net.Send(ctx, req, func(loaded, total int) {
+		a.dom.Post(func() { a.deliver(ctx, delivery{msg: progress, loaded: loaded, total: total}) })
+	})
 }
 
 // run runs the Runner a run effect carries. Its answer may come during
@@ -507,34 +571,24 @@ func (a *app[E]) send(ctx context.Context, effect vm.Value, f map[string]vm.Valu
 	if err != nil {
 		return err
 	}
-	done, failed, progress := f["done"], f["failed"], f["progress"]
-	var onProgress func(loaded, total int)
-	if !progress.IsNull() {
-		onProgress = func(loaded, total int) {
-			a.deliver(ctx, delivery{msg: progress, state: UploadState{Loaded: loaded, Total: total}})
+	a.await(ctx, effect, func() (delivery, error) {
+		resp, err := a.transfer(ctx, req, f["progress"])
+		if err != nil {
+			return delivery{msg: f["failed"], failure: err.Error()}, nil
 		}
-	}
-	// The response arrives long after this call's result is replaced.
-	held := a.sess.Pin(effect)
-	a.dom.Send(req, onProgress, func(resp Response) {
-		defer held.Release()
-		if resp.Err != nil {
-			a.deliver(ctx, delivery{msg: failed, failure: resp.Err.Error()})
-			return
-		}
-		a.deliver(ctx, delivery{msg: done, response: &resp})
+		return delivery{msg: f["done"], response: &resp}, nil
 	})
 	return nil
 }
 
 // request reads a Request value, encoding its query into the URL.
-func request(v vm.Value) (Request, error) {
+func request(v vm.Value) (device.Request, error) {
 	f := fields(v)
 	method, ok := f["method"].EnumValue()
 	if !ok || !method.IsString() || !f["url"].IsString() {
-		return Request{}, errors.New("pine: a send Effect carries no Request")
+		return device.Request{}, errors.New("pine: a send Effect carries no Request")
 	}
-	req := Request{Method: method.AsString(), URL: f["url"].AsString()}
+	req := device.Request{Method: method.AsString(), URL: f["url"].AsString()}
 	if query := f["query"]; query.IsMap() && len(query.MapKeys()) > 0 {
 		values := url.Values{}
 		for i, name := range query.MapKeys() {
@@ -550,13 +604,13 @@ func request(v vm.Value) (Request, error) {
 	_, kind, _ := body["kind"].EnumCase()
 	switch kind {
 	case "json":
-		req.Body = Body{Kind: BodyJSON, Text: body["text"].AsString()}
+		req.Body = device.Body{Kind: device.BodyJSON, Text: body["text"].AsString()}
 	case "file":
 		picked := fields(body["file"])
 		if !picked["id"].IsInt() {
-			return Request{}, errors.New("pine: a file Body carries no File")
+			return device.Request{}, errors.New("pine: a file Body carries no File")
 		}
-		req.Body = Body{Kind: BodyFile, FileID: int(picked["id"].AsInt())}
+		req.Body = device.Body{Kind: device.BodyFile, FileID: int(picked["id"].AsInt())}
 	}
 	return req, nil
 }

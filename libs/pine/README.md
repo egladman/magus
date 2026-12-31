@@ -105,6 +105,8 @@ that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 
 `./magus run screens libs/pine` measures every gallery screen in Chrome. Set
 `PINE_ONLY=reviewing` to measure only the screens whose names hold that word.
+It also opens [device.buzz](demo/device.buzz), which copies, waits, sends and
+uploads, and reads how each one ended.
 
 For a change to event handling, start with [module_test.go](module_test.go).
 The [recorder](recorder.go) lets a test dispatch events, answer requests,
