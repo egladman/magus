@@ -36,6 +36,12 @@ var clockSource string
 //go:embed demo/gallery.buzz
 var gallerySource string
 
+//go:embed testdata/shelf.buzz
+var shelfSource string
+
+//go:embed testdata/keeper.buzz
+var keeperSource string
+
 //go:embed testdata/faulty.buzz
 var faultySource string
 
@@ -45,6 +51,8 @@ type ProgramSuite struct {
 	suite.Suite
 	rec  *Recorder
 	opts []Option
+	// beside are the modules a program gets as well as pine.
+	beside []buzz.Module
 }
 
 func TestProgramSuite(t *testing.T) {
@@ -61,7 +69,7 @@ func (s *ProgramSuite) run(source string) error {
 	ctx := context.Background()
 	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection())
 	std.Register(sess)
-	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, Module(s.rec, s.opts...)))
+	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, append([]buzz.Module{Module(s.rec, s.opts...)}, s.beside...)...))
 	s.Require().NoError(sess.Exec(ctx, source))
 	_, err := sess.CallValue(ctx, sess.GetGlobal("main"), []vm.Value{vm.ListValue(nil)})
 	return err
@@ -361,6 +369,101 @@ func (s *ProgramSuite) TestClockAnnouncesItsReset() {
 
 	s.Equal([]Announcement{{Name: "clock:reset", Detail: "now"}}, s.rec.Announced())
 	s.Contains(s.rec.HTML("app"), "heard none.")
+}
+
+// shelf stands in for a package that keeps text on the device. It answers
+// each ask when the test calls the next of waiting.
+type shelf struct {
+	kept    map[string]string
+	waiting []func(times int)
+	raised  []error
+}
+
+func (k *shelf) module() buzz.Module {
+	return buzz.Module{Name: "shelf", Bind: func(sess *buzz.Session, _ buzz.ModuleEnv) error {
+		sess.SetModuleDecls("shelf", shelfSource)
+		sess.SetPrivateNatives("shelf", map[string]vm.Value{
+			"ShelfAsk": vm.DirectValue("shelf.ShelfAsk", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
+				does, name, text, answer := args[0].AsString(), args[1].AsString(), args[2].AsString(), args[3]
+				if does == "break" {
+					return vm.Null, errors.New("the shelf fell")
+				}
+				ctx = context.WithoutCancel(ctx)
+				held := sess.Pin(answer)
+				k.waiting = append(k.waiting, func(times int) {
+					defer held.Release()
+					value, failure := k.kept[name], ""
+					switch {
+					case does == "write" && len(text) > 5:
+						failure = "the device is full"
+					case does == "write":
+						k.kept[name] = text
+					}
+					for range times {
+						if _, err := sess.CallValue(ctx, answer, []vm.Value{vm.StringValue(value), vm.StringValue(failure)}); err != nil {
+							k.raised = append(k.raised, err)
+						}
+					}
+				})
+				return vm.Null, nil
+			}),
+		})
+		return nil
+	}}
+}
+
+func (s *ProgramSuite) mountKeeper(kept map[string]string) *shelf {
+	k := &shelf{kept: kept}
+	s.beside = []buzz.Module{k.module()}
+	s.mount(keeperSource)
+	return k
+}
+
+func (s *ProgramSuite) TestKeeperReadsWhatAPackageKeptBeforeItStarted() {
+	k := s.mountKeeper(map[string]string{"note": "milk"})
+	s.Contains(s.rec.HTML("app"), "opening")
+
+	s.Require().Len(k.waiting, 1)
+	k.waiting[0](1)
+
+	s.Contains(s.rec.HTML("app"), "read milk, answers 1")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestKeeperWritesAndHearsWhyAWriteFailed() {
+	k := s.mountKeeper(map[string]string{})
+	s.click("button[0]")
+	k.waiting[1](1)
+	s.Equal("eggs", k.kept["note"])
+	s.Contains(s.rec.HTML("app"), "wrote, answers 1")
+
+	s.click("button[1]")
+	k.waiting[2](1)
+	s.Contains(s.rec.HTML("app"), "failed: the device is full")
+	s.Equal("eggs", k.kept["note"])
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestKeeperCountsOnlyAWorksFirstAnswer() {
+	k := s.mountKeeper(map[string]string{"note": "milk"})
+	k.waiting[0](3)
+	s.Contains(s.rec.HTML("app"), "read milk, answers 1")
+	s.Empty(k.raised)
+}
+
+func (s *ProgramSuite) TestKeeperHearsAWorkThatRaisedAndStillRunsTheNext() {
+	k := s.mountKeeper(map[string]string{})
+	s.click("button[2]")
+	s.Contains(s.rec.HTML("app"), "the shelf fell")
+	s.Empty(s.rec.Errors())
+	s.Len(k.waiting, 2, "the effect after the raising one ran")
+}
+
+func (s *ProgramSuite) TestKeeperHearsAWorkThatAnswersAtOnce() {
+	s.mountKeeper(map[string]string{})
+	s.click("button[3]")
+	s.Contains(s.rec.HTML("app"), "read at once, answers 1")
+	s.Empty(s.rec.Errors())
 }
 
 func (s *ProgramSuite) TestARaisingUpdateKeepsTheLastView() {

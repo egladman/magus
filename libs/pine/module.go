@@ -1,6 +1,7 @@
 package pine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -136,6 +137,7 @@ type app[E Element[E]] struct {
 	keyed    vm.Value
 	listed   vm.Value
 	step     vm.Value
+	work     vm.Value
 	tree     *node[E]
 	snap     snapshotter[E]
 	handlers map[string]vm.Value
@@ -195,12 +197,12 @@ type delivery struct {
 	at int
 }
 
-// mount backs PineMount(rootId, init, start, render, keys, hosted, step). It
+// mount backs PineMount(rootId, init, start, render, keys, hosted, step, work). It
 // answers "" or why the page cannot hold the program; a raising init, start,
 // view, keys or hosted is returned as raised.
 func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set settings, args []vm.Value) (vm.Value, error) {
-	if len(args) != 7 || !args[0].IsString() {
-		return vm.Null, errors.New("pine: PineMount takes (rootId, init, start, render, keys, hosted, step)")
+	if len(args) != 8 || !args[0].IsString() {
+		return vm.Null, errors.New("pine: PineMount takes (rootId, init, start, render, keys, hosted, step, work)")
 	}
 	root, flags, err := dom.Root(args[0].AsString())
 	if err != nil {
@@ -217,6 +219,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set s
 		keyed:     args[4],
 		listed:    args[5],
 		step:      args[6],
+		work:      args[7],
 		listening: map[string]bool{},
 	}
 	a.hear = func(name, value string) bool {
@@ -233,6 +236,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], set s
 	s.Pin(a.keyed)
 	s.Pin(a.listed)
 	s.Pin(a.step)
+	s.Pin(a.work)
 	given := vm.NewMap()
 	for k, v := range flags {
 		given.MapSet(k, vm.StringValue(v))
@@ -371,6 +375,10 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)
 	}
+	// A perform calls back into the program, replacing the value that holds
+	// the effects after it.
+	held := a.sess.Pin(effects)
+	defer held.Release()
 	for _, effect := range effects.ListItems() {
 		if err := a.start(ctx, effect); err != nil {
 			return err
@@ -390,6 +398,8 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 	switch kind {
 	case "send":
 		return a.send(ctx, effect, f)
+	case "perform":
+		return a.perform(ctx, effect, done, failed)
 	case "after":
 		// The timer fires long after this call's result is replaced.
 		held := a.sess.Pin(effect)
@@ -448,6 +458,41 @@ func (a *app[E]) start(ctx context.Context, effect vm.Value) error {
 	default:
 		return fmt.Errorf("pine: unknown effect kind %q", kind)
 	}
+	return nil
+}
+
+// perform runs the Work a perform effect carries. Its answer may come during
+// the call or long after it. Only the first counts.
+func (a *app[E]) perform(ctx context.Context, effect, done, failed vm.Value) error {
+	held := a.sess.Pin(effect)
+	settled := false
+	settle := func(d delivery) {
+		if settled {
+			return
+		}
+		settled = true
+		a.deliver(ctx, d)
+		held.Release()
+	}
+	answered := vm.DirectValue("pine.answered", func(_ context.Context, args []vm.Value) (vm.Value, error) {
+		if len(args) != 3 {
+			return vm.Null, errors.New("pine: a Work answers with (value, failed, why)")
+		}
+		if args[1].AsBool() {
+			settle(delivery{msg: failed, failure: cmp.Or(args[2].AsString(), "the work failed and gave no reason")})
+			return vm.Null, nil
+		}
+		settle(delivery{msg: done, event: Event{Value: args[0].AsString()}})
+		return vm.Null, nil
+	})
+	_, err := a.sess.CallValue(a.limited(ctx), a.work, []vm.Value{effect, answered})
+	if err == nil {
+		return nil
+	}
+	if settled {
+		return fmt.Errorf("pine: perform: %w", err)
+	}
+	settle(delivery{msg: failed, failure: err.Error()})
 	return nil
 }
 

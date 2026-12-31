@@ -1,0 +1,41 @@
+namespace shelf;
+
+import "pine";
+import "result";
+
+extern fun ShelfAsk(does: str, name: str, text: str, answer: any) > void;
+
+fun ask(does: str, name: str, text: str, answer: fun (got: result\Result::<str>) > void) > void {
+    ShelfAsk(does, name: name, text: text, answer: fun (value: str, failure: str) > void {
+        answer(if (failure != "") result\fail::<str>(failure) else result\ok::<str>(value));
+    });
+}
+
+export object<pine\Work> Read {
+    name: str,
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("read", name: this.name, text: "", answer: answer);
+    }
+}
+
+export object<pine\Work> Write {
+    name: str,
+    text: str,
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("write", name: this.name, text: this.text, answer: answer);
+    }
+}
+
+export object<pine\Work> Break {
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("break", name: "", text: "", answer: answer);
+    }
+}
+
+export object<pine\Work> Instant {
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        answer(result\ok::<str>("at once"));
+    }
+}

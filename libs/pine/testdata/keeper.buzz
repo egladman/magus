@@ -1,0 +1,63 @@
+import "pine";
+import "shelf";
+
+enum Msg { save, saveLong, fall, instant, read, wrote, failed }
+
+object Model {
+    said: str = "opening",
+    answers: int = 0,
+}
+
+fun init(flags: {str: str}) > Model {
+    return mut Model{};
+}
+
+fun open() > pine\Effect::<Msg> {
+    return pine\perform::<Msg>(shelf\Read{ name = "note" }, done: Msg.read, failed: Msg.failed);
+}
+
+fun write(text: str) > pine\Effect::<Msg> {
+    return pine\perform::<Msg>(shelf\Write{ name = "note", text = text }, done: Msg.wrote, failed: Msg.failed);
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+    if (msg == Msg.save) { return [write("eggs")]; }
+    if (msg == Msg.saveLong) { return [write("a long list")]; }
+    if (msg == Msg.fall) {
+        return [pine\perform::<Msg>(shelf\Break{}, done: Msg.read, failed: Msg.failed), open()];
+    }
+    if (msg == Msg.instant) {
+        return [pine\perform::<Msg>(shelf\Instant{}, done: Msg.read, failed: Msg.failed)];
+    }
+    model.answers = model.answers + 1;
+    if (msg == Msg.read) { model.said = "read {event.value}"; }
+    if (msg == Msg.wrote) { model.said = "wrote"; }
+    if (msg == Msg.failed) { model.said = "failed: " + (event.error?.message ?? "no reason"); }
+    return [];
+}
+
+fun press(label: str, msg: Msg) > pine\Node::<Msg> {
+    return pine\button::<Msg>([], click: msg, children: [pine\text::<Msg>(label)]);
+}
+
+fun view(model: Model) > pine\Node::<Msg> {
+    return pine\div::<Msg>([], children: [
+        pine\status::<Msg>([pine\text::<Msg>("{model.said}, answers {model.answers}")]),
+        press("Save", msg: Msg.save),
+        press("Save a Long One", msg: Msg.saveLong),
+        press("Break", msg: Msg.fall),
+        press("Read at Once", msg: Msg.instant),
+    ]);
+}
+
+fun main(args: [str]) > void !> str {
+    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{
+        init = init,
+        start = fun (model: Model) > [pine\Effect::<Msg>] => [open()],
+        update = update,
+        view = view,
+    });
+    if (mounted.error -> err) {
+        throw err.message;
+    }
+}

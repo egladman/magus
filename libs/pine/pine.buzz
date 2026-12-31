@@ -14,7 +14,7 @@ export enum On { click, input, change, keydown }
 // Capture picks the camera a file input opens on a phone.
 export enum Capture { none, environment, user }
 
-export enum EffectKind { upload, preview, send, after, announce, focus, copy }
+export enum EffectKind { upload, preview, send, after, announce, focus, copy, perform }
 
 // Method is a request's HTTP method; its value is the name on the wire.
 export enum<str> Method { get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
@@ -135,8 +135,15 @@ export object Event {
     at: int = 0,
 }
 
+// Work is something another package does for a program once update returns,
+// such as keeping text on the device. The package declares an object<Work>
+// and calls answer once, when the work ends. Any later answer is dropped.
+export protocol Work {
+    fun run(answer: fun (got: result\Result::<str>) > void) > void;
+}
+
 // Effect is work the host does after update returns. Build one with
-// upload, preview, send, after, announce, focus or copy.
+// upload, preview, send, after, announce, focus, copy or perform.
 export object Effect::<G> {
     kind: EffectKind,
     file: File? = null,
@@ -151,6 +158,7 @@ export object Effect::<G> {
     detail: str = "",
     // ids are the elements a focus tries, in order.
     ids: [str] = [],
+    work: Work? = null,
     progress: G? = null,
     done: G? = null,
     failed: G? = null,
@@ -171,7 +179,7 @@ export object Program::<M, G> {
 }
 
 /// @private
-extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, hosted: any, step: any) > str;
+extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, hosted: any, step: any, work: any) > str;
 
 export fun attr(name: str, value: str) > Attr {
     return Attr{ name = name, value = value };
@@ -335,6 +343,13 @@ export fun copy::<G>(text: str, done: G, failed: G) > Effect::<G> {
     return Effect::<G>{ kind = EffectKind.copy, detail = text, done = done, failed = failed };
 }
 
+// perform runs work, which another package supplies. done arrives with
+// event.value holding its answer, and failed with event.error. A work that
+// raises before it answers has failed.
+export fun perform::<G>(work: Work, done: G, failed: G) > Effect::<G> {
+    return Effect::<G>{ kind = EffectKind.perform, work = work, done = done, failed = failed };
+}
+
 // withProgress returns effect answering each step of its upload with
 // progress, carrying event.loaded and event.total.
 export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
@@ -348,6 +363,7 @@ export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
         event = effect.event,
         detail = effect.detail,
         ids = effect.ids,
+        work = effect.work,
         progress = progress,
         done = effect.done,
         failed = effect.failed,
@@ -423,6 +439,11 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
                     at = at,
                 },
             );
+        },
+        work: fun (effect: Effect::<G>, answered: fun (value: str, failed: bool, why: str) > void) > void {
+            effect.work!.run(fun (got: result\Result::<str>) > void {
+                answered(got.value ?? "", failed: got.error != null, why: got.error?.message ?? "");
+            });
         },
     );
     if (failure != "") {
