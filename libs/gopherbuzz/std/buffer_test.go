@@ -152,3 +152,36 @@ b.setAt(4294967297, 7);
 `)
 	assert.ErrorContains(t, err, "Buffer.setAt: index 4294967297 out of range")
 }
+
+// A native stored under a name the buffer sets again has no owner and never frees.
+func TestACollectingSessionFreesDroppedBuffers(t *testing.T) {
+	ctx := t.Context()
+	sess := buzz.NewSession(ctx, buzz.WithCollection())
+	defer func() { _ = sess.Close() }()
+	Register(sess)
+	require.NoError(t, sess.Exec(ctx, `
+import "buffer";
+fun fill(n: int) > int {
+    var total = 0;
+    for (var i = 0; i < n; i = i + 1) {
+        final b = buffer\Buffer.init();
+        b.writeInt(i);
+        total = total + b.len();
+    }
+    return total;
+}
+`))
+	fill := func(n int64) {
+		_, err := sess.CallValue(ctx, sess.GetGlobal("fill"), []vm.Value{vm.IntValue(n)})
+		require.NoError(t, err)
+	}
+	fill(200)
+	before := vm.ReadHeapStats()
+
+	fill(5000)
+
+	after := vm.ReadHeapStats()
+	assert.Less(t, after.UnownedObjects-before.UnownedObjects, 100, "slots no session owns grew with the number of buffers")
+	// Two samples can sit anywhere between two collections.
+	assert.Less(t, after.Objects-before.Objects, 2*vm.CollectFloor, "live slots grew with the number of buffers")
+}
