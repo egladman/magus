@@ -863,6 +863,46 @@ func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
 	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], guide = views\Guide::<int>{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [views\field::<int>("name", value: "")], act = views\action::<int>("Send", does: 1), goes = 2, leaves = 3, returns = 4 } `), "The step One has fields and Send. Give each step one thing to do.")
 }
 
+func (s *ProgramSuite) TestGalleryMovesBetweenMonths() {
+	s.mountGallery(map[string]string{"at": "money"})
+	s.Contains(s.page(), `role="status">December 2026</span>`)
+	s.hit("earlier", Event{})
+	s.Contains(s.page(), "November 2026")
+	s.Equal([]string{"Nora"}, s.selected())
+	s.Equal("earlier", s.rec.Focused()[0])
+	s.hit("earlier", Event{})
+	s.Contains(s.page(), "Nothing sold in October 2026.")
+	s.Equal("later", s.rec.Focused()[0], "there is nothing earlier to press")
+	s.hit("later", Event{})
+	s.hit("later", Event{})
+	s.Equal("earlier", s.rec.Focused()[0])
+}
+
+func (s *ProgramSuite) TestGalleryAsksInStepsAndKeepsEarlierAnswers() {
+	s.mountGallery(map[string]string{"at": "connections", "selected": "Poshmark"})
+	s.hit("act-needed", Event{})
+	s.Equal("option-sends-new", s.rec.Focused()[0])
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-new", "change", Event{}))
+	s.hit("act-sheet-Next", Event{})
+	s.Contains(s.page(), "Tick at least one.")
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-down", "change", Event{Checked: true}))
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-price", "change", Event{Checked: true}))
+	s.hit("act-sheet-Next", Event{})
+	s.Contains(s.page(), `type="password"`)
+	s.Contains(s.page(), `accept=".json"`)
+	s.hit("sheet-back", Event{})
+	s.Equal(2, strings.Count(s.page(), ` checked=""`), "Back kept both ticks")
+	s.hit("act-sheet-Next", Event{})
+	s.change("field-key", "hunter2")
+	s.Require().NoError(s.rec.Dispatch("app", "#field-settings", "change", Event{Files: []File{backPhoto}}))
+	s.hit("act-sheet-Next", Event{})
+	s.Contains(s.page(), "It will not see your minimum price")
+	s.NotContains(s.page(), "hunter2")
+	s.hit("act-sheet-Agree", Event{})
+	s.Contains(s.page(), "Poshmark is connected.")
+	s.NotContains(s.page(), `role="dialog"`)
+}
+
 func (s *ProgramSuite) TestViewsRefuseAFieldWithNoLabel() {
 	s.mount(strings.Replace(rulesSource, `"next": "Next"`, `"later": "Next"`, 1))
 	s.Contains(s.rec.HTML("app"), "The column next has no label on this Screen.")

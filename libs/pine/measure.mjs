@@ -29,6 +29,13 @@ export const measure = ({ touch }) => {
     if (got !== corner) say("corner", `${title(el)} has a corner of ${got}; its neighbours have ${corner}`);
   }
 
+  // Options start under the words that ask for them
+  for (const el of all(".options").filter(shown)) {
+    const asks = el.closest(".sheet, .guide")?.querySelector("h2");
+    const off = asks ? el.getBoundingClientRect().left - asks.getBoundingClientRect().left : 0;
+    if (Math.abs(off) > 1) say("edge", `the options start ${px(off)} from the question above them`);
+  }
+
   // Gaps between controls, and from each to its pane's edge
   for (const [i, a] of solid.entries()) {
     const p = a.getBoundingClientRect();
@@ -292,6 +299,9 @@ export const breaks = [
   { rule: "edge", on: "home", css: ".home .why { padding-inline: 0; }" },
   { rule: "gap", on: "a guide's action", css: ".guide .answers { gap: 2px; }" },
   { rule: "cut", on: "home", phone: true, css: ".home { width: 600px; max-width: none; }" },
+  { rule: "corner", on: "a secret and a file", css: ".line.asked input { border-radius: 0; }" },
+  { rule: "edge", on: "ticking several", css: ".choices { display: flex; justify-content: end; }" },
+  { rule: "gap", on: "a month", css: ".period { gap: 0; } .period span { display: none; }" },
   { rule: "more", on: "the list", phone: true, js: `document.querySelectorAll(".place.far").forEach((el) => el.remove())` },
   { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
   { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },

@@ -66,6 +66,12 @@ own record. A row that does not say what it needs is refused. A `Guide` takes
 Home's space with numbered steps, one thing to do in each. A person can leave
 it at any step, and Home then offers to continue. The program keeps the step.
 
+A `Period` puts the month on a Screen, with a button each way. A Sheet can
+ask for `several` options, a `secret` or a `file`, and show a long `text` to
+read first. When one question follows another, give each Sheet its `progress`,
+and `backs` to return. Keep the earlier answers in the model and pass them in
+again. A secret is never shown back.
+
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
 keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that

@@ -11,7 +11,7 @@ import "std";
 extern fun Look() > str;
 
 // Symbol is a picture pine draws beside a place or an action.
-export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate" }
+export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin" }
 
 export enum Tone { quiet, needed, destructive }
 
@@ -53,7 +53,7 @@ export fun remove::<G>(label: str, does: G, undo: G?) > Action::<G> {
     return Action::<G>{ label = label, does = does, tone = Tone.destructive, undo = undo, subject = Subject.record };
 }
 
-export enum Kind { reading, words, number, lines, choice }
+export enum Kind { reading, words, number, lines, choice, several, secret, file }
 
 export object Option {
     id: str,
@@ -71,6 +71,7 @@ export object Block::<G> {
     options: [Option] = [],
     empty: str = "",
     wants: str = "",
+    accept: str = "",
     act: Action::<G>? = null,
     link: Link? = null,
     page: Page? = null,
@@ -109,6 +110,24 @@ export fun field::<G>(id: str, value: str, kind: Kind = Kind.words, empty: str =
 // choice is a value picked from options, by its id. A sheet lists them all.
 export fun choice::<G>(id: str, options: [Option], value: str, link: Link? = null) > Block::<G> {
     return Block::<G>{ kind = Kind.choice, id = id, options = options, value = value, link = link };
+}
+
+// several is a choice of any number of options. Event.ticked holds the ids
+// picked. This, secret and file are asked in a sheet or a guide.
+export fun several::<G>(id: str, options: [Option], picked: [str]) > Block::<G> {
+    return Block::<G>{ kind = Kind.several, id = id, options = options, value = picked.join("\n") };
+}
+
+// secret is a value such as an access key, hidden as it is typed. It is
+// never shown back, so it takes no value: say in empty that one is saved.
+export fun secret::<G>(id: str, empty: str = "None") > Block::<G> {
+    return Block::<G>{ kind = Kind.secret, id = id, value = "", empty = empty };
+}
+
+// file is one file from this computer. Event.files holds it once picked.
+// accept lists the kinds to offer, such as ".json" or "image/*".
+export fun file::<G>(id: str, accept: str = "") > Block::<G> {
+    return Block::<G>{ kind = Kind.file, id = id, value = "", accept = accept };
 }
 
 // Change is one value a person changed: waiting in Edits, or done and kept
@@ -285,10 +304,21 @@ export object Sheet::<G> {
     title: str,
     about: str = "",
     code: str = "",
+    text: str = "",
     blocks: [Block::<G>] = [],
     answer: Action::<G>,
     cancels: G? = null,
+    backs: G? = null,
+    progress: Progress? = null,
     problem: str = "",
+}
+
+// Period is the stretch of time a Screen shows, such as a month. earlier
+// and later arrive when a person moves; leave one out where there is no more.
+export object Period::<G> {
+    name: str,
+    earlier: G? = null,
+    later: G? = null,
 }
 
 export object Place {
@@ -309,6 +339,7 @@ export object Screen::<G> {
     at: str = "",
     went: G? = null,
     actions: [Action::<G>] = [],
+    period: Period::<G>? = null,
     list: List::<G>? = null,
     home: Home::<G>? = null,
     labels: {str: str} = {},
@@ -324,6 +355,8 @@ export object Event {
     rows: [str] = [],
     place: str = "",
     fields: {str: str} = {},
+    ticked: {str: [str]} = {},
+    files: {str: pine\File} = {},
     staged: [Change] = [],
     step: int = 0,
     page: pine\Event,
@@ -337,7 +370,7 @@ export object Program::<M, G> {
     hosted: fun (model: M) > [pine\Hosted::<G>] = fun (model: M) > [pine\Hosted::<G>] => [],
 }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, saved, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened }
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, saved, answering, answered, cancelled, undone, left, copy, copied, stuck, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment }
 
 // Wire is what the page sends this module.
 object Wire {
@@ -363,6 +396,8 @@ object Held {
     // typed is this round of edits by field, answers a sheet's values by field.
     typed: {str: str} = {},
     answers: {str: str} = {},
+    // files holds what was picked; answers says which of them still count.
+    files: {str: pine\File} = {},
     editing: bool = false,
     history: bool = false,
     reviewing: bool = false,
@@ -401,6 +436,9 @@ fun guiding(s: Screen::<any>) > Guide::<any>? {
     final g = s.home?.guide;
     return if (g != null and g!.open) g else null;
 }
+
+// ticks is the ids a several-choice holds in one value.
+fun ticks(value: str) > [str] { return if (value == "") [<str>] else value.split("\n"); }
 
 // spelled is a code as a screen reader says it, one letter at a time.
 fun spelled(code: str) > str {
@@ -1002,6 +1040,7 @@ fun control(b: Block::<any>, now: Shown, typed: str?) > pine\Node::<any> {
     attrs.append(pine\attr("placeholder", value: if (now.mixed) "Mixed" else if (wants) b.wants else b.empty));
     attrs.append(pine\attr("value", value: typed ?? now.value));
     if (wants) { attrs.append(pine\attr("class", value: "wants")); }
+    if (b.kind == Kind.secret) { attrs.append(pine\attr("type", value: "password")); }
     if (b.kind == Kind.number) { attrs.append(pine\attr("inputmode", value: "decimal")); }
     if (b.kind == Kind.lines) { attrs.append(pine\attr("rows", value: "4")); attrs.append(pine\attr("data-keys", value: "lines")); }
     attrs.append(pine\attr("autocomplete", value: "off"));
@@ -1264,10 +1303,23 @@ fun top(held: Held, s: Screen::<any>) > pine\Node::<any> {
         drawn.append(press("places-open", sends: Wire{ did = Did.places }, class: "b sq menu", children: [symbol("drawer")], more: [pine\attr("aria-label", value: "Places"), pine\attr("title", value: "Places"), pine\attr("aria-expanded", value: if (held.places) "true" else "false")]));
     }
     drawn.append(words("h1", class: "", content: if (held.selecting) "{listed(s).selected.len()} Selected" else s.title));
+    if (s.period -> p) {
+        drawn.append(node("div", class: "period", children: [
+            turner("earlier", label: "Earlier", by: -1, sign: "back", ends: p.earlier == null),
+            node("span", class: "", children: [pine\text::<any>(p.name)], more: [pine\attr("role", value: "status")]),
+            turner("later", label: "Later", by: 1, sign: "ahead", ends: p.later == null),
+        ]));
+    }
     if (held.selecting) { drawn.append(own("all", label: "Select All", did: Did.everything)); }
     if (held.selecting or rowIds(listed(s)).len() > 0) { drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting)); }
     if (!held.selecting) { foreach (a in s.actions) { drawn.append(act(a, within: "top")); } }
     return node("header", class: "top", children: drawn, more: under(held, more: []));
+}
+
+fun turner(id: str, label: str, by: int, sign: str, ends: bool) > pine\Node::<any> {
+    final more = mut [pine\attr("aria-label", value: label), pine\attr("title", value: label)];
+    if (ends) { more.append(pine\attr("disabled", value: "")); }
+    return press(id, sends: Wire{ did = Did.moment, at = by }, class: "b sq", children: [symbol(sign)], more: more);
 }
 
 fun status(held: Held, s: Screen::<any>) > pine\Node::<any> {
@@ -1283,23 +1335,31 @@ fun status(held: Held, s: Screen::<any>) > pine\Node::<any> {
     return node("div", class: "status", children: drawn, more: under(held, more: [pine\attr("role", value: "status")]));
 }
 
-fun options(held: Held, b: Block::<any>) > pine\Node::<any> {
-    final drawn = mut [words("legend", class: "heard", content: titled(held.screen, b: b))];
+fun options(held: Held, b: Block::<any>, alone: bool) > pine\Node::<any> {
+    final drawn = mut [<pine\Node::<any> >];
     final now = held.answers[b.id] ?? b.value;
+    final many = b.kind == Kind.several;
     foreach (o in b.options) {
-        final attrs = mut [pine\attr("type", value: "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "option-{b.id}-{o.id}")];
-        if (o.id == now) { attrs.append(pine\attr("checked", value: "")); }
-        final radio = pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.answering, id = b.id });
-        drawn.append(node("label", class: "option", children: [radio, words("span", class: "label", content: o.label), words("span", class: "soft", content: o.note)]));
+        final attrs = mut [pine\attr("type", value: if (many) "checkbox" else "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "option-{b.id}-{o.id}")];
+        if (if (many) has(ticks(now), id: o.id) else o.id == now) { attrs.append(pine\attr("checked", value: "")); }
+        final box = pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = if (many) Did.ticked else Did.answering, id = b.id, row = o.id });
+        drawn.append(node("label", class: "option", children: [box, words("span", class: "label", content: o.label), words("span", class: "soft", content: o.note)]));
     }
-    return node("fieldset", class: "options", children: drawn);
+    return node("fieldset", class: "choices", children: [words("legend", class: if (alone) "heard" else "of", content: titled(held.screen, b: b)), node("div", class: "options", children: drawn)]);
+}
+
+fun chooser(b: Block::<any>) > pine\Node::<any> {
+    final attrs = mut [pine\attr("id", value: "field-{b.id}"), pine\attr("type", value: "file")];
+    if (b.accept != "") { attrs.append(pine\attr("accept", value: b.accept)); }
+    return pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.filed, id = b.id });
 }
 
 fun drawAsked(held: Held, blocks: [Block::<any>], within: str) > [pine\Node::<any>] {
     final drawn = mut [<pine\Node::<any> >];
     foreach (b in blocks) {
-        if (b.kind == Kind.choice) { drawn.append(options(held, b: b)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
-            drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), control(b, now: Shown{ value = b.value }, typed: held.answers[b.id])]));
+        if (b.kind == Kind.choice or b.kind == Kind.several) { drawn.append(options(held, b: b, alone: blocks.len() == 1)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
+            final box = if (b.kind == Kind.file) chooser(b) else control(b, now: Shown{ value = b.value }, typed: held.answers[b.id]);
+            drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), box]));
         }
     }
     return drawn;
@@ -1314,13 +1374,22 @@ fun drawSheet(held: Held, s: Sheet::<any>) > pine\Node::<any> {
             words("span", class: "heard", content: spelled(s.code)),
         ]));
     }
-    final drawn = mut [node("div", class: "", children: about), node("div", class: "blocks", children: drawAsked(held, blocks: s.blocks, within: "sheet"), more: [pine\attr("data-keys", value: "sheet")])];
+    final drawn = mut [<pine\Node::<any> >];
+    if (s.progress -> p) { drawn.append(track(p)); }
+    drawn.append(node("div", class: "", children: about));
+    if (s.text != "") {
+        final told = mut [<pine\Node::<any> >];
+        foreach (p in s.text.split("\n\n")) { told.append(words("p", class: "", content: p)); }
+        drawn.append(node("div", class: "text", children: told, more: [pine\attr("id", value: "sheet-text"), pine\attr("tabindex", value: "0"), pine\attr("role", value: "region"), pine\attr("aria-label", value: s.title)]));
+    }
+    drawn.append(node("div", class: "blocks", children: drawAsked(held, blocks: s.blocks, within: "sheet"), more: [pine\attr("data-keys", value: "sheet")]));
     drawn.append(node("p", class: "problem", children: [pine\text::<any>(s.problem)], more: [pine\attr("role", value: "status")]));
     final answers = mut [<pine\Node::<any> >];
     if (s.cancels != null) { answers.append(press("cancel", sends: Wire{ did = Did.cancelled }, class: "b", children: [words("span", class: "label", content: "Cancel")])); }
+    if (s.backs != null) { answers.append(own("sheet-back", label: "Back", did: Did.backed)); }
     answers.append(act(s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }));
     drawn.append(node("div", class: "answers", children: answers));
-    return node("div", class: "veil", children: [node("section", class: "sheet", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
+    return node("div", class: "veil", children: [node("section", class: if (s.text == "") "sheet" else "sheet wide", children: drawn, more: [pine\attr("role", value: "dialog"), pine\attr("aria-modal", value: "true"), pine\attr("aria-label", value: s.title)])]);
 }
 
 // asking is the sheet on screen: the program's, or this module's own before
@@ -1420,13 +1489,18 @@ fun refuse(s: Screen::<any>) > str {
         if (wrong != "") { return wrong; }
         if (sheet.answer.tone == Tone.needed) { return "A sheet's answer is filled already, so {sheet.answer.label} cannot be the needed action."; }
         if (sheet.cancels == null) {
-            var asked = sheet.answer.tone == Tone.destructive;
+            var asked = sheet.answer.tone == Tone.destructive or sheet.backs != null;
             foreach (b in sheet.blocks) { asked = asked or b.kind != Kind.reading; }
             if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
         }
         foreach (b in sheet.blocks) { blocks.append(b); }
     }
+    if (s.period -> p) { if (p.name == "") { return "The Screen {s.title} moves through time and does not say which period it shows."; } }
+    foreach (b in inDetail(s)) {
+        if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file) { return "{titled(s, b: b)} can only be asked in a sheet or a guide."; }
+    }
     foreach (b in blocks) {
+        if (b.kind == Kind.secret and b.value != "") { return "{titled(s, b: b)} is a secret and would be shown back. Leave its value out."; }
         if (b.act -> a) { acts.append(a); }
         if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
         if (b.page -> p) {
@@ -1578,17 +1652,58 @@ fun arrived(held: Held, was: Screen::<any>, button: str, sent: [pine\Effect::<an
 // told sends a guide's message with what its fields hold now.
 fun told(held: Held, tell: Tell, msg: any, step: int, page: pine\Event) > [pine\Effect::<any>] {
     final g = guiding(held.screen)!;
-    final sent = tell.send(msg, event: Event{ step = step, fields = filled(held, blocks: g.blocks), page = page });
+    final sent = tell.send(msg, event: gave(held, blocks: g.blocks, rows: [], step: step, page: page));
     final now = guiding(held.screen);
     if (now != null and now!.at == g.at) { return joined(focus(["guide-next"]), rest: sent); }
     held.answers = {};
     return joined(focus(["guide-step", "guide-open", "place-{held.screen.at}"]), rest: sent);
 }
 
-fun filled(held: Held, blocks: [Block::<any>]) > {str: str} {
+// gave is what a person filled in, each kind in its own part of the Event.
+fun gave(held: Held, blocks: [Block::<any>], rows: [str], step: int, page: pine\Event) > Event {
     final fields = mut {<str: str>};
-    foreach (b in blocks) { if (b.kind != Kind.reading) { fields[b.id] = held.answers[b.id] ?? b.value; } }
-    return fields;
+    final ticked = mut {<str: [str]>};
+    final files = mut {<str: pine\File>};
+    foreach (b in blocks) {
+        final now = held.answers[b.id] ?? b.value;
+        if (b.kind == Kind.several) { ticked[b.id] = ticks(now); } else if (b.kind == Kind.file) {
+            if (now != "") { files[b.id] = held.files[b.id]!; }
+        } else if (b.kind != Kind.reading) { fields[b.id] = now; }
+    }
+    return Event{ rows = rows, step = step, fields = fields, ticked = ticked, files = files, page = page };
+}
+
+fun tick(held: Held, id: str, option: str, on: bool) > void {
+    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? [<Block::<any> >];
+    foreach (b in blocks) {
+        if (b.id != id) { continue; }
+        final before = ticks(held.answers[id] ?? b.value);
+        final now = mut [<str>];
+        foreach (o in b.options) { if (if (o.id == option) on else has(before, id: o.id)) { now.append(o.id); } }
+        held.answers = with(held.answers, id: id, value: now.join("\n"));
+    }
+}
+
+fun filed(held: Held, id: str, page: pine\Event) > void {
+    if (page.files.len() > 0) {
+        final all = held.files.cloneMutable();
+        all[id] = page.files[0];
+        held.files = all;
+    }
+    held.answers = with(held.answers, id: id, value: if (page.files.len() == 0) "" else page.files[0].name);
+}
+
+// moment shows an earlier or a later period.
+fun moment(held: Held, tell: Tell, by: int, page: pine\Event) > [pine\Effect::<any>] {
+    final p = held.screen.period!;
+    final msg = if (by < 0) p.earlier else p.later;
+    if (msg == null) { return []; }
+    held.history = false;
+    held.undo = null;
+    final sent = tell.send(msg, event: Event{ page = page });
+    final now = held.screen.period;
+    final ends = now == null or (if (by < 0) now!.earlier else now!.later) == null;
+    return joined(focus([if (ends == (by < 0)) "later" else "earlier"]), rest: sent);
 }
 
 // answersNow reports whether what a person types answers a sheet or a guide.
@@ -1613,7 +1728,7 @@ fun turned(held: Held, was: Sheet::<any>?, sent: [pine\Effect::<any>]) > [pine\E
 fun starts(s: Sheet::<any>) > [str] {
     final ids = mut [<str>];
     foreach (b in s.blocks) {
-        if (b.kind == Kind.choice) { ids.append("option-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-{b.id}"); }
+        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-{b.id}"); }
     }
     ids.append(if (s.cancels == null) buttonId(s.answer, within: "sheet") else "cancel");
     return ids;
@@ -1812,7 +1927,7 @@ fun answered(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
         return perform(held, tell: tell, a: a, button: held.asked, event: Event{ rows = rows, page = page });
     }
     if (held.screen.sheet -> s) {
-        final event = Event{ rows = reached(held.screen, a: s.answer), fields = filled(held, blocks: s.blocks), page = page };
+        final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: s.answer), step: 0, page: page);
         if (s.answer.tone == Tone.destructive) { return perform(held, tell: tell, a: s.answer, button: held.asked, event: event); }
         held.undo = null;
         return turned(held, was: s, sent: tell.send(s.answer.does, event: event));
@@ -1953,6 +2068,13 @@ fun does(held: Held, tell: Tell, wire: Wire, page: pine\Event) > [pine\Effect::<
         .returned -> { return returned(held, tell: tell, page: page); },
         .stepped -> { return told(held, tell: tell, msg: guiding(held.screen)!.goes, step: wire.at, page: page); },
         .guideLeft -> { return told(held, tell: tell, msg: guiding(held.screen)!.leaves, step: guiding(held.screen)!.at, page: page); },
+        .ticked -> { tick(held, id: wire.id, option: wire.row, on: page.checked); },
+        .filed -> { filed(held, id: wire.id, page: page); },
+        .moment -> { return moment(held, tell: tell, by: wire.at, page: page); },
+        .backed -> {
+            final s = held.screen.sheet!;
+            return turned(held, was: s, sent: tell.send(s.backs, event: gave(held, blocks: s.blocks, rows: rows, step: 0, page: page)));
+        },
         .guideOpened -> {
             held.answers = {};
             return joined(focus(["guide-step"]), rest: tell.send(held.screen.home!.guide!.returns, event: Event{ page = page }));
