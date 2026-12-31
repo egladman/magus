@@ -3724,10 +3724,7 @@ fun lintFiles(ctx: magus\Context, args: [str]) > result\Result::<bool> {
 // the root module's packages holding files. Each tool gets only the files
 // bare lint hands it.
 fun scopedTools(ctx: magus\Context, files: [str], goPackages: [str]) > [[str]] {
-    final tools = mut [<[str]>];
-    if (goPackages.len() > 0) {
-        tools.append(["go", "vet"] + goPackages);
-    }
+    final tools = golangci\vetCommands(goPackages).cloneMutable();
     final md = files.filter(fun (i: int, f: str) > bool => f.endsWith(".md"));
     if (md.len() > 0) {
         tools.append(["markdownlint"] + md);

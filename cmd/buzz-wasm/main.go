@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"html"
 	"runtime"
 	"strconv"
@@ -27,7 +28,7 @@ const (
 // describes itself accurately too.
 func buildInfo() playground.BuildInfo {
 	info := playground.BuildInfo{
-		Compiler:  runtime.Compiler + " " + runtime.Version(),
+		Compiler:  fmt.Sprintf("%s %s", runtime.Compiler, runtime.Version()),
 		Target:    runtime.GOOS + "/" + runtime.GOARCH,
 		Scheduler: builtScheduler,
 		GoVersion: builtWithGo,
@@ -322,15 +323,7 @@ func (u *ui) onEditorKey(_ js.Value, args []js.Value) any {
 		return nil
 	}
 	e.Call("preventDefault")
-	start := u.src.Get("selectionStart").Int()
-	end := u.src.Get("selectionEnd").Int()
-	val := u.src.Get("value").String()
-	if start < 0 || end > len(val) || start > end {
-		return nil
-	}
-	u.src.Set("value", val[:start]+"    "+val[end:])
-	u.src.Set("selectionStart", start+4)
-	u.src.Set("selectionEnd", start+4)
+	u.src.Call("setRangeText", "    ", u.src.Get("selectionStart"), u.src.Get("selectionEnd"), "end")
 	u.onSourceChanged() // a programmatic value change fires no input event
 	return nil
 }
@@ -375,10 +368,10 @@ func gutterText(src string) string {
 // syncScroll mirrors the textarea's scroll onto the highlight layer and gutter
 // via transforms, so the overlay never needs its own scroll container.
 func (u *ui) syncScroll() {
-	top := strconv.Itoa(u.src.Get("scrollTop").Int())
-	left := strconv.Itoa(u.src.Get("scrollLeft").Int())
-	u.hl.Get("style").Set("transform", "translate(-"+left+"px,-"+top+"px)")
-	u.gutter.Get("style").Set("transform", "translateY(-"+top+"px)")
+	top := u.src.Get("scrollTop").Int()
+	left := u.src.Get("scrollLeft").Int()
+	u.hl.Get("style").Set("transform", fmt.Sprintf("translate(-%dpx,-%dpx)", left, top))
+	u.gutter.Get("style").Set("transform", fmt.Sprintf("translateY(-%dpx)", top))
 }
 
 func (u *ui) setSource(src string) {

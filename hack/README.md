@@ -157,6 +157,8 @@ Build targets, scripts and guard policies import these modules.
 | `hack/dev/modules/recompose.buzz` | the rewrite of a merged stack into one commit per job branch above the pushed floor, with the merged tree kept byte for byte |
 | `hack/ci/modules/regressions.buzz` | which merged pull request turned a check on main red and which open one fixes it; pure logic over the board's gh reads |
 | `magusfiles/release/releases.buzz` | which modules version independently, the versions each may move to, release tags, the release signature check and the release-index publish |
+| `magusfiles/quality/go-checks.buzz` | selects Go files and runs the native analyzers in each module’s build environment |
+| `magusfiles/quality/go-checks_test.buzz` | checks which files, settings and build environments reach the Go analyzers |
 | `magusfiles/quality/prose-lint.buzz` | runs Proofread once per Markdown kind and once for Go comments under the project's policy |
 | `magusfiles/quality/ruledocs.buzz` | the guard-rule reference: one page per rule the running binary enforces, plus the index |
 | `magusfiles/quality/run-golangci.buzz` | the custom golangci-lint build run with the workspace config, and the lib-module lint that shares it |

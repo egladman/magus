@@ -27,40 +27,59 @@ export fun checkAnalyzers() > result\Result::<bool> {
     }
 }
 
-// Pass is one golangci-lint run over packages of a module: wasm runs it for wasip1, the
-// only platform those packages build for. No packages is the module's ./...
+// Each module has one host and at most one guest platform.
 object Pass {
     packages: [str],
     wasm: bool,
 }
 
-// passes splits packages of the module at dir into the runs that lint them. gopherbuzz's
-// ./wasm builds only for wasip1, so a host run never sees it; the bare and scoped runs
-// both get its pass here.
+export fun wasmOS(dir: str) > str => if (dir == ".") "js" else "wasip1";
+
+fun wasmPackages(dir: str) > [str] {
+    if (dir == ".") { return ["./cmd/buzz-wasm", "./cmd/pine", "./internal/interp/bindings/opencode/wasm"]; }
+    if (dir == "libs/gopherbuzz") { return ["./wasm"]; }
+    return [<str>];
+}
+
+export fun wasmFile(dir: str, file: str) > bool {
+    final parts = file.split("/");
+    return wasmPackages(dir).indexOf("./" + parts.sub(0, len: parts.len() - 1).join("/")) != null;
+}
+
 fun passes(dir: str, packages: [str]) > [Pass] {
-    final wasm = if (dir == "libs/gopherbuzz") "./wasm" else "";
-    if (wasm == "") {
-        return [Pass{ packages = packages, wasm = false }];
-    }
-    if (packages.len() == 0) {
-        return [Pass{ packages = packages, wasm = false }, Pass{ packages = [wasm], wasm = true }];
-    }
-    final native = packages.filter(fun (i: int, p: str) > bool => p != wasm);
+    final wasm = wasmPackages(dir);
+    final native = packages.filter(fun (i: int, p: str) > bool => wasm.indexOf(p) == null);
+    final guest = if (packages.len() == 0) wasm else packages.filter(fun (i: int, p: str) > bool => wasm.indexOf(p) != null);
     final runs = mut [<Pass>];
-    if (native.len() > 0) {
+    if (native.len() > 0 or packages.len() == 0) {
         runs.append(Pass{ packages = native, wasm = false });
     }
-    if (native.len() < packages.len()) {
-        runs.append(Pass{ packages = [wasm], wasm = true });
+    if (guest.len() > 0) {
+        runs.append(Pass{ packages = guest, wasm = true });
     }
     return runs;
+}
+
+export fun vetCommands(packages: [str]) > [[str]] {
+    if (packages.len() == 0) { return [<[str]>]; }
+    return passes(".", packages: packages).map(fun (i: int, pass: Pass) > [str]
+        => (if (pass.wasm) ["env", "GOOS=js", "GOARCH=wasm"] else [<str>]) + ["go", "vet"] + pass.packages);
+}
+
+test "root vet and lint split browser commands from host packages" {
+    final scoped = ["./cmd/pine", "./cmd/magus", "./cmd/buzz-wasm"];
+    final runs = passes(".", packages: scoped);
+    assert\equal(runs[0].packages, want: ["./cmd/magus"], message: "host");
+    assert\equal(runs[1].packages, want: ["./cmd/pine", "./cmd/buzz-wasm"], message: "browser");
+    assert\equal(lintEnv(".", cache: "/cache", wasm: runs[1].wasm)["GOOS"], want: "js", message: "browser OS");
+    assert\equal(vetCommands(scoped)[1], want: ["env", "GOOS=js", "GOARCH=wasm", "go", "vet", "./cmd/pine", "./cmd/buzz-wasm"], message: "browser vet");
 }
 
 // train links its native backend and reads JSON v2 through libs/embed.
 fun lintEnv(dir: str, cache: str, wasm: bool) > {str: str} {
     final env = mut {"GOLANGCI_LINT_CACHE": cache};
     if (wasm) {
-        env["GOOS"] = "wasip1";
+        env["GOOS"] = wasmOS(dir);
         env["GOARCH"] = "wasm";
     }
     if (dir == "libs/train") {

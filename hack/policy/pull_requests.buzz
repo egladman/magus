@@ -3054,6 +3054,7 @@ fun proofreadSources() > str {
     fs\mkdirAll("{dir}/gen") catch void;
     fs\writeFile("{dir}/go.mod", content: "module m\n") catch void;
     fs\writeFile("{dir}/go.sum", content: "") catch void;
+    fs\writeFile("{dir}/attribution.txtar", content: "names") catch void;
     fs\writeFile("{dir}/proofread.go", content: "package proofread\n") catch void;
     fs\writeFile("{dir}/cmd/proofread/main.go", content: "package main\n") catch void;
     final repo = seedGit(ws, args: ["init", "-q"]);
