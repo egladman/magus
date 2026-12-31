@@ -1823,21 +1823,23 @@ func (c *compiler) compileIf(v *ast.IfStmt) error {
 	return nil
 }
 
+// bindOrJump pops the optional at the stack top. A value is bound to name in the
+// current block. Null takes the returned jump, which the caller patches to Else.
+func (c *compiler) bindOrJump(name string) (jElse int) {
+	jBind := c.chunk.EmitJump(vmpackage.OpJumpIfNull) // jumps on non-null, keeping the value
+	jElse = c.chunk.EmitJump(vmpackage.OpJump)
+	c.chunk.PatchJump(jBind)
+	c.emitSetLocal(c.defineLocal(name))
+	return jElse
+}
+
 // compileIfLet lowers optional-call narrowing `if (opt -> name) { Then } else { Else }`.
-// OpJumpIfNull splits on the evaluated optional: non-null keeps the value on the
-// stack and jumps into Then (where it is bound to name in a fresh block scope);
-// null pops the value and falls through to Else. Mirrors the foreach loop-var
-// binding: the value on the stack top is stored into name's slot via OpSetLocal.
 func (c *compiler) compileIfLet(v *ast.IfStmt) error {
 	if err := c.compileExpr(v.Cond); err != nil {
 		return err
 	}
-	jThen := c.chunk.EmitJump(vmpackage.OpJumpIfNull) // non-null: jump to Then (value kept)
-	jElse := c.chunk.EmitJump(vmpackage.OpJump)       // null fell through: jump to Else
-	c.chunk.PatchJump(jThen)                          // Then starts here
 	c.enterBlock()
-	slot := c.defineLocal(v.BindName)
-	c.emitSetLocal(slot) // bind name = opt (pops the value)
+	jElse := c.bindOrJump(v.BindName)
 	for _, s := range v.Then.Stmts {
 		if err := c.compileStmt(s); err != nil {
 			return err
@@ -2561,10 +2563,17 @@ func (c *compiler) compileExpr(n ast.Node) error {
 		if err := c.compileExpr(v.Cond); err != nil {
 			return err
 		}
-		jElse := c.chunk.EmitJump(vmpackage.OpJumpFalse)
+		c.enterBlock()
+		var jElse int
+		if v.BindName != "" {
+			jElse = c.bindOrJump(v.BindName)
+		} else {
+			jElse = c.chunk.EmitJump(vmpackage.OpJumpFalse)
+		}
 		if err := c.compileExpr(v.Then); err != nil {
 			return err
 		}
+		c.exitBlock()
 		jEnd := c.chunk.EmitJump(vmpackage.OpJump)
 		c.chunk.PatchJump(jElse)
 		if err := c.compileExpr(v.Else); err != nil {

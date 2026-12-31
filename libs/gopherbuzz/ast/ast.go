@@ -246,6 +246,9 @@ type IfExpr struct {
 	Cond Node
 	Then Node
 	Else Node
+	// BindName names Cond's non-null value inside Then, as in IfStmt. Else does
+	// not see it. Empty for an ordinary boolean if.
+	BindName string
 }
 
 // BlockExpr: from { stmts } — a block used as an expression. Its value is the one

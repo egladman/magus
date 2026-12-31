@@ -40,6 +40,18 @@ func objectOnlyGit(g gitCommand) bool {
 	return false
 }
 
+// renamesBranch reports `git branch -m [<old>] <new>` with no other flag. It moves no
+// commit, and git refuses a name already taken unless forced. The branch-name denial
+// hands out this command.
+func renamesBranch(g gitCommand) bool {
+	if g.configured || g.sub != "branch" || len(g.rest) < 2 || len(g.rest) > 3 {
+		return false
+	}
+	return (g.rest[0] == "-m" || g.rest[0] == "--move") && !slices.ContainsFunc(g.rest[1:], func(a string) bool {
+		return strings.HasPrefix(a, "-")
+	})
+}
+
 // runsGit reports a line that starts git anywhere in it.
 func runsGit(command string, d Dialect) bool {
 	f, err := parseFile(command, d)
