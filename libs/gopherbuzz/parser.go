@@ -1715,6 +1715,9 @@ func (p *parser) parseBlockExpr() (*ast.BlockExpr, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.interpDepth > 0 {
+		return nil, fmt.Errorf("buzz: line %d:%d: %w", t.Line, t.Col, errBlockInHole)
+	}
 	return &ast.BlockExpr{Pos: ast.Pos{Line: t.Line, Col: t.Col}, Body: body}, nil
 }
 
@@ -2988,9 +2991,10 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 		}
 		// Sub-parse the interpolation expression in the same mode as the enclosing
 		// parser so strictness is consistent across the program.
-		sub, used, err := p.parseInterpPart(part)
+		hole, used, err := p.parseInterpPart(part)
 		if err != nil {
-			if multiline {
+			// The block itself parsed, so printing it as text would hide the refusal.
+			if multiline && !errors.Is(err, errBlockInHole) {
 				literal(part.Text)
 				continue
 			}
@@ -3000,25 +3004,10 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 			}
 			return nil, fmt.Errorf("buzz: line %d:%d: bad interpolation %q: %w", t.Line, t.Col, clipHole(part.Text), err)
 		}
-		if len(sub.Stmts) != 1 {
-			if multiline {
-				literal(part.Text)
-				continue
-			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be a single expression: %q", t.Line, t.Col, clipHole(part.Text))
-		}
-		es, ok := sub.Stmts[0].(*ast.ExprStmt)
-		if !ok {
-			if multiline {
-				literal(part.Text)
-				continue
-			}
-			return nil, fmt.Errorf("buzz: line %d:%d: interpolation must be an expression: %q", t.Line, t.Col, clipHole(part.Text))
-		}
 		for _, name := range used {
 			p.markImportUsed(name)
 		}
-		expr.Parts = append(expr.Parts, ast.InterpPart{Expr: es.Expr})
+		expr.Parts = append(expr.Parts, ast.InterpPart{Expr: hole})
 	}
 	return expr, nil
 }
@@ -3032,11 +3021,15 @@ func clipHole(text string) string {
 	return text[:limit] + "..."
 }
 
-// parseInterpPart parses one interpolation expression and returns the tracked import
-// bindings it references. They are returned rather than marked so that a backtick brace
-// run that falls back to literal text marks nothing.
-func (p *parser) parseInterpPart(part token.StringPart) (*ast.Program, []string, error) {
-	toks, err := (*ParseCache)(nil).tokenize(p.scanner, part.Text+";")
+// errBlockInHole refuses a `from` block anywhere inside an interpolation, as
+// upstream's blockExpression does.
+var errBlockInHole = errors.New("block expressions are not allowed inside string interpolation")
+
+// parseInterpPart parses one interpolation as a single expression, so a leading `if`
+// is the inline form. It returns the import bindings used rather than marking them:
+// a backtick brace run that falls back to text marks nothing.
+func (p *parser) parseInterpPart(part token.StringPart) (ast.Node, []string, error) {
+	toks, err := (*ParseCache)(nil).tokenize(p.scanner, part.Text)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -3051,9 +3044,12 @@ func (p *parser) parseInterpPart(part token.StringPart) (*ast.Program, []string,
 			sub.importUsage[name] = &importBinding{}
 		}
 	}
-	prog, err := sub.parseProgram()
+	hole, err := sub.parseExpr()
 	if err != nil {
 		return nil, nil, err
+	}
+	if t := sub.peek(); t.Kind != token.EOF {
+		return nil, nil, fmt.Errorf("buzz: line %d:%d: expected '}' after interpolated expression, got %s", t.Line, t.Col, t.Kind)
 	}
 	var used []string
 	for name, b := range sub.importUsage {
@@ -3061,7 +3057,7 @@ func (p *parser) parseInterpPart(part token.StringPart) (*ast.Program, []string,
 			used = append(used, name)
 		}
 	}
-	return prog, used, nil
+	return hole, used, nil
 }
 
 // shiftTokens moves tokens lexed from an interpolation's own source to where
