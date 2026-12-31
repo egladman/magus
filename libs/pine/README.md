@@ -68,7 +68,12 @@ it at any step, and Home then offers to continue. The program keeps the step.
 
 A Row or a Detail that stands for a person takes a `person` instead of a
 picture. pine draws them one from it, the same on every machine. Pass an id that
-never changes, not a name, so two people named Nora differ.
+never changes, not a name, so two people named Nora differ. An empty `picture`
+keeps room for one still to be taken, and a Row without either leaves no room.
+
+A List that is `one` offers no Select Multiple, because there is nothing to do
+to several rows together. A `Part` whose rows are one of the Screen's places
+gives that `place` instead of a heading, so the two always share a name.
 
 A `Period` puts the month on a Screen, with a button each way. A Sheet can
 ask for `several` options, a `secret` or a `file`, and show a long `text` to

@@ -625,11 +625,11 @@ func (s *ProgramSuite) TestGallerySheetTakesTheFocusAndGivesItBack() {
 	s.mountGallery(map[string]string{"selected": "K7Q2"})
 	s.hit("act--Something Else", Event{})
 	s.Contains(s.page(), `<div class="app" inert="">`)
-	s.Equal("option-box-Padded envelope, 6 x 9", s.rec.Focused()[0])
+	s.Equal("option-sheet-box-Padded envelope, 6 x 9", s.rec.Focused()[0])
 	s.True(s.press(KeyPress{Key: "Escape"}))
 	s.Equal("act--Something Else", s.rec.Focused()[0])
 	s.hit("act--Something Else", Event{})
-	s.change("option-box-Medium box, 12 x 10 x 4", "Medium box, 12 x 10 x 4")
+	s.change("option-sheet-box-Medium box, 12 x 10 x 4", "Medium box, 12 x 10 x 4")
 	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "sheet"}))
 	s.Contains(s.page(), `id="link-Packed in"`)
 	s.NotContains(s.page(), `role="dialog"`)
@@ -766,7 +766,7 @@ func (s *ProgramSuite) TestGalleryAddingAnItemEndsWithItsCode() {
 	s.hit("act-top-New Item", Event{})
 	s.hit("act-sheet-Add", Event{})
 	s.Contains(s.page(), "Give it a name first.")
-	s.change("field-new", "Wool coat")
+	s.change("field-sheet-title", "Wool coat")
 	s.hit("act-sheet-Add", Event{})
 	s.Contains(s.page(), "Write This on the Bag")
 	s.Contains(s.page(), "Q, 8, T, N", "a screen reader spells it")
@@ -833,7 +833,7 @@ func (s *ProgramSuite) TestGalleryGuideIsLeftAndPickedUpAgain() {
 	s.Contains(s.page(), "Add one thing to sell")
 	s.Contains(s.page(), ">Skip<")
 	s.hit("act-guide-New Item", Event{})
-	s.change("field-new", "Wool coat")
+	s.change("field-sheet-title", "Wool coat")
 	s.hit("act-sheet-Add", Event{})
 	s.hit("act-sheet-Done", Event{})
 	s.NotContains(s.page(), ">Skip<")
@@ -872,9 +872,26 @@ func (s *ProgramSuite) TestGalleryDrawsEachPerson() {
 	s.NotEqual(drawn[0], drawn[2], "two people named Nora")
 }
 
-func (s *ProgramSuite) TestGalleryDrawsNoPersonForAThing() {
-	s.mountGallery(nil)
+func (s *ProgramSuite) TestGalleryLeavesNoRoomForPicturesThingsNeverHave() {
+	s.mountGallery(map[string]string{"at": "supplies"})
+	s.Contains(s.page(), `class="table bare"`)
 	s.NotContains(s.page(), "pic face")
+}
+
+func (s *ProgramSuite) TestGalleryTakesOnePersonAtATime() {
+	s.mountGallery(map[string]string{"at": "people", "selected": "Nora"})
+	s.NotContains(s.page(), "Select Multiple")
+	s.hit("row-Ines", Event{Shift: true})
+	s.Equal([]string{"Ines"}, s.selected())
+	s.hit("row-Sam", Event{Command: true})
+	s.Equal([]string{"Sam"}, s.selected())
+	s.False(s.press(KeyPress{Key: "a", Area: "rows", Modified: true, Command: true}))
+}
+
+func (s *ProgramSuite) TestGalleryNamesHomesGroupsAfterTheirPlaces() {
+	s.mountGallery(map[string]string{"at": "home"})
+	s.Contains(s.page(), `<h3 class="grp">To Ship</h3>`)
+	s.NotContains(s.page(), `<h3 class="grp">Sold</h3>`)
 }
 
 func (s *ProgramSuite) TestGalleryMovesBetweenMonths() {
@@ -895,20 +912,20 @@ func (s *ProgramSuite) TestGalleryMovesBetweenMonths() {
 func (s *ProgramSuite) TestGalleryAsksInStepsAndKeepsEarlierAnswers() {
 	s.mountGallery(map[string]string{"at": "connections", "selected": "Poshmark"})
 	s.hit("act-needed", Event{})
-	s.Equal("option-sends-new", s.rec.Focused()[0])
-	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-new", "change", Event{}))
+	s.Equal("option-sheet-sends-new", s.rec.Focused()[0])
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sheet-sends-new", "change", Event{}))
 	s.hit("act-sheet-Next", Event{})
 	s.Contains(s.page(), "Tick at least one.")
-	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-down", "change", Event{Checked: true}))
-	s.Require().NoError(s.rec.Dispatch("app", "#option-sends-price", "change", Event{Checked: true}))
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sheet-sends-down", "change", Event{Checked: true}))
+	s.Require().NoError(s.rec.Dispatch("app", "#option-sheet-sends-price", "change", Event{Checked: true}))
 	s.hit("act-sheet-Next", Event{})
 	s.Contains(s.page(), `type="password"`)
 	s.Contains(s.page(), `accept=".json"`)
 	s.hit("sheet-back", Event{})
 	s.Equal(2, strings.Count(s.page(), ` checked=""`), "Back kept both ticks")
 	s.hit("act-sheet-Next", Event{})
-	s.change("field-key", "hunter2")
-	s.Require().NoError(s.rec.Dispatch("app", "#field-settings", "change", Event{Files: []File{backPhoto}}))
+	s.change("field-sheet-key", "hunter2")
+	s.Require().NoError(s.rec.Dispatch("app", "#field-sheet-settings", "change", Event{Files: []File{backPhoto}}))
 	s.hit("act-sheet-Next", Event{})
 	s.Contains(s.page(), "It will not see your minimum price")
 	s.NotContains(s.page(), "hunter2")

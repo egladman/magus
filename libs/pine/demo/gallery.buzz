@@ -143,7 +143,7 @@ fun init(flags: {str: str}) > Model {
     final left = flags["empty"] ?? "";
     foreach (i in worded(stock(), words: flags["words"] ?? "")) { if (left != "all" and (left != "ready" or i.group != "Getting Ready")) { kept.append(i); } }
     final at = flags["at"] ?? "all";
-    final asked = flags["selected"] ?? (if (at == "money") "Nora" else if (kept.len() == 0) "" else if (left == "") "D2VJ" else kept[0].code);
+    final asked = flags["selected"] ?? (if (at == "money") "Nora" else if (at != "all" or kept.len() == 0) "" else if (left == "") "D2VJ" else kept[0].code);
     return mut Model{ items = kept, at = at, guide = (std\parseInt(flags["guide"] ?? "0") ?? 0) - 1, guideOpen = flags["left"] == null, selected = if (asked == "" or at == "home") [] else asked.split(","), packing = flags["sheet"] == "pack",
         staged = started(flags["staged"] ?? ""), log = past(), fails = flags["write"] == "fails" };
 }
@@ -151,7 +151,7 @@ fun init(flags: {str: str}) > Model {
 // labels name every field and column, once.
 final labels: {str: str} = {
     "title": "Name", "code": "Code", "own": "Owner", "on": "Listed on", "next": "Next", "ask": "Asking", "floor": "Minimum",
-    "added": "Added", "brand": "Brand", "size": "Size", "hand": "Delivery", "about": "Description", "box": "Packed in", "new": "Name", "person": "Their name", "seller": "Person", "got": "Sold for", "sends": "Send", "key": "Access key", "settings": "Settings file",
+    "added": "Added", "brand": "Brand", "size": "Size", "hand": "Delivery", "about": "Description", "box": "Packed in", "person": "Their name", "seller": "Person", "got": "Sold for", "sends": "Send", "key": "Access key", "settings": "Settings file",
     "items": "Items", "stock": "On hand",
 };
 
@@ -338,7 +338,7 @@ fun update(model: Model, msg: Do, event: views\Event) > [pine\Effect::<Do>] {
         },
         .make -> { model.making = true; },
         .made -> {
-            final name = (event.fields["new"] ?? "").trim();
+            final name = (event.fields["title"] ?? "").trim();
             model.problem = if (name == "") "Give it a name first." else "";
             if (name == "") { return []; }
             final all = model.items.cloneMutable();
@@ -443,7 +443,7 @@ fun holds(codes: [str], code: str) > bool {
 
 fun row(i: Item) > views\Row {
     return views\Row{
-        id = i.code, name = i.title, picture = picture(i.code, turn: 0), more = i.size, code = i.code, who = i.own, where = i.on,
+        id = i.code, name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), more = i.size, code = i.code, who = i.own, where = i.on,
         next = i.next, due = i.group == "To Ship" and i.next != "Shipped",
         value = if (i.ask == 0) "No price" else money(i.ask), floor = money(i.floor), date = i.added,
     };
@@ -679,7 +679,7 @@ fun guide(model: Model) > views\Guide::<Do>? {
 }
 
 fun waits(i: Item) > views\Row {
-    return views\Row{ id = i.code, place = "all", name = i.title, picture = picture(i.code, turn: 0), next = i.next, due = i.group == "To Ship", value = money(i.ask) };
+    return views\Row{ id = i.code, place = "all", name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), next = i.next, due = i.group == "To Ship", value = money(i.ask) };
 }
 
 fun home(model: Model) > views\Home::<Do> {
@@ -695,8 +695,8 @@ fun home(model: Model) > views\Home::<Do> {
         says = if (pack == 1) "One thing sold and needs packing." else if (pack > 1) "{pack} things sold and need packing." else if (sold.len() > 0) "What sold is packed and has to go out." else "Nothing needs you now.",
         next = if (pack > 0) views\needed::<Do>("Start Packing", does: Do.begin) else null,
         parts = [
-            views\Part{ heading = "Sold", rows = sold },
-            views\Part{ heading = "Getting Ready", rows = ready },
+            views\Part{ place = "ship", rows = sold },
+            views\Part{ place = "ready", rows = ready },
             views\Part{ heading = "Running Low", rows = if (sold.len() == 0) [] else [views\Row{ id = boxes[1].id, place = "supplies", name = boxes[1].label, next = "{boxes[1].note}, buy more" }] },
         ],
         guide = guide(model),
@@ -783,7 +783,7 @@ fun view(model: Model) > views\Screen::<Do> {
         home = if (model.at == "home") home(model) else null,
         list = if (model.at == "home") null else views\List::<Do>{
             headings = if (monthly) views\Headings{ name = "seller", value = "got" } else if (!all) views\Headings{ name = "title", next = if (model.at == "supplies") "stock" else "items", value = if (model.at == "supplies") "" else "ask" } else views\Headings{ name = "title", code = "code", who = "own", where = "on", next = "next", value = "ask", floor = "floor", date = "added" },
-            parts = parts, selected = model.selected, selects = Do.pick, detail = detail,
+            parts = parts, one = !all, selected = model.selected, selects = Do.pick, detail = detail,
             empty = views\Empty::<Do>{ why = if (monthly) "Nothing sold in {months[model.month]}." else "Nothing here yet. Add the first thing you want to sell." },
         },
         sheet = if (model.setup > 0) setup(model) else if (model.wrote != "") views\Sheet::<Do>{
@@ -791,7 +791,7 @@ fun view(model: Model) > views\Screen::<Do> {
             answer = views\action::<Do>("Done", does: Do.wrote),
         } else if (model.making) views\Sheet::<Do>{
             title = "What is it?", problem = model.problem,
-            blocks = [views\field::<Do>("new", value: "", empty: "Wool coat, size M")],
+            blocks = [views\field::<Do>("title", value: "", empty: "Wool coat, size M")],
             answer = views\action::<Do>("Add", does: Do.made), cancels = Do.cancel,
         } else if (!model.packing or chosen.len() != 1) null else views\Sheet::<Do>{
             title = "What is it packed in?", about = chosen[0].title,

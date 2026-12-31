@@ -176,12 +176,12 @@ export object Entry {
 
 // Row is one thing in a list. due says next waits on a person. more is a
 // quiet addition to name. A narrow list leaves out code, floor and date.
-// place is only for a Home: where the row's own list is. person is an id that
-// never changes, and pine draws a picture of that person from it.
+// place is only for a Home: where the row's own list is. An empty picture is
+// still to be taken. pine draws one from person, an id that never changes.
 export object Row {
     id: str,
     name: str,
-    picture: str = "",
+    picture: str? = null,
     person: str = "",
     more: str = "",
     code: str = "",
@@ -209,9 +209,11 @@ export object Headings {
 }
 
 // Part is rows under one heading. why says what no rows means here, and a
-// Part with neither is not drawn.
+// Part with neither is not drawn. Rows that are one of the Screen's places
+// name that place instead, and pine writes its title.
 export object Part {
-    heading: str,
+    heading: str = "",
+    place: str = "",
     rows: [Row],
     why: str = "",
 }
@@ -261,7 +263,8 @@ export object Detail::<G> {
 
 // List is rows in parts, and the detail of the selected ones. selects
 // arrives with the ids now selected, in the order they are listed. A List
-// that can have no rows needs an empty.
+// that can have no rows needs an empty. one says there is nothing to do to
+// several rows together, so only one is ever selected.
 export object List::<G> {
     headings: Headings,
     parts: [Part],
@@ -269,6 +272,7 @@ export object List::<G> {
     selects: G,
     detail: Detail::<G>? = null,
     empty: Empty::<G>? = null,
+    one: bool = false,
 }
 
 // Home is a place that is no list. It answers what needs a person now: says
@@ -763,7 +767,39 @@ fun face(person: str) > pine\Node::<any> {
 }
 
 fun rowPicture(r: Row) > pine\Node::<any> {
-    return if (r.person == "") picture(r.picture) else face(r.person);
+    if (r.person != "") { return face(r.person); }
+    if (r.picture -> p) { return picture(p); }
+    return node("span", class: "pic blank", children: []);
+}
+
+// table is the class of rows in columns. Rows that never have a picture leave
+// no room for one.
+fun table(parts: [Part]) > str {
+    foreach (part in parts) { foreach (r in part.rows) { if (r.person != "" or r.picture != null) { return "table"; } } }
+    return "table bare";
+}
+
+fun heading(s: Screen::<any>, part: Part) > str {
+    foreach (p in s.places) { if (p.id == part.place) { return p.title; } }
+    return part.heading;
+}
+
+// miscalled answers what is wrong with the heading of part, or "".
+fun miscalled(s: Screen::<any>, part: Part) > str {
+    final name = heading(s, part: part);
+    if (part.place != "") {
+        if (part.heading != "") { return "The group {part.heading} has a heading and a place. Leave the heading out."; }
+        if (name == "") { return "A group's place, {part.place}, is not one of this Screen's places."; }
+        return "";
+    }
+    if (name == "") { return "A group of rows has no heading."; }
+    foreach (p in s.places) { if (p.title == name) { return "The group {name} is named like a place. Give it place {p.id} instead of a heading."; } }
+    return "";
+}
+
+// domId tells a sheet's field from one with the same id in the detail under it.
+fun domId(kind: str, id: str, within: str) > str {
+    return if (within == "sheet") "{kind}-sheet-{id}" else "{kind}-{id}";
 }
 
 fun press(id: str, sends: Wire, class: str, children: [pine\Node::<any>], more: [pine\Attr] = []) > pine\Node::<any> {
@@ -858,20 +894,20 @@ fun drawList(held: Held, s: Screen::<any>) > pine\Node::<any> {
     foreach (part in listed(s).parts) {
         if (part.rows.len() == 0) {
             if (part.why != "") {
-                parts.append(node("div", class: "part", children: [words("div", class: "grp", content: part.heading), words("p", class: "why soft", content: part.why)], more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}. {part.why}")]));
+                parts.append(node("div", class: "part", children: [words("div", class: "grp", content: heading(s, part: part)), words("p", class: "why soft", content: part.why)], more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{heading(s, part: part)}. {part.why}")]));
             }
             continue;
         }
-        final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(part.heading), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
+        final drawn = mut [node("div", class: "grp", children: [pine\text::<any>(heading(s, part: part)), words("span", class: "soft", content: "{part.rows.len()}")], more: [pine\attr("aria-hidden", value: "true")])];
         foreach (r in part.rows) {
             drawn.append(row(held, r: r, h: h, on: has(listed(s).selected, id: r.id), tab: r.id == tab));
         }
-        parts.append(node("div", class: "part", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{part.heading}, {part.rows.len()}")]));
+        parts.append(node("div", class: "part", children: drawn, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "{heading(s, part: part)}, {part.rows.len()}")]));
     }
-    return node("div", class: "list", children: [node("div", class: "table", children: [
+    return node("div", class: "list", children: [node("div", class: if (held.selecting) "table" else table(listed(s).parts), children: [
         columns(h),
         node("div", class: "rows", children: parts, more: [
-            pine\attr("role", value: "listbox"), pine\attr("aria-multiselectable", value: "true"),
+            pine\attr("role", value: "listbox"), pine\attr("aria-multiselectable", value: if (listed(s).one) "false" else "true"),
             pine\attr("aria-label", value: s.title), pine\attr("data-keys", value: "rows"),
         ]),
     ])], more: under(held, more: []));
@@ -902,11 +938,11 @@ fun drawHome(held: Held, h: Home::<any>) > pine\Node::<any> {
     final parts = mut [<pine\Node::<any> >];
     foreach (part in h.parts) {
         if (part.rows.len() == 0) { continue; }
-        final lines = mut [words("h3", class: "grp", content: part.heading)];
+        final lines = mut [words("h3", class: "grp", content: heading(held.screen, part: part))];
         foreach (r in part.rows) { lines.append(leading(r)); }
         parts.append(node("div", class: "part", children: lines));
     }
-    if (parts.len() > 0) { drawn.append(node("div", class: "table", children: parts)); }
+    if (parts.len() > 0) { drawn.append(node("div", class: table(h.parts), children: parts)); }
     return node("div", class: "list", children: [node("div", class: "home", children: drawn)], more: under(held, more: []));
 }
 
@@ -1039,8 +1075,8 @@ fun opens(p: Page) > pine\Node::<any> {
     ]);
 }
 
-fun control(b: Block::<any>, now: Shown, typed: str?) > pine\Node::<any> {
-    final attrs = mut [pine\attr("id", value: "field-{b.id}")];
+fun control(b: Block::<any>, now: Shown, typed: str?, within: str = "") > pine\Node::<any> {
+    final attrs = mut [pine\attr("id", value: domId("field", id: b.id, within: within))];
     final saved = Wire{ did = Did.saved, id = b.id };
     if (b.kind == Kind.choice) {
         final options = mut [<pine\Node::<any> >];
@@ -1328,9 +1364,11 @@ fun top(held: Held, s: Screen::<any>) > pine\Node::<any> {
         ]));
     }
     if (held.selecting) { drawn.append(own("all", label: "Select All", did: Did.everything)); }
-    if (held.selecting or rowIds(listed(s)).len() > 0) { drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting)); }
+    final several = rowIds(listed(s)).len() > 0 and !listed(s).one;
+    if (held.selecting or several) { drawn.append(own("select", label: if (held.selecting) "Done" else "Select Multiple", did: Did.selecting)); }
     if (!held.selecting) { foreach (a in s.actions) { drawn.append(act(a, within: "top")); } }
-    return node("header", class: "top", children: drawn, more: under(held, more: []));
+    final buttons = s.actions.len() + (if (several) 1 else 0);
+    return node("header", class: if (!held.selecting and s.period == null and buttons == 1) "top lone" else "top", children: drawn, more: under(held, more: []));
 }
 
 fun turner(id: str, label: str, by: int, sign: str, ends: bool) > pine\Node::<any> {
@@ -1352,12 +1390,12 @@ fun status(held: Held, s: Screen::<any>) > pine\Node::<any> {
     return node("div", class: "status", children: drawn, more: under(held, more: [pine\attr("role", value: "status")]));
 }
 
-fun options(held: Held, b: Block::<any>, alone: bool) > pine\Node::<any> {
+fun options(held: Held, b: Block::<any>, alone: bool, within: str) > pine\Node::<any> {
     final drawn = mut [<pine\Node::<any> >];
     final now = held.answers[b.id] ?? b.value;
     final many = b.kind == Kind.several;
     foreach (o in b.options) {
-        final attrs = mut [pine\attr("type", value: if (many) "checkbox" else "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "option-{b.id}-{o.id}")];
+        final attrs = mut [pine\attr("type", value: if (many) "checkbox" else "radio"), pine\attr("name", value: b.id), pine\attr("value", value: o.id), pine\attr("id", value: "{domId("option", id: b.id, within: within)}-{o.id}")];
         if (if (many) has(ticks(now), id: o.id) else o.id == now) { attrs.append(pine\attr("checked", value: "")); }
         final box = pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = if (many) Did.ticked else Did.answering, id = b.id, row = o.id });
         drawn.append(node("label", class: "option", children: [box, words("span", class: "label", content: o.label), words("span", class: "soft", content: o.note)]));
@@ -1365,8 +1403,8 @@ fun options(held: Held, b: Block::<any>, alone: bool) > pine\Node::<any> {
     return node("fieldset", class: "choices", children: [words("legend", class: if (alone) "heard" else "of", content: titled(held.screen, b: b)), node("div", class: "options", children: drawn)]);
 }
 
-fun chooser(b: Block::<any>) > pine\Node::<any> {
-    final attrs = mut [pine\attr("id", value: "field-{b.id}"), pine\attr("type", value: "file")];
+fun chooser(b: Block::<any>, within: str) > pine\Node::<any> {
+    final attrs = mut [pine\attr("id", value: domId("field", id: b.id, within: within)), pine\attr("type", value: "file")];
     if (b.accept != "") { attrs.append(pine\attr("accept", value: b.accept)); }
     return pine\on::<any>(pine\element::<any>("input", attrs: attrs, children: []), event: pine\On.change, msg: Wire{ did = Did.filed, id = b.id });
 }
@@ -1374,8 +1412,8 @@ fun chooser(b: Block::<any>) > pine\Node::<any> {
 fun drawAsked(held: Held, blocks: [Block::<any>], within: str) > [pine\Node::<any>] {
     final drawn = mut [<pine\Node::<any> >];
     foreach (b in blocks) {
-        if (b.kind == Kind.choice or b.kind == Kind.several) { drawn.append(options(held, b: b, alone: blocks.len() == 1)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
-            final box = if (b.kind == Kind.file) chooser(b) else control(b, now: Shown{ value = b.value }, typed: held.answers[b.id]);
+        if (b.kind == Kind.choice or b.kind == Kind.several) { drawn.append(options(held, b: b, alone: blocks.len() == 1, within: within)); } else if (b.kind == Kind.reading) { drawn.append(line(held, b: b, within: within)); } else {
+            final box = if (b.kind == Kind.file) chooser(b, within: within) else control(b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within);
             drawn.append(node("label", class: "line asked", children: [words("span", class: "of", content: titled(held.screen, b: b)), box]));
         }
     }
@@ -1437,14 +1475,16 @@ fun ownEllipsis(label: str) > bool {
 final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue"];
 
 // refuseHome answers which rule a Home breaks, or "".
-fun refuseHome(h: Home::<any>) > str {
+fun refuseHome(s: Screen::<any>, h: Home::<any>) > str {
     if (h.says == "") { return "Home does not say what needs a person now."; }
     final seen = mut {<str: bool>};
     foreach (part in h.parts) {
+        final wrong = miscalled(s, part: part);
+        if (wrong != "") { return wrong; }
         foreach (r in part.rows) {
             if (r.place == "") { return "The row {r.name} on Home has no place to open."; }
             if (r.next == "") { return "The row {r.name} is on Home and does not say what it needs."; }
-            if (r.person != "" and r.picture != "") { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
+            if (r.person != "" and r.picture != null) { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
             if (seen["{r.place} {r.id}"] != null) { return "The row {r.name} is on Home twice."; }
             seen["{r.place} {r.id}"] = true;
         }
@@ -1463,7 +1503,7 @@ fun refuse(s: Screen::<any>) > str {
     foreach (a in s.actions) { acts.append(a); }
     if ((s.list == null) == (s.home == null)) { return "The Screen {s.title} shows a list or a home, never both and never neither."; }
     if (s.home -> h) {
-        final wrong = refuseHome(h);
+        final wrong = refuseHome(s, h: h);
         if (wrong != "") { return wrong; }
         final first = if (guiding(s) -> g) g.act else h.next;
         if (first -> a) { acts.append(a); }
@@ -1502,6 +1542,7 @@ fun refuse(s: Screen::<any>) > str {
     final ids = mut {<str: bool>};
     final blocks = inDetail(s).cloneMutable();
     if (guiding(s) -> g) { foreach (b in g.blocks) { blocks.append(b); } }
+    final behind = blocks.len();
     if (s.sheet -> sheet) {
         acts.append(sheet.answer);
         final wrong = miscounts(s, a: sheet.answer);
@@ -1518,7 +1559,7 @@ fun refuse(s: Screen::<any>) > str {
     foreach (b in inDetail(s)) {
         if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file) { return "{titled(s, b: b)} can only be asked in a sheet or a guide."; }
     }
-    foreach (b in blocks) {
+    foreach (i, b in blocks) {
         if (b.kind == Kind.secret and b.value != "") { return "{titled(s, b: b)} is a secret and would be shown back. Leave its value out."; }
         if (b.act -> a) { acts.append(a); }
         if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
@@ -1531,8 +1572,9 @@ fun refuse(s: Screen::<any>) > str {
         if (b.id == "") { return "A field holding {b.value} has no id."; }
         if (b.label != "") { return "The field {b.id} brings its own label. Put it in the Screen's labels."; }
         if (called(s, id: b.id) == "") { return "The field {b.id} has no label on this Screen."; }
-        if (ids[b.id] != null) { return "Two fields on this Screen have the id {b.id}."; }
-        ids[b.id] = true;
+        final id = domId("field", id: b.id, within: if (i < behind) "" else "sheet");
+        if (ids[id] != null) { return "Two fields on this Screen have the id {b.id}."; }
+        ids[id] = true;
     }
     foreach (i, a in acts) {
         if (a.label == "") { return "An action has no label."; }
@@ -1548,12 +1590,13 @@ fun refuse(s: Screen::<any>) > str {
     if (filled > 0 and listed(s).detail?.progress != null and !listed(s).detail!.progress!.needed) {
         return "An action is needed, and the progress says its step waits on nobody.";
     }
+    if (listed(s).one and listed(s).selected.len() > 1) { return "The list {s.title} takes one row at a time and has {listed(s).selected.len()} selected."; }
     final rows = mut {<str: bool>};
     foreach (part in listed(s).parts) {
         foreach (r in part.rows) {
             if (rows[r.id] != null) { return "Two rows have the id {r.id}."; }
             rows[r.id] = true;
-            if (r.person != "" and r.picture != "") { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
+            if (r.person != "" and r.picture != null) { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
             if (r.due and r.next == "") { return "The row {r.name} is due and does not say what for."; }
             if (r.place != "") { return "The row {r.name} names a place, and only a row on Home opens one."; }
         }
@@ -1601,7 +1644,7 @@ fun keys(held: Held) > [pine\Key::<any>] {
     }
     all.append(pine\Key::<any>{ name = "ArrowDown", msg = Wire{ did = Did.moved, at = 1 }, area = "rows" });
     all.append(pine\Key::<any>{ name = "ArrowUp", msg = Wire{ did = Did.moved, at = -1 }, area = "rows" });
-    all.append(pine\Key::<any>{ name = "a", msg = Wire{ did = Did.everything }, command = true, area = "rows" });
+    if (!listed(held.screen).one) { all.append(pine\Key::<any>{ name = "a", msg = Wire{ did = Did.everything }, command = true, area = "rows" }); }
     return all;
 }
 
@@ -1748,7 +1791,7 @@ fun turned(held: Held, was: Sheet::<any>?, sent: [pine\Effect::<any>]) > [pine\E
 fun starts(s: Sheet::<any>) > [str] {
     final ids = mut [<str>];
     foreach (b in s.blocks) {
-        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-{b.id}"); }
+        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-sheet-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-sheet-{b.id}-{b.value}"); } else if (b.kind != Kind.reading) { ids.append("field-sheet-{b.id}"); }
     }
     ids.append(if (s.cancels == null) buttonId(s.answer, within: "sheet") else "cancel");
     return ids;
@@ -1759,13 +1802,14 @@ fun picked(held: Held, tell: Tell, id: str, page: pine\Event) > [pine\Effect::<a
     final now = listed(held.screen).selected;
     held.cursor = id;
     var next = [id];
-    if (page.shift and has(all, id: held.start)) {
+    final one = listed(held.screen).one;
+    if (page.shift and !one and has(all, id: held.start)) {
         next = between(all, a: held.start, b: id);
     } else {
         held.start = id;
-        if (held.selecting or page.command) {
+        if (held.selecting or (page.command and !one)) {
             final kept = mut [<str>];
-            foreach (one in all) { if ((one == id) != has(now, id: one)) { kept.append(one); } }
+            foreach (each in all) { if ((each == id) != has(now, id: each)) { kept.append(each); } }
             next = kept;
         } else {
             held.open = true;
@@ -1784,7 +1828,7 @@ fun moved(held: Held, tell: Tell, by: int, page: pine\Event) > [pine\Effect::<an
     if (held.start == "") { held.start = all[at]; }
     held.cursor = all[at + by];
     final there = focus(["row-{held.cursor}"]);
-    if (page.shift) { return joined(there, rest: selectRows(held, tell: tell, ids: between(all, a: held.start, b: held.cursor), page: page)); }
+    if (page.shift and !listed(held.screen).one) { return joined(there, rest: selectRows(held, tell: tell, ids: between(all, a: held.start, b: held.cursor), page: page)); }
     if (held.selecting) { return [there]; }
     held.start = held.cursor;
     return joined(there, rest: selectRows(held, tell: tell, ids: [held.cursor], page: page));

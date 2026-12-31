@@ -62,6 +62,7 @@ p { overflow-wrap: anywhere; }
 .app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status" "foot"; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
+.lone h1 { flex: 1 1 auto; }
 .top .b { white-space: nowrap; }
 :is(#select, #all) + .b, .top h1 + .b:not(#select, #all) { margin-inline-start: auto; }
 .period { display: inline-flex; align-items: center; gap: var(--s3); max-width: 100%; }
@@ -98,6 +99,9 @@ p { overflow-wrap: anywhere; }
 .row .who:not(:empty) + .where:not(:empty)::before { content: ", "; }
 .pic { display: block; width: var(--pic); height: var(--pic); border-radius: var(--inner); object-fit: cover; background: var(--box); }
 .face { border-radius: 50%; }
+.blank { display: none; }
+.table.bare { --pic: calc(-1 * var(--s3)); }
+.bare :is(.row, .cols) { padding-inline-start: 0; }
 .row > .pic, .tick { grid-area: 1 / 1 / 3 / 2; }
 .tick { width: var(--pic); height: var(--pic); display: grid; place-items: center; border: 1px solid var(--rim); border-radius: var(--inner); }
 .tick .ic { visibility: hidden; }
@@ -276,6 +280,8 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .option .label { flex: 1; font-weight: 500; }
 .option input { flex: none; width: var(--tick); height: var(--tick); accent-color: var(--accent); outline: none; }
 .line.asked :is(input, textarea) { width: 100%; margin: 0; }
+[type="file"] { align-content: center; }
+::file-selector-button { margin: 0 var(--s3) 0 0; padding: var(--s1) var(--s3); border: 1px solid var(--rim); border-radius: var(--inner); background: var(--button); color: inherit; font: inherit; font-weight: 500; }
 .answers { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s3); padding-block: var(--s3); background: var(--back); }
 #discard { margin-inline-end: auto; }
 /* While selecting on a phone, the closed detail is a bar holding only its actions, so none is drawn twice. */
