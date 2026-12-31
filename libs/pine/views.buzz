@@ -30,13 +30,15 @@ export object Action::<G> {
     undo: G? = null,
     symbol: Symbol = Symbol.none,
     subject: Subject = Subject.thing,
+    rows: [str]? = null,
 }
 
 // action is an ordinary action. asks says it opens a sheet before it
 // finishes, and pine then ends its label with an ellipsis. Actions that do
-// the same thing start with the same word.
-export fun action::<G>(label: str, does: G, asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing) > Action::<G> {
-    return Action::<G>{ label = label, does = does, asks = asks, enabled = enabled, symbol = symbol, subject = subject };
+// the same thing start with the same word. rows is the part of the selection
+// it touches. With several selected, a number in label counts them.
+export fun action::<G>(label: str, does: G, asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing, rows: [str]? = null) > Action::<G> {
+    return Action::<G>{ label = label, does = does, asks = asks, enabled = enabled, symbol = symbol, subject = subject, rows = rows };
 }
 
 // needed is the one action a Screen is waiting on a person for. A Screen
@@ -256,8 +258,8 @@ export object Screen::<G> {
     said: str = "",
 }
 
-// Event is what a message arrives with. rows is the selection the action was
-// drawn for. fields holds a sheet's values by id.
+// Event is what a message arrives with. rows is what the action touches: its
+// own rows, or the selection it was drawn for. fields holds a sheet's values by id.
 export object Event {
     rows: [str] = [],
     place: str = "",
@@ -420,6 +422,40 @@ fun editable(s: Screen::<any>) > [str] {
     final ids = mut [<str>];
     foreach (b in inDetail(s)) { if (shown(s, b: b).editable) { ids.append("field-{b.id}"); } }
     return ids;
+}
+
+// changeable is the selected rows Edit reaches: each holds a field the
+// detail offers.
+fun changeable(s: Screen::<any>) > [str] {
+    final rows = mut [<str>];
+    if (s.edits == null) { return rows; }
+    foreach (id in s.list.selected) {
+        foreach (b in inDetail(s)) {
+            if (b.kind != Kind.reading and s.edits!.value(id, field: b.id) != null) {
+                rows.append(id);
+                break;
+            }
+        }
+    }
+    return rows;
+}
+
+// reached is the rows a touches.
+fun reached(s: Screen::<any>, a: Action::<any>) > [str] { return a.rows ?? s.list.selected; }
+
+// counts is the first whole number in a label.
+fun counts(label: str) > int? {
+    foreach (word in label.split(" ")) { if (std\parseInt(word) -> n) { return n; } }
+    return null;
+}
+
+// miscounts answers how a says it touches other rows than it does, or "".
+fun miscounts(s: Screen::<any>, a: Action::<any>) > str {
+    final rows = reached(s, a: a);
+    foreach (id in rows) { if (!has(s.list.selected, id: id)) { return "{a.label} acts on {id}, which is not selected."; } }
+    if (s.list.selected.len() < 2) { return ""; }
+    if (counts(a.label) -> n) { if (n != rows.len()) { return "{a.label} counts {n} and acts on {rows.len()}."; } }
+    return "";
 }
 
 // put stages one change over what is staged already. A value put back to
@@ -908,11 +944,11 @@ fun bar(held: Held, s: Screen::<any>) > pine\Node::<any> {
         else press("back", sends: Wire{ did = Did.back }, class: "b", children: [symbol("back"), words("span", class: "label", content: if (held.selecting) "{count} Selected" else s.title)]),
     ];
     // A phone draws the first and a desktop the second, so one answer serves both.
-    final can = count > 0 and editable(s).len() > 0;
-    if (held.selecting and can) { kept.append(own("edit", label: "Edit {count}", did: Did.edit)); }
+    final can = changeable(s).len();
+    if (held.selecting and can > 0) { kept.append(own("edit", label: "Edit {can}", did: Did.edit)); }
     if (s.list.detail -> d) {
         if (count > 0) {
-            if (can) { kept.append(own("change", label: "Edit", did: Did.edit)); }
+            if (can > 0) { kept.append(own("change", label: "Edit", did: Did.edit)); }
             if (count == 1 and d.history != null) { kept.append(own("history", label: "History", did: Did.history)); }
             foreach (a in d.actions) { if (a.subject == Subject.record) { kept.append(act(a)); } }
         }
@@ -1151,7 +1187,11 @@ fun refuse(s: Screen::<any>) > str {
     final acts = mut [<Action::<any> >];
     foreach (a in s.actions) { acts.append(a); }
     if (s.list.detail -> d) {
-        foreach (a in d.actions) { acts.append(a); }
+        foreach (a in d.actions) {
+            acts.append(a);
+            final wrong = miscounts(s, a: a);
+            if (wrong != "") { return wrong; }
+        }
         foreach (e in d.history ?? [<Entry>]) {
             if ((e.said == "") == (e.changes.len() == 0)) { return "The entry of {e.when} says what happened or lists changes, and never both."; }
             foreach (c in e.changes) { if (called(s, id: c.field) == "") { return "The entry of {e.when} changes {c.field}, which has no label on this Screen."; } }
@@ -1176,6 +1216,8 @@ fun refuse(s: Screen::<any>) > str {
     final blocks = inDetail(s).cloneMutable();
     if (s.sheet -> sheet) {
         acts.append(sheet.answer);
+        final wrong = miscounts(s, a: sheet.answer);
+        if (wrong != "") { return wrong; }
         if (sheet.answer.tone == Tone.needed) { return "A sheet's answer is filled already, so {sheet.answer.label} cannot be the needed action."; }
         foreach (b in sheet.blocks) { blocks.append(b); }
     }
@@ -1287,7 +1329,7 @@ fun perform(held: Held, tell: Tell, a: Action::<any>, button: str, event: Event)
     final before = held.screen.sheet != null;
     held.undo = null;
     held.dropped = null;
-    final sent = tell.send(a.does, event: event);
+    final sent = tell.send(a.does, event: Event{ rows = a.rows ?? event.rows, fields = event.fields, page = event.page });
     if (a.tone == Tone.destructive) {
         held.undo = a.undo;
         held.open = false;
@@ -1507,7 +1549,7 @@ fun answered(held: Held, tell: Tell, page: pine\Event) > [pine\Effect::<any>] {
     if (held.screen.sheet -> s) {
         final fields = mut {<str: str>};
         foreach (b in s.blocks) { if (b.kind != Kind.reading) { fields[b.id] = held.answers[b.id] ?? b.value; } }
-        final event = Event{ rows = rows, fields = fields, page = page };
+        final event = Event{ rows = reached(held.screen, a: s.answer), fields = fields, page = page };
         if (s.answer.tone == Tone.destructive) { return perform(held, tell: tell, a: s.answer, button: held.asked, event: event); }
         held.undo = null;
         return closed(held, sent: tell.send(s.answer.does, event: event));

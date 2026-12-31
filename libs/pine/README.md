@@ -44,8 +44,8 @@ answered.
 `import "pine/views"` gives a program a list, the detail of what is selected
 and a sheet that asks one question. The program says what each thing is, and
 pine decides the look, the window forms and the keyboard. A Screen that breaks
-a rule, such as two needed actions or a label that ends in its own ellipsis,
-shows the rule in place of the page. The [gallery](demo/gallery.buzz) uses all
+a rule, such as two needed actions, a button that counts rows it does not touch
+or a label that ends in its own ellipsis, shows the rule in place of the page. The [gallery](demo/gallery.buzz) uses all
 of it: build, serve `gen/` and open `gallery.html`. Add
 `?selected=K7Q2,M3XD` to start with those rows, or
 `?selected=K7Q2&sheet=pack` for the sheet.

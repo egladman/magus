@@ -712,9 +712,27 @@ func (s *ProgramSuite) TestGalleryOffersEditOnlyWhenSomethingTickedCanChange() {
 	s.hit("row-R9TA", Event{})
 	s.Contains(s.page(), "2 Selected")
 	s.Equal([]bool{false, false}, offers(), "both are sold")
+	s.Contains(s.page(), "Print 1 Label", "the other is not packed")
 
 	s.hit("row-B4HW", Event{})
 	s.Equal([]bool{true, true}, offers(), "one can change")
+	for _, label := range []string{"Edit 1<", "Mark 1 as Shipped", "Print 2 Labels", "Delete 3<"} {
+		s.Contains(s.page(), label)
+	}
+	s.hit("act--Mark 1 as Shipped", Event{})
+	s.Contains(s.page(), "R9TA is shipped.", "the action reaches only the row it counted")
+}
+
+func (s *ProgramSuite) TestViewsRefuseACountOfRowsAnActionDoesNotTouch() {
+	several := strings.NewReplacer(
+		`else [row]`, `else [row, views\Row{ id = "b", name = "Bill" }]`,
+		`else ["a"]`, `else ["a", "b"]`,
+		`"Archive"`, `"Archive 1"`,
+	).Replace(rulesSource)
+	s.mount(several)
+	s.Contains(s.rec.HTML("app"), "Archive 1 counts 1 and acts on 2.")
+	s.mount(strings.Replace(several, `does: 2)`, `does: 2, rows: ["b"])`, 1))
+	s.NotContains(s.rec.HTML("app"), "Archive 1 counts")
 }
 
 func (s *ProgramSuite) TestGalleryCallsAFieldOneThingEverywhere() {

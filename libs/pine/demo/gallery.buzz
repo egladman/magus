@@ -490,19 +490,21 @@ fun one(model: Model, i: Item) > views\Detail::<Do> {
 fun several(model: Model, all: [Item]) > views\Detail::<Do> {
     final pictures = mut [<str>];
     var total = 0;
-    var due = 0;
+    final due = mut [<str>];
+    final packed = mut [<str>];
     var own = all[0].own;
     var hand = all[0].hand;
     foreach (i in all) {
         pictures.append(picture(i.code, turn: 0));
         total = total + i.ask;
-        if (i.next == "To ship") { due = due + 1; }
+        if (i.next == "To ship") { due.append(i.code); }
+        if (i.next != "To pack") { packed.append(i.code); }
         if (i.own != own) { own = "Mixed"; }
         if (i.hand != hand) { hand = "Mixed"; }
     }
     final acts = mut [<views\Action::<Do> >];
-    if (due > 0) { acts.append(views\action::<Do>("Mark {due} as Shipped", does: Do.ship)); }
-    acts.append(views\action::<Do>("Print {all.len()} Labels", does: Do.print, asks: true));
+    if (due.len() > 0) { acts.append(views\action::<Do>("Mark {due.len()} as Shipped", does: Do.ship, rows: due)); }
+    if (packed.len() > 0) { acts.append(views\action::<Do>(if (packed.len() == 1) "Print 1 Label" else "Print {packed.len()} Labels", does: Do.print, asks: true, rows: packed)); }
     acts.append(views\remove::<Do>("Delete {all.len()}", does: Do.delete, undo: Do.undo));
     return views\Detail::<Do>{
         pictures = pictures, name = "{all.len()} Items", about = "Asking ${total} together.",
