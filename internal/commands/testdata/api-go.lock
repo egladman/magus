@@ -2468,6 +2468,7 @@ github.com/egladman/magus/types.FunctionGap.Reason field string
 github.com/egladman/magus/types.FunctionGap.Symbol field string
 github.com/egladman/magus/types.GateNotRun const DiagnosticCode = "MGS3045"
 github.com/egladman/magus/types.GateSuperseded const DiagnosticCode = "MGS3014"
+github.com/egladman/magus/types.GeneratedOutsideGen const DiagnosticCode = "MGS1086"
 github.com/egladman/magus/types.GeneratedPathReporter type interface
 github.com/egladman/magus/types.GeneratedPathReporter.GeneratedPaths imethod func(ctx context.Context, root string, rev string, paths []string) (map[string]bool, error)
 github.com/egladman/magus/types.GeneratedSource func(lines [][]byte) bool
