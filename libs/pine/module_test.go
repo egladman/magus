@@ -455,8 +455,9 @@ func (s *ProgramSuite) TestGalleryDrawsTheDetailOfItsSelection() {
 	s.mountGallery(nil)
 	html := s.page()
 	s.Equal([]string{"D2VJ"}, s.selected())
-	s.Contains(html, "Sony WH-1000XM4 headphones, Ready to send, Asking $120, Owner Nora")
-	s.Contains(html, ">Send to eBay…<", "asks adds the ellipsis")
+	s.Contains(html, "Sony WH-1000XM4 headphones, Ready to list, Asking $120, Owner Nora")
+	s.Contains(html, ">List on eBay…<", "asks adds the ellipsis")
+	s.NotContains(html, "<input", "a value is plain text until it is edited")
 	s.Equal(1, strings.Count(html, `class="b main"`))
 	s.Contains(html, `<li class="now needed" aria-current="step">`)
 }
@@ -485,24 +486,25 @@ func (s *ProgramSuite) TestGalleryArrowsAnswerOnlyInTheRows() {
 	s.Len(s.selected(), 12)
 }
 
-func (s *ProgramSuite) TestGalleryEditSavesOnLeavingAndRevertsOnEscape() {
+func (s *ProgramSuite) TestGalleryPutsTheRecordsActionsInTheBar() {
 	s.mountGallery(nil)
-	s.Require().NoError(s.rec.Dispatch("app", "#field-ask", "input", Event{Value: "99"}))
-	s.Contains(s.page(), `value="99"`)
-	s.True(s.press(KeyPress{Key: "Escape", Typing: true}))
-	s.Contains(s.page(), `value="$120"`)
-	s.change("field-ask", "99")
-	s.Contains(s.page(), `value="$99"`)
-	s.Contains(s.page(), ">Saved.<")
+	_, bar, found := strings.Cut(s.page(), `<div class="bar"`)
+	s.Require().True(found)
+	bar, acts, found := strings.Cut(bar, `<div class="acts"`)
+	s.Require().True(found)
+	s.Contains(bar, ">History<")
+	s.Contains(bar, ">Delete<")
+	s.NotContains(bar, ">Print Label…<")
+	s.Contains(acts, ">Print Label…<")
+	s.NotContains(acts, ">Delete<")
 }
 
-func (s *ProgramSuite) TestGalleryAMixedFieldChangesNothingUntilSet() {
-	s.mountGallery(map[string]string{"selected": "G5ZK,H1RS"})
-	s.change("field-own", "")
-	s.NotContains(s.page(), "Changed 2 items.")
-	s.change("field-own", "Ines")
-	s.Contains(s.page(), "Changed 2 items.")
-	s.NotContains(s.page(), ">Mixed<")
+func (s *ProgramSuite) TestGalleryShowsEachPictureOnce() {
+	s.mountGallery(nil)
+	s.NotContains(s.page(), `id="shot-0"`)
+	s.hit("shot-2", Event{})
+	s.Contains(s.page(), `id="shot-0"`)
+	s.NotContains(s.page(), `id="shot-2"`)
 }
 
 func (s *ProgramSuite) TestGalleryDeleteActsAtOnceAndUndoes() {
@@ -572,6 +574,10 @@ func (s *ProgramSuite) TestViewsRefuseASecondNeededAction() {
 
 func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
 	s.Contains(s.broken(`"Archive"`, `"Send"`), "on this Screen twice")
+}
+
+func (s *ProgramSuite) TestViewsRefuseTwoWordsForOneAct() {
+	s.Contains(s.broken(`does: 2`, `does: 1`), "start both with the same word")
 }
 
 func (s *ProgramSuite) TestViewsRefuseADueRowWithoutWords() {

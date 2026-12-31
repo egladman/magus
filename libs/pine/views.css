@@ -126,27 +126,29 @@ p { overflow-wrap: anywhere; }
 .open .detail { display: grid; position: fixed; inset: 0; z-index: 3; }
 .open :is(.top, .list, .status, .places) { visibility: hidden; }
 .detail > * { grid-column: 1 / -1; }
-.nav { display: flex; }
-.edit { display: none; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+#back { margin-inline-end: auto; }
+#edit { display: none; }
 .shots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; }
-.shots .large { grid-column: 1 / -1; }
-.large .pic { width: 100%; height: clamp(8rem, 30dvh, 12.5rem); border-radius: var(--corner); }
+.shots .large { grid-column: 1 / 6; }
+.large .pic { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--corner); }
+/* The strip is as tall as the large picture, and scrolls when it holds more. */
+.strip { grid-column: 6; display: grid; align-content: start; gap: .4rem; height: 0; min-height: 100%; overflow-y: auto; scrollbar-width: none; }
+.bare .strip { height: auto; grid-column: 1; }
 .shot { aspect-ratio: 1; border-radius: var(--corner); }
+.shot:focus-visible { outline-offset: -2px; }
 .shot .pic { width: 100%; height: 100%; border-radius: inherit; }
-.shot[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .shot.add { display: grid; place-items: center; border: 1px solid var(--rim); color: var(--soft); }
 .fan { display: flex; flex-wrap: wrap; gap: .4rem; --pic: 2.75rem; }
 .title { font-size: 1.25em; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; color: var(--soft); }
 .code:is(button) { display: inline-flex; align-items: center; gap: .3em; min-height: var(--hit); color: var(--ink); font-family: ui-monospace, monospace; }
 .acts, .acts .rest { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.acts .last { margin-inline-start: auto; }
 .acts > :empty { display: none; }
-.detail:not(:has(.fan)) .last .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.detail:not(:has(.fan)) .last .b { padding: 0; }
+.detail:not(:has(.fan)) .bad .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.detail:not(:has(.fan)) .bad { padding: 0; }
 .app .acts:has(.lead > *) { display: contents; }
-.acts:has(.lead > *) .rest { grid-column: 1; }
-.acts:has(.lead > *) .last { grid-column: 2; margin: 0; }
+.acts:has(.lead > *) .rest { grid-column: 1 / -1; }
 .lead { order: 1; grid-column: 1 / -1; position: sticky; bottom: -1rem; display: flex; margin: auto -1rem -1rem; padding: .65rem 1rem max(.9rem, env(safe-area-inset-bottom)); background: var(--side); }
 .lead .b { flex: 1; }
 
@@ -160,10 +162,16 @@ p { overflow-wrap: anywhere; }
 .track .now i { background: var(--ink); border-color: transparent; color: var(--back); }
 .track .needed i { background: var(--due); }
 
+/* Lines share their group's columns, so buttons under one another are all as wide as the longest. */
+.group { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; column-gap: .5rem; }
+.group > * { grid-column: 1 / -1; }
 .group h3 { margin-bottom: .15rem; }
-.line { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; min-height: var(--hit); }
+.line { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; column-gap: .5rem; align-items: center; min-height: var(--hit); }
+.group .line { grid-template-columns: subgrid; }
 .line .of { color: var(--soft); }
 .line .is { overflow-wrap: anywhere; }
+.line .is:last-child { grid-column: 2 / -1; }
+.line .is.due { color: var(--due); }
 .line + .line:has(.b) { margin-top: .25rem; }
 .line.tall { align-items: start; }
 .tall .of { padding-top: .3em; }
@@ -193,9 +201,11 @@ p { overflow-wrap: anywhere; }
   .top .b { position: relative; }
   .selecting .places { display: none; }
   .selecting:not(.open) .detail { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .4rem 1rem max(.6rem, env(safe-area-inset-bottom)); background: var(--side); }
-  .selecting:not(.open) .detail > :not(.edit, .acts) { display: none; }
-  .selecting:not(.open) .edit { display: inline-flex; }
-  .selecting:not(.open) :is(.acts, .rest) { display: contents; }
+  .selecting:not(.open) .detail > :not(.bar, .acts) { display: none; }
+  .selecting:not(.open) :is(#back, #change, #history) { display: none; }
+  .selecting:not(.open) #edit { display: inline-flex; }
+  .selecting:not(.open) :is(.acts, .rest, .bar) { display: contents; }
+  .selecting:not(.open) .bad { order: 1; margin-inline-start: auto; }
 }
 
 @media (min-width: 37.5em) and (min-height: 30em) {
@@ -209,9 +219,9 @@ p { overflow-wrap: anywhere; }
   .row[aria-selected="true"] { background: var(--pick); }
   .detail, .open .detail { grid-area: detail; position: static; display: grid; border-inline-start: 1px solid var(--line); }
   .open :is(.top, .list, .status, .places) { visibility: visible; }
-  .nav { display: none; }
+  #back { display: none; }
+  .bar .bad { margin-inline-start: auto; }
   .app .acts:has(.lead > *) { display: flex; }
-  .acts:has(.lead > *) .last { margin-inline-start: auto; }
   .lead { order: 0; position: static; margin: 0; padding: 0; background: none; }
   .veil { place-items: center; }
   .sheet { width: 24rem; max-width: calc(100% - 2rem); border-radius: calc(var(--corner) + 5px); }
@@ -231,11 +241,10 @@ p { overflow-wrap: anywhere; }
 @media (width < 20em) {
   .places:not(.all) .place:nth-of-type(n + 4):not(.more) { display: none; }
   .top { padding-top: .5rem; }
-  .line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-  .line .of { grid-column: 1 / -1; }
+  .group, .line { grid-template-columns: minmax(0, 1fr) auto; }
+  .line .of, .line .is:last-child { grid-column: 1 / -1; }
   .line :is(input, select, textarea) { grid-column: 1 / -1; }
   .track { grid-auto-flow: row; gap: .4rem; }
   .track li { grid-template-columns: auto 1fr; justify-items: start; align-items: center; gap: .5rem; text-align: start; }
   .track li + li::before { content: none; }
-  .shots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

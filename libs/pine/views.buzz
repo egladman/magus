@@ -14,6 +14,10 @@ export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", 
 
 export enum Tone { quiet, needed, destructive }
 
+// Subject is what an action acts on. A record's actions sit in the bar over
+// the detail, and the thing's own sit under its name.
+export enum Subject { thing, record }
+
 // Action is one thing a person can do. Build one with action, needed or
 // remove.
 export object Action::<G> {
@@ -24,12 +28,14 @@ export object Action::<G> {
     enabled: bool = true,
     undo: G? = null,
     symbol: Symbol = Symbol.none,
+    subject: Subject = Subject.thing,
 }
 
 // action is an ordinary action. asks says it opens a sheet before it
-// finishes, and pine then ends its label with an ellipsis.
-export fun action::<G>(label: str, does: G, asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none) > Action::<G> {
-    return Action::<G>{ label = label, does = does, asks = asks, enabled = enabled, symbol = symbol };
+// finishes, and pine then ends its label with an ellipsis. Actions that do
+// the same thing start with the same word.
+export fun action::<G>(label: str, does: G, asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing) > Action::<G> {
+    return Action::<G>{ label = label, does = does, asks = asks, enabled = enabled, symbol = symbol, subject = subject };
 }
 
 // needed is the one action a Screen is waiting on a person for. A Screen
@@ -41,7 +47,7 @@ export fun needed::<G>(label: str, does: G, asks: bool = false, enabled: bool = 
 // remove destroys something. It acts at once and pine offers undo. Without
 // an undo, pine asks before it sends does.
 export fun remove::<G>(label: str, does: G, undo: G?) > Action::<G> {
-    return Action::<G>{ label = label, does = does, tone = Tone.destructive, undo = undo };
+    return Action::<G>{ label = label, does = does, tone = Tone.destructive, undo = undo, subject = Subject.record };
 }
 
 export enum Kind { reading, words, number, lines, choice }
@@ -71,8 +77,8 @@ export fun reading::<G>(label: str, value: str, act: Action::<G>? = null) > Bloc
     return Block::<G>{ kind = Kind.reading, label = label, value = value, act = act };
 }
 
-// field is a value edited where it stands. saves arrives with the id and the
-// new value once a person leaves it. A sheet's field needs no saves. empty
+// field is a value a person can edit. saves arrives with the id and the new
+// value. A sheet's field needs no saves. empty
 // stands in for no value; wants does too, and says a person has to fill it.
 // mixed marks a value that differs between the selected rows.
 export fun field::<G>(id: str, label: str, value: str, saves: G? = null, kind: Kind = Kind.words, empty: str = "None", wants: str = "", mixed: bool = false) > Block::<G> {
@@ -225,6 +231,7 @@ object Held {
     // typed is unsaved text by field, answers a sheet's values by field.
     typed: {str: str} = {},
     answers: {str: str} = {},
+    editing: bool = false,
     selecting: bool = false,
     open: bool = false,
     places: bool = false,
@@ -407,12 +414,17 @@ fun control(held: Held, b: Block::<any>) > pine\Node::<any> {
 
 fun line(held: Held, b: Block::<any>, within: str) > pine\Node::<any> {
     final label = words("span", class: "of", content: b.label);
-    if (b.kind != Kind.reading and b.saves != null) {
+    if (held.editing and b.kind != Kind.reading and b.saves != null) {
         return node("label", class: if (b.kind == Kind.lines) "line tall" else "line", children: [label, control(held, b: b)]);
     }
-    var value = b.value;
+    var value = if (b.mixed) "Mixed" else b.value;
     if (b.kind == Kind.choice) { foreach (o in b.options) { if (o.id == b.value) { value = o.label; } } }
-    final drawn = mut [label, words("span", class: "is", content: if (value == "") b.empty else value)];
+    var class = "is";
+    if (value == "") {
+        class = if (b.wants == "") "is soft" else "is due";
+        value = if (b.wants == "") b.empty else b.wants;
+    }
+    final drawn = mut [label, words("span", class: class, content: value)];
     if (b.act -> a) { drawn.append(act(a, within: "{within}-{b.label}")); }
     return node("div", class: "line", children: drawn, more: if (b.act == null) [] else [pine\attr("role", value: "group"), pine\attr("aria-label", value: b.label)]);
 }
@@ -438,35 +450,50 @@ fun shots(held: Held, d: Detail::<any>, several: bool) > pine\Node::<any> {
     final count = d.pictures.len();
     final at = if (held.shown < count) held.shown else 0;
     if (count > 0) { drawn.append(node("div", class: "large", children: [picture(d.pictures[at], alt: "Picture {at + 1} of {count}")])); }
+    final rest = mut [<pine\Node::<any> >];
     foreach (i, p in d.pictures) {
-        drawn.append(press("shot-{i}", sends: Wire{ did = Did.shown, at = i }, class: "shot", children: [picture(p)], more: [
-            pine\attr("aria-label", value: "Show picture {i + 1}"), pine\attr("aria-current", value: if (i == at) "true" else "false"),
-        ]));
+        if (i == at) { continue; }
+        rest.append(press("shot-{i}", sends: Wire{ did = Did.shown, at = i }, class: "shot", children: [picture(p)], more: [pine\attr("aria-label", value: "Show picture {i + 1}")]));
     }
     if (d.adds != null) {
-        drawn.append(press("shot-add", sends: Wire{ did = Did.added, id = "shot-add" }, class: "shot add", children: [symbol("add")], more: [pine\attr("aria-label", value: "Add Pictures…"), pine\attr("title", value: "Add Pictures…")]));
+        rest.append(press("shot-add", sends: Wire{ did = Did.added, id = "shot-add" }, class: "shot add", children: [symbol("add")], more: [pine\attr("aria-label", value: "Add Pictures…"), pine\attr("title", value: "Add Pictures…")]));
     }
-    return node("div", class: "shots", children: drawn);
+    drawn.append(node("div", class: "strip", children: rest));
+    return node("div", class: if (count == 0) "shots bare" else "shots", children: drawn);
 }
 
 fun drawActions(all: [Action::<any>]) > pine\Node::<any> {
     final lead = mut [<pine\Node::<any> >];
     final rest = mut [<pine\Node::<any> >];
-    final last = mut [<pine\Node::<any> >];
     foreach (a in all) {
-        if (a.tone == Tone.needed) { lead.append(act(a)); } else if (a.tone == Tone.destructive) { last.append(act(a)); } else { rest.append(act(a)); }
+        if (a.subject == Subject.record) { continue; }
+        if (a.tone == Tone.needed) { lead.append(act(a)); } else { rest.append(act(a)); }
     }
-    return node("div", class: "acts", children: [node("div", class: "lead", children: lead), node("div", class: "rest", children: rest), node("div", class: "last", children: last)]);
+    return node("div", class: "acts", children: [node("div", class: "lead", children: lead), node("div", class: "rest", children: rest)]);
+}
+
+fun own(id: str, label: str, did: Did, enabled: bool = true) > pine\Node::<any> {
+    return press(id, sends: Wire{ did = did, id = id }, class: "b", children: [words("span", class: "label", content: label)], more: if (enabled) [] else [pine\attr("disabled", value: "")]);
+}
+
+// bar holds what acts on the record.
+fun bar(held: Held, s: Screen::<any>) > pine\Node::<any> {
+    final count = s.list.selected.len();
+    final kept = mut [press("back", sends: Wire{ did = Did.back }, class: "b", children: [symbol("back"), words("span", class: "label", content: if (held.selecting) "{count} Selected" else s.title)])];
+    if (held.selecting) { kept.append(own("edit", label: "Edit {count}", did: Did.edit, enabled: count > 0)); }
+    if (s.list.detail -> d) {
+        if (count > 0) {
+            kept.append(own("change", label: "Edit", did: Did.edit, enabled: false));
+            if (count == 1) { kept.append(own("history", label: "History", did: Did.edit, enabled: false)); }
+            foreach (a in d.actions) { if (a.subject == Subject.record) { kept.append(act(a)); } }
+        }
+    }
+    return node("div", class: "bar", children: kept, more: [pine\attr("role", value: "group"), pine\attr("aria-label", value: "Record")]);
 }
 
 fun drawDetail(held: Held, s: Screen::<any>) > pine\Node::<any> {
     final count = s.list.selected.len();
-    final drawn = mut [
-        node("div", class: "nav", children: [press("back", sends: Wire{ did = Did.back }, class: "b", children: [symbol("back"), words("span", class: "label", content: if (held.selecting) "{count} Selected" else s.title)])]),
-    ];
-    if (held.selecting) {
-        drawn.append(press("edit", sends: Wire{ did = Did.edit }, class: "b edit", children: [words("span", class: "label", content: "Edit {count}")], more: if (count == 0) [pine\attr("disabled", value: "")] else []));
-    }
+    final drawn = mut [bar(held, s: s)];
     if (count == 0) {
         drawn.append(words("p", class: "soft", content: "Pick from the list to see it here."));
     } else if (s.list.detail -> d) {
@@ -618,8 +645,13 @@ fun refuse(s: Screen::<any>) > str {
         if (ids[b.id] != null) { return "Two fields on this Screen have the id {b.id}."; }
         ids[b.id] = true;
     }
-    foreach (a in acts) {
+    foreach (i, a in acts) {
         if (a.label == "") { return "An action has no label."; }
+        foreach (j, b in acts) {
+            if (j < i and a.does == b.does and a.label.split(" ")[0] != b.label.split(" ")[0]) {
+                return "{b.label} and {a.label} do the same thing, so start both with the same word.";
+            }
+        }
         if (ownEnding(a.label)) { return "pine adds the ellipsis, so {a.label} must not end with one."; }
         if (a.tone == Tone.needed) { filled = filled + 1; }
     }

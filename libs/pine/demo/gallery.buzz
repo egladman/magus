@@ -71,7 +71,7 @@ fun stock() > [Item] {
         Item{ code = "R9TA", title = "Metroid Prime, GameCube", own = "Nora", next = "To ship", ask = 41, added = "Dec 9", group = "To Ship", on = "eBay", brand = "Nintendo", size = "", floor = 30, hand = "Ships", shots = 3, about = "Disc, case and manual. Tested, plays through." },
         Item{ code = "B4HW", title = "Blundstone 500 boots", own = "Ines", next = "Needs pictures", ask = 85, added = "Dec 28", group = "Getting Ready", on = "", brand = "Blundstone", size = "9", floor = 60, hand = "Ships", shots = 1, about = "Worn about ten times. Scuff on the right toe." },
         Item{ code = "C8LN", title = "Pyrex mixing bowls, set of three", own = "Sam", next = "Needs a price", ask = 0, added = "Dec 28", group = "Getting Ready", on = "", brand = "Pyrex", size = "", floor = 0, hand = "Pickup", shots = 4, about = "No chips. Slight fading on the red bowl." },
-        Item{ code = "D2VJ", title = "Sony WH-1000XM4 headphones", own = "Nora", next = "Ready to send", ask = 120, added = "Dec 27", group = "Getting Ready", on = "", brand = "Sony", size = "", floor = 95, hand = "Ships", shots = 5, about = "Holds a full charge. Light wear on the headband. Case and cable included." },
+        Item{ code = "D2VJ", title = "Sony WH-1000XM4 headphones", own = "Nora", next = "Ready to list", ask = 120, added = "Dec 27", group = "Getting Ready", on = "", brand = "Sony", size = "", floor = 95, hand = "Ships", shots = 5, about = "Holds a full charge. Light wear on the headband. Case and cable included." },
         Item{ code = "F6PE", title = "Coach leather belt", own = "Ines", next = "Needs pictures", ask = 28, added = "Dec 27", group = "Getting Ready", on = "", brand = "Coach", size = "34", floor = 20, hand = "Ships", shots = 1, about = "Brown, brass buckle. Third hole is stretched." },
         Item{ code = "G5ZK", title = "Carhartt Detroit jacket", own = "Sam", next = "Listed 6 days", ask = 140, added = "Dec 20", group = "Listed", on = "eBay", brand = "Carhartt", size = "L", floor = 110, hand = "Ships", shots = 5, about = "Blanket lined. Frayed at the left cuff, see picture 3." },
         Item{ code = "H1RS", title = "Birkenstock Arizona", own = "Nora", next = "Listed 9 days", ask = 45, added = "Dec 17", group = "Listed", on = "Poshmark", brand = "Birkenstock", size = "8", floor = 35, hand = "Ships", shots = 4, about = "Footbeds show light wear." },
@@ -87,6 +87,11 @@ fun cents(all: int) > str {
     final rest = all % 100;
     final pad = if (rest < 10) "0" else "";
     return "${std\toInt((all - rest) / 100)}.{pad}{rest}";
+}
+
+// feeOf is a site's part of a sale in cents, at made-up rates.
+fun feeOf(on: str, ask: int) > int {
+    return if (on == "eBay") std\toInt(ask * 13.6) + 40 else ask * 20;
 }
 
 // dollars reads a typed price, dropping any cents.
@@ -136,12 +141,7 @@ fun set(i: mut Item, field: str, value: str) > void {
     if (field == "floor") { i.floor = dollars(value); }
     if (field == "ask") {
         i.ask = dollars(value);
-        if (i.ask > 0 and i.next == "Needs a price") { i.next = "Ready to send"; }
-    }
-    if (field == "cut" and i.group != "To Ship") {
-        final whole = i.ask * (100 - dollars(value)) + 50;
-        final lower = std\toInt((whole - whole % 100) / 100);
-        i.ask = if (lower < i.floor) i.floor else lower;
+        if (i.ask > 0 and i.next == "Needs a price") { i.next = "Ready to list"; }
     }
 }
 
@@ -220,7 +220,7 @@ fun acts(i: Item) > [views\Action::<Do>] {
         all.append(views\action::<Do>("Something Else", does: Do.other, asks: true));
     } else {
         if (i.next == "To ship") { all.append(views\needed::<Do>("Mark as Shipped", does: Do.ship)); }
-        if (i.next == "Ready to send") { all.append(views\needed::<Do>("Send to eBay", does: Do.send, asks: true)); }
+        if (i.next == "Ready to list") { all.append(views\needed::<Do>("List on eBay", does: Do.send, asks: true)); }
         if (i.group == "Listed") { all.append(views\action::<Do>("Mark as Sold", does: Do.sell, asks: true)); }
         all.append(views\action::<Do>("Print Label", does: Do.print, asks: true));
     }
@@ -244,23 +244,27 @@ fun one(i: Item) > views\Detail::<Do> {
         foreach (p in ["eBay", "Poshmark"]) {
             if (p == i.on) { continue; }
             final lists = views\action::<Do>("List", does: Do.send, asks: true, enabled: i.ask > 0);
-            places.append(views\reading::<Do>(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to send") null else lists));
+            places.append(views\reading::<Do>(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to list") null else lists));
         }
     }
-    final cut = i.ask * 30;
+    final on = if (i.on == "") "eBay" else i.on;
+    final fee = feeOf(on, ask: i.ask);
+    final cut = std\toInt((i.ask * 100 - fee) * 0.3);
+    final price = mut [
+        views\field::<Do>("ask", label: "Asking", value: money(i.ask), saves: saves, kind: views\Kind.number, wants: "Set a price"),
+        views\field::<Do>("floor", label: "Minimum", value: money(i.floor), saves: saves, kind: views\Kind.number),
+    ];
+    if (i.ask > 0) {
+        price.append(views\reading::<Do>("{on} fee", value: "about {cents(fee)}"));
+        price.append(views\reading::<Do>("{i.own} gets", value: "about {cents(i.ask * 100 - fee - cut)}"));
+        price.append(views\reading::<Do>("You get", value: "about {cents(cut)}"));
+    }
     return views\Detail::<Do>{
         pictures = pictures, adds = if (sold) null else Do.add,
         name = i.title, code = i.code, date = "Added {i.added}",
         actions = acts(i), progress = steps(i),
         groups = [
-            views\Group::<Do>{
-                heading = "Price",
-                blocks = [
-                    views\field::<Do>("ask", label: "Asking", value: money(i.ask), saves: saves, kind: views\Kind.number, wants: "Set a price"),
-                    views\field::<Do>("floor", label: "Minimum", value: money(i.floor), saves: saves, kind: views\Kind.number),
-                ],
-                note = if (i.ask == 0) "" else "{i.own} gets {cents(i.ask * 100 - cut)}, you keep {cents(cut)}, before fees.",
-            },
+            views\Group::<Do>{ heading = "Price", blocks = price },
             views\Group::<Do>{ heading = if (sold) "Where It Sold" else "Where It Goes", blocks = places },
             views\Group::<Do>{
                 heading = "Details",
@@ -295,19 +299,14 @@ fun several(all: [Item]) > views\Detail::<Do> {
     acts.append(views\action::<Do>("Print {all.len()} Labels", does: Do.print, asks: true));
     acts.append(views\remove::<Do>("Delete {all.len()}", does: Do.delete, undo: Do.undo));
     return views\Detail::<Do>{
-        pictures = pictures, name = "{all.len()} Items", about = "Asking ${total} together. A change here is made to all of them.",
+        pictures = pictures, name = "{all.len()} Items", about = "Asking ${total} together.",
         actions = acts,
         groups = [views\Group::<Do>{
             heading = "",
             blocks = [
                 views\choice::<Do>("own", label: "Owner", options: owners, value: own, saves: Do.set, mixed: own == ""),
                 views\choice::<Do>("hand", label: "Handoff", options: hands, value: hand, saves: Do.set, mixed: hand == ""),
-                views\choice::<Do>("cut", label: "Asking", options: [
-                    views\Option{ id = "", label = "No change" }, views\Option{ id = "5", label = "5% less" },
-                    views\Option{ id = "10", label = "10% less" }, views\Option{ id = "20", label = "20% less" },
-                ], value: "", saves: Do.set),
             ],
-            note = "A lower price stops at each owner’s minimum. Sold items keep theirs.",
         }],
     };
 }
