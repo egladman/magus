@@ -25,6 +25,21 @@ Fill gap locally, in one safe place; others look editable but are generated, gen
 - `{{buzz "guard.shell"}}(...)` in root magusfile: this workspace; YES: additive deny/advise only; strengthen-only
 - `{{buzz "harness.provider"}}(...)` in root magusfile: this workspace; YES: wire hosts; adapt Buzz harness via `path:` override in `magus.yaml` pointing import at workspace-owned spell fork (below){{end}}
 
+## Review a past session
+
+Run these scripts from the workspace under review. Replace `<skill>` with the
+directory containing this file. Use `{{cmd "buzz"}} <skill>/script/trace.buzz -- --help`
+to see the inputs. Choose the script for the evidence you need.
+
+- [Trace a commit](script/trace.buzz) to recorded jobs and commands.
+- [Check test reach](script/tests.buzz) with `--profile <Go coverprofile>`.
+- [Review denials](script/denials.buzz) when `{{cmd "doctor"}}` reports recurring guard denials.
+- [Replay commands](script/replay.buzz) to compare recorded decisions with current policy.
+
+Separate recorded facts from inferences. Report missing evidence and any change
+of checkout or policy. A replay describes what today's guard would decide.
+Never run the recorded commands themselves.
+
 {{if .Full}}## Never edit an installed skill{{else}}## Never edit installed skill{{end}}
 
 {{if .Full}}An installed skill carries a content stamp in its frontmatter and footer.

@@ -19,9 +19,9 @@ magus buzz hack/dev/bootstrap-checkout.buzz -- --help
 | Babysit selected pull requests | `hack/ci/pull-requests.buzz` reads status and handles one authorized action per event. See the [babysitter skill](../.agents/skills/babysit-pull-requests/SKILL.md) for worker checks and handoff. |
 | Compare two directories | `hack/dev/diff-dirs.buzz` |
 | Check a writing rule | `lint/run.buzz` |
-| Look back at a session: what it called, what the guard refused and how often it retried | `hack/dev/summarize-transcript.buzz` for one Claude Code transcript; `hack/dev/show-feedback.buzz` for the guard's own record of any host; `hack/retro/denials.buzz` for the denial texts across sessions |
-| Rebuild the timeline of a job or a commit from the guard trail | `hack/retro/trace.buzz` |
-| See what a candidate guard rule would have denied, before adopting it | `hack/retro/replay.buzz` |
+| Look back at a session: what it called, what the guard refused and how often it retried | `hack/dev/summarize-transcript.buzz` for one Claude Code transcript; `hack/dev/show-feedback.buzz` for the guard's own record of any host; `.agents/skills/magus-workspace-rules/script/denials.buzz` for the denial texts across sessions |
+| Rebuild the timeline of a job or a commit from the guard trail | `.agents/skills/magus-workspace-rules/script/trace.buzz` |
+| See what a candidate guard rule would have denied, before adopting it | `.agents/skills/magus-workspace-rules/script/replay.buzz` |
 
 ## dev/
 
@@ -78,12 +78,12 @@ trail of each `--trail` checkout (default: this one) and write nothing.
 
 | script | effect | cost |
 | --- | --- | --- |
-| [`hack/retro/trace.buzz`](retro/trace.buzz) | a timeline of one job, commit, trail record or path, from the guard trail, the job store and one `git show` | the trail window, the job store |
-| [`hack/retro/replay.buzz`](retro/replay.buzz) | the recorded calls whose verdict a candidate checkout changes, the calls it cannot replay, and a count per rule | each trail window, both job stores, one `./magus` process per call per side |
-| [`hack/retro/denials.buzz`](retro/denials.buzz) | the guard's denial texts by rule and site, with the faults in each (a missing fix, a rationale that tells the reader to act) | `magus describe rules`, the guard and policy sources, the trail |
+| [`.agents/skills/magus-workspace-rules/script/trace.buzz`](../internal/agent/skills/magus-workspace-rules/script/trace.buzz) | a timeline of one job, commit, trail record or path, from the guard trail, the job store and up to 100 recent commits | the trail window, the job store |
+| [`.agents/skills/magus-workspace-rules/script/replay.buzz`](../internal/agent/skills/magus-workspace-rules/script/replay.buzz) | the recorded calls whose verdict a candidate checkout changes, the calls it cannot replay, and a count per rule | each trail window, both job stores, one `magus` process per call per side |
+| [`.agents/skills/magus-workspace-rules/script/denials.buzz`](../internal/agent/skills/magus-workspace-rules/script/denials.buzz) | the guard's denial texts by rule and site, with the faults in each (a missing fix, a rationale that tells the reader to act) | `magus describe rules`, named policy files, the trail |
 | [`hack/retro/rule-precision.buzz`](retro/rule-precision.buzz) | how precisely each guard rule fires, against labelled firings and findings | the firings, labels and findings files, the trail, one `git show` per recorded commit |
 | [`hack/retro/refused-then-passed.buzz`](retro/refused-then-passed.buzz) | command lines an agent was refused that later passed from a terminal with no commit between, and lines a refused job asked a person to run | run records and outputs of each `--trail` checkout, every worktree's guard trail, one commit read per passing revision |
-| [`hack/retro/tests.buzz`](retro/tests.buzz) | the tests that reach a symbol, file or package, through the graph and a coverage profile | one graph neighborhood per symbol, one explain per test |
+| [`.agents/skills/magus-workspace-rules/script/tests.buzz`](../internal/agent/skills/magus-workspace-rules/script/tests.buzz) | the tests that reach a symbol, file or package, through the graph and a coverage profile | one graph neighborhood per symbol, one explain per test |
 
 ## remote/
 
@@ -157,6 +157,8 @@ Build targets, scripts and guard policies import these modules.
 | `hack/dev/modules/recompose.buzz` | the rewrite of a merged stack into one commit per job branch above the pushed floor, with the merged tree kept byte for byte |
 | `hack/ci/modules/regressions.buzz` | which merged pull request turned a check on main red and which open one fixes it; pure logic over the board's gh reads |
 | `magusfiles/release/releases.buzz` | which modules version independently, the versions each may move to, release tags, the release signature check and the release-index publish |
+| `magusfiles/quality/go-checks.buzz` | selects Go files and runs the native analyzers in each module’s build environment |
+| `magusfiles/quality/go-checks_test.buzz` | checks which files, settings and build environments reach the Go analyzers |
 | `magusfiles/quality/prose-lint.buzz` | runs Proofread once per Markdown kind and once for Go comments under the project's policy |
 | `magusfiles/quality/ruledocs.buzz` | the guard-rule reference: one page per rule the running binary enforces, plus the index |
 | `magusfiles/quality/run-golangci.buzz` | the custom golangci-lint build run with the workspace config, and the lib-module lint that shares it |

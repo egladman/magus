@@ -12,7 +12,7 @@ Three parts, each with one job:
   against an anchor, mines the precedents the code already follows, and
   measures the base revision beside the head
   ([Measures in, verdicts out](../design/principles/measures-in-verdicts-out.md)).
-- **The analyzers judge.** The Go analyzers in `libs/conventions` and
+- **The analyzers judge.** The native Go analyzers in `libs/conventions` and
   `libs/testpairing` run inside golangci-lint. The Buzz rules in `lint/`
   run through `lint/run.buzz`, and the conformance ceiling policy is
   `magusfiles/quality/conformance-ceiling.buzz`.

@@ -329,3 +329,22 @@ test "the golangci stub reports nothing for no passes and one failing finding fo
     assert\isTrue(got[0].message.startsWith("the golang engine is not wired"), message: "says why");
     assert\equal(got[0].path, want: "hack/lint/diagmsg.buzz", message: "at the pass's source");
 }
+
+test "Go passes share one call per project with only that project's settings" {
+    final a = analyzer\goPass("a", source: "a.go", fix: "Fix a.");
+    final b = analyzer\goPass("b", source: "b.go", fix: "Fix b.");
+    final tree = runner\Tree{ files = ["one.go", "lib/two.go", "lib/doc.md"], projects = [".", "lib"],
+        policies = {".": {"a": policy\Policy{ settings = {"word": "root"}, baseline = ["one"] }}} };
+    final driver = analyzer\GoDriver{ run = fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}) > [finding\Finding]
+        => [finding\Finding{ analyzer = "a", path = files[0],
+            message = "{project} {files.len()} {passes.size()} {passes["a"]!["word"] ?? "none"} {baselines.size()}" }] };
+    final ran = runner\run([a, b], tree: tree, driver: driver).value!;
+    assert\equal(ran.found.len(), want: 2, message: "two projects");
+    assert\equal(ran.found[0].message, want: ". 1 2 root 1", message: "root policy");
+    assert\equal(ran.found[1].message, want: "lib 1 2 none 0", message: "strict library");
+    final stamped: finding\Finding = ran.found[1];
+    assert\equal(stamped.fix, want: "Fix a.", message: "stamped by pass");
+    final scoped = runner\run([a], tree: tree, driver: driver, paths: ["lib/two.go"]).value!;
+    assert\equal(scoped.found[0].message, want: "lib 1 1 none 0", message: "one project and pass");
+    assert\isTrue(runner\run([a], tree: tree).error != null, message: "missing driver fails closed");
+}

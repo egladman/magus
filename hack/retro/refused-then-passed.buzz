@@ -10,7 +10,7 @@ import "result";
 import "std";
 import "time";
 import "vcs";
-import "./trace" as trace;
+import "../../internal/agent/skills/magus-workspace-rules/script/trace" as trace;
 
 final USAGE = "usage: magus buzz hack/retro/refused-then-passed.buzz -- [--trail <checkout>]... [--since <duration>] [--jsonl]";
 final HELP = "cost: reads each --trail checkout's run records and outputs and every worktree's guard trail; writes nothing\n{USAGE}\n"

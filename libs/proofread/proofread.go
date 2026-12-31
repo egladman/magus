@@ -101,7 +101,7 @@ const (
 	// the first line, its description after it.
 	KindChangeDescription Kind = "change-description"
 	// KindAgentBrief is hand-written Markdown an agent loads as written, such
-	// as AGENTS.md, CLAUDE.md or a skill's SKILL.md: terse but grammatical,
+	// as AGENTS.md or a skill's SKILL.md: terse but grammatical,
 	// held to the terse rules, since every word costs context in every session
 	// that loads it.
 	KindAgentBrief Kind = "agent-brief"

@@ -14,6 +14,11 @@ type LedgerSuite struct {
 func TestLedger(t *testing.T) { suite.Run(t, new(LedgerSuite)) }
 
 const file = `inlineliteral:
+  settings:
+    base: origin/main
+    max-sites: 2
+    max-repeated-text: 40
+    hint: Inline this helper.
   exits:
     - {path: a/b.go, symbol: defaults, reason: "a named defaults literal"}
     - {path: a/b.go, symbol: config, reason: "read by a table"}
@@ -43,6 +48,12 @@ func (s *LedgerSuite) TestAnExitWithoutAReasonIsRefused() {
 	s.policy("inlineliteral:\n  exits:\n    - {path: a.go, symbol: f}\n")
 	_, err := load("inlineliteral", ".", false)
 	s.ErrorContains(err, "the exit for f in a.go gives no reason")
+}
+
+func (s *LedgerSuite) TestAnUnknownSettingIsRefused() {
+	s.policy("passthrough:\n  settings:\n    max-site: 2\n")
+	_, err := load("passthrough", ".", false)
+	s.ErrorContains(err, "field max-site not found")
 }
 
 func (s *LedgerSuite) TestAnUnknownFieldIsRefused() {

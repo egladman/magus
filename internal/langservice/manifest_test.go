@@ -53,9 +53,11 @@ func TestExcludedModules(t *testing.T) {
 		"recorder", "splice", // registered only in native builds
 		// Buzz modules dry.PlaygroundSourceModules does not list.
 		"modeltiers",
-		"magus/analyzer/adapter", "magus/analyzer/analyzer", "magus/analyzer/finding", "magus/analyzer/fix",
+		"magus/analyzer/adapter", "magus/analyzer/analyzer", "magus/analyzer/filename",
+		"magus/analyzer/finding", "magus/analyzer/fix",
 		"magus/analyzer/generated-code-lives-in-gen", "magus/analyzer/generated-go-packages-name-their-owner",
-		"magus/analyzer/golangci", "magus/analyzer/lockfiles-are-sorted", "magus/analyzer/magusfiles-hold-no-tests",
+		"magus/analyzer/golang", "magus/analyzer/golangci",
+		"magus/analyzer/lockfiles-are-sorted", "magus/analyzer/magusfiles-hold-no-tests",
 		"magus/analyzer/markdown-carries-no-mermaid", "magus/analyzer/package-install-targets-never-replay",
 		"magus/analyzer/package-manifests-carry-no-scripts", "magus/analyzer/policy", "magus/analyzer/runner",
 		"magus/analyzer/stubs-never-reach-main", "magus/analyzer/support",

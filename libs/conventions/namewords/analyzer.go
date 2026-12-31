@@ -559,6 +559,8 @@ const policyFile = "analyzers.yaml"
 // this analyzer's; a .buzz path belongs to the Buzz rule.
 type policy struct {
 	Settings struct {
+		ShortForms        []string           `yaml:"short-forms"`
+		Banned            []Banned           `yaml:"banned"`
 		ForeignGenerators []foreignGenerator `yaml:"foreign-generators"`
 	} `yaml:"settings"`
 	Baseline map[string][]string `yaml:"baseline"`
@@ -664,6 +666,9 @@ func loadBaseline(dir string) loadedBaseline {
 		return l
 	}
 	var errs []error
+	if err := validateBanned(p.Settings.Banned); err != nil {
+		errs = append(errs, fmt.Errorf("validating banned words in %s: %w", l.policy, err))
+	}
 	for file, symbols := range p.Baseline {
 		if !strings.HasSuffix(file, ".go") {
 			continue

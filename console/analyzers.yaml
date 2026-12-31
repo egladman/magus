@@ -178,9 +178,9 @@ proofread:
     src/apps/settings/install.ts: {code-comment-budget: 4, code-comment-sentence: 6, comment-caps: 5}
     src/apps/settings/license.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 2}
     src/apps/settings/main-dom.test.ts: {code-comment-budget: 1, code-comment-sentence: 2}
-    src/apps/settings/main.ts: {banner: 5, code-comment-budget: 24, code-comment-sentence: 38, comment-caps: 14, comment-history: 3}
+    src/apps/settings/main.ts: {banner: 5, code-comment-budget: 23, code-comment-sentence: 38, comment-caps: 14, comment-history: 3}
     src/apps/settings/model.test.ts: {banner: 3, code-comment-budget: 1, code-comment-sentence: 3, comment-caps: 1}
-    src/apps/settings/model.ts: {banner: 2, code-comment-budget: 7, code-comment-sentence: 12, comment-caps: 4, comment-history: 1}
+    src/apps/settings/model.ts: {banner: 2, code-comment-budget: 6, code-comment-sentence: 12, comment-caps: 4, comment-history: 1}
     src/apps/settings/tokens.ts: {code-comment-budget: 4, code-comment-sentence: 6, comment-caps: 4}
     src/apps/shortcuts/app.ts: {comment-history: 1}
     src/apps/shortcuts/main-dom.test.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-history: 1}
@@ -275,7 +275,7 @@ proofread:
     src/lib/notifications.test.ts: {code-comment-budget: 2, code-comment-sentence: 2, comment-caps: 2, comment-history: 1}
     src/lib/notifications.ts: {banner: 1, code-comment-budget: 17, code-comment-sentence: 21, comment-caps: 23}
     src/lib/persist.test.ts: {code-comment-budget: 2, code-comment-sentence: 3, comment-caps: 1}
-    src/lib/persist.ts: {code-comment-budget: 4, code-comment-sentence: 10, comment-caps: 11}
+    src/lib/persist.ts: {code-comment-budget: 3, code-comment-sentence: 8, comment-caps: 10}
     src/lib/qr.ts: {banner: 4, code-comment-budget: 6, code-comment-sentence: 6, comment-caps: 1}
     src/lib/refresh-toast.ts: {code-comment-budget: 4, code-comment-sentence: 10, comment-caps: 8}
     src/lib/review-notice.test.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 1}
@@ -306,7 +306,7 @@ proofread:
     src/render/sections.ts: {code-comment-budget: 4, code-comment-sentence: 8}
     src/render/time.ts: {code-comment-sentence: 2, comment-history: 2}
     src/render/treeKeys.ts: {code-comment-budget: 1, code-comment-sentence: 2, comment-caps: 2}
-    src/theme.ts: {code-comment-budget: 9, code-comment-sentence: 9, comment-caps: 6, provenance: 1}
+    src/theme.ts: {code-comment-budget: 8, code-comment-sentence: 9, comment-caps: 6, provenance: 1}
     src/ui/alert.ts: {code-comment-sentence: 1}
     src/ui/app-menu-dom.test.ts: {code-comment-sentence: 1}
     src/ui/app-menu.ts: {code-comment-budget: 2, code-comment-sentence: 1, comment-caps: 2}

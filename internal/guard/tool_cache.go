@@ -14,9 +14,8 @@ import (
 
 const lintCacheEnv = "GOLANGCI_LINT_CACHE"
 
-// lintPrograms run golangci-lint's analyzers. custom-gcl is the plugin build, which the
-// spell catalog does not render, so the raw-tool rule lets it through.
-var lintPrograms = []string{"golangci-lint", "custom-gcl"}
+// lintPrograms run golangci-lint's analyzers.
+var lintPrograms = []string{"golangci-lint"}
 
 // toolCacheUnscoped finds the first direct lint run on the line whose cache does not live
 // under the checkout, and says why. The cache comes from the run's own

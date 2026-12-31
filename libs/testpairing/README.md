@@ -11,5 +11,6 @@ put it in `resolver_test.go` in the same package.
 
 Change the [fixtures](testdata/) alongside the rule. Run
 `magus run test libs/testpairing` to check both analyzers.
-The [plugin](plugin/) exposes them to golangci-lint.
-Configure them in [.golangci.yml](../../.golangci.yml).
+The [Go runner](../analyzer/golang/registry.go) runs both checks.
+Configure `testpairing` in the project's `analyzers.yaml`. The `testpair`
+check accepts no settings.

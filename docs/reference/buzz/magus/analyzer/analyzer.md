@@ -32,6 +32,20 @@ check declares an analyzer whose judge is the Buzz function run.
 
 **Returns:** Analyzer
 
+### goPass
+
+goPass declares a project-scoped Go analyzer. All passes see the same Go files.
+
+**Signature:** `magus/analyzer/analyzer\goPass(name, source, fix) -> Analyzer`
+
+| Parameter | Type  | Optional | Description |
+| --------- | ----- | -------- | ----------- |
+| `name`    | `str` |          |             |
+| `source`  | `str` |          |             |
+| `fix`     | `str` |          |             |
+
+**Returns:** Analyzer
+
 ### declined
 
 declined records that a workspace does not run a, for reason.

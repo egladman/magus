@@ -29,6 +29,7 @@ import {
   getNodeShapes,
   setNodeShapes,
   saveNodeShapes,
+  settingWritten,
 } from "../../lib/settings";
 import { showRefreshToast, showToast } from "../../lib/refresh-toast";
 import { reportFailure } from "../../lib/notifications";
@@ -323,7 +324,7 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
   const mac = isMac();
   const kb = deps.keybindings;
 
-  // Committed baseline: what the running session currently has. Re-read after each commit.
+  // Committed baseline: the values last known to be stored. A commit advances it.
   const readCommitted = (): Settings => ({
     poll: getPollMs(),
     host: getDefaultHost(),
@@ -928,10 +929,9 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
     recompute();
   }
 
-  // commitDraft persists the draft. applyLive true = Save & Apply (persist + hot-reload now), false = Save
-  // (persist only; takes effect on the next load). After either, the committed baseline becomes the draft
-  // so the pending diff clears.
-  function commitDraft(applyLive: boolean): void {
+  // applyLive is Save & Apply; otherwise the draft only takes effect on the next load.
+  // A setting that could not be stored stays pending.
+  async function commitDraft(applyLive: boolean): Promise<void> {
     const d = draftPrefs();
     const keys = new Set(
       computePendingChanges(committed, d, ctx).map((c) =>
@@ -939,10 +939,14 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
       ),
     );
     if (keys.size === 0) return;
+    let themeFailure: string | undefined;
     const setTheme = (persistOnly: boolean): void => {
-      document.dispatchEvent(
-        new CustomEvent("magus:theme-set", { detail: { theme: d.theme, persistOnly } }),
-      );
+      const detail: { theme: ThemePref; persistOnly: boolean; error?: string } = {
+        theme: d.theme,
+        persistOnly,
+      };
+      document.dispatchEvent(new CustomEvent("magus:theme-set", { detail }));
+      themeFailure = detail.error;
     };
     if (applyLive) {
       if (keys.has("poll")) setPollMs(d.poll);
@@ -961,8 +965,29 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
       if (keys.has("nodeShapes")) saveNodeShapes(d.nodeShapes);
       if (keys.has("keymap")) kb.keymap.persistOnly(d.keymap);
     }
-    committed = { ...d, keymap: { ...d.keymap } };
+    const stored: Partial<Settings> = {};
+    const unstored: string[] = [];
+    let why = "";
+    const settle = <K extends keyof Settings>(key: K, label: string, failure?: string): void => {
+      if (!keys.has(key)) return;
+      if (failure === undefined) {
+        stored[key] = d[key];
+        return;
+      }
+      unstored.push(label);
+      why = failure;
+    };
+    settle("poll", "Refresh rate", (await settingWritten("poll")).error?.message);
+    settle("host", "Server address", (await settingWritten("host")).error?.message);
+    settle("theme", "Theme", themeFailure);
+    settle("focusRing", "Focus ring", (await settingWritten("focusRing")).error?.message);
+    settle("motion", "Motion", (await settingWritten("motion")).error?.message);
+    settle("nodeShapes", "Node shapes", (await settingWritten("nodeShapes")).error?.message);
+    settle("keymap", "Shortcuts", (await kb.keymap.flushed()).error?.message);
+
+    committed = { ...committed, ...stored };
     recompute();
+    const failed = unstored.length > 0;
     const msg = applyLive
       ? "Applied changes to this session."
       : "Saved. Takes effect on the next load.";
@@ -972,7 +997,13 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
     // already showing data keeps the server it came from, so the reload prompt stays for it too. Clear
     // any prior inline status so a stale message does not sit under the heading.
     setStatus("", "ok");
-    if (applyLive && keys.has("poll")) {
+    if (failed) {
+      const outcome = applyLive ? "Applied to this session, but not saved: " : "Not saved: ";
+      setStatus(
+        outcome + unstored.join(", ") + " (" + why + "). The changes are still pending.",
+        "error",
+      );
+    } else if (applyLive && keys.has("poll")) {
       showRefreshToast("Settings", "Console settings changed. Reload to apply.");
     } else if (applyLive && keys.has("host")) {
       showRefreshToast(
@@ -984,8 +1015,8 @@ function buildSettings(host: HTMLElement, deps: SettingsDeps): () => void {
     }
   }
 
-  saveBtn.addEventListener("click", () => commitDraft(false));
-  applyBtn.addEventListener("click", () => commitDraft(true));
+  saveBtn.addEventListener("click", () => void commitDraft(false));
+  applyBtn.addEventListener("click", () => void commitDraft(true));
   resetBtn.addEventListener("click", () => {
     loadDraft(committed);
     setStatus("Reset pending changes.", "ok");

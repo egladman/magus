@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egladman/magus/libs/conventions/internal/gitdiff"
 	"github.com/egladman/magus/libs/conventions/internal/source"
 	"golang.org/x/tools/go/analysis"
 )
@@ -34,6 +35,13 @@ type Options struct {
 	// split on underscores: "linux" makes jobserver_unix_test.go "jobserver".
 	Suffixes []string `json:"suffixes"`
 
+	// Families checks whether a prefix groups related files in this package.
+	Families bool `json:"families"`
+
+	// Base limits family findings to singletons introduced since the merge
+	// base with HEAD. Leave it empty to audit all existing families.
+	Base string `json:"base"`
+
 	// Allow names segments that are one established word.
 	Allow []string `json:"allow"`
 }
@@ -44,6 +52,9 @@ type Options struct {
 func New(opts Options) (*analysis.Analyzer, error) {
 	if opts.Module == "" {
 		return nil, errors.New("filenames: module is required: its tree's file names are the vocabulary")
+	}
+	if opts.Base != "" && !opts.Families {
+		return nil, errors.New("filenames: base requires families")
 	}
 	var suffixes *regexp.Regexp
 	if len(opts.Suffixes) > 0 {
@@ -77,9 +88,23 @@ func New(opts Options) (*analysis.Analyzer, error) {
 	if len(c.vocabulary) == 0 {
 		return nil, fmt.Errorf("filenames: no Go files under %s, so the rule would report nothing", root)
 	}
+	if opts.Base != "" {
+		names, err := gitdiff.New(opts.Base).Names(root)
+		if err != nil {
+			return nil, fmt.Errorf("filenames: %w", err)
+		}
+		c.before = make(map[string][]string)
+		for _, rel := range names {
+			dir, name := filepath.Split(filepath.FromSlash(rel))
+			if strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".") {
+				dir = filepath.Clean(dir)
+				c.before[dir] = append(c.before[dir], name)
+			}
+		}
+	}
 	return &analysis.Analyzer{
 		Name: "filenames_" + c.vocabularyDigest(),
-		Doc:  "report Go file names that mash two words together",
+		Doc:  "report joined words and lone family prefixes in Go file names",
 		Run:  func(pass *analysis.Pass) (any, error) { return nil, c.run(pass) },
 	}, nil
 }
@@ -92,6 +117,12 @@ func (c *checker) vocabularyDigest() string {
 	for _, seg := range slices.Sorted(maps.Keys(c.vocabulary)) {
 		sum.Write([]byte(seg + "\n"))
 	}
+	if c.opts.Families {
+		fmt.Fprintf(sum, "families %q %q\n", c.opts.Base, c.opts.Suffixes)
+		for _, dir := range slices.Sorted(maps.Keys(c.before)) {
+			fmt.Fprintf(sum, "%q %q\n", dir, c.before[dir])
+		}
+	}
 	return hex.EncodeToString(sum.Sum(nil))[:12]
 }
 
@@ -100,6 +131,7 @@ type checker struct {
 	suffixes   *regexp.Regexp
 	root       string
 	vocabulary map[string]bool
+	before     map[string][]string
 }
 
 // skipped reports whether a slash-separated root-relative file path sits in a
@@ -128,6 +160,9 @@ func (c *checker) run(pass *analysis.Pass) error {
 	files, err := source.Files(pass)
 	if err != nil {
 		return err
+	}
+	if c.opts.Families {
+		c.checkFamilies(pass, files)
 	}
 	for _, f := range files {
 		name := source.Name(pass, f)

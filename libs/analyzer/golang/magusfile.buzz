@@ -1,0 +1,74 @@
+import "magus";
+import "../../../magusfiles/quality/prose-lint" as prose;
+import "../../../magusfiles/quality/run-golangci" as golangci;
+import "project/../../proofread" as proofreadlib;
+import "magus/spell/go";
+import "../../../magusfiles/build/index" as index;
+import "../../spell/golang/gomod" as gomod;
+
+magus\project({
+    "spells": [go],
+    "depends_on": ["../../conventions", "../../testpairing", "../../proofread"],
+    "targets": {
+        "generate": {"skip_cache": "the index generator checks the project catalog for drift"},
+    },
+});
+
+export fun generate(ctx: magus\Context, args: [str]) > void !> any {
+    final replaced = gomod\replaceWorkspaceModules(ctx, go, "libs/analyzer/golang");
+    if (replaced.error -> err) { throw err.message; }
+    ctx.needs(index_generate);
+}
+
+export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles(["MAGUS.md"]);
+    ctx.readsFiles(["magusfile.buzz", "../../../magus.yaml", "../../../internal/render/target_graph.go",
+                    "../../../internal/render/md/md.go", "../../../internal/hint/cli_command.go"]);
+    index\render("libs/analyzer/golang");
+}
+
+export fun format(ctx: magus\Context, args: [str]) > void {
+    ctx.writesFiles(["**/*.go", "go.mod", "go.sum"], editsExistingSource: true);
+    ctx.needs(generate);
+    go["go-fmt"](ctx);
+    go["go-mod-tidy"](ctx);
+}
+
+export fun lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\proofread_build);
+    ctx.readsFiles(["../../../magusfiles/quality/go-checks.buzz", "../../analyzer/*.buzz",
+                    "../../analyzer/golang/go.mod", "../../analyzer/golang/go.sum", "../../analyzer/golang/**/*.go",
+                    "../../conventions/go.mod", "../../conventions/go.sum", "../../conventions/**/*.go",
+                    "../../testpairing/go.mod", "../../testpairing/go.sum", "../../testpairing/**/*.go",
+                    "../../proofread/go.mod", "../../proofread/go.sum", "../../proofread/**/*.go"]);
+    ctx.readsFiles(["**/*.go", "**/*.md", "**/*.buzz", "go.mod", "go.sum", "analyzers.yaml", "../../../.gitattributes",
+                    "../../../.markdownlintignore", "../../../magus.yaml", "../../../magusfiles/quality/prose-lint.buzz",
+                    "../../../lint/*.buzz", "../../../lint/*.mjs", "../../../hack/policy/*.buzz",
+                    "../../../hack/policy/gen/proofread-decisions.json", "../../proofread/proofread.buzz",
+                    "../../../.golangci.yml", "../../../magusfiles/quality/run-golangci.buzz", "../../spell/golang/golangci.yml"]);
+    final checked = prose\lint("libs/analyzer/golang", root: "../../..", args: args);
+    if (checked.error -> e) { throw e.message; }
+    if (args.len() == 0) {
+        golangci\lintLib("libs/analyzer/golang", false);
+        go["go-vet"](ctx);
+        return;
+    }
+    final packages = golangci\vetPackages("libs/analyzer/golang", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.len() > 0) {
+        go["go-vet"](ctx, {"args": packages.value!});
+    }
+}
+
+export fun build(ctx: magus\Context, args: [str]) > void {
+    go["go-build"](ctx);
+}
+
+export fun test(ctx: magus\Context, args: [str]) > void {
+    go["go-test"](ctx);
+}
+
+export fun ci(ctx: magus\Context, args: [str]) > void {
+    ctx.needs(format);
+    ctx.needs(lint, build, test);
+}

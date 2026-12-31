@@ -41,6 +41,10 @@ Prefer the host's magus MCP tools (`client` runs the magus module), and fall bac
 to the CLI when one is missing or fails. The host manages that connection: never
 start a server for it.
 
+Before reviewing a past session or tracing a commit to agent decisions, load
+`magus-workspace-rules`. Load it also when `magus doctor` reports advice for
+`recurring-guard-denials`. It ships the scripts to examine the evidence.
+
 Installed magus-* skills are stamped, and `magus agent install --force` erases an
 edit. Put workspace-specific instructions in a local magus-local-development
 skill beside them.

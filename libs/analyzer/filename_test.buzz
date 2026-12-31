@@ -1,0 +1,55 @@
+import "assert";
+import "analyzer" as analyzer;
+import "filename" as filename;
+import "policy" as policy;
+import "runner" as runner;
+
+test "bad patterns are findings at the project policy" {
+    foreach (bad in ["go: \{subject: '['}", "ts: \{subject: x}", "buzz: \{subject: x, typo: true}",
+        "go: \{subject: x, suffixes: [_test]}", "go: \{subject: x, suffixes: [\{test: [_test, _unit_test]}]}",
+        "typescript: \{subject: x, suffixes: [\{role: []}]}"]) {
+        final parsed = policy\parse("filename-patterns:\n  settings:\n    " + bad, path: "app/analyzers.yaml");
+        final got = filename\check(analyzer\Input{ project = "app", settings = parsed.value![filename\NAME]!.settings });
+        assert\equal(got.len(), want: 1, message: bad);
+        assert\equal(got[0].path, want: "app/analyzers.yaml", message: bad);
+    }
+}
+
+final YAML = "filename-patterns:\n  settings:\n"
+    + "    typescript:\n      subject: '[a-z][a-z.-]*'\n      suffixes:\n"
+    + "        - role: [.service, .controller]\n        - test: [.spec]\n"
+    + "    go:\n      subject: '[a-z][a-z_]*'\n      suffixes:\n"
+    + "        - role: [_handler]\n        - test: [_test]\n"
+    + "    buzz:\n      subject: '[a-z][a-z-]*'\n      suffixes:\n        - test: [_test]\n";
+
+test "the runner selects only the owning project's patterns" {
+    final loaded = policy\parse(YAML, path: "app/analyzers.yaml");
+    assert\isTrue(loaded.error == null, message: "policy loads");
+    final paths = ["app/users.service.spec.ts", "app/users.controller.tsx", "app/users.spec.service.ts",
+        "app/users.service.controller.ts", "app/users_handler_test.go", "app/users_test_handler.go",
+        "app/user-list_test.buzz", "app/user_list_test.buzz", "app/.spec.ts", "app/child/users.spec.service.ts"];
+    final rule = filename\patterns();
+    final calls = runner\inputs(rule, matched: paths, tree: runner\Tree{ files = paths,
+        projects = [".", "app", "app/child"], policies = {"app": loaded.value!} });
+    assert\equal(calls.len(), want: 2, message: "two project calls");
+    final got = rule.check(calls[0]);
+    assert\equal(got.len(), want: 5, message: "order, repetition, Go order, Buzz subject, absent subject");
+    assert\equal(got[0].path, want: paths[2], message: "broad subject cannot hide reversed suffixes");
+    assert\equal(got[1].path, want: paths[3], message: "two roles");
+    assert\equal(got[2].path, want: paths[5], message: "Go order");
+    assert\equal(got[3].path, want: paths[7], message: "Buzz subject");
+    assert\equal(got[4].path, want: paths[8], message: "empty subject");
+    assert\equal(rule.check(calls[1]).len(), want: 0, message: "nested project inherits nothing");
+}
+
+test "directory names do not exempt supplied files from the filename policy" {
+    final loaded = policy\parse(YAML, path: "app/analyzers.yaml");
+    assert\isTrue(loaded.error == null, message: "policy loads");
+    foreach (dir in ["gen", "testdata", "internal", "external"]) {
+        final bad = "app/{dir}/Bad.go";
+        final got = filename\check(analyzer\Input{ project = "app", settings = loaded.value![filename\NAME]!.settings,
+            files = ["app/{dir}/users_handler_test.go", bad] });
+        assert\equal(got.len(), want: 1, message: dir);
+        assert\equal(got[0].path, want: bad, message: dir);
+    }
+}

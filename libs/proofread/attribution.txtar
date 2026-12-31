@@ -1,0 +1,25 @@
+A credit names a producer. A review can also credit a tool by name alone.
+The full product name is a subject in its own right. The last three entries
+cite the tokenizer, model and guidance discussed in the compact rules.
+
+-- credit --
+claude
+chatgpt
+copilot
+gpt
+cursor
+codex
+-- review --
+claude
+anthropic
+copilot
+chatgpt
+openai
+-- product --
+Claude Code
+-- tokenizer --
+Claude
+-- model --
+Claude Haiku 4.5
+-- guidance --
+Anthropic

@@ -12,9 +12,9 @@ import "std";
 import "time";
 import "vcs";
 
-final USAGE = "usage: magus buzz hack/retro/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) [--profile <coverage profile>] [--depth <n>] [--limit <n>] [--jsonl]";
+final USAGE = "usage: magus buzz <skill>/script/tests.buzz -- (--symbol <name|id>... | --file <path> | --package <dir>) --profile <Go coverage profile> [--depth <n>] [--limit <n>] [--jsonl]";
 final HELP = "cost: one graph neighborhood per symbol, one explain per test found, and a read of the profile and the sources named; writes nothing\n{USAGE}\n"
-    + "--profile defaults to .magus/coverage.hand.out, which only an unnarrowed `./magus run test .` writes. --depth bounds the walk up the calls edges (default 4).\n"
+    + "Requires go.mod at the workspace root, indexed Go functions and a coverage profile from that module. --depth bounds the walk up the calls edges (default 4).\n"
     + "--limit caps the tests listed per symbol, nearest first (default 12); the layer counts cover every test found.";
 
 // Sym is one function or method. line and end are 1-based, inclusive.
@@ -505,14 +505,14 @@ export fun checkProfile(blocks: [Block], files: [str], profile: str) > result\Re
         }
         if (!held) {
             return result\fail::<[Block]>("tests: {profile} holds no block for {file}, so it is narrower than the scope: a narrowed run wrote it, or that file "
-                + "has no statements. An unnarrowed `./magus run test .` writes .magus/coverage.hand.out; name another with --profile");
+                + "has no statements. Name a profile covering every scoped file with --profile");
         }
     }
     return result\ok::<[Block]>(blocks);
 }
 
 fun cmdExplain(id: str) > str {
-    return "./magus explain '{id}'";
+    return "magus explain '{id}'";
 }
 
 fun appendCoverage(lines: mut [str], f: Finding, profile: str) > void {
@@ -733,13 +733,16 @@ fun parseRequest(args: [str]) > result\Result::<Request> {
         if (kinds != 1) {
             return result\fail::<Request>("tests: name exactly one scope: --symbol (repeatable), --file or --package\n{USAGE}");
         }
+        if ((parsed.values["--profile"] ?? "") == "") {
+            return result\fail::<Request>("tests: supply a Go coverage profile with --profile\n{USAGE}");
+        }
         final depth = std\parseInt(parsed.values["--depth"] ?? "4") ?? 0;
         final limit = std\parseInt(parsed.values["--limit"] ?? "12") ?? 0;
         if (depth < 1 or limit < 1) {
             return result\fail::<Request>("tests: --depth and --limit take a positive integer\n{USAGE}");
         }
         return result\ok::<Request>(Request{ help = false, symbols = symbols, file = parsed.values["--file"], dir = parsed.values["--package"],
-            profile = parsed.values["--profile"] ?? ".magus/coverage.hand.out", depth = depth, limit = limit, jsonl = parsed.values["--jsonl"] != null });
+            profile = parsed.values["--profile"]!, depth = depth, limit = limit, jsonl = parsed.values["--jsonl"] != null });
     } catch (err: any) {
         return result\caught::<Request>(err, doing: "tests: reading the options");
     }
@@ -813,7 +816,7 @@ fun gather(ids: [str], depth: int, nodes: mut {str: Sym}, calls: mut [Call], sco
         return result\caught::<int>(err, doing: "tests: reading the calls edges");
     }
     if (gaps.len() > 0) {
-        return result\fail::<int>("tests: no Go symbol index for {gaps.join(", ")}; reach would read as none. Run `./magus graph build`");
+        return result\fail::<int>("tests: no Go symbol index for {gaps.join(", ")}; reach would read as none. Run `magus graph build`");
     }
     return result\ok::<int>(calls.len());
 }
@@ -851,7 +854,7 @@ fun profilePathOf(profile: str, root: str) > result\Result::<str> {
     try {
         final path = if (profile.startsWith("/")) profile else fs\join(root, name: profile);
         if (!fs\exists(path)) {
-            return result\fail::<str>("tests: no coverage profile at {path}; an unnarrowed `./magus run test .` writes .magus/coverage.hand.out, or name one with --profile");
+            return result\fail::<str>("tests: no coverage profile at {path}; pass an existing Go coverage profile with --profile");
         }
         return result\ok::<str>(path);
     } catch (err: any) {
@@ -925,7 +928,20 @@ export fun main(args: [str]) > void !> any {
     final rootResult = vcs\root();
     if (rootResult.error -> failed) { throw failed.message; }
     final root = rootResult.value!;
-    final module = (fs\readFile(fs\join(root, name: "go.mod")).split("\n")[0]).replace("module ", with: "").trim();
+    final mod = fs\join(root, name: "go.mod");
+    if (!fs\exists(mod)) {
+        throw "tests: no go.mod at {root}; test reach requires a Go module at the workspace root";
+    }
+    var module = "";
+    foreach (line in fs\readFile(mod).split("\n")) {
+        if (line.trim().startsWith("module ")) {
+            module = line.trim().sub(7).trim().split(" ")[0];
+            break;
+        }
+    }
+    if (module == "") {
+        throw "tests: no module directive in {mod}";
+    }
     final scoped = scopeIds(req);
     if (scoped.error != null) {
         throw scoped.error!.message;
@@ -936,6 +952,9 @@ export fun main(args: [str]) > void !> any {
     final gathered = gather(scoped.value!, depth: req.depth, nodes: nodes, calls: calls, scope: scope);
     if (gathered.error != null) {
         throw gathered.error!.message;
+    }
+    if (scope.len() == 0) {
+        throw "tests: no indexed Go functions in scope. Check the scope and run magus graph build";
     }
     final callees = addTestCallees(nodes, calls: calls);
     if (callees.error != null) {

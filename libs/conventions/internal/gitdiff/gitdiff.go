@@ -44,6 +44,20 @@ type Changes struct {
 // New returns Changes measured against base, such as origin/main.
 func New(base string) *Changes { return &Changes{base: base} }
 
+// Names lists paths relative to dir at the merge base. A filename rule
+// needs both sides of a rename and siblings absent from the working copy.
+func (c *Changes) Names(dir string) ([]string, error) {
+	rev, err := c.merge(dir)
+	if err != nil {
+		return nil, err
+	}
+	out, err := git(dir, "ls-tree", "-rz", "--name-only", rev, "--", ".")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), nil
+}
+
 // Rev returns the base revision as given to [New].
 func (c *Changes) Rev() string { return c.base }
 

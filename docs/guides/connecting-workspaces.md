@@ -9,15 +9,12 @@ tags: [workspace, user.knowledge_workspaces, config, lint, golangci, buzz, symli
 `user.knowledge_workspaces` gives you the speed of a monorepo without one. Two repositories
 stay separate in version control, and on your machine each one reads the other's working
 tree as if it sat beside its own code. A separate repository reuses another workspace's
-plumbing straight from that workspace's live checkout: its `.golangci.yml` and custom
-analyzers, its spells, its Buzz modules, the Go spell's `libs/spell/golang/golangci.buzz`.
-A fix made in one tree shows up in the other on the next run. Neither repository moves in
-lockstep with the other, and nobody cuts a release candidate of the magus binary to get a
-fix across.
+plumbing straight from that workspace's live checkout: its spells and Buzz modules. A fix
+made in one tree shows up in the other on the next run. Neither repository moves in lockstep
+with the other, and nobody cuts a release candidate of the magus binary to get a fix across.
 
-The first use is the buzzed editor, a Go repository of its own at `~/Repos/buzzed`. It
-builds its lint from magus's analyzer sources, read from a magus checkout on the same
-machine, instead of waiting for those analyzers to ship.
+The first use is the buzzed editor, a Go repository of its own at `~/Repos/buzzed`. Its
+workspace link makes magus's live Buzz modules available without waiting for a release.
 
 ## What it is not for
 
@@ -95,21 +92,8 @@ other tree misses its cache:
 ctx.readsFiles([".magus/workspaces/magus/libs/conventions/**", ".magus/workspaces/magus/libs/testpairing/**"]);
 ```
 
-A magusfile imports another workspace's Buzz module by the same path. The Go spell's
-`golangci.buzz` builds a custom golangci-lint from another workspace's
-`.custom-gcl.yml` and runs it with a config you name. The build runs in a directory of
-its own, so give it the `.custom-gcl.yml` as an absolute path:
-
-```buzz
-import "path";
-import ".magus/workspaces/magus/spells/golang/golangci" as golangci;
-
-golangci\buildFrom(path\abs(".magus/workspaces/magus/libs/testpairing/.custom-gcl.yml"), into: path\abs(".magus"));
-golangci\lintWith(".magus", config: ".golangci.yml", dir: ".", args: []);
-```
-
-That is buzzed's lint: magus's analyzers, built from magus's live source, run with
-buzzed's own `.golangci.yml` over buzzed's code.
+A magusfile imports another workspace's Buzz module by the same path. The linked modules
+are then available to the importing workspace's own tools and spells.
 
 ## Remove a workspace
 
@@ -131,7 +115,7 @@ stops with [MGS1054](../reference/codes/magusfile/MGS1054.md), naming the line t
 ## Pitfalls
 
 - **The link follows whatever the other checkout has out.** A link to a checkout on a
-  feature branch hands you that branch's lint config, analyzers and modules. A file the
+  feature branch hands you that branch's modules. A file the
   branch lacks fails your import, and a rule the branch adds fails your lint. Point the
   entry at a worktree that stays on main, such as one made with
   `git worktree add ~/Repos/magus-main main`, and update it when you want what merged.

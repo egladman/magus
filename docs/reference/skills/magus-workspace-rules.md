@@ -1,13 +1,13 @@
 ---
 title: magus-workspace-rules
 generated_from: internal/agent/skills/magus-workspace-rules/SKILL.md
-description: "Adapt magus's installed agent integration to THIS workspace without breaking it."
+description: "Load before reviewing a session, tracing a commit to agent decisions, checking test reach, replaying commands or investigating recurring guard denials."
 tags: [agents, skills, magus-workspace-rules]
 ---
 
 # magus-workspace-rules
 
-Adapt magus's installed agent integration to THIS workspace without breaking it. Use when repeated friction is not covered by a shipped skill, when tempted to edit an installed magus-* SKILL.md (they are stamped: `magus doctor` reports the edit as drift and the next `magus agent install --force` erases it), and when deciding whether a workspace instruction should graduate upstream as a pull request or an issue. Workspace-specific instructions belong in a local magus-local-development skill, stamped with their evidence and a retire-when condition.
+Load before reviewing a session, tracing a commit to agent decisions, checking test reach, replaying commands or investigating recurring guard denials. Adapt magus's installed agent integration to this workspace. Use when repeated friction is not covered by a shipped skill, when tempted to edit an installed magus-* SKILL.md (they are stamped: `magus doctor` reports the edit as drift and the next `magus agent install --force` erases it), and when deciding whether a workspace instruction should graduate upstream as a pull request or an issue. Workspace-specific instructions belong in a local magus-local-development skill, stamped with their evidence and a retire-when condition.
 
 Install the catalog with its provenance stamps so `magus doctor` can check for changes.
 
@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `911bbf9e63df` |
+| `skill-content` | `66cb7d1a99b2` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -54,6 +54,21 @@ Layers (owner; write here?):
 - `magus\harness.provider(...)` in root magusfile: this workspace; YES: wire hosts; adapt Buzz harness via `path:` override in `magus.yaml` pointing import at workspace-owned spell fork (below)
 
 [Details](reference.md#adapting-the-agent-integration-to-this-workspace)
+
+## Review a past session
+
+Run these scripts from the workspace under review. Replace `<skill>` with the
+directory containing this file. Use `magus buzz <skill>/script/trace.buzz -- --help`
+to see the inputs. Choose the script for the evidence you need.
+
+- [Trace a commit](script/trace.buzz) to recorded jobs and commands.
+- [Check test reach](script/tests.buzz) with `--profile <Go coverprofile>`.
+- [Review denials](script/denials.buzz) when `magus doctor` reports recurring guard denials.
+- [Replay commands](script/replay.buzz) to compare recorded decisions with current policy.
+
+Separate recorded facts from inferences. Report missing evidence and any change
+of checkout or policy. A replay describes what today's guard would decide.
+Never run the recorded commands themselves.
 
 ## Never edit installed skill
 

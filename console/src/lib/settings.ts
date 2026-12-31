@@ -3,6 +3,7 @@
 // transport / boot read them. Distinct from the server's own resolved config (which the status API
 // reports read-only) - these are BROWSER-side UI prefs the operator controls and never leave the
 // machine. The clamp/trim validation lives in the getters, not the storage layer.
+import type { Result } from "../gen/magus/types";
 import { persisted } from "./persist";
 
 // The insight/refresh poll interval, in ms. The live pool/health/runs arrive over the status SSE
@@ -38,6 +39,13 @@ export function getDefaultHost(): string {
   return host.get().trim();
 }
 
+// Whether the last write of one preference reached storage. Await it after a set or a save.
+export function settingWritten(
+  name: "poll" | "host" | "focusRing" | "motion" | "nodeShapes",
+): Promise<Result<void, Error>> {
+  return { poll: pollMs, host, focusRing, motion, nodeShapes }[name].flushed();
+}
+
 // Each app bundle holds its own copy of the host cell, and the storage event reaches only OTHER
 // tabs, so a live change is also announced in-document for the copies in this one.
 export const DEFAULT_HOST_EVENT = "magus:default-host";
@@ -49,11 +57,14 @@ if (typeof document !== "undefined") {
   });
 }
 
-// setDefaultHost applies a host to the running session. Applying the host already in place is a
-// no-op, so subscribers fire only on a real change.
+// setDefaultHost applies a host to the running session. Subscribers fire only on a real change.
 export function setDefaultHost(value: string): void {
   const next = value.trim();
-  if (host.get() === next) return;
+  if (host.get() === next) {
+    // An earlier write of this value may have failed, so store it again.
+    host.persistOnly(next);
+    return;
+  }
   host.set(next);
   if (typeof document !== "undefined") {
     document.dispatchEvent(new CustomEvent(DEFAULT_HOST_EVENT, { detail: next }));

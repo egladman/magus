@@ -12,7 +12,7 @@ Query: `magus query project=libs/gopherbuzz`
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `generate`               | Regenerates MAGUS.md.                                                                                                                             |
 | `format`                 |                                                                                                                                                   |
-| `golangci-lint`          | The tree-wide conventions over this module, through the custom golangci-lint.                                                                     |
+| `golangci-lint`          |                                                                                                                                                   |
 | `test-386`               | Runs the suite as GOARCH=386.                                                                                                                     |
 | `test-arm`               | Runs the suite as GOARCH=arm at arm levels 5, 6 and 7 under qemu-arm in podman, each on a core of that level.                                     |
 | `bench-baseline`         | Records -count=10 runs of gate_benchmarks into benchmarks/baselines/<label>/, one benchstat input per platform, headed by the commit it measured. |

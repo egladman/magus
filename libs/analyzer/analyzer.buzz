@@ -10,7 +10,13 @@ import "finding" as finding;
 export enum Tier { mechanical, measured, judgment }
 
 // Engine is what runs an analyzer's judge.
-export enum Engine { buzz }
+export enum Engine { buzz, golang }
+
+// GoDriver runs the selected Go passes together so they share one package load.
+// A workspace chooses which passes apply in a project and its build environment.
+export object GoDriver {
+    run: fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}) > [finding\Finding],
+}
 
 // Reach is what one call of check is handed. project hands it the matched files of
 // one project with that project's settings, once per project. workspace hands it
@@ -54,6 +60,14 @@ export fun check(name: str, tier: Tier, fix: str, source: str, files: [str], run
         reach = reach, check = run };
 }
 
+// goPass declares a project-scoped Go analyzer. All passes see the same Go files.
+export fun goPass(name: str, source: str, fix: str) > Analyzer {
+    return Analyzer{ name = name, source = source, fix = fix, tier = Tier.mechanical,
+        engine = Engine.golang, files = ["**/*.go"], reach = Reach.project,
+        check = fun (input: Input) > [finding\Finding] => [finding\Finding{ path = input.project,
+            message = "Go passes must run together through the plan's Go driver." }] };
+}
+
 // Declined is a shipped analyzer a workspace chose not to run, and why.
 export object Declined {
     name: str,
@@ -85,6 +99,7 @@ export object Plan {
     decline: [Declined] = [<Declined>],
     own: [Analyzer] = [<Analyzer>],
     walk: Walk,
+    driver: GoDriver? = null,
 }
 
 // listed is every analyzer plan runs, use before own.

@@ -1,10 +1,13 @@
 package proofread
 
 import (
+	_ "embed"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+
+	"golang.org/x/tools/txtar"
 )
 
 // The rules in this file hold Markdown and pull request text to plain,
@@ -350,13 +353,53 @@ func hedge(in input) []Finding {
 // reported is a verb reporting another author's words.
 var reported = regexp.MustCompile(`\b(?:argues|argued|says|said|claims|claimed|suggests|suggested|writes|wrote)\b`)
 
+//go:embed attribution.txtar
+var attributionData []byte
+
+var attributionNames = readAttributionNames()
+
+func readAttributionNames() map[string]string {
+	names := make(map[string]string)
+	for _, f := range txtar.Parse(attributionData).Files {
+		if _, ok := names[f.Name]; ok {
+			panic("proofread: duplicate attribution entry " + f.Name)
+		}
+		names[f.Name] = strings.TrimSpace(string(f.Data))
+	}
+
+	required := []string{"credit", "review", "product", "tokenizer", "model", "guidance"}
+	for _, key := range required {
+		if names[key] == "" {
+			panic("proofread: missing or empty attribution entry " + key)
+		}
+	}
+	if len(names) != len(required) {
+		panic("proofread: unknown attribution entry")
+	}
+
+	return names
+}
+
+func attributionPattern(lines string) string {
+	names := strings.Split(lines, "\n")
+	for i, name := range names {
+		if strings.TrimSpace(name) == "" {
+			panic("proofread: empty attribution name")
+		}
+		names[i] = regexp.QuoteMeta(name)
+	}
+
+	return strings.Join(names, "|")
+}
+
 var (
 	// credit names a tool as the producer of the work. "written by an agent"
 	// is left out: the product records what agents write, so on a page that
 	// is subject matter.
 	credit = regexp.MustCompile(`(?i)\bco-authored-by\b|🤖|` +
 		`\b(?:generated|written|drafted|authored|produced|created|assisted|co-written) (?:with|by|using|via) ` +
-		`(?:the help of )?\[?(?:claude|chatgpt|copilot|gpt|cursor|codex|an? (?:ai assistant|ai|llm|language model))\b`)
+		`(?:the help of )?\[?(?:` + attributionPattern(attributionNames["credit"]) +
+		`|an? (?:ai assistant|ai|llm|language model))\b`)
 
 	// narrative recounts how the work went, which a reader of the result
 	// cannot see and does not need.
@@ -373,11 +416,8 @@ var (
 		`branch report|(?:the|an?|my|our) (?:sub)?agent(?:'s)? (?:found|implemented|built|fixed|reported|wrote|` +
 		`discovered|verified|measured|investigated|drafted|produced|suggested|proposed))\b`)
 
-	// toolName is a bare model or vendor name. Only a pull request reports it,
-	// since there it can only be credit; a path or flag spelling it
-	// (`.claude/`, `claude-code`) and the Claude Code harness magus supports
-	// are subject matter.
-	toolName = regexp.MustCompile(`(?i)(?:^|[^./\w-])(claude|anthropic|copilot|chatgpt|openai)\b`)
+	// Reviews report bare names but can discuss a product or its files.
+	toolName = regexp.MustCompile(`(?i)(?:^|[^./\w-])(` + attributionPattern(attributionNames["review"]) + `)\b`)
 )
 
 // attribution reports credit to a tool or an agent and an account of how the
@@ -431,10 +471,9 @@ func attribution(in input) []Finding {
 }
 
 // namesProduct reports whether the tool name at text[start:end] is part of a
-// product's own name rather than credit: the Claude Code harness, or a slug,
-// file or path that runs on from it (`claude-code`, `CLAUDE.md`, `claude/`).
+// product name, slug, file or path.
 func namesProduct(text string, start, end int) bool {
-	if strings.HasPrefix(strings.ToLower(text[start:]), "claude code") {
+	if strings.HasPrefix(strings.ToLower(text[start:]), strings.ToLower(attributionNames["product"])) {
 		return true
 	}
 

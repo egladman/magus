@@ -13,7 +13,7 @@ Query: `magus query project=libs/spell`
 | `generate`               | Regenerates the catalog.                                                                                                  |
 | `driver-mocks-generate`  | Generates the driver mock a consumer imports, and the assertion that it still satisfies Driver.                           |
 | `format`                 |                                                                                                                           |
-| `spell-golangci-lint`    | The tree-wide conventions over this module, through the custom golangci-lint.                                             |
+| `spell-golangci-lint`    |                                                                                                                           |
 | `ci`                     | The anchor `magus affected ci` keys off.                                                                                  |
 | `spell-catalog-generate` | Writes the language spells and the catalog.                                                                               |
 | `opencode-wasm-generate` | Builds the OpenCode wasm runtime and its wasm_exec.js with go generate in the root module, where the wasm's source lives. |
