@@ -499,6 +499,29 @@ func TestHTTPServeSingleDir(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, getMount(t, port, "/missing").Status)
 }
 
+// TestHTTPServeSendsAPrecompressedCopy checks both ways of naming a root reach the
+// handler that looks for compressed copies.
+func TestHTTPServeSendsAPrecompressedCopy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.js"), []byte("plain"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.js.br"), []byte("brotli"), 0o600))
+
+	encoding := func(opts types.HTTPServerOptions) string {
+		port, err := HTTPServe(context.Background(), opts)
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/app.js", port), nil)
+		require.NoError(t, err)
+		req.Header.Set("Accept-Encoding", "br")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		return resp.Header.Get("Content-Encoding")
+	}
+	assert.Equal(t, "br", encoding(types.HTTPServerOptions{Dir: dir}))
+	assert.Equal(t, "br", encoding(types.HTTPServerOptions{Mounts: map[string]string{"/": dir}}))
+}
+
 // TestHTTPServeRefusesAHostThatIsNotLoopback stands in for a DNS rebinding
 // page: it reaches the loopback port under a name the attacker controls.
 func TestHTTPServeRefusesAHostThatIsNotLoopback(t *testing.T) {
