@@ -17,6 +17,7 @@ Query: `magus query project=docs`
 | `format`                         | format runs dprint over the authored pages.                                                                                                                          |
 | `lint`                           | lint runs conventions, typos, tsc and Biome, plus the lint of each project the site embeds.                                                                          |
 | `build`                          | build renders the site cd.yaml publishes.                                                                                                                            |
+| `script-test`                    | script-test bundles the site's *.test.ts files and runs them under node:test.                                                                                        |
 | `test`                           |                                                                                                                                                                      |
 | `security`                       | security audits what actually ships against the npm advisory database.                                                                                               |
 | `ci`                             |                                                                                                                                                                      |
