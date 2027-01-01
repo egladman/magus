@@ -133,6 +133,8 @@ type Dependencies struct {
 	CheckoutState func(ctx context.Context, dir string) *types.CheckoutState
 	// PolicyRoot is the workspace the function rules were loaded from, "" for none.
 	PolicyRoot string
+	// MayRun is why no Buzz of another workspace's may run, nil when it may.
+	MayRun func(root string) error
 	// RulesOf loads the rules of another workspace, which judge the calls that change it.
 	// errNoPolicy is a workspace with no magusfile, and an *ownerRefusal one whose policy
 	// may not run. Nil when the caller can load none.
@@ -292,6 +294,10 @@ func (d Dependencies) inspect(ctx context.Context, root string) (types.Workspace
 	if kept, ok := d.opens.kept(root); ok {
 		return kept.ws, kept.err
 	}
+	if err := d.mayOpen(root); err != nil {
+		d.opens.keep(root, workspaceOpen{err: err})
+		return nil, err
+	}
 	ws, err := boundedPhase(ctx, phaseInspect, func(open context.Context) (types.WorkspaceRepository, error) {
 		return d.Inspect(open, root)
 	})
@@ -378,7 +384,7 @@ func (m *OpenedWorkspaces) kept(root string) (types.WorkspaceRepository, bool) {
 // answer in time answers false, as does every later one in the judgment, and the rule falls
 // back to the open.
 func (d Dependencies) targetPolicies(ctx context.Context, root string) (types.TargetPolicyIndex, bool) {
-	if d.TargetPolicies == nil {
+	if d.TargetPolicies == nil || d.mayOpen(root) != nil {
 		return types.TargetPolicyIndex{}, false
 	}
 	type answer struct {
@@ -1362,10 +1368,10 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				whys[v.Context] = v.Why
 			}
 		}
-		// Whatever else refused the line, a pull request in the wrong checkout has to move
-		// first, and no rewording reaches the person's settings.
-		if d := pullRequestElsewhere(deps, commandRuleInput{command: input, dialect: shellD}, location); d.refused() {
-			refuseWith(denyRulePullRequestCheckout, d)
+		// Whatever else refused the line, a change in the wrong place has to move first, and no
+		// rewording reaches the person's settings.
+		if rule, d := denyPlacement(ctx, deps, commandRuleInput{command: input, dialect: shellD}, location); d.refused() {
+			refuseWith(rule, d)
 			remedy = ShellVerdict{}
 		}
 		if d := denyConsentCommand(env, readOnlyTool, location, callDir, input, shellD); d.refused() {

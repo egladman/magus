@@ -384,6 +384,7 @@ guard-rule cache-clear
 guard-rule cache-dir-write
 guard-rule capture-filter
 guard-rule chained-run
+guard-rule change-unplaced
 guard-rule check-timeout
 guard-rule checkpoint-state
 guard-rule claimed-declaration

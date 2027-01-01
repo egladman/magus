@@ -90,6 +90,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocWorkspaceUnlisted, audience: audienceAgent},
 	{doc: ruleDocWorkspaceVersionMismatch, audience: audienceAgent},
 	{doc: ruleDocPullRequestCheckout, audience: audienceAgent},
+	{doc: ruleDocChangeUnplaced, audience: audienceAgent},
 	{doc: ruleDocInlineAlias, audience: audiencePerson},
 	{doc: ruleDocMagusTimeout, audience: audiencePerson},
 	{doc: ruleDocUnknownMagusArgv, audience: audiencePerson},
@@ -843,6 +844,14 @@ var ruleDocPullRequestCheckout = types.RuleDoc{
 	Why: "The checkout a call runs in says whose rules judge it, so `--repo`, `-R`, `GH_REPO` or a pull request URL cannot name another repository. Any remote of the checkout counts, so a fork may open a pull request on its upstream. " +
 		"A name only running the line reveals is refused too. Reads pass. " +
 		"The fix is the same call from a checkout of that repository.",
+}
+
+var ruleDocChangeUnplaced = types.RuleDoc{
+	Name:    string(denyRuleChangeUnplaced),
+	Catches: "a commit, push or pull request whose directory is known only by running the line",
+	Why: "The repository a change lands in judges it, so a change magus cannot place would be judged by the wrong one, or reach a repository the person has not listed. " +
+		"A directory in a variable or a substitution, a `~user`, a `cd` inside a conditional, and a git call moved by `--git-dir` or GIT_DIR are not placed. `~/...` and `$HOME/...` are, unless the line sets HOME. Reads pass. " +
+		"The fix is the same call with its directory spelled as a literal path.",
 }
 
 var ruleDocAgentAuthoring = types.RuleDoc{

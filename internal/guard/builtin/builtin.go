@@ -342,6 +342,7 @@ var defaults = map[string]decision{
 	"workspace-unlisted":         Deny,
 	"workspace-version-mismatch": Deny,
 	"pull-request-checkout":      Deny,
+	"change-unplaced":            Deny,
 	"conflict-commit":            Deny,
 	"conflict-rewrite":           Deny,
 	"merge-side-checkout":        Deny,

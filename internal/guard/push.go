@@ -689,6 +689,8 @@ type locatedCall struct {
 	// unfollowed is set for a call inside a conditional, function or loop other than a
 	// literalLoop, which the walk finds but does not locate.
 	unfollowed bool
+	// stays is set for an unfollowed call when nothing around it can change the directory.
+	stays bool
 }
 
 // locateCalls returns the invocations on command that match, in the order the shell
@@ -704,7 +706,10 @@ func locateCallsWithin(command string, d Dialect, start shellDir, match func(hin
 	if err != nil {
 		return nil, false
 	}
-	w := callWalk{d: d, match: match, first: first, vars: map[string]string{}}
+	w := callWalk{d: d, match: match, first: first, vars: map[string]string{}, home: userHome()}
+	if assignsVariable(command, d, "HOME") {
+		w.home = ""
+	}
 	// A function defined on the line may rebind a loop variable from inside the body.
 	syntax.Walk(f, func(n syntax.Node) bool {
 		_, fn := n.(*syntax.FuncDecl)
@@ -726,6 +731,8 @@ type callWalk struct {
 	// iteration's word.
 	vars  map[string]string
 	funcs bool
+	// home is what a leading `~` names, "" when the line sets HOME.
+	home string
 }
 
 func (w *callWalk) done() bool { return w.first && len(w.calls) > 0 }
@@ -797,6 +804,12 @@ func (w *callWalk) command(c syntax.Command, at shellDir) shellDir {
 	}
 	// Conditionals, other loops and functions are not followed: a match inside one is found
 	// but not located, and a cd inside one leaves the directory unknown.
+	before := len(w.calls)
+	defer func() {
+		for i := range w.calls[before:] {
+			w.calls[before+i].stays = at.known && !w.funcs
+		}
+	}()
 	syntax.Walk(c, func(n syntax.Node) bool {
 		if call, ok := n.(*syntax.CallExpr); ok && !w.done() {
 			for _, inv := range peelWrappers(literalWords(w.bound(call.Args)), w.d) {
@@ -820,6 +833,7 @@ func (w *callWalk) call(c *syntax.CallExpr, at shellDir) shellDir {
 		return at
 	}
 	invs := peelWrappers(words, w.d)
+	args = w.homed(args)
 	if len(invs) == 1 && invs[0].Name == path.Base(words[0]) {
 		switch inv := invs[0]; {
 		case isCdInvocation(inv):
@@ -857,6 +871,42 @@ func wrappedArgs(args []*syntax.Word, words []string, inv hint.Invocation) []*sy
 		}
 	}
 	return nil
+}
+
+// homed is words with a leading `~`, $HOME or ${HOME} replaced by the home directory, as the
+// shell passes them. A quoted `~` and a `~user` stay as they are.
+func (w *callWalk) homed(words []*syntax.Word) []*syntax.Word {
+	if w.home == "" {
+		return words
+	}
+	out := slices.Clone(words)
+	for i, word := range words {
+		if len(word.Parts) == 0 {
+			continue
+		}
+		if lit, ok := word.Parts[0].(*syntax.Lit); ok && (strings.HasPrefix(lit.Value, "~/") || lit.Value == "~" && len(word.Parts) == 1) {
+			out[i] = &syntax.Word{Parts: append([]syntax.WordPart{&syntax.Lit{Value: expandHome(lit.Value, w.home)}}, word.Parts[1:]...)}
+			continue
+		}
+		out[i] = &syntax.Word{Parts: w.homeParts(word.Parts)}
+	}
+	return out
+}
+
+// homeParts is parts with a leading $HOME or ${HOME} replaced, inside double quotes too.
+func (w *callWalk) homeParts(parts []syntax.WordPart) []syntax.WordPart {
+	if len(parts) == 0 {
+		return parts
+	}
+	switch first := parts[0].(type) {
+	case *syntax.ParamExp:
+		if plainParam(first) && first.Param.Value == "HOME" {
+			return append([]syntax.WordPart{&syntax.Lit{Value: w.home}}, parts[1:]...)
+		}
+	case *syntax.DblQuoted:
+		return append([]syntax.WordPart{&syntax.DblQuoted{Dollar: first.Dollar, Parts: w.homeParts(first.Parts)}}, parts[1:]...)
+	}
+	return parts
 }
 
 // bound is words with each plain $NAME or ${NAME} of a bound loop variable replaced by its
@@ -975,7 +1025,7 @@ func cdInto(args []*syntax.Word, at shellDir) shellDir {
 		target = lit
 		operands++
 	}
-	// No operand is $HOME, `-` is $OLDPWD, and `~` expands from the environment.
+	// No operand is $HOME and `-` is $OLDPWD. A `~` still here is one homed left unread.
 	if operands != 1 || target == "" || target == "-" || strings.HasPrefix(target, "~") {
 		at.known = false
 		return at

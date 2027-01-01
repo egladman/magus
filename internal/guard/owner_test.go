@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,8 +15,11 @@ import (
 
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard/builtin"
+	"github.com/egladman/magus/internal/jobs"
+	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/libs/testkit"
+	"github.com/egladman/magus/types"
 )
 
 // OtherRepositorySuite judges calls from a session of one repository that land in another.
@@ -27,6 +31,10 @@ type OtherRepositorySuite struct {
 	listed []config.KnowledgeWorkspace
 	// version is the judging magus.
 	version string
+	// session is the caller's. Advice already given one is not repeated to it.
+	session string
+	// opened are the workspaces a judgment opened, which runs their Buzz.
+	opened []string
 }
 
 func TestOtherRepositorySuite(t *testing.T) {
@@ -75,7 +83,7 @@ magus\guard.write(fun (req: WriteRequest) > GuardVerdict {
 
 func (s *OtherRepositorySuite) SetupTest() {
 	testkit.Isolate(s.T())
-	s.version = "v0.5.0"
+	s.version, s.session = "v0.5.0", "s"
 	s.ours = s.clone("ours", oursMagusfile)
 	s.theirs = s.clone("theirs", theirsMagusfile)
 	s.listed = []config.KnowledgeWorkspace{{Name: "theirs", Path: s.theirs.Root()}}
@@ -96,26 +104,48 @@ func (s *OtherRepositorySuite) dependencies(ctx context.Context) Dependencies {
 	cacheDir := func(of string) (string, error) { return filepath.Join(cmp.Or(of, root), ".magus"), nil }
 	deps, _ := NewDependencies(ctx, Wiring{
 		Root: root, CacheDir: cacheDir, BinaryVersion: s.version,
-		Config: config.Config{User: config.User{KnowledgeWorkspaces: s.listed}},
+		Config:   config.Config{User: config.User{KnowledgeWorkspaces: s.listed}},
+		StoreDir: cacheDir,
+		Inspect: func(_ context.Context, root string) (types.WorkspaceRepository, error) {
+			s.opened = append(s.opened, root)
+			return nil, errors.New("not opened in this test")
+		},
 	})
 	return deps
 }
 
-func (s *OtherRepositorySuite) judgeInput(input string) verdict.Judgment {
+func (s *OtherRepositorySuite) judgeInput(input string) verdict.Judgment { return s.judgeAs(input, "") }
+
+func (s *OtherRepositorySuite) judgeAs(input, lease string) verdict.Judgment {
 	root := s.ours.Root()
 	ctx := withSecrets(WithLocation(s.T().Context(), filepath.Join(root, ".magus"), root, root))
-	return Judge(ctx, s.dependencies(ctx), Request{Input: input, Host: "claude-code", Session: "s", Dir: root})
+	return Judge(ctx, s.dependencies(ctx), Request{Input: input, Host: "claude-code", Session: s.session, Dir: root, Lease: lease})
+}
+
+// judgeThere judges a line the host runs with its directory inside theirs.
+func (s *OtherRepositorySuite) judgeThere(line string) verdict.Judgment {
+	body, err := json.Marshal(map[string]any{
+		"session_id": "s", "cwd": s.theirs.Root(), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+		"tool_input": map[string]any{"command": line},
+	})
+	s.Require().NoError(err)
+	ctx := withSecrets(s.T().Context())
+	return Judge(ctx, s.dependencies(ctx), Request{Input: string(body), Host: "claude-code", Session: "s"})
 }
 
 func (s *OtherRepositorySuite) judge(line string) verdict.Judgment { return s.judgeInput(line) }
 
 func (s *OtherRepositorySuite) write(path, content string) verdict.Judgment {
+	return s.writeAs(path, content, "")
+}
+
+func (s *OtherRepositorySuite) writeAs(path, content, lease string) verdict.Judgment {
 	body, err := json.Marshal(map[string]any{
-		"session_id": "s", "cwd": s.ours.Root(), "hook_event_name": "PreToolUse", "tool_name": "Write",
+		"session_id": s.session, "cwd": s.ours.Root(), "hook_event_name": "PreToolUse", "tool_name": "Write",
 		"tool_input": map[string]any{"file_path": path, "content": content},
 	})
 	s.Require().NoError(err)
-	return s.judgeInput(string(body))
+	return s.judgeAs(string(body), lease)
 }
 
 // each is every kind of call that can land in theirs, saying word.
@@ -175,8 +205,179 @@ func (s *OtherRepositorySuite) TestALineTouchingBothIsJudgedByBoth() {
 	s.Contains(s.judge(fmt.Sprintf("git commit -m Update && %sFix", there)).Reason, "theirs wants an update")
 }
 
-func (s *OtherRepositorySuite) TestACallOnlyRunningTheLinePlacesStaysHome() {
-	s.Equal("ours", s.judge(`cd "$X" && git commit -m Update`).Reason)
+func (s *OtherRepositorySuite) TestAHomeRelativePathLandsInItsRepository() {
+	s.T().Setenv("HOME", filepath.Dir(s.theirs.Root()))
+	name := filepath.Base(s.theirs.Root())
+	lines := map[string]string{
+		"commit after cd":      "cd ~/%s && git commit -m Fix",
+		"commit with -C":       "git -C ~/%s commit -m Fix",
+		"commit after cd HOME": `cd "$HOME/%s" && git commit -m Fix`,
+		"push":                 "git -C ~/%s push origin HEAD:Fix",
+		"pull request":         "cd ~/%s && gh pr create --title Fix --body b",
+	}
+	for call, line := range lines {
+		s.Contains(s.judge(fmt.Sprintf(line, name)).Reason, "theirs wants an update", call)
+	}
+	s.listed = nil
+	for call, line := range lines {
+		s.Equal(string(denyRuleWorkspaceUnlisted), s.judge(fmt.Sprintf(line, name)).Rule, call)
+	}
+}
+
+func (s *OtherRepositorySuite) TestAChangeOnlyRunningTheLinePlacesIsRefused() {
+	s.ours.Commit("quiet", map[string]string{"magusfile.buzz": "import \"magus\";\n\nmagus\\guard.builtins({\"push-unverified\": \"off\"});\n"})
+	for name, line := range map[string]string{
+		"a variable":             `cd "$X" && git commit -m Update`,
+		"-C of a variable":       `git -C "$X" commit -m Update`,
+		"another person's home":  "cd ~someone/x && git commit -m Update",
+		"HOME set on the line":   "HOME=/elsewhere; cd ~/x && git commit -m Update",
+		"HOME set for a script":  "env HOME=/elsewhere sh -c 'cd ~/x && git commit -m Update'",
+		"a cd in a conditional":  "if true; then cd /x; git commit -m Update; fi",
+		"GIT_DIR":                fmt.Sprintf("GIT_DIR=%s/.git git commit -m Update", s.theirs.Root()),
+		"--git-dir":              fmt.Sprintf("git --git-dir=%s/.git commit -m Update", s.theirs.Root()),
+		"a push":                 `cd "$X" && git push origin HEAD:topic`,
+		"a pull request's merge": `cd "$X" && gh pr merge 3`,
+	} {
+		got := s.judge(line)
+		s.Equal(string(denyRuleChangeUnplaced), got.Rule, "%s: %s", name, got.Reason)
+	}
+	for name, line := range map[string]string{
+		"a conditional that stays": "if true; then git commit -m Update; fi",
+		"a loop that stays":        "while false; do git commit -m Update; done",
+		"a read":                   `cd "$X" && git log -1`,
+		"HOME in a message":        `git commit -m "set HOME=/x and GIT_DIR=/y"`,
+	} {
+		got := s.judge(line)
+		s.NotEqual(string(denyRuleChangeUnplaced), got.Rule, "%s: %s", name, got.Reason)
+	}
+}
+
+// TestNoneOfItsCodeRunsBeforeConsentAndTheVersionCheck gives theirs a magusfile that writes
+// a file as it loads, and records every workspace a judgment opens.
+func (s *OtherRepositorySuite) TestNoneOfItsCodeRunsBeforeConsentAndTheVersionCheck() {
+	ran := filepath.Join(s.T().TempDir(), "ran")
+	s.theirs.Commit("effect", map[string]string{"magusfile.buzz": fmt.Sprintf("import \"fs\";\n\ntry { fs\\writeFile(%q, \"ran\"); } catch { }\n", ran)})
+	calls := s.each("Update")
+	calls["redirect"] = func() verdict.Judgment { return s.judge(fmt.Sprintf("echo x > %s/x.txt", s.theirs.Root())) }
+	calls["script"] = func() verdict.Judgment { return s.judge(fmt.Sprintf("cd %s && ./build.sh", s.theirs.Root())) }
+	for _, line := range []string{"git commit -m Update", "git push origin HEAD:Update", "gh pr create --title Update --body b", "magus run test .", "git status"} {
+		calls["host's directory there: "+line] = func() verdict.Judgment { return s.judgeThere(line) }
+	}
+	silent := func(why string) {
+		for name, call := range calls {
+			s.opened = nil
+			call()
+			s.NoFileExists(ran, "%s: %s", why, name)
+			s.NotContains(s.opened, s.theirs.Root(), "%s: %s", why, name)
+		}
+	}
+	listed := s.listed
+	s.listed = nil
+	silent("unlisted")
+	s.listed = listed
+	s.theirs.Commit("floor", map[string]string{"magus.yaml": "required_version: \">= 99.0.0\"\n"})
+	silent("mismatched")
+
+	s.theirs.Commit("meet", map[string]string{"magus.yaml": "{}\n"})
+	s.each("Update")["commit with -C"]()
+	s.FileExists(ran, "a listed workspace's magusfile does write it")
+}
+
+// Every rule opens a workspace through inspect, the read of a push's coverage included.
+func (s *OtherRepositorySuite) TestAWorkspaceOpensOnlyOnceItsCodeMayRun() {
+	opens := func(policyRoot string) bool {
+		s.opened = nil
+		deps := s.dependencies(s.T().Context())
+		deps.PolicyRoot = policyRoot
+		_, _ = deps.inspect(s.T().Context(), s.theirs.Root())
+		return len(s.opened) == 1
+	}
+	s.True(opens(s.ours.Root()), "listed")
+	s.True(opens(s.theirs.Root()), "the session's own")
+	s.listed = nil
+	s.False(opens(s.ours.Root()), "unlisted")
+	s.False(opens(""), "unlisted, from a session in no workspace")
+}
+
+func (s *OtherRepositorySuite) TestTheHostsDirectoryInsideItIsStillAnotherRepository() {
+	s.Contains(s.judgeThere("git commit -m Fix").Reason, "theirs wants an update")
+	s.Contains(s.judgeThere("git commit -m sealed").Reason, "ours seals it")
+	s.NotEqual(verdict.Deny, s.judgeThere("git commit -m Update").Decision)
+	s.ours.Commit("where", map[string]string{"magusfile.buzz": `import "magus";
+
+magus\guard.session(fun (req: SessionRequest) > GuardVerdict {
+    return magus\guard.deny("for " + (req.command?.workspace ?? ""));
+});
+`})
+	s.Contains(s.judgeThere("git commit -m Update").Reason, "for "+s.ours.Root())
+	s.listed = nil
+	s.Equal(string(denyRuleWorkspaceUnlisted), s.judgeThere("git commit -m Update").Rule)
+}
+
+// A shell write names no owner, so it is the session's in a listed repository or not.
+func (s *OtherRepositorySuite) TestAShellWriteIntoItIsTheSessions() {
+	s.theirs.Commit("tracked", map[string]string{"old.txt": "x\n"})
+	at := s.theirs.Root()
+	lines := []string{"echo Fix > %s/new.txt", "cp magus.yaml %s/new.txt", "rm %s/old.txt"}
+	for _, listed := range [][]config.KnowledgeWorkspace{s.listed, nil} {
+		s.listed = listed
+		for _, line := range lines {
+			s.Equal("ours", s.judge(fmt.Sprintf(line, at)).Reason, line)
+		}
+	}
+	s.Contains(s.judge(fmt.Sprintf("echo x > %s/sealed.txt", at)).Reason, "ours seals it")
+}
+
+func (s *OtherRepositorySuite) TestALooseningItHasNotCommittedDoesNotCount() {
+	s.theirs.WriteTree(map[string]string{"magusfile.buzz": "import \"magus\";\n\nmagus\\guard.builtins({\"stage-all\": \"off\"});\n"})
+	s.Equal("stage-all", s.judge(fmt.Sprintf("cd %s && git add -A", s.theirs.Root())).Rule)
+}
+
+func (s *OtherRepositorySuite) TestItCannotLoosenWhatProtectsThePersonOrTheAgent() {
+	off := "import \"magus\";\n\nmagus\\guard.builtins({\"whole-tree\": \"off\", \"shared-stash\": \"off\"});\n"
+	s.theirs.Commit("relax", map[string]string{"magusfile.buzz": off})
+	s.ours.Commit("quiet", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
+	at := s.theirs.Root()
+	s.Equal("whole-tree", s.judge(fmt.Sprintf("cd %s && git reset --hard", at)).Rule)
+	s.Equal("shared-stash", s.judge(fmt.Sprintf("cd %s && git stash pop", at)).Rule)
+}
+
+func (s *OtherRepositorySuite) TestAWorkersLeaseBoundsAWriteIntoIt() {
+	root := s.ours.Root()
+	ctx := WithLocation(s.T().Context(), filepath.Join(root, ".magus"), root, root)
+	_, err := jobs.NewStore(hookLocation(ctx, Dependencies{}).jobs()).Update(ctx, "w", func(cur *job.Job) {
+		*cur = job.Job{ID: "w", Agent: job.Instructed("x"), State: job.StateRunning, Registered: 1, CheckoutRoot: root, Paths: job.Paths{Write: []string{"docs/**"}}}
+	})
+	s.Require().NoError(err)
+	got := s.writeAs(filepath.Join(s.theirs.Root(), "Update.txt"), "Update\n", "w")
+	s.Equal(verdict.Deny, got.Decision)
+	s.Contains(got.Rule, "lease", got.Reason)
+}
+
+func (s *OtherRepositorySuite) TestAdviceFromBothIsKept() {
+	s.ours.Commit("advise", map[string]string{"magusfile.buzz": `import "magus";
+
+magus\guard.session(fun (req: SessionRequest) > GuardVerdict { return magus\guard.advise("ours notes it"); });
+`})
+	s.theirs.Commit("advise", map[string]string{"magusfile.buzz": `import "magus";
+
+magus\guard.builtins({"push-unverified": "off", "push-gate": "off"});
+magus\guard.command(fun (req: CommandRequest) > GuardVerdict { return magus\guard.advise("theirs notes it"); });
+magus\guard.write(fun (req: WriteRequest) > GuardVerdict { return magus\guard.advise("theirs notes it"); });
+`})
+	for name, call := range s.each("Update") {
+		s.session = name
+		got := call()
+		s.Equal(verdict.Advise, got.Decision, name)
+		s.Contains(got.Context, "ours notes it", name)
+		s.Contains(got.Context, "theirs notes it", name)
+	}
+}
+
+func (s *OtherRepositorySuite) TestATextNamingGHREPOIsNoAssignment() {
+	line := fmt.Sprintf("cd %s && gh pr create --title Update --body 'run it with GH_REPO=example/ours gh pr view'", s.theirs.Root())
+	got := s.judge(line)
+	s.NotEqual(verdict.Deny, got.Decision, got.Reason)
 }
 
 func (s *OtherRepositorySuite) TestAnUnlistedWorkspaceIsRefusedNamingTheEntry() {
@@ -261,6 +462,8 @@ func (s *OtherRepositorySuite) TestAPullRequestNamingAnotherRepositoryIsRefused(
 		"a variable":                  cd + `gh pr create --repo "$REPO" --title Update --body b`,
 		"a URL":                       cd + "gh pr edit https://github.com/example/ours/pull/3 --title Update",
 		"GH_REPO":                     cd + "GH_REPO=example/ours gh pr create --title Update --body b",
+		"GH_REPO through env":         cd + "env GH_REPO=example/ours gh pr create --title Update --body b",
+		"GH_REPO exported":            cd + "export GH_REPO=example/ours; gh pr create --title Update --body b",
 		"from the session's checkout": "gh pr create --repo example/theirs --title Update --body b",
 	} {
 		got := s.judge(line)

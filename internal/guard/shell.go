@@ -184,6 +184,7 @@ const (
 	denyRuleWorkspaceUnlisted        denyRuleName = "workspace-unlisted"
 	denyRuleWorkspaceVersionMismatch denyRuleName = "workspace-version-mismatch"
 	denyRulePullRequestCheckout      denyRuleName = "pull-request-checkout"
+	denyRuleChangeUnplaced           denyRuleName = "change-unplaced"
 	// The refusing arm of hook-wiring; see internal/guard/wiring.go.
 	denyRuleHookWiringWrite denyRuleName = "hook-wiring-write"
 )

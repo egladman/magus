@@ -1406,6 +1406,7 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		Binary:               w.Binary,
 		PolicyRoot:           w.Root,
 		RulesOf:              w.ownerRules,
+		MayRun:               w.mayRun,
 	}
 	var site snapshotSite
 	if w.Root != "" {

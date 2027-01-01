@@ -62,8 +62,23 @@ type callOwners struct {
 	others []callOwner
 }
 
-// homeRoot is the session's workspace, whose policy deps holds.
-func homeRoot(deps Dependencies, at location) string { return cmp.Or(deps.PolicyRoot, at.workspace) }
+// homeRoot is the session's workspace, whose policy deps holds. It is "" when deps cannot
+// load another's, so no call has another owner.
+func homeRoot(deps Dependencies, at location) string {
+	if deps.RulesOf == nil {
+		return ""
+	}
+	return cmp.Or(deps.PolicyRoot, at.workspace)
+}
+
+// sessionWorkspace is the workspace guard.session is told of: at's, or the session's own
+// when the host's directory has moved into another repository.
+func sessionWorkspace(deps Dependencies, at location) string {
+	if home := homeRoot(deps, at); ownerBeyond(at.workspace, home) != "" {
+		return home
+	}
+	return at.workspace
+}
 
 // ownerBeyond is the root of the workspace holding dir when that is another repository
 // than home's. It is "" otherwise, and when dir is in no workspace.
@@ -129,7 +144,7 @@ func changesPullRequest(c hint.Invocation) bool {
 // leaves the line the session's.
 func placeOwners(deps Dependencies, in commandRuleInput, at location) callOwners {
 	home := homeRoot(deps, at)
-	if deps.RulesOf == nil || home == "" {
+	if home == "" {
 		return callOwners{home: true}
 	}
 	start := cmp.Or(at.dir, at.workspace)
@@ -145,9 +160,8 @@ func placeOwners(deps Dependencies, in commandRuleInput, at location) callOwners
 	owners, homes, reads := map[string][]int{}, map[string]bool{}, map[string]bool{}
 	for _, c := range located {
 		root, dir := "", start
-		if site, placed := placedPush(c); placed {
-			dir = cmp.Or(site.dir, start)
-			root = ownerBeyond(dir, home)
+		if at, placed := callDirectory(c, start); placed {
+			dir, root = at, ownerBeyond(at, home)
 		}
 		k := key(c.inv.Name, c.inv.Args)
 		switch {
@@ -181,6 +195,58 @@ func placeOwners(deps Dependencies, in commandRuleInput, at location) callOwners
 		out.home, out.calls = true, append(out.calls, c)
 	}
 	return out
+}
+
+// callDirectory is the directory a call runs in, on a line starting in start. False when
+// only running the line reveals it.
+func callDirectory(c locatedCall, start string) (string, bool) {
+	if c.unfollowed && c.stays && !vcsRelocates(c.inv.Name, c.inv.Args) {
+		return cmp.Or(c.at.dir, start), true
+	}
+	site, placed := placedPush(c)
+	return cmp.Or(site.dir, start), placed
+}
+
+// denyPlacement refuses a line for where a change on it lands. That is a pull request in
+// another repository's checkout, a place only running the line reveals, or a workspace
+// whose policy may not run.
+func denyPlacement(ctx context.Context, deps Dependencies, in commandRuleInput, at location) (denyRuleName, denial) {
+	if deps.RulesOf == nil {
+		return "", denial{}
+	}
+	if d := pullRequestElsewhere(in, at); d.refused() {
+		return denyRulePullRequestCheckout, d
+	}
+	if d := changeUnplaced(in, at); d.refused() {
+		return denyRuleChangeUnplaced, d
+	}
+	for _, o := range placeOwners(deps, in, at).others {
+		refusal := &ownerRefusal{}
+		if _, err := deps.RulesOf(ctx, o.root); errors.As(err, &refusal) {
+			return refusal.rule, refusal.denial
+		}
+	}
+	return "", denial{}
+}
+
+// changeUnplaced refuses a commit, push or pull request whose directory only running the
+// line reveals: no repository's rules could be asked about it.
+func changeUnplaced(in commandRuleInput, at location) denial {
+	calls, _ := locateCalls(in.command, in.dialect, cmp.Or(at.dir, at.workspace), func(c hint.Invocation) bool {
+		return recordsCommit(c) || isPush(c) || changesPullRequest(c)
+	}, false)
+	moved := assignsVariable(in.command, in.dialect, "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
+	for _, c := range calls {
+		_, placed := callDirectory(c, at.dir)
+		if placed && (!moved || path.Base(c.inv.Name) != "git") {
+			continue
+		}
+		return denial{
+			Say: fmt.Sprintf("only running the line shows where %#q runs; spell its directory as a literal path, with `cd` or `-C`.", publishSpelling(c.inv)),
+			Why: "The repository a change lands in judges it. Read as this workspace's own, the change would skip that repository's rules and the person's consent for them.",
+		}
+	}
+	return denial{}
 }
 
 // placeInputOwners is placeOwners for what the host sent: a file write's path, or a line.
@@ -367,19 +433,8 @@ func (w Wiring) ownerRules(ctx context.Context, root string) (Dependencies, erro
 	if _, err := interp.Find(root); errors.Is(err, interp.ErrNoMagusfile) {
 		return Dependencies{}, errNoPolicy
 	}
-	listed := w.Config.User.KnowledgeWorkspaces
-	if !listsWorkspace(listed, root) {
-		return Dependencies{}, unlistedRefusal(listed, root)
-	}
-	if d := ward.CheckRequiredVersion(config.RequiredVersionAt(root), w.BinaryVersion); d != nil {
-		return Dependencies{}, mismatchRefusal(root, d)
-	}
-	skew, err := contract.Check(root)
-	if err != nil {
-		return Dependencies{}, mismatchRefusal(root, fmt.Errorf("its contract could not be read: %w", err))
-	}
-	if skew.Differs() {
-		return Dependencies{}, mismatchRefusal(root, skew.Diagnostic())
+	if err := w.mayRun(root); err != nil {
+		return Dependencies{}, err
 	}
 	cfg, err := config.LoadWithRoot("", root)
 	if unknown := (*config.UnknownKeysError)(nil); err != nil && !errors.As(err, &unknown) {
@@ -392,6 +447,35 @@ func (w Wiring) ownerRules(ctx context.Context, root string) (Dependencies, erro
 	ctx = context.WithValue(ctx, snapshotWriteKey{}, (*snapshotWrite)(nil))
 	deps, _ := workspaceDependencies(ctx, other)
 	return deps, nil
+}
+
+// mayRun is nil once the person listed the workspace at root and this magus is one its Buzz
+// may run under. It runs none of that Buzz.
+func (w Wiring) mayRun(root string) error {
+	listed := w.Config.User.KnowledgeWorkspaces
+	if !listsWorkspace(listed, root) {
+		return unlistedRefusal(listed, root)
+	}
+	if d := ward.CheckRequiredVersion(config.RequiredVersionAt(root), w.BinaryVersion); d != nil {
+		return mismatchRefusal(root, d)
+	}
+	skew, err := contract.Check(root)
+	if err != nil {
+		return mismatchRefusal(root, fmt.Errorf("its contract could not be read: %w", err))
+	}
+	if skew.Differs() {
+		return mismatchRefusal(root, skew.Diagnostic())
+	}
+	return nil
+}
+
+// mayOpen is mayRun for a root a judgment is about to open, which runs its Buzz. The
+// session's own repository needs no listing.
+func (d Dependencies) mayOpen(root string) error {
+	if d.MayRun == nil || root == "" || d.PolicyRoot != "" && sameRepository(root, d.PolicyRoot) {
+		return nil
+	}
+	return d.MayRun(root)
 }
 
 // listsWorkspace reports whether the person listed root, or another checkout of its
@@ -431,19 +515,17 @@ func mismatchRefusal(root string, why error) *ownerRefusal {
 
 // pullRequestElsewhere refuses a pull request call that names a repository its checkout is
 // not a clone of: the checkout decides whose rules judge the call.
-func pullRequestElsewhere(deps Dependencies, in commandRuleInput, at location) denial {
-	if deps.RulesOf == nil {
-		return denial{}
-	}
+func pullRequestElsewhere(in commandRuleInput, at location) denial {
 	start := cmp.Or(at.dir, at.workspace)
 	calls, _ := locateCalls(in.command, in.dialect, start, changesPullRequest, false)
+	assigned := assignsVariable(in.command, in.dialect, "GH_REPO")
 	for _, c := range calls {
 		site, placed := placedPush(c)
 		if !placed {
 			continue
 		}
 		name, named := namedRepository(c)
-		if strings.Contains(in.command, "GH_REPO=") {
+		if assigned {
 			name, named = "", true
 		} else if env := os.Getenv("GH_REPO"); !named && env != "" {
 			name, named = env, true
@@ -500,14 +582,12 @@ func ownerAndName(repo string) string {
 	return strings.Join(parts[len(parts)-2:], "/")
 }
 
-// ownerSettled are the compiled rules about what a change does to the repository holding
-// it. Its owner's settings decide them; every other rule is about the session.
+// ownerSettled are the compiled rules of house style, which the owner's settings decide.
+// One that protects the person, uncommitted work or what agents are told keeps the
+// session's setting.
 var ownerSettled = []denyRuleName{
-	"agent-authoring", "compat-marker", "conflict-commit", "conflict-rewrite", "deviation-author",
-	"generated-write", "heredoc-write", "installed-skill", "instruction-write", "merge-side-checkout",
-	"new-file", "new-source-dir", "notes-author", "push-gate", "push-unverified", "regen-source",
-	"revert-classify", "shared-stash", "skill-source", "stage-all", "stage-classify", "whole-tree",
-	"worktree-remove",
+	"compat-marker", "conflict-commit", "generated-write", "new-file", "new-source-dir",
+	"push-gate", "push-unverified", "regen-source", "stage-all", "stage-classify",
 }
 
 // withSessionSettings is deps before withOwnerSettings, for a judgment nested in another.

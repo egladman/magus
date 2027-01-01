@@ -82,10 +82,8 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 	facts, notes := hint.NewGate(at.cacheDir, who.factsKey()), hint.NewGate(at.cacheDir, who.callerKey())
 	req := commandRequest(ctx, in, who, at, facts)
 	req.OwnedCheckouts = ownedCheckouts(ctx, deps, at)
-	placeMovedCall(&req, in, at)
-	if deps.RulesOf != nil && ownerBeyond(req.Workspace, homeRoot(deps, at)) != "" {
-		req.Dir, req.Workspace = at.dir, at.workspace
-	}
+	req.Workspace = sessionWorkspace(deps, at)
+	placeMovedCall(&req, in, at, homeRoot(deps, at))
 	if deps.CheckoutState != nil {
 		if site, ok := locateCheckout(in.command, in.dialect, cmp.Or(at.dir, at.workspace)); ok {
 			req.Checkout = deps.CheckoutState(ctx, site.dir)
@@ -255,8 +253,8 @@ func commandRequest(ctx context.Context, in commandRuleInput, who hookAttributio
 // placeMovedCall moves req to the checkout a line enters before a push, a pull
 // request call or a relink. The rule judges that tree. A directory only
 // running the line can reveal leaves req where the host started and marks it
-// Unplaced.
-func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location) {
+// Unplaced. A workspace of another repository than home's leaves req there too.
+func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location, home string) {
 	moved := func(c hint.Invocation) bool {
 		if isPush(c) || isPullRequestText(c) {
 			return true
@@ -269,7 +267,7 @@ func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location)
 	if !found || !located || !site.relocated {
 		return
 	}
-	if root := workspaceHolding(at, site.dir); root != "" {
+	if root := workspaceHolding(at, site.dir); root != "" && ownerBeyond(root, home) == "" {
 		req.Dir, req.Workspace = site.dir, root
 	}
 }

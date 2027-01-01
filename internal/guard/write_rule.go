@@ -51,10 +51,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
-	owner := ""
-	if deps.RulesOf != nil {
-		owner = ownerBeyond(resolvePath(cmp.Or(at.dir, at.workspace), path), homeRoot(deps, at))
-	}
+	owner := ownerBeyond(resolvePath(cmp.Or(at.dir, at.workspace), path), homeRoot(deps, at))
 	if !deps.judgesWrites() && owner == "" {
 		return judged, workspaceRuleRecord{}
 	}
@@ -86,7 +83,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 		return askWriteRule(ctx, home, judged, &types.SessionRequest{Write: &req}, &req, who, lease)
 	}
 	followed := req
-	followed.Workspace = at.workspace
+	followed.Workspace = sessionWorkspace(deps, at)
 	judged, record := askWriteRule(ctx, home, judged, &types.SessionRequest{Write: &followed}, nil, who, lease)
 	if judged.Decision == verdict.Deny {
 		return judged, record
