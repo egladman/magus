@@ -134,9 +134,9 @@ func (s *ProgramSuite) TestAViewAnswersAScreenOrANode() {
 	err := s.run(`import "pine";
 enum Msg { one }
 object Odd {}
-fun update(_: int, _: Msg) > void {}
-fun view(_: int) > Odd { return Odd{}; }
-fun main() > void { pine\run(0, messages: Msg, update: update, view: view); }`)
+fun update(_: Odd, _: Msg) > void {}
+fun view(_: Odd) > Odd { return Odd{}; }
+fun main() > void { pine\run(mut Odd{}, messages: Msg, update: update, view: view); }`)
 	s.ErrorContains(err, "view returned a value that is not a Screen or a Node")
 }
 
@@ -183,6 +183,13 @@ func (s *ProgramSuite) TestAnUpdateThatReturnsSomethingElseIsNamed() {
 fun unused(model: Model, msg: Msg) > void {`, 1))
 	s.click("button[1]")
 	s.Contains(s.rec.HTML("app"), `update returned something that is not a list of pine\Work.`)
+}
+
+func (s *ProgramSuite) TestAModelThatCannotChangeIsRefusedAtTheStart() {
+	for _, model := range []string{"Model{}", "0", "null"} {
+		err := s.run(strings.Replace(counterSource, "mut Model{}", model, 1))
+		s.ErrorContains(err, "run was given a model that cannot change, so write mut Model{ … } there", model)
+	}
 }
 
 func (s *ProgramSuite) TestARequestThatCannotBeSentSaysWhy() {

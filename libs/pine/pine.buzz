@@ -604,7 +604,7 @@ export fun focus(ids: [str]) > Work { return Work{ kind = WorkKind.focus, ids = 
 extern fun PineGiven(key: str) > str?;
 
 /// @private
-extern fun PineRun(start: any, render: any, step: any, run: any) > void;
+extern fun PineRun(model: any, start: any, render: any, step: any, run: any) > void;
 
 // given is what the page was given under key, in its root's data- attributes,
 // or null. Read it to make the first model.
@@ -2488,7 +2488,8 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
     final held = mut Held{ messages = messages, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
     final opening = vet(held, sent: first);
     PineRun(
-        fun () > [Work] => opening,
+        model,
+        start: fun () > [Work] => opening,
         render: fun () > any {
             if (!held.seen) { see(held, drawn: view(model)); }
             if (held.node != null and held.broken == "") { return held.node; }

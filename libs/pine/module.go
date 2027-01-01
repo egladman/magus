@@ -232,11 +232,16 @@ func given[E Element[E]](dom DOM[E], args []vm.Value) (vm.Value, error) {
 	return vm.StringValue(value), nil
 }
 
-// mount backs PineRun(start, render, step, run). It fails when the page cannot
-// hold the program, and with whatever its first view raises.
+// mount backs PineRun(model, start, render, step, run). It fails when the page
+// cannot hold the program, when model cannot change, and with whatever the
+// first view raises.
 func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev device.Device, set settings, args []vm.Value) error {
-	if len(args) != 4 {
-		return errors.New("pine: PineRun takes (start, render, step, run)")
+	if len(args) != 5 {
+		return errors.New("pine: PineRun takes (model, start, render, step, run)")
+	}
+	if model := args[0]; !model.IsMutableObject() {
+		name := cmp.Or(model.ObjectTypeName(), "Model")
+		return fmt.Errorf("pine: run was given a model that cannot change, so write mut %s{ … } there", name)
 	}
 	root, _, err := dom.Root(rootID)
 	if err != nil {
@@ -250,9 +255,9 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		dev:       dev,
 		root:      root,
 		limit:     set.limit,
-		render:    args[1],
-		step:      args[2],
-		runner:    args[3],
+		render:    args[2],
+		step:      args[3],
+		runner:    args[4],
 		listening: map[string]bool{},
 	}
 	a.hear = func(name, value string) bool {
@@ -282,7 +287,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		})
 	}
 	dom.ListenKeys(root, func(p KeyPress) bool { return a.press(ctx, p) })
-	first, err := s.CallValue(ctx, args[0], nil)
+	first, err := s.CallValue(ctx, args[1], nil)
 	if err != nil {
 		return fmt.Errorf("pine: start: %w", err)
 	}
