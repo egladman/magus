@@ -64,7 +64,7 @@ final terms = "Poshmark will see each item you list: its name, its pictures, its
 final kinds = [
     pine\Option{ id = "new", label = "New listings", note = "when you list" },
     pine\Option{ id = "price", label = "Price changes", note = "when you apply" },
-    pine\Option{ id = "down", label = "Items sold elsewhere", note = "at once" },
+    pine\Option{ id = "down", label = "Items sold elsewhere", note = "at once, so nobody buys a thing that is gone" },
 ];
 final groups = ["To Ship", "Getting Ready", "Listed"];
 final boxes = [
