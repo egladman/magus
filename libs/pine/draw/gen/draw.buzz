@@ -41,6 +41,7 @@ export enum<str> DrawSide {
 export object DrawScreen {
     broken: str = "",
     title: str = "",
+    tally: str = "",
     places: DrawPlaces? = null,
     actions: [DrawAction] = [],
     period: DrawPeriod? = null,
@@ -266,6 +267,9 @@ export object DrawField {
     wants: bool = false,
     options: [DrawOption] = [],
     accept: str = "",
+    offer: DrawOffer? = null,
+    enters: str = "",
+    exits: str = "",
 }
 
 export object DrawOption {
@@ -274,6 +278,11 @@ export object DrawOption {
     label: str,
     note: str = "",
     on: bool = false,
+}
+
+export object DrawOffer {
+    says: str,
+    act: DrawAction,
 }
 
 export object DrawChoice {
@@ -371,6 +380,10 @@ export object DrawGuide {
 }
 
 export object DrawStage {
+    live: DrawLive? = null,
+    stack: DrawStack? = null,
+    problem: str = "",
+    said: str = "",
     name: str = "",
     about: str = "",
     before: [DrawLine] = [],
@@ -382,6 +395,21 @@ export object DrawStage {
     heard: str = "",
     controls: [DrawAction] = [],
     ask: DrawAsk? = null,
+}
+
+export object DrawStack {
+    open: DrawCard? = null,
+    closed: [DrawLine] = [],
+    empty: str = "",
+}
+
+export object DrawCard {
+    id: str,
+    name: str,
+    about: str = "",
+    blocks: [DrawBlock] = [],
+    problem: str = "",
+    next: DrawAction? = null,
 }
 
 export object DrawLine {

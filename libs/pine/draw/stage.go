@@ -16,15 +16,39 @@ type Ask struct {
 	Answers []Action
 }
 
+// Card is one scanned thing, open. ID is on its name, and Problem is beside its
+// fields.
+type Card struct {
+	ID      string `draw:"needed"`
+	Name    string `draw:"needed"`
+	About   string
+	Blocks  []Block
+	Problem string
+	Next    *Action
+}
+
+// Stack is scanned things. Open is drawn first and the Closed ones under it, in
+// this order. Empty says why there are none.
+type Stack struct {
+	Open   *Card
+	Closed []Line
+	Empty  string
+}
+
 // Stage is one big thing a person glances at, with Controls that stay in
-// reach. Before leads up to Says and After follows it. Only Heard and the
-// Ask's Says are read aloud when they change.
+// reach. Before leads up to Says and After follows it. With a Live or a Stack
+// it has none of those words, and a strip holds Problem or Said. Heard, Said,
+// Problem and the Ask's Says are read aloud when they change.
 type Stage struct {
-	Name   string
-	About  string
-	Before []Line
-	Says   Line `draw:"needed"`
-	After  []Line
+	Live    *Live
+	Stack   *Stack
+	Problem string
+	Said    string
+	Name    string
+	About   string
+	Before  []Line
+	Says    Line `draw:"needed"`
+	After   []Line
 	// Passed is how much of Length has gone by. A Length of 0 draws nothing.
 	Passed   int
 	Length   int

@@ -2,11 +2,12 @@ package draw
 
 // Screen is what is on screen at one moment. It shows a List with its Detail,
 // a Home, a Guide or a Stage. Enter and Leave are the ids the Enter and Escape
-// keys mean. Open says the detail is what a narrow window shows. Broken
-// replaces everything.
+// keys mean. Open says the detail is what a narrow window shows. Tally counts
+// what has not been sent yet. Broken replaces everything.
 type Screen struct {
 	Broken  string
 	Title   string
+	Tally   string
 	Places  *Places
 	Actions []Action
 	Period  *Period

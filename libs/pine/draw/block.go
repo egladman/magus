@@ -65,8 +65,15 @@ type Option struct {
 	On    bool
 }
 
+// Offer is a value a person can take for a Field, and where it comes from.
+type Offer struct {
+	Says string `draw:"needed"`
+	Act  Action `draw:"needed"`
+}
+
 // Field is a value to give. Empty stands in for no value, and Wants says a
-// person has to fill it. Accept is the kinds of file to offer.
+// person has to fill it. Accept is the kinds of file to offer. Enters and Exits
+// are the ids to send as a person comes into it and leaves, or "".
 type Field struct {
 	ID      string `draw:"needed"`
 	Label   string `draw:"needed"`
@@ -76,6 +83,9 @@ type Field struct {
 	Wants   bool
 	Options []Option
 	Accept  string
+	Offer   *Offer
+	Enters  string
+	Exits   string
 }
 
 // Choice is options all in view. Several says any number can be on. Name tells
