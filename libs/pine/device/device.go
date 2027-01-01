@@ -2,7 +2,9 @@ package device
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -15,6 +17,9 @@ type Device struct {
 	Net       Net
 	Clock     Clock
 	Clipboard Clipboard
+	Files     Files
+	Kept      Kept
+	Wake      Wake
 }
 
 // Missing is the error for an ability d lacks, such as "the clipboard".
@@ -43,12 +48,66 @@ type Clipboard interface {
 	Copy(ctx context.Context, text string) error
 }
 
+// ErrClosed is what Open answers when a person picked nothing.
+var ErrClosed = errors.New("the file picker was closed")
+
+// Files lets a person hand the app a file.
+type Files interface {
+	// Open shows the platform's picker and reads the one file picked as text.
+	// The error is ErrClosed when nothing was picked, and the one Fits gives
+	// when the file is over atMost bytes. That file is named and not read.
+	Open(ctx context.Context, atMost int) (Opened, error)
+}
+
+// Opened is a file a person picked and what it says.
+type Opened struct {
+	File File
+	Text string
+}
+
+// Kept is text the app keeps on the device between runs, each under a name.
+// Calls take effect in the order they were made.
+type Kept interface {
+	// Read answers "" when nothing is kept under name.
+	Read(ctx context.Context, name string) (string, error)
+	// Write returns once text would outlive the app. An empty text forgets
+	// name.
+	Write(ctx context.Context, name, text string) error
+}
+
+// Wake keeps the screen on.
+type Wake interface {
+	// Hold keeps the screen on until ctx ends, and then answers nil. An error
+	// says why the screen may go off sooner.
+	Hold(ctx context.Context) error
+}
+
 // File names a file a person picked. ID is the platform's handle for it.
 type File struct {
 	ID   int
 	Name string
 	Size int
 	MIME string
+}
+
+// Fits is the error for a file over atMost bytes, and otherwise nil.
+func (f File) Fits(atMost int) error {
+	if f.Size <= atMost {
+		return nil
+	}
+	return fmt.Errorf("%s is larger than %s", f.Name, size(atMost))
+}
+
+// size is a count of bytes as a person says it.
+func size(bytes int) string {
+	tenths := func(unit int) string { return strconv.FormatFloat(float64(bytes*10/unit)/10, 'f', -1, 64) }
+	switch {
+	case bytes >= 1e6:
+		return tenths(1e6) + " MB"
+	case bytes >= 1e3:
+		return tenths(1e3) + " KB"
+	}
+	return strconv.Itoa(bytes) + " bytes"
 }
 
 // BodyKind says what a Request's Body sends.

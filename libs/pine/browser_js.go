@@ -23,7 +23,7 @@ func Browser() (DOM[browserElement], device.Device) {
 	if b.measure {
 		js.Global().Set("pineMemStats", js.FuncOf(memStats))
 	}
-	return b, device.Device{Platform: "a web page", Net: b, Clock: b, Clipboard: b}
+	return b, device.Device{Platform: "a web page", Net: b, Clock: b, Clipboard: b, Files: b, Kept: b, Wake: b}
 }
 
 // memStats answers the page's pineMemStats() with the Go heap's size in
@@ -253,14 +253,7 @@ func (b *browser) event(e js.Value) Event {
 	}
 	if files := target.Get("files"); files.Truthy() {
 		for i := range files.Length() {
-			f := files.Index(i)
-			ev.Files = append(ev.Files, device.File{
-				ID:   len(b.files),
-				Name: f.Get("name").String(),
-				Size: f.Get("size").Int(),
-				MIME: f.Get("type").String(),
-			})
-			b.files = append(b.files, f)
+			ev.Files = append(ev.Files, b.hold(files.Index(i)))
 		}
 		// A browser says nothing when the file it already holds is picked again.
 		if target.Call("hasAttribute", "data-again").Bool() {
@@ -297,19 +290,224 @@ func (b *browser) Copy(_ context.Context, text string) error {
 	if !clipboard.Truthy() {
 		return errors.New("this page may not use the clipboard")
 	}
-	answer := make(chan error, 1)
-	done := js.FuncOf(func(js.Value, []js.Value) any {
-		answer <- nil
+	_, err := settled(clipboard.Call("writeText", text))
+	return err
+}
+
+// settled waits for a promise and answers what it holds.
+func settled(promise js.Value) (js.Value, error) {
+	var got js.Value
+	ended := make(chan error, 1)
+	done := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		got = args[0]
+		ended <- nil
 		return nil
 	})
 	defer done.Release()
 	failed := js.FuncOf(func(_ js.Value, args []js.Value) any {
-		answer <- errors.New(args[0].Call("toString").String())
+		ended <- errors.New(args[0].Call("toString").String())
 		return nil
 	})
 	defer failed.Release()
-	clipboard.Call("writeText", text).Call("then", done, failed)
-	return <-answer
+	promise.Call("then", done, failed)
+	err := <-ended
+	return got, err
+}
+
+// heard are the listeners of one piece of work, released together.
+type heard []js.Func
+
+// on calls fn for each event of that name on target.
+func (h *heard) on(target js.Value, event string, fn func()) {
+	cb := js.FuncOf(func(js.Value, []js.Value) any {
+		fn()
+		return nil
+	})
+	*h = append(*h, cb)
+	target.Call("addEventListener", event, cb)
+}
+
+func (h *heard) release() {
+	for _, cb := range *h {
+		cb.Release()
+	}
+}
+
+// Open fails when no press came just before it, because a browser then shows
+// no picker and says nothing.
+func (b *browser) Open(ctx context.Context, atMost int) (device.Opened, error) {
+	if now := js.Global().Get("navigator").Get("userActivation"); now.Truthy() && !now.Get("isActive").Bool() {
+		return device.Opened{}, errors.New("a browser lets a person pick a file only right after a press")
+	}
+	input := b.doc.Call("createElement", "input")
+	input.Set("type", "file")
+	picked := make(chan struct{}, 1)
+	closed := make(chan struct{}, 1)
+	var funcs heard
+	defer funcs.release()
+	funcs.on(input, "change", func() { picked <- struct{}{} })
+	funcs.on(input, "cancel", func() { closed <- struct{}{} })
+	input.Call("click")
+	select {
+	case <-picked:
+	case <-closed:
+		return device.Opened{}, device.ErrClosed
+	case <-ctx.Done():
+		return device.Opened{}, ctx.Err()
+	}
+	if input.Get("files").Length() == 0 {
+		return device.Opened{}, device.ErrClosed
+	}
+	from := input.Get("files").Index(0)
+	opened := device.Opened{File: b.hold(from)}
+	if err := opened.File.Fits(atMost); err != nil {
+		return opened, err
+	}
+	text, err := settled(from.Call("text"))
+	if err != nil {
+		return opened, err
+	}
+	opened.Text = text.String()
+	return opened, nil
+}
+
+// hold keeps f, so a request or a preview can name it later.
+func (b *browser) hold(f js.Value) device.File {
+	b.files = append(b.files, f)
+	return device.File{ID: len(b.files) - 1, Name: f.Get("name").String(), Size: f.Get("size").Int(), MIME: f.Get("type").String()}
+}
+
+// shelf is the one table of an app's database.
+const shelf = "kept"
+
+func (b *browser) Read(_ context.Context, name string) (string, error) {
+	return b.kept("readonly", func(table js.Value) js.Value { return table.Call("get", name) })
+}
+
+func (b *browser) Write(_ context.Context, name, text string) error {
+	_, err := b.kept("readwrite", func(table js.Value) js.Value {
+		if text == "" {
+			return table.Call("delete", name)
+		}
+		// A browser clears other text first when it runs low. A refusal changes
+		// nothing.
+		if stores := js.Global().Get("navigator").Get("storage"); stores.Truthy() && stores.Get("persist").Truthy() {
+			stores.Call("persist")
+		}
+		return table.Call("put", text, name)
+	})
+	return err
+}
+
+// kept does one thing to this page's own database. Other apps can share the
+// address, so the page's path is in the name. A browser opens one database in
+// the order it was asked to, which keeps writes in order.
+func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text string, err error) {
+	// syscall/js panics with whatever a browser throws, as it does where a
+	// person turned storage off.
+	defer func() {
+		if thrown := recover(); thrown != nil {
+			err = fmt.Errorf("this browser keeps nothing here: %v", thrown)
+		}
+	}()
+	var funcs heard
+	defer funcs.release()
+	path := strings.TrimSuffix(js.Global().Get("location").Get("pathname").String(), "index.html")
+	ended := make(chan error, 1)
+	opening := js.Global().Get("indexedDB").Call("open", "pine "+path, 1)
+	funcs.on(opening, "upgradeneeded", func() { opening.Get("result").Call("createObjectStore", shelf) })
+	funcs.on(opening, "success", func() { ended <- nil })
+	funcs.on(opening, "error", func() { ended <- refusal(opening) })
+	if err := <-ended; err != nil {
+		return "", err
+	}
+	db := opening.Get("result")
+	defer db.Call("close")
+	work := db.Call("transaction", shelf, mode)
+	// A full device ends the work with an abort.
+	funcs.on(work, "complete", func() { ended <- nil })
+	funcs.on(work, "abort", func() { ended <- refusal(work) })
+	asked := do(work.Call("objectStore", shelf))
+	if err := <-ended; err != nil {
+		return "", err
+	}
+	if got := asked.Get("result"); got.Type() == js.TypeString {
+		return got.String(), nil
+	}
+	return "", nil
+}
+
+// refusal is why a database refused from.
+func refusal(from js.Value) error {
+	if cause := from.Get("error"); cause.Truthy() {
+		return errors.New(cause.Get("message").String())
+	}
+	return errors.New("this browser did not say why it keeps nothing")
+}
+
+// Hold asks again each time the page is seen, because a browser lets the
+// screen go whenever the page is hidden.
+func (b *browser) Hold(ctx context.Context) error {
+	lock := js.Global().Get("navigator").Get("wakeLock")
+	if !lock.Truthy() {
+		return errors.New("this browser lets the screen go off")
+	}
+	for {
+		if !b.seen(ctx) {
+			return nil
+		}
+		held, err := settled(lock.Call("request", "screen"))
+		if err != nil {
+			if b.hidden() {
+				continue
+			}
+			return fmt.Errorf("this browser lets the screen go off: %w", err)
+		}
+		if !takenBack(ctx, held) {
+			return nil
+		}
+	}
+}
+
+// takenBack waits until the browser ends held itself, and answers false once
+// ctx has ended.
+func takenBack(ctx context.Context, held js.Value) bool {
+	var funcs heard
+	defer funcs.release()
+	gone := make(chan struct{}, 1)
+	funcs.on(held, "release", func() { gone <- struct{}{} })
+	select {
+	case <-gone:
+		return true
+	case <-ctx.Done():
+		held.Call("release")
+		<-gone
+		return false
+	}
+}
+
+func (b *browser) hidden() bool { return b.doc.Get("visibilityState").String() == "hidden" }
+
+// seen waits until a person can see the page, and answers false once ctx has
+// ended.
+func (b *browser) seen(ctx context.Context) bool {
+	var funcs heard
+	defer funcs.release()
+	changed := make(chan struct{}, 1)
+	funcs.on(b.doc, "visibilitychange", func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	for b.hidden() {
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	return ctx.Err() == nil
 }
 
 func (b *browser) PreviewURL(fileID int) (string, error) {

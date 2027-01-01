@@ -2,7 +2,9 @@ package pine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +29,10 @@ type Recorder struct {
 	now       int
 	timers    []timer
 	files     map[int]bool
+	kept      map[string]string
+	full      error
+	picking   chan opened
+	holds     []context.Context
 	requests  []device.Request
 	answers   map[int]chan answer
 	routes    map[string]device.Response
@@ -42,6 +48,12 @@ type Recorder struct {
 // answer is how a request ended.
 type answer struct {
 	resp device.Response
+	err  error
+}
+
+// opened is what a person did with the file picker.
+type opened struct {
+	file device.Opened
 	err  error
 }
 
@@ -77,6 +89,7 @@ func NewRecorder() *Recorder {
 		keys:      map[*recorded]func(KeyPress) bool{},
 		page:      map[string][]func(detail string){},
 		files:     map[int]bool{},
+		kept:      map[string]string{},
 		answers:   map[int]chan answer{},
 		routes:    map[string]device.Response{},
 		steps:     map[int]func(loaded, total int){},
@@ -87,7 +100,7 @@ func NewRecorder() *Recorder {
 // Device is the rest of the recorder's platform. Only a mounted program may
 // call it. A call waits until the test answers it and ignores its ctx.
 func (r *Recorder) Device() device.Device {
-	return device.Device{Platform: "a recorder", Net: r, Clock: r, Clipboard: r}
+	return device.Device{Platform: "a recorder", Net: r, Clock: r, Clipboard: r, Files: r, Kept: r, Wake: r}
 }
 
 // begin runs work until it waits or ends, then whatever it posted.
@@ -335,6 +348,78 @@ func (r *Recorder) Copy(_ context.Context, text string) error {
 
 // Copied returns each text the program copied, in order.
 func (r *Recorder) Copied() []string { return slices.Clone(r.copied) }
+
+// Keep puts text on the device under name, as an earlier run would have.
+func (r *Recorder) Keep(name, text string) { r.kept[name] = text }
+
+// Kept returns what the device keeps under name, or "".
+func (r *Recorder) Kept(name string) string { return r.kept[name] }
+
+// Fill makes every later write fail with cause, as a full device would.
+func (r *Recorder) Fill(cause error) { r.full = cause }
+
+func (r *Recorder) Read(_ context.Context, name string) (string, error) { return r.kept[name], nil }
+
+func (r *Recorder) Write(_ context.Context, name, text string) error {
+	if r.full != nil {
+		return r.full
+	}
+	if text == "" {
+		delete(r.kept, name)
+		return nil
+	}
+	r.kept[name] = text
+	return nil
+}
+
+func (r *Recorder) Open(_ context.Context, atMost int) (device.Opened, error) {
+	picking := make(chan opened)
+	r.picking = picking
+	r.idle <- struct{}{}
+	got := <-picking
+	if got.err != nil {
+		return device.Opened{}, got.err
+	}
+	if err := got.file.File.Fits(atMost); err != nil {
+		return device.Opened{File: got.file.File}, err
+	}
+	return got.file, nil
+}
+
+// PickFile picks file in the open picker. It fails when none is open.
+func (r *Recorder) PickFile(file device.Opened) error {
+	r.files[file.File.ID] = true
+	return r.pick(opened{file: file})
+}
+
+// ClosePicker closes the open picker with nothing picked. It fails when none
+// is open.
+func (r *Recorder) ClosePicker() error { return r.pick(opened{err: device.ErrClosed}) }
+
+func (r *Recorder) pick(did opened) error {
+	picking := r.picking
+	if picking == nil {
+		return errors.New("pine: no file picker is open")
+	}
+	r.picking = nil
+	picking <- did
+	r.settle()
+	return nil
+}
+
+func (r *Recorder) Hold(ctx context.Context) error {
+	r.holds = append(r.holds, ctx)
+	r.idle <- struct{}{}
+	<-ctx.Done()
+	// The test's goroutine goes on without waiting for this one.
+	runtime.Goexit()
+	return nil
+}
+
+// Awake reports whether the program keeps the screen on now.
+func (r *Recorder) Awake() bool {
+	return slices.ContainsFunc(r.holds, func(ctx context.Context) bool { return ctx.Err() == nil })
+}
 
 func (r *Recorder) Now() int { return r.now }
 
