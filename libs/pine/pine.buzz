@@ -472,7 +472,8 @@ export object Guide {
 // Sheet asks one question over the Screen. Without cancels it asks nothing:
 // a person reads it and presses its answer. code is copied by hand onto
 // something else, so it is drawn to be read from arm's length. answer is the
-// likely one: it is filled, and Enter presses it. Without it, answers are equal.
+// likely one: Enter presses it, and it is filled unless it destroys something.
+// Without it, answers are equal.
 export object Sheet {
     // id tells two sheets apart that have the same title. What was typed in
     // one never shows in the other.
@@ -480,7 +481,8 @@ export object Sheet {
     title: str,
     about: str = "",
     code: str = "",
-    // word is one to type or say. A screen reader says it, and spells code.
+    // word is one to type or say. A screen reader says it, and spells code. With
+    // a field of words beside it, the answer waits until the two match.
     word: str = "",
     text: str = "",
     // lines are for picking one, and a pick answers the sheet. picks arrives
@@ -1549,8 +1551,10 @@ fun toField(held: Held, b: Block, now: Shown, typed: str?, within: str = "", car
         label = titled(held.screen, b: b),
         kind = toKind(b.kind),
         value = if (b.kind == Kind.file) "" else typed ?? now.value,
-        empty = if (now.mixed) "Mixed" else if (wants) b.wants else b.empty,
+        // A box to type in shows nothing where there is nothing. "None" is for reading.
+        empty = if (now.mixed) "Mixed" else if (wants) b.wants else if (b.empty == "None") "" else b.empty,
         wants = wants,
+        guards = within == "sheet" and held.screen.sheet != null and guard(held.screen.sheet!)?.id == b.id,
         options = options,
         accept = b.accept,
         offer = if (b.offer -> o) draw\DrawOffer{
@@ -1921,7 +1925,27 @@ fun toLines(held: Held, s: Sheet) > draw\DrawLineList? {
     };
 }
 
+// guard is the field a sheet's word is typed in, where it has one.
+fun guard(s: Sheet) > Block? {
+    if (s.word == "") { return null; }
+    foreach (b in s.blocks) { if (b.kind == Kind.words) { return b; } }
+    return null;
+}
+
+// unmatched says that s waits for its word. Capitals and spaces around it do
+// not count, since a phone adds both.
+fun unmatched(held: Held, s: Sheet) > bool {
+    if (guard(s) -> b) { return (held.answers[b.id] ?? "").trim().lower() != s.word.trim().lower(); }
+    return false;
+}
+
+fun holds(held: Held, s: Sheet) > str {
+    if (guard(s) == null) { return ""; }
+    return if (unmatched(held, s: s)) "{s.answer!.label} works once you type {s.word}." else "{s.answer!.label} can be pressed now.";
+}
+
 fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
+    final answer = if (s.answer -> a) act(held, a: a, within: "sheet", filled: true, sends: Wire{ did = Did.answered }) else null;
     final answers = mut [<draw\DrawAction>];
     foreach (a in s.answers) { answers.append(act(held, a: a, within: "sheet", sends: Wire{ did = Did.answered, act = a })); }
     return draw\DrawSheet{
@@ -1932,12 +1956,13 @@ fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
         text = s.text,
         lines = toLines(held, s: s),
         blocks = asked(held, blocks: s.blocks, within: "sheet"),
+        holds = holds(held, s: s),
         progress = toProgress(s.progress),
         problem = s.problem,
         cancel = if (s.cancels == null) null else own(held, id: "cancel", label: "Cancel", did: Did.cancelled),
         back = if (s.backs == null) null else own(held, id: "sheet-back", label: "Back", did: Did.backed),
         answers = answers,
-        answer = if (s.answer -> a) act(held, a: a, within: "sheet", filled: true, sends: Wire{ did = Did.answered }) else null,
+        answer = if (answer == null or !unmatched(held, s: s)) answer else draw\DrawAction{ id = answer!.id, label = answer!.label, spoken = answer!.spoken, hint = answer!.hint, destructive = true, disabled = true },
     };
 }
 
@@ -2171,7 +2196,9 @@ fun refuse(s: Screen) > str {
         if (sheet.cancels == null) {
             var asked = sheet.answer == null or sheet.answer?.tone == Tone.destructive or sheet.backs != null or sheet.answers.len() > 0;
             foreach (b in sheet.blocks) { asked = asked or fills(b) or b.kind == Kind.shots; }
-            if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
+            if (asked or sheet.lines.len() > 0) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
+            final only = sheet.answer!.label;
+            if (only != "Done" and only != "Close") { return "Only {only} leaves the sheet {sheet.title}. Give it a cancels, or call its answer Done or Close."; }
         }
         foreach (b in sheet.blocks) { blocks.append(b); }
     }
@@ -2238,6 +2265,12 @@ fun refuse(s: Screen) > str {
 // miscued says what is wrong with the word or the lines of s.
 fun miscued(s: Sheet) > str {
     if (s.word != "" and s.code != "") { return "The sheet {s.title} has a word and a code. Give it one of them."; }
+    if (guard(s) -> b) {
+        if (s.answer?.tone != Tone.destructive or s.answers.len() > 0) { return "The sheet {s.title} waits for a word, which is only for one answer that destroys something. Give its answer the tone destructive."; }
+        if (b.value != "") { return "The sheet {s.title} waits for a word that is typed already. Leave the value of {b.id} out."; }
+    } else if (s.word != "" and s.answer?.tone == Tone.destructive) {
+        return "The sheet {s.title} shows a word before it destroys something, and has no field to type it in.";
+    }
     if (s.lines.len() == 0) { return ""; }
     if (s.picks == null) { return "The sheet {s.title} has lines and no picks to answer with."; }
     final seen = mut {<str: bool>};
@@ -2679,6 +2712,7 @@ fun answered(held: Held, tell: Tell, page: Event, other: Action? = null) > [Work
     }
     if (held.screen.sheet -> s) {
         final a = other ?? s.answer!;
+        if (unmatched(held, s: s)) { return []; }
         final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: a), step: 0, page: page, with: a.with);
         if (a.tone == Tone.destructive) { return perform(held, tell: tell, a: a, button: held.asked, event: event); }
         held.undo = null;

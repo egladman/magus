@@ -1072,6 +1072,41 @@ func (s *ProgramSuite) TestOneTapOnASheetsLineAnswersIt() {
 	s.Contains(s.rec.HTML("app"), "Picked f7")
 }
 
+func (s *ProgramSuite) TestADestroyingAnswerWaitsForItsWord() {
+	s.mount(strings.Replace(captionsSource, `pine\given("word") ?? ""`, `"maple"`, 1))
+	s.Contains(s.rec.HTML("app"), `>Erase works once you type maple.</p>`)
+	s.Contains(s.rec.HTML("app"), ` disabled="" type="button" aria-describedby="sheet-holds"`)
+	s.NotContains(s.rec.HTML("app"), `placeholder="None"`)
+	_, err := s.rec.PressKey("app", KeyPress{Key: "Enter", Typing: true, Area: "sheet"})
+	s.Require().NoError(err)
+	s.hit("act-sheet-Erase", Event{})
+	s.Contains(s.rec.HTML("app"), `class="sheet"`)
+	s.Require().NoError(s.rec.Dispatch("app", "#field-sheet-typed", "input", Event{Value: " Maple"}))
+	s.Contains(s.rec.HTML("app"), `>Erase can be pressed now.</p>`)
+	s.NotContains(s.rec.HTML("app"), ` disabled=""`)
+	s.hit("act-sheet-Erase", Event{})
+	s.NotContains(s.rec.HTML("app"), `class="sheet"`)
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestEverySheetHasAWayOut() {
+	sheet := func(fields string) string {
+		return s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Read", `+fields+` },`)
+	}
+	s.Contains(sheet(`answer = pine\action("Keep It", does: Msg.one)`), "Only Keep It leaves the sheet Read. Give it a cancels, or call its answer Done or Close.")
+	s.Contains(sheet(`answer = pine\action("Close", does: Msg.one), picks = Msg.two, lines = [pine\Line{ id = "a", text = "One" }]`), "The sheet Read asks something and cannot be cancelled.")
+}
+
+func (s *ProgramSuite) TestOnlyADestroyingAnswerWaitsForAWord() {
+	sheet := func(fields string) string {
+		return s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Erase?", word = "maple", cancels = Msg.two, `+fields+` },`)
+	}
+	erase := `answer = pine\Action{ label = "Erase", does = Msg.one, tone = pine\Tone.destructive }`
+	s.Contains(sheet(`blocks = [pine\field("name", value: "")], answer = pine\action("Erase", does: Msg.one)`), "Give its answer the tone destructive.")
+	s.Contains(sheet(`blocks = [pine\field("name", value: "maple")], `+erase), "waits for a word that is typed already.")
+	s.Contains(sheet(erase), "has no field to type it in.")
+}
+
 func (s *ProgramSuite) TestASheetsWordIsReadWhole() {
 	s.mount(strings.Replace(captionsSource, `pine\given("word") ?? ""`, `"maple"`, 1))
 	s.Contains(s.rec.HTML("app"), `<p class="mark word">maple</p>`)

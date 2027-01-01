@@ -225,7 +225,8 @@ type LineList struct {
 
 // Sheet is over the rest of the screen, which is then out of reach. Answer is
 // its filled one. Answers stand beside it, or are equal where it is nil. Word
-// is one to type or say, and is read aloud whole where Code is spelled.
+// is one to type or say, and is read aloud whole where Code is spelled. Holds
+// says what a destroying answer waits for.
 type Sheet struct {
 	Title    string `draw:"needed"`
 	About    string
@@ -234,6 +235,7 @@ type Sheet struct {
 	Text     string
 	Lines    *LineList
 	Blocks   []Block
+	Holds    string
 	Progress *Progress
 	Problem  string
 	Cancel   *Action

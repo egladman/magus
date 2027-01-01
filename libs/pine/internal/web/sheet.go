@@ -46,6 +46,9 @@ func entry(f draw.Field) *Node {
 	if f.Wants {
 		attrs = append(attrs, Attr{"class", "wants"})
 	}
+	if f.Guards {
+		attrs = append(attrs, Attr{"aria-describedby", holdsID})
+	}
 	return &Node{
 		Tag:   either(f.Kind == draw.Lines, "textarea", "input"),
 		Attrs: append(attrs, typing(f.Kind)...),
@@ -244,6 +247,9 @@ func pickable(l draw.LineList, name string) *Node {
 	return node("div", "lines", drawn, Attr{"role", "group"}, Attr{"aria-label", name}, Attr{"data-keys", "lines"})
 }
 
+// holdsID names the words that say what an answer waits for.
+const holdsID = "sheet-holds"
+
 func sheet(s draw.Sheet) *Node {
 	about := []*Node{words("h2", "title", s.Title)}
 	if s.About != "" {
@@ -271,12 +277,20 @@ func sheet(s draw.Sheet) *Node {
 	if s.Lines != nil {
 		drawn = append(drawn, pickable(*s.Lines, s.Title))
 	}
-	drawn = append(drawn, node("div", "blocks", asked(s.Blocks), Attr{"data-keys", "sheet"}), problem(s.Problem))
+	drawn = append(drawn, node("div", "blocks", asked(s.Blocks), Attr{"data-keys", "sheet"}))
+	if s.Holds != "" {
+		drawn = append(drawn, node("p", "holds soft", []*Node{text(s.Holds)}, Attr{"id", holdsID}, Attr{"role", "status"}))
+	}
+	drawn = append(drawn, problem(s.Problem))
 	last := append(maybe(s.Cancel), maybe(s.Back)...)
 	if s.Answer == nil && len(s.Answers) > 0 {
 		drawn = append(drawn, node("div", "equals", acted(s.Answers)))
 	} else if s.Answer != nil {
-		last = append(append(last, acted(s.Answers)...), act(*s.Answer))
+		answer := act(*s.Answer)
+		if s.Holds != "" {
+			answer.Attrs = append(answer.Attrs, Attr{"aria-describedby", holdsID})
+		}
+		last = append(append(last, acted(s.Answers)...), answer)
 	}
 	drawn = append(drawn, node("div", "answers", last))
 	wide := s.Text != ""

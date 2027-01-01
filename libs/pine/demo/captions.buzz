@@ -73,7 +73,7 @@ fun sheet(model: Model) > pine\Sheet? {
             about = "Everyone who watches loses them. Type this word to go on.",
             word = model.word,
             blocks = [pine\field("typed", value: "")],
-            answer = pine\action("Erase", does: Msg.erased),
+            answer = pine\Action{ label = "Erase", does = Msg.erased, tone = pine\Tone.destructive },
             cancels = Msg.closed,
         };
     }
@@ -86,6 +86,7 @@ fun sheet(model: Model) > pine\Sheet? {
         at = model.film[model.film.len() / 2].id,
         picks = Msg.picked,
         answer = pine\action("Keep This Time", does: Msg.closed),
+        cancels = Msg.closed,
     };
 }
 

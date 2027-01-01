@@ -416,6 +416,29 @@ export const measure = ({ touch }) => {
     if (!document.title.startsWith(`${ear.textContent}: `)) say("ear", `the title is ${document.title}, and another tab would not show that the microphone is on`);
   }
 
+  // A sheet has a way out a finger can press
+  for (const sheet of all(".sheet").filter(shown)) {
+    const out = [...sheet.querySelectorAll("button")].find((b) => /^(Cancel|Close|Done)$/.test(b.textContent.trim()) && shown(b) && !b.disabled);
+    if (!out) say("out", "the sheet has no Cancel, Close or Done to press");
+  }
+
+  // An answer that destroys something is never the filled one, and waits for its word
+  const filled = getComputedStyle(document.documentElement).getPropertyValue("--fill") && Object.assign(document.createElement("i"), { style: "background: var(--fill)" });
+  if (filled) document.body.append(filled);
+  for (const b of all(".b.bad")) if (getComputedStyle(b).backgroundColor === getComputedStyle(filled).backgroundColor) say("destroys", `${title(b)} destroys something and is the filled one`);
+  filled?.remove();
+  for (const holds of all(".holds")) {
+    const told = all(`[aria-describedby="${holds.id}"]`);
+    const typed = told.find((el) => el.matches("input"));
+    const answer = told.find((el) => el.matches("button"));
+    const word = document.querySelector(".sheet .word")?.textContent.toLowerCase();
+    if (!typed || !answer || !shown(holds)) say("holds", "nothing says why the answer cannot be pressed yet");
+    else if (answer.disabled === (typed.value.trim().toLowerCase() === word)) say("holds", `${title(answer)} ${answer.disabled ? "cannot" : "can"} be pressed with "${typed.value}" typed`);
+  }
+
+  // An empty box is empty
+  for (const el of all("input, textarea")) if (el.placeholder === "None") say("none", `${title(el)} shows None as if it were typed`);
+
   // The foot takes room only for words
   for (const foot of all(".status")) {
     if (!foot.innerText.trim() && foot.offsetHeight > 0) say("foot", `the status line says nothing and is ${foot.offsetHeight} high`);
@@ -475,6 +498,11 @@ export const breaks = [
   { rule: "lines", on: "a line picked from a film", js: `document.querySelector(".lines").scrollTop = 0` },
   { rule: "lines", on: "a line picked from a film", js: `for (const line of document.querySelectorAll(".lines .pick")) line.tabIndex = 0` },
   { rule: "lines", on: "a line picked from a film", css: ".lines .pick[aria-current] { font-weight: 400; }" },
+  { rule: "out", on: "a line picked from a film", css: "#cancel { display: none; }" },
+  { rule: "destroys", on: "a word typed", css: ".b.bad { background: var(--fill); }" },
+  { rule: "holds", on: "a word to type", js: `document.querySelector(".sheet .bad").disabled = false` },
+  { rule: "holds", on: "a word to type", css: ".holds { display: none; }" },
+  { rule: "none", on: "a word to type", js: `document.querySelector(".sheet input").placeholder = "None"` },
   { rule: "ear", on: "the microphone is on under a sheet", css: ".ear { z-index: 1; } .veil { inset: 0; }" },
   { rule: "ear", on: "the microphone is on", css: ".app { margin-top: 0; }" },
   { rule: "ear", on: "the microphone is on", js: `Object.defineProperty(document, "title", { get: () => "Questions", set() {} })` },

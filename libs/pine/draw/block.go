@@ -73,7 +73,8 @@ type Offer struct {
 
 // Field is a value to give. Empty stands in for no value, and Wants says a
 // person has to fill it. Accept is the kinds of file to offer. Enters and Exits
-// are the ids to send as a person comes into it and leaves, or "".
+// are the ids to send as a person comes into it and leaves, or "". Guards says
+// a sheet's answer waits for what is typed here.
 type Field struct {
 	ID      string `draw:"needed"`
 	Label   string `draw:"needed"`
@@ -81,6 +82,7 @@ type Field struct {
 	Value   string
 	Empty   string
 	Wants   bool
+	Guards  bool
 	Options []Option
 	Accept  string
 	Offer   *Offer
