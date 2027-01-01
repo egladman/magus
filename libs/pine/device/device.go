@@ -39,6 +39,9 @@ type Net interface {
 type Clock interface {
 	// Now reports milliseconds since the app started and never runs backwards.
 	Now() int
+	// Time is the time of day where the person is. Its zone is the offset in
+	// force now, so it follows a trip and the change to summer time.
+	Time() time.Time
 	// Wait returns nil once d has passed. A d below zero counts as zero.
 	Wait(ctx context.Context, d time.Duration) error
 }

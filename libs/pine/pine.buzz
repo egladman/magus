@@ -553,6 +553,13 @@ export object Response {
     headers: {str: str} = {},
 }
 
+// Time is a moment and the time zone the person was in. seconds counts from
+// January 1, 1970 in UTC, and zone is how many minutes east of UTC.
+export object Time {
+    seconds: int = 0,
+    zone: int = 0,
+}
+
 // Event is what a message arrives with. with is what its action or its work
 // was given. A field nothing of that kind sets keeps its default.
 export object Event {
@@ -591,6 +598,9 @@ export object Event {
     // at is when pine got the event, in milliseconds since it started. It
     // never runs backwards.
     at: int = 0,
+    // time is the time of day then. It jumps when a person sets the clock or
+    // travels, so measure a wait with at.
+    time: Time = Time{},
 
     // text is what the work answered. It fails when nothing came back and
     // when the server answered with an error. response has its own words.
@@ -3066,6 +3076,8 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             headers: {str: str},
             failure: str,
             at: int,
+            seconds: int,
+            zone: int,
             shift: bool,
             command: bool,
         ) > [Work] {
@@ -3073,7 +3085,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             foreach (i, id in ids) { files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] }); }
             final event = Event{
                 with = with, value = value, key = key, checked = checked, shift = shift, command = command, pictures = files,
-                loaded = loaded, total = total, at = at, file = if (files.len() > 0) files[0] else null,
+                loaded = loaded, total = total, at = at, time = Time{ seconds = seconds, zone = zone }, file = if (files.len() > 0) files[0] else null,
                 response = if (status == 0) null else Response{ status = status, body = body, headers = headers },
                 error = if (failure == "") null else result\Diagnostic{ message = failure },
             };

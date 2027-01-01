@@ -5,6 +5,9 @@ import "pine/element";
 
 enum Msg { began, picked, copied, found, lost, cut, first, second, moved, stored, refused }
 
+// WRITTEN is a moment before this program was, so a right clock is past it.
+final WRITTEN = 1798761600;
+
 object Model {
     said: {str: str},
     timers: str = "",
@@ -24,6 +27,8 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
     final why = event.error?.message ?? "no reason";
     match (msg) {
         .began -> {
+            model.said["clock"] = if (event.time.seconds > WRITTEN) "right" else "{event.time.seconds}";
+            model.said["zone"] = "{event.time.zone}";
             return [
                 pine\copy("copied", then: Msg.copied),
                 pine\get("device.html", then: Msg.found),
@@ -49,7 +54,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
 
 fun view(model: Model) > element\Node {
     final lines = mut [<str>];
-    foreach (what in ["copy", "found", "lost", "cut", "timers", "moved", "stored", "refused"]) {
+    foreach (what in ["clock", "zone", "copy", "found", "lost", "cut", "timers", "moved", "stored", "refused"]) {
         if (model.said[what] -> says) { lines.append("{what}: {says}"); }
     }
     return element\div([element\attr("class", value: "app")], children: [

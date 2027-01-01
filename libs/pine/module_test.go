@@ -594,6 +594,25 @@ func (s *ProgramSuite) TestClockTicksAgainEachTimeItIsAnswered() {
 	s.Empty(s.rec.Errors())
 }
 
+func (s *ProgramSuite) TestEveryEventCarriesTheTimeAndTheZone() {
+	told := strings.Replace(clockSource, "{model.ticks} at {model.at}", "{model.time.seconds} and {model.time.zone}", 1)
+	told = strings.Replace(told, "at: int = 0,", "at: int = 0, time: pine\\Time = pine\\Time{},", 1)
+	s.mount(strings.Replace(told, "model.at = event.at;", "model.at = event.at; model.time = event.time;", 1))
+	newYork := time.FixedZone("", -5*60*60)
+	s.rec.Jump(time.Date(2027, time.January, 1, 23, 59, 59, 0, newYork))
+
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "1798865999 and -300")
+
+	s.rec.Advance(3000)
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "1798866002 and -300", "the time moves on with the page's clock")
+
+	s.rec.Jump(s.rec.Time().In(time.FixedZone("", 330*60)))
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), "1798866002 and 330", "a trip changes the zone and not the moment")
+}
+
 func (s *ProgramSuite) TestEveryEventCarriesThePagesClock() {
 	s.mount(clockSource)
 

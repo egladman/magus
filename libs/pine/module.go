@@ -226,8 +226,10 @@ type delivery struct {
 	loaded, total int
 	response      *device.Response
 	failure       string
-	// at is when the page got the event, before any wait in the queue.
-	at int
+	// at and time are when the page got the event, before any wait in the
+	// queue.
+	at   int
+	time time.Time
 }
 
 // failed is why the work has no good answer, or "".
@@ -375,7 +377,7 @@ func (a *app[E]) deliver(ctx context.Context, d delivery) {
 		}
 		return
 	}
-	d.at = a.dev.Clock.Now()
+	d.at, d.time = a.dev.Clock.Now(), a.dev.Clock.Time()
 	d.hold = a.sess.Pin(vm.ListValue([]vm.Value{d.msg, d.with}))
 	a.queue = append(a.queue, d)
 	if !a.draining {
@@ -583,6 +585,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	}
 	sent := a.sess.Pin(msg)
 	defer sent.Release()
+	_, east := d.time.Zone()
 	returned, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
 		msg,
 		d.with,
@@ -600,6 +603,8 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		headers,
 		vm.StringValue(d.failure),
 		vm.IntValue(int64(d.at)),
+		vm.IntValue(d.time.Unix()),
+		vm.IntValue(int64(east / 60)),
 		vm.BoolValue(d.event.Shift),
 		vm.BoolValue(d.event.Command),
 	})

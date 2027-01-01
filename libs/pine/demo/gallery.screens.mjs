@@ -1,12 +1,14 @@
 // The gallery's screens. A step is the id of what to press, "a|b" is
-// whichever of the two is in view, and "a=b" types b into a.
+// whichever of the two is in view, and "a=b" types b into a. zone is where
+// the person arrives once the page is open.
 export const screens = [
   {
     name: "what the browser does besides draw",
     path: "device.html",
     only: [1200],
     steps: ["begin"],
-    says: "copy: done; found: 200; lost: 404; cut: the request could not reach the server; timers: 12; moved: whole; stored: done; refused: the server answered 404",
+    zone: "Asia/Kolkata",
+    says: "clock: right; zone: 330; copy: done; found: 200; lost: 404; cut: the request could not reach the server; timers: 12; moved: whole; stored: done; refused: the server answered 404",
   },
   {
     name: "work that lasts",

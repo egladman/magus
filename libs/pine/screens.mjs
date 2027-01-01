@@ -102,6 +102,7 @@ const hand = (send, address, found) => {
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     const sized = await send("Page.setFontSizes", { fontSizes: { standard: 16 * text, fixed: 13 * text } });
     if (sized.failed) return sized.failed;
+    await send("Emulation.setTimezoneOverride", { timezoneId: screen.zone ? "UTC" : "" });
     await send("Page.navigate", { url: "about:blank" });
     await send("Page.navigate", { url: `${address}/${screen.path}` });
     const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(".app, [role=alert]") ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
@@ -110,6 +111,10 @@ const hand = (send, address, found) => {
       if (drawn.value) break;
       if (i === 2) return `never drew: ${drawn.failed ?? "no app after 15 seconds"}`;
       await sleep(200);
+    }
+    if (screen.zone) {
+      const arrived = await send("Emulation.setTimezoneOverride", { timezoneId: screen.zone });
+      if (arrived.failed) return arrived.failed;
     }
     for (const step of screen.steps ?? []) {
       const [ids, typed] = step.split("=");

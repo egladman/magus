@@ -242,6 +242,13 @@ func (b *browser) Now() int {
 	return int(js.Global().Get("performance").Call("now").Float())
 }
 
+// Time asks the browser for the offset each time. Go reads it once, when the
+// page starts.
+func (b *browser) Time() time.Time {
+	west := js.Global().Get("Date").New().Call("getTimezoneOffset").Int()
+	return time.Now().In(time.FixedZone("", -west*60))
+}
+
 // Post uses a microtask. The browser starts one only when every goroutine is
 // waiting, so fn never meets a program in the middle of a call.
 func (b *browser) Post(fn func()) {

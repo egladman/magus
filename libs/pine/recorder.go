@@ -29,6 +29,7 @@ type Recorder struct {
 	focused   []string
 	copied    []string
 	now       int
+	started   time.Time
 	timers    []timer
 	files     map[int]bool
 	kept      map[string]string
@@ -96,6 +97,7 @@ func NewRecorder() *Recorder {
 		routes:    map[string]device.Response{},
 		steps:     map[int]func(loaded, total int){},
 		idle:      make(chan struct{}),
+		started:   time.Unix(0, 0).UTC(),
 	}
 }
 
@@ -468,6 +470,18 @@ func (r *Recorder) Awake() bool {
 }
 
 func (r *Recorder) Now() int { return r.now }
+
+// Time begins at midnight on January 1, 1970 in UTC, moves on with Advance, and
+// follows Jump.
+func (r *Recorder) Time() time.Time {
+	return r.started.Add(time.Duration(r.now) * time.Millisecond)
+}
+
+// Jump makes the time of day t, in t's zone, as setting the clock or a trip
+// would. No Wait ends early.
+func (r *Recorder) Jump(t time.Time) {
+	r.started = t.Add(-time.Duration(r.now) * time.Millisecond)
+}
 
 func (r *Recorder) Wait(_ context.Context, d time.Duration) error {
 	over := make(chan struct{})

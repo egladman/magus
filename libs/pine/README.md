@@ -64,8 +64,11 @@ A program can span files. A page names each extra file with
 `<script type="text/buzz" data-module="feed" src="feed.buzz">`, and the
 program writes `import "feed";`.
 
-`pine\after` sends a message once some milliseconds have passed, and every
-event carries the page's clock as `event.at`.
+`pine\after` sends a message once some milliseconds have passed. Every event
+carries the page's clock as `event.at`, in milliseconds since it started, and the
+time of day as `event.time`: `seconds` since 1970 in UTC, and `zone`, the minutes
+east of UTC where the person is. To know the time as the page opens, give `run`
+`first: [pine\after(0, then: Msg.told)]`. In a Go test, `Recorder.Jump` sets it.
 
 A Screen lists the work that goes on for as long as it is shown in `during`:
 `pine\every(1000, then: Msg.ticked)` for a clock, `pine\awake()` to keep the
