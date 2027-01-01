@@ -88,7 +88,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 	}
 	req.Push = commandPush(ctx, deps, in, at)
 	req.OtherWorkspace = other
-	judged, record := askCommandRule(ctx, deps, judged, in, who, at, req, facts)
+	judged, record := askCommandRule(ctx, deps, judged, in, req, who, at, facts)
 	if other == "" || judged.Decision == verdict.Deny {
 		return judged, record
 	}
@@ -104,7 +104,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 		return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin, failures: record.failures}
 	}
 	req.OtherWorkspace = ""
-	judged, asked := askCommandRule(context.WithValue(ctx, locationKey{}, site), theirs, judged, in, who, site, req, hint.NewGate(site.cacheDir, who.factsKey()))
+	judged, asked := askCommandRule(context.WithValue(ctx, locationKey{}, site), theirs, judged, in, req, who, site, hint.NewGate(site.cacheDir, who.factsKey()))
 	if judged.Decision == verdict.Deny {
 		judged.Reason = fmt.Sprintf("the policy of %s refuses this pull request: %s", other, judged.Reason)
 	}
@@ -112,7 +112,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 }
 
 // askCommandRule asks deps' command rule about req and merges its answer into judged.
-func askCommandRule(ctx context.Context, deps Dependencies, judged verdict.Judgment, in commandRuleInput, who hookAttribution, at location, req types.CommandRequest, facts hint.Gate) (verdict.Judgment, workspaceRuleRecord) {
+func askCommandRule(ctx context.Context, deps Dependencies, judged verdict.Judgment, in commandRuleInput, req types.CommandRequest, who hookAttribution, at location, facts hint.Gate) (verdict.Judgment, workspaceRuleRecord) {
 	if deps.CommandRule == nil && deps.ApprovedCommandRule == nil && deps.LoadFailure == nil {
 		return judged, workspaceRuleRecord{}
 	}

@@ -209,7 +209,7 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 	case err != nil && gone:
 		push.Unknown = fmt.Sprintf("%#q is gone, and %#q names no commit of the repository %#q belongs to: %v; %s", line, source, checkout, err, pushElsewhere(push.Tool, ""))
 	case err != nil:
-		push.Unknown = fmt.Sprintf("%#q names no commit in %#q: %v%s", source, push.Dir, err, otherCheckout(call.inv, push.Dir))
+		push.Unknown = fmt.Sprintf("%#q names no commit in %#q: %v%s", source, push.Dir, err, otherCheckout(push.Dir, call.inv))
 	default:
 		push.Revision = commit.ID
 	}
@@ -217,7 +217,7 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 
 // otherCheckout is the route out for a pull request whose --repo names a repository dir is
 // not a checkout of, "" for any other call.
-func otherCheckout(c hint.Invocation, dir string) string {
+func otherCheckout(dir string, c hint.Invocation) string {
 	if !isPRCreate(c) {
 		return ""
 	}
