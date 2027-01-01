@@ -1405,7 +1405,7 @@ func (s *ProgramSuite) TestAScriptsMicrophoneHasASign() {
 	s.mount(strings.Replace(sheetsSource, `title = "Log",`, `title = "Log", hears = "to hear you move",`, 1))
 	s.NotContains(s.rec.HTML("app"), "to hear you move", "the microphone is off")
 	s.rec.UseMicrophone(false, true)
-	s.Equal("Microphone Starting", s.rec.Signed())
+	s.Equal("Microphone Not On Yet", s.rec.Signed())
 	s.rec.UseMicrophone(true, false)
 	s.Equal("Microphone On", s.rec.Signed())
 	s.Contains(s.rec.HTML("app"), `role="status">Microphone On<span class="because">to hear you move</span></p>`)

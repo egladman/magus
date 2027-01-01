@@ -454,6 +454,14 @@ export const measure = ({ touch }) => {
       if (fill.a > 0 && bright(fill) > 0.06) say("room", `${title(el)} is filled with light`);
     }
     for (const t of texts) if (bright(colour(getComputedStyle(t.el).color)) > 0.62) say("room", `"${t.says}" is too bright`);
+    const button = Object.assign(document.createElement("i"), { style: "background: var(--button)" });
+    document.body.append(button);
+    const most = bright(colour(getComputedStyle(button).backgroundColor));
+    button.remove();
+    for (const ear of all(".ear").filter(shown)) {
+      if (bright(colour(getComputedStyle(ear).color)) > ink) say("room", "the microphone's sign is brighter than the words");
+      if (bright(colour(getComputedStyle(ear).backgroundColor)) > most) say("room", "the microphone's sign is lit more than a button");
+    }
     for (const el of all("h1").filter(shown)) if (bright(colour(getComputedStyle(el).color)) >= ink) say("room", `the title ${title(el)} is as bright as the words`);
   }
 
@@ -617,6 +625,8 @@ export const breaks = [
   { rule: "room", on: "a player in a dark room", css: ".b { background: #2b6be0 !important; }" },
   { rule: "room", on: "a player in a dark room", css: ".says { color: #fff; }" },
   { rule: "room", on: "a player in a dark room", css: "h1 { color: var(--ink) !important; }" },
+  { rule: "room", on: "a script's microphone in a dark room", css: ".ear { color: #d9c8b0; }" },
+  { rule: "room", on: "a script's microphone in a dark room", css: ".ear { background: #30281f; }" },
   { rule: "room", on: "a player in a dark room", css: ":root { color-scheme: light !important; }" },
   { rule: "room", on: "a player in a dark room", js: `document.querySelector("meta[name=theme-color]").remove()` },
   { rule: "room", on: "a player in a dark room", css: ":root { scrollbar-color: auto !important; }" },

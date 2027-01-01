@@ -19,8 +19,10 @@
   --button: #231e19; --rim: #4a4036; --box: #1b1714; --here: #30281f; --line: #2a241e; --pick: #372b1c;
   --accent: #c99a5b; --fill: #4d3a22; --due: #d98e4a; --bad: #e07a6a;
   --gone: #d98a7e; --came: #9fb57a; --cut: #43231f; --new: #2c3620;
-  --on: #d9c8b0; --title: var(--soft); --sign: #30281f; --signed: #d9c8b0;
+  --on: #d9c8b0; --title: var(--soft); --sign: var(--box); --signed: var(--ink);
 }
+/* The sign is no brighter than the page there, so a line sets it apart. */
+:root[data-room="dark"] .ear { box-shadow: inset 0 -1px var(--rim); }
 
 /* The scale. Every gap, corner and text size below is one of these, and lint refuses a number of its own. */
 :root { --s1: .125rem; --s2: .25rem; --s3: .5rem; --s4: .75rem; --s5: 1rem; --less: .9em; --head: 1.25em; --big: 1.6em; --far: 4rem; --tick: 1.1em; }

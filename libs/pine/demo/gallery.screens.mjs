@@ -29,7 +29,7 @@ export const screens = [
     name: "a script's microphone",
     path: "noise.html",
     only: [1200],
-    says: "asked: Off, Starting, On; one of two stopped: On; both stopped: Off; ended by the browser: Off; refused: Starting, Off; a copied track: On, Off; a copied stream: On, Off; the old way in: Starting, On, Off; forgotten: On",
+    says: "asked: Off, Not On Yet, On; one of two stopped: On; both stopped: Off; ended by the browser: Off; refused: Not On Yet, Off; a copied track: On, Off; a copied stream: On, Off; the old way in: Not On Yet, On, Off; forgotten: On",
   },
   { name: "a script's microphone with its reason", path: "noise.html?show=on" },
   { name: "a script's microphone in a dark room", path: "noise.html?show=on&room=dark" },

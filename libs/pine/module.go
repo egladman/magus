@@ -658,8 +658,8 @@ var signs = map[device.Hearing]string{device.Preparing: "Getting Ready to Listen
 // What the sign says while a script on the page has the microphone, and while
 // it asks for it.
 const (
-	microphoneOn     = "Microphone On"
-	microphoneStarts = "Microphone Starting"
+	microphoneOn    = "Microphone On"
+	microphoneAsked = "Microphone Not On Yet"
 )
 
 // sign is what is said over everything about the microphone. script is true
@@ -689,7 +689,7 @@ func (a *app) scripted(ctx context.Context, on, asking bool) {
 	if on {
 		a.script = microphoneOn
 	} else if asking {
-		a.script = microphoneStarts
+		a.script = microphoneAsked
 	}
 	a.resign(ctx)
 }
