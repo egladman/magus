@@ -63,6 +63,7 @@ Eli made each one.
 | 2026-11-06, layering          | Every language-specific integration lives in that language's Buzz spell (go.work and `GOWORK`, Cargo `[patch]`, the pnpm, TypeScript and Python joins, golangci composition, gopls and tsc identity), never in the Go core. Core knows only the list, the links, row labels, generic refusals and cache identity.                                                                                                                                                                                                                                                                                                        |
 | 2026-11-06                    | `.magus/workspaces/<name>` is a directory symlink, a junction on Windows, never hard links (see [Why a symlink](#why-a-directory-symlink-and-not-hard-links)).                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 2027-01-01                    | "Owner's rules, my magus." The workspace a call lands in supplies the policy for every action, and the session's own magus runs it when the versions match. Reverses the part of rounds 3 and 5 that had the other workspace's own `./magus` judge.                                                                                                                                                                                                                                                                                                                                                                      |
+| 2027-01-01                    | Another repository's policy runs only after the person lists that repository in their settings. Asked, Eli answered: "Yes, list them first".                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Superseded by the reframe, and recorded under Amendments: the committed `use` key, `ref`,
 the magus.lock pin, `replace`, `share` and the `@name/` marker.
@@ -579,8 +580,8 @@ checks pass, in this order:
 
 | The owner                                                              | What happens                                                                                                                                                      |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| is a repository with no magus workspace                                | no owner's policy exists; the other rows of Who judges still apply; nothing is said                                                                               |
-| has no entry in `user.knowledge_workspaces`                            | none of its code runs; the other rules still judge, at the session's own settings; one notice per session names the owner and the entry to add                    |
+| has no root magusfile, such as a repository without magus              | it has no policy, so there is nothing to ask for; the other rows of Who judges still apply and nothing is said                                                    |
+| has a root magusfile and no entry in `user.knowledge_workspaces`       | none of its code runs; a call that changes state is refused (`workspace-unlisted`), naming the entry to add and the file it goes in                               |
 | needs a `required_version` the session's magus does not meet           | a call that changes state is refused (`workspace-version-floor`), naming both versions and the update command                                                     |
 | is a checkout of magus whose contract differs from the session's magus | the same refusal, naming both builds and that checkout                                                                                                            |
 | has a policy that does not load                                        | a call that changes state is refused (`policy-unloaded`), naming the owner and the error; an edit to the policy's own sources still passes, so it can be repaired |
@@ -592,19 +593,62 @@ checks pass, in this order:
 - The contract check applies only to a checkout of magus, as it does today. No other
   workspace has a contract, so for them the version floor is the whole check.
 
-#### Consent (unconfirmed)
+#### Consent: the person lists the workspace first
 
 Running another workspace's policy runs its code. An entry for it in the person's own
 `user.knowledge_workspaces` is the consent, and nothing else is: not a flag, not a
 committed file, not the call itself. This extends [ADR 0014](0014-running-magus-is-the-consent.md),
 where running magus in a repository is the consent, to a repository the person named but is
-not running magus in. Eli has not confirmed this part.
+not running magus in.
 
-An entry covers every checkout of the repository it names, a job's worktree included.
-Otherwise consent would lapse each time a worktree is made. Where version control cannot
-say two directories share a repository, the entry covers its own path only. The policy read
-is the one in the checkout the call lands in, so a branch checked out there supplies it, as
-it does for a session started there.
+With no entry the call is refused. Passing it under the session's house style would be the
+fault this section fixes, and passing it under no policy would hide that one exists:
+
+```text
+deny [workspace-unlisted]: ~/Repos/buzzed has its own policy, and you have not listed it, so magus will not run it. Ask the person to add this under user.knowledge_workspaces in ~/Library/Application Support/magus/magus.yaml:
+  - name: buzzed
+    path: ~/Repos/buzzed
+```
+
+The file named is the one this machine reads. The path is the repository's main checkout,
+even when the call lands in a worktree.
+
+- **A repository with no policy is told apart by its files.** A guard policy can only be
+  registered from a root magusfile. With neither `magusfile.buzz` nor a Buzz file in
+  `magusfiles/` at the workspace root there is no policy, and the call passes. That is a check that
+  files exist; none is read or run.
+- **A magusfile that registers no rule is refused too.** Only running it would show that it
+  has none, and searching its text would miss a rule an import registers.
+- **An entry covers every checkout of the repository it names**, a job's worktree
+  included. Otherwise consent would lapse each time a worktree is made. Where version
+  control cannot say two directories share a repository, the entry covers its own path only.
+- **The policy read is the one in the checkout the call lands in**, so a branch checked out
+  there supplies it, as it does for a session started there.
+
+#### Only a person adds the entry
+
+An agent that could add the entry would be consenting for the person. The guard does not
+stop that today. Judged on 2027-01-01 with the compiled rules alone:
+
+| Route to the user config                                                           | Root session | Subagent with no job | Leased worker |
+| ---------------------------------------------------------------------------------- | ------------ | -------------------- | ------------- |
+| the host's write tool                                                              | passes       | passes               | refused       |
+| a redirect or `cp`                                                                 | passes       | passes               | refused       |
+| `magus config set --global key=user.knowledge_workspaces.<name>.path,value=<path>` | passes       | passes               | passes        |
+| a script run with `python3`                                                        | refused      | refused              | refused       |
+
+`denyMagusStateWrite` covers only a caller holding a lease, and no compiled rule reads `config set`.
+The code that lands this section adds a compiled rule, `consent-is-a-persons`, built like
+`grant-is-a-persons`: it holds for every role, and no workspace can set or loosen it. It refuses:
+
+- an agent's write, move or removal of the user's `magus.yaml`, by tool or by shell line;
+- `magus config set` of any `user.` key, which also covers `user.guard_policy`, the
+  person's own rules. Other keys stay settable.
+
+`magus config set` also refuses a `user.` key from a process carrying a lease, as
+`magus job grant` does, so a worker's script cannot reach it. A root session's program
+that writes the file without naming it on the line is still not seen. Nor is the root
+session stopped from editing the host's hook wiring, which is advised today, not refused.
 
 #### The hook's deadline
 
@@ -636,6 +680,7 @@ costs a second load, and what its rules then do is not measured.
 | `placeMovedCall`, `writeWorkspace`                                                    | folded into the owner lookup                                                                                                                                     |
 | `namesRepository`                                                                     | moves there; compares every remote of a checkout, so a fork whose `--repo` names its upstream still matches                                                      |
 | `magus\guard.session`                                                                 | added                                                                                                                                                            |
+| `consent-is-a-persons`                                                                | added as a compiled rule; `denyMagusStateWrite` stays for a lease's writes to the state and cache directories                                                    |
 | `judge` in `hack/policy/guard.buzz`                                                   | split: publishing, delivery, mandate, sealed and binary rules move to the session rule; titles, subjects, comments, branch names and verification stay           |
 | `guardUnverified` (#1377)                                                             | unchanged; it already reads the store of the checkout pushed from, which is the owner's                                                                          |
 | `pullRequestWorkspace`, `namesURL`                                                    | deleted                                                                                                                                                          |
@@ -744,6 +789,8 @@ Codes in the MGS10xx magusfile family are assigned when built; the prototype too
 | `workspace-binary-absent`                          | a build or run lands in a workspace with no `./magus`                                        | the workspace and its bootstrap command                                                                                                                                            |
 | `workspace-write-path`                             | a job fork names a write path through a link                                                 | the workspace to fork in                                                                                                                                                           |
 | `workspace-version-floor`                          | the reading or judging binary is below the other's `required_version`                        | both versions, and the command that updates this one                                                                                                                               |
+| `workspace-unlisted`                               | a call that changes state lands in a workspace with a root magusfile and no entry            | the entry to add and the file it goes in                                                                                                                                           |
+| `consent-is-a-persons`                             | an agent edits the user's `magus.yaml` or sets a `user.` key                                 | what to ask the person to add or run                                                                                                                                               |
 | `workspace-join-frozen`                            | a pnpm install that would join a connected workspace runs under `--frozen-lockfile`          | `pnpm cannot join magus under --frozen-lockfile (the pnpmfile checksum fails); run without it, or remove the entry at <file>:<line>`                                               |
 | `workspace-join-unverified`                        | a joined build through npm, yarn or bun                                                      | `<manager> has no verified join that leaves committed files alone; this build uses the committed dependency; the connection is knowledge.workspaces entry <name> at <file>:<line>` |
 | `workspace-graph-absent`, `workspace-graph-schema` | another layer has no store, or one this binary cannot read                                   | an `unknown` verdict with `magus graph build`                                                                                                                                      |
@@ -829,6 +876,7 @@ Pieces the prototype put in the wrong layer:
 | A commit, a push, a pull request and a write judged by the owner's policy                                                      | planned                                                                              |
 | The owner's `required_version`, contract and consent checked before its policy runs                                            | planned                                                                              |
 | `magus\guard.session`                                                                                                          | planned                                                                              |
+| `consent-is-a-persons`: an agent cannot add the entry                                                                          | planned                                                                              |
 | The owner's job leases read for a write into its tree                                                                          | not built                                                                            |
 | Portable conventions rules; buzzed takes magus's config unchanged, exceptions by `//nolint`                                    | not built (each workspace keeps its own config; amendment of 2026-11-08)             |
 | Discovery through verbs; the guard steers a crossing search to `magus query`; watchers on real checkouts                       | proposed                                                                             |
@@ -953,11 +1001,16 @@ What #1378 built, for pull requests. Lost: the request carried `otherWorkspace` 
 house-style rule had to remember to read it. The commit rule did not, so
 `git -C <other> commit` was still held to the session's subject format.
 
-### Refuse a call into a workspace with no entry
+### Pass a call into an unlisted workspace, with a notice
 
-Lost: a person who works in two repositories and has listed neither would have each commit
-in the second refused until they edit a config file. A notice says what was not judged.
-Reopen it if calls are found to pass that an unlisted owner's policy would have refused.
+An earlier draft of this amendment. Lost to Eli's decision to list first: the call would
+go through with the owner's rules unchecked, and a notice is not a check. Reopen it if the
+refusal is found to stop work in repositories whose magusfile registers no rule.
+
+### Judge an unlisted workspace by the session's house style
+
+What happens without this section. Lost: it is the fault being fixed, one repository's
+title format refusing another's commit.
 
 ### Adopt a workspace's rules by connecting it
 
@@ -990,6 +1043,8 @@ magusfile adopts it through the link.
 - No benchmark was run for a stacked query or the link walk.
 - A commit, push, pull request or write in another repository follows that repository's
   rules. The session's title and subject rules stop applying there.
+- A session's first commit, push, pull request or write in an unlisted repository that has
+  a magusfile is refused until the person adds the entry, once per repository.
 - A session whose magus differs in contract from a magus checkout can no longer commit or
   write in that checkout. A patch from buzzed to magus stops whenever buzzed's magus is not
   built from the contract that checkout carries.
@@ -1002,8 +1057,6 @@ magusfile adopts it through the link.
 
 ## Open questions
 
-- Is an entry in `user.knowledge_workspaces` the consent to run another workspace's policy?
-  The record is written as if it is, and Eli has not answered.
 - Should a contract that differs refuse? Refusing follows "versions must match", but it
   conflicts with this record's first goal, that B can patch A in place, whenever A is magus.
   The alternative is to judge when the policy loads anyway.
