@@ -125,6 +125,11 @@ type Dependencies struct {
 	// CheckoutState reads the checkout holding dir for a command rule judging a push or a
 	// commit, nil when its version control cannot report it.
 	CheckoutState func(ctx context.Context, dir string) *types.CheckoutState
+	// PolicyRoot is the workspace the function rules were loaded from, "" for none.
+	PolicyRoot string
+	// RulesOf loads the rules of another workspace, whose own policy judges a pull request
+	// opened in its repository. Nil when the caller can load none.
+	RulesOf func(ctx context.Context, root string) Dependencies
 	// LoadFailure is why the working tree's workspace did not load, nil when it loaded or
 	// there is none. SpawnRule, CommandRule and WriteRule are then nil because nothing could
 	// be read, not because no rule is registered, and the failure is reported beside the

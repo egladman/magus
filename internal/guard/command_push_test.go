@@ -490,6 +490,16 @@ func (s *PullRequestPushSuite) TestGhPrCreateHeadOfAnotherRepositoryIsUnknown() 
 	s.Contains(got.Unknown, "branch of another repository")
 }
 
+func (s *PullRequestPushSuite) TestAHeadMissingHereNamesTheOtherCheckout() {
+	s.repo.Git("remote", "add", "origin", "git@github.com:example/ours.git")
+	got := s.read(Dependencies{}, "gh pr create --repo example/theirs --head elsewhere --title x")
+	s.Require().NotNil(got)
+	s.Contains(got.Unknown, "`cd <checkout> && gh pr create --repo example/theirs ...`")
+	got = s.read(Dependencies{}, "gh pr create --repo example/ours --head elsewhere --title x")
+	s.Require().NotNil(got)
+	s.NotContains(got.Unknown, "cd <checkout>")
+}
+
 func (s *OtherBackendPushSuite) TestJjGitPushWithABookmarkNamesItsCommit() {
 	var asked []string
 	deps := Dependencies{VCS: types.VCSOptions{Driver: s.driverAnswering("jj", "jjcommit", &asked)}}

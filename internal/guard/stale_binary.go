@@ -1000,7 +1000,7 @@ func publishRespelling(call judgedCall) (spell func(checkout string) (string, bo
 	}
 	switch {
 	case isPRCreate(inv):
-		heads, _ := ghOptions(inv.Args)
+		heads, _, _ := ghOptions(inv.Args)
 		// A relative body file would be read from the other checkout.
 		relative := slices.ContainsFunc(flagValues(inv.Args, "F", "body-file"), func(f string) bool { return !filepath.IsAbs(f) })
 		if len(heads) == 0 || slices.Contains(heads, "") || relative {

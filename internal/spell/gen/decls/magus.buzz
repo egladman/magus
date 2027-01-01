@@ -2404,6 +2404,7 @@ export object CommandRequest {
     dir: str = "",
     workspace: str = "",
     unplaced: bool = false,
+    otherWorkspace: str = "",
     ownedCheckouts: [str] = [],
     spawns: [CommandSpawn] = [],
     writes: [CommandWrite] = [],

@@ -121,6 +121,11 @@ type CommandRequest struct {
 	// whose directory only running the line reveals, as after
 	// `cd "$X"`. Dir then names where the line starts.
 	Unplaced bool
+	// OtherWorkspace is the root of another repository's checkout when every `gh pr create`
+	// and `gh pr edit` on the line runs there and names that repository with --repo. That
+	// repository's own command rule judges the text too, so this rule need not hold it to
+	// house style. Empty for any other line, one magus cannot settle included.
+	OtherWorkspace string
 	// OwnedCheckouts are the cleaned roots of the checkouts `magus job fork
 	// --checkout` made for jobs the caller may work in. An unreadable job
 	// store leaves it empty, owning none.

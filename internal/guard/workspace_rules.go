@@ -1387,6 +1387,16 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		DefaultCharms:        w.Config.DefaultCharms,
 		BinaryVersion:        w.BinaryVersion,
 		Binary:               w.Binary,
+		PolicyRoot:           w.Root,
+		RulesOf: func(ctx context.Context, root string) Dependencies {
+			// The authority is a revision of w.Root's repository, which root's does not hold.
+			other := w
+			other.Root, other.Authority = root, ""
+			// The one pending snapshot write and its cache directory are the session's.
+			ctx = context.WithValue(ctx, snapshotWriteKey{}, (*snapshotWrite)(nil))
+			deps, _ := workspaceDependencies(ctx, other)
+			return deps
+		},
 	}
 	var site snapshotSite
 	if w.Root != "" {

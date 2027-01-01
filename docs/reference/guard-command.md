@@ -31,26 +31,34 @@ magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
 
 ## The request
 
-| field         | what it is                                                                            |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `host`        | the host the hook wiring named itself as                                              |
-| `session`     | the calling session's id                                                              |
-| `command`     | the shell line as the host sent it                                                    |
-| `description` | the label the caller wrote for the command; empty when its host has none              |
-| `commands`    | the programs the line runs (below); empty when the line does not parse                |
-| `parent`      | the description the calling subagent was itself spawned with; empty for a root caller |
-| `role`        | `worker` when a lease binds the calling session in this checkout, else `root`         |
-| `lease`       | the bound job row for a worker, null for root                                         |
-| `checkout`    | for a line that runs `git push` only: the checkout's state (below); null otherwise    |
-| `dir`         | the directory the line runs in, as the host reported it; empty when it reported none  |
-| `workspace`   | the root of the workspace holding `dir`, empty when none does                         |
-| `unplaced`    | true when the first push, pull request call or relink cannot be placed (below)        |
+| field            | what it is                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `host`           | the host the hook wiring named itself as                                               |
+| `session`        | the calling session's id                                                               |
+| `command`        | the shell line as the host sent it                                                     |
+| `description`    | the label the caller wrote for the command; empty when its host has none               |
+| `commands`       | the programs the line runs (below); empty when the line does not parse                 |
+| `parent`         | the description the calling subagent was itself spawned with; empty for a root caller  |
+| `role`           | `worker` when a lease binds the calling session in this checkout, else `root`          |
+| `lease`          | the bound job row for a worker, null for root                                          |
+| `checkout`       | for a line that runs `git push` only: the checkout's state (below); null otherwise     |
+| `dir`            | the directory the line runs in, as the host reported it; empty when it reported none   |
+| `workspace`      | the root of the workspace holding `dir`, empty when none does                          |
+| `unplaced`       | true when the first push, pull request call or relink cannot be placed (below)         |
+| `otherWorkspace` | the other repository's checkout the line's pull requests belong to (below); else empty |
 
 A line that enters another workspace's checkout before its first push, pull request call
 or relink carries that checkout as `dir` and `workspace`, so a rule judges the tree the call
 runs in. When that directory is known only once the line runs, as after `cd "$X"` or
 `git -C "$(pwd)/x"`, `unplaced` is true, `checkout` is null, and `dir` and `workspace` name
 where the line starts, not where the call runs.
+
+`otherWorkspace` is set when every `gh pr create` and `gh pr edit` on the line runs in one
+checkout of another repository and names that repository with `--repo`. That repository's own
+command rule judges the line as well, the stricter answer wins, and the call is refused when
+its workspace does not load. So a rule can leave the title and description to it, and still
+say who may open a pull request. For a line that names no `--repo`, or that magus cannot
+place, it is empty.
 
 `checkout` is read in the directory the push runs in (after any `-C`), through the
 version control that resolves there, and only for a push, since it costs processes:

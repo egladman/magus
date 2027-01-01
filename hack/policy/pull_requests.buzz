@@ -302,6 +302,12 @@ fun matchCommand(p: helpers\Program) > TextCommand? {
     return null;
 }
 
+// writesDescription reports `gh pr create` and `gh pr edit`.
+export fun writesDescription(program: str, args: [str]) > bool {
+    final c = matchCommand(helpers\Program{ name = program, args = args, repeats = false });
+    return c != null and c!.program == "gh" and c!.kind == descriptionKind;
+}
+
 // kindOf is the kind of text p, a command of row c, writes: its route's, or the row's.
 fun kindOf(p: helpers\Program, c: TextCommand) > str {
     final ops = helpers\stripFlags(p.args, valueFlags: flagsIn(c));
@@ -2306,7 +2312,13 @@ export fun decideBase(programs: [helpers\Program], workflow: fun () > result\Res
 
 // decideCiting is decidePullRequest with the check on cited output refs chosen by the caller.
 fun decideCiting(programs: [helpers\Program], line: str, files: {str: str}, diff: fun (head: str, base: str, number: str) > Facts, judge: fun (text: str, kind: str) > [Judged], once: fun (key: str) > bool, cited: fun (ref: str) > Citation, workflow: fun () > result\Result::<str>) > GuardVerdict {
-    final noCi = decideBase(programs, workflow: workflow);
+    final own = mut [<helpers\Program>];
+    foreach (p in programs) {
+        if (!p.otherRepository) {
+            own.append(p);
+        }
+    }
+    final noCi = decideBase(own, workflow: workflow);
     if (noCi.decision == magus\GuardDecision.deny) {
         return noCi;
     }
@@ -2315,7 +2327,7 @@ fun decideCiting(programs: [helpers\Program], line: str, files: {str: str}, diff
     final denied = mut [<str>];
     final advised = mut [<str>];
     var key = "";
-    foreach (p in programs) {
+    foreach (p in own) {
         foreach (message in subjects\recordedMessages(p)) {
             final found = judgeText(Text{ kind = commitKind, body = message }, facts: fun () > Facts => unknownFacts(),
                 judge: judge, cited: cited);
@@ -3244,6 +3256,25 @@ test "a diff that cannot be read is denied with the fetch that makes it readable
     final release = helpers\request([["gh", "pr", "create", "--base", "release", "--title", goodTitle, "--body", "Pins the key."]]);
     final other = decided(release, line: "", files: {<str: str>}, diff: facts(unknownFacts()), judge: passing(), once: helpers\counter());
     std\assert(other.decision == magus\GuardDecision.deny and other.reason.indexOf("run `git fetch origin release`") != null, message: other.reason);
+}
+
+test "a pull request another repository's rule judges is not held to this one's text rules" {
+    final line = create("Update the editor", body: "Updates it.");
+    final failing = fun (text: str, kind: str) > [Judged] {
+        return [Judged{ rule = "judge", line = 0, message = "proofread cannot run" }];
+    };
+    final gone = fun () > result\Result::<str> { return result\fail::<str>("no such file"); };
+    final diff = fun (head: str, base: str, number: str) > Facts { return shipping(0, lines: 40); };
+    final judgeLine = fun (programs: [helpers\Program]) > GuardVerdict {
+        return decidePullRequest(programs, line: "", files: {<str: str>}, diff: diff, judge: failing, once: helpers\counter(), workflow: gone);
+    };
+    std\assert(judgeLine(line).decision == magus\GuardDecision.deny, message: "this repository's own");
+    final p = line[0];
+    final elsewhere = [helpers\Program{ name = p.name, args = p.args, repeats = p.repeats, otherRepository = true }];
+    final theirs = judgeLine(elsewhere);
+    std\assert(theirs.decision == magus\GuardDecision.defer, message: theirs.reason);
+    std\assert(judgeLine(elsewhere + line).decision == magus\GuardDecision.deny, message: "one of ours beside it");
+    std\assert(!writesDescription("glab", args: ["mr", "create", "--title", "t"]), message: "the guard places gh calls alone");
 }
 
 test "the diff is read once per description, for the head and base the call names" {

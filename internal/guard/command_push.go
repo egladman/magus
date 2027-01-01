@@ -209,10 +209,24 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 	case err != nil && gone:
 		push.Unknown = fmt.Sprintf("%#q is gone, and %#q names no commit of the repository %#q belongs to: %v; %s", line, source, checkout, err, pushElsewhere(push.Tool, ""))
 	case err != nil:
-		push.Unknown = fmt.Sprintf("%#q names no commit in %#q: %v", source, push.Dir, err)
+		push.Unknown = fmt.Sprintf("%#q names no commit in %#q: %v%s", source, push.Dir, err, otherCheckout(call.inv, push.Dir))
 	default:
 		push.Revision = commit.ID
 	}
+}
+
+// otherCheckout is the route out for a pull request whose --repo names a repository dir is
+// not a checkout of, "" for any other call.
+func otherCheckout(c hint.Invocation, dir string) string {
+	if !isPRCreate(c) {
+		return ""
+	}
+	_, repos, _ := ghOptions(c.Args)
+	if len(repos) == 0 || namesRepository(repos, dir) {
+		return ""
+	}
+	repo := repos[len(repos)-1]
+	return fmt.Sprintf("; the pull request goes to %s, so run it from a checkout of that repository: `cd <checkout> && gh pr create --repo %s ...`", repo, repo)
 }
 
 // repositoryCheckout is the session's checkout, for naming a commit the line's own directory
@@ -454,8 +468,8 @@ func hasUnreadWord(c locatedCall) bool {
 		return ok
 	}
 	var text map[int]bool
-	if isPRCreate(c.inv) {
-		_, text = ghOptions(c.inv.Args)
+	if isPullRequestText(c.inv) {
+		_, _, text = ghOptions(c.inv.Args)
 	}
 	for i := range c.inv.Args {
 		if words != nil && i >= len(words) {
@@ -468,25 +482,27 @@ func hasUnreadWord(c locatedCall) bool {
 	return false
 }
 
-// ghValued are the options of gh pr create that take a value, as the short and long forms
-// gh accepts. Every other option of it is a switch.
+// ghValued are the options of gh pr create and gh pr edit that take a value, as the short
+// and long forms gh accepts. Every other option of them is a switch.
 var ghValued = []string{
 	"-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-H", "--head", "-R", "--repo",
 	"-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer",
 	"-T", "--template", "--recover",
+	"--add-assignee", "--remove-assignee", "--add-label", "--remove-label",
+	"--add-project", "--remove-project", "--add-reviewer", "--remove-reviewer",
 }
 
-// ghOptions reads gh pr create's args: the values of --head, and the index of every word
+// ghOptions reads gh pr create's args: the values of --head and --repo, and the index of every word
 // that is an option's value or carries one, other than --head and --repo, whose values
 // decide what is published. A value never reads as an option: a body of `- Handles the
 // push` is the body.
-func ghOptions(args []string) (heads []string, text map[int]bool) {
+func ghOptions(args []string) (heads, repos []string, text map[int]bool) {
 	text = map[int]bool{}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "--":
-			return heads, text
+			return heads, repos, text
 		case strings.HasPrefix(a, "--"):
 			name, value, joined := strings.Cut(a, "=")
 			if !slices.Contains(ghValued, name) {
@@ -496,7 +512,7 @@ func ghOptions(args []string) (heads []string, text map[int]bool) {
 			if !joined {
 				i++
 				if i >= len(args) {
-					return heads, text
+					return heads, repos, text
 				}
 				at, value = i, args[i]
 			}
@@ -504,19 +520,20 @@ func ghOptions(args []string) (heads []string, text map[int]bool) {
 			case "--head":
 				heads = append(heads, value)
 			case "--repo":
+				repos = append(repos, value)
 			default:
 				text[at] = true
 			}
 		case len(a) > 1 && a[0] == '-':
-			i = ghShort(args, i, &heads, text)
+			i = ghShort(args, i, &heads, &repos, text)
 		}
 	}
-	return heads, text
+	return heads, repos, text
 }
 
 // ghShort reads the cluster of short options at args[i] (`-dH topic`), and is the index of
 // the last word it took.
-func ghShort(args []string, i int, heads *[]string, text map[int]bool) int {
+func ghShort(args []string, i int, heads, repos *[]string, text map[int]bool) int {
 	a := args[i]
 	for j := 1; j < len(a); j++ {
 		flag := "-" + a[j:j+1]
@@ -535,6 +552,7 @@ func ghShort(args []string, i int, heads *[]string, text map[int]bool) int {
 		case "-H":
 			*heads = append(*heads, value)
 		case "-R":
+			*repos = append(*repos, value)
 		default:
 			text[at] = true
 		}
@@ -636,7 +654,7 @@ func jjSource(args []string) (source, unknown string) {
 
 // ghSource is gh pr create's --head, a branch of this repository.
 func ghSource(args []string) (source, unknown string) {
-	heads, _ := ghOptions(args)
+	heads, _, _ := ghOptions(args)
 	switch {
 	case len(heads) == 0:
 		return "", ""

@@ -264,7 +264,8 @@ fun parsePrograms(req: CommandRequest) > [helpers\Program] {
         if (c.vcs != null) {
             call = helpers\VcsCall{ tool = c.vcs!.tool, subcommand = c.vcs!.subcommand, args = c.vcs!.args };
         }
-        programs.append(helpers\Program{ name = c.program, args = c.args, repeats = c.repeats, path = c.path, vcs = call });
+        programs.append(helpers\Program{ name = c.program, args = c.args, repeats = c.repeats, path = c.path, vcs = call,
+            otherRepository = req.otherWorkspace != "" and pullRequests\writesDescription(c.program, args: c.args) });
     }
     return programs;
 }
