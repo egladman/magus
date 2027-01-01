@@ -133,10 +133,11 @@ const hand = (send, address, found) => {
   };
 
   // walk presses Tab until focus comes round. It starts wherever the last
-  // click was, so it passes the end of the page once on the way.
+  // click was, so it passes the end of the page once on the way. Leaving a
+  // field may open another card, which has to be there before the first press.
   const walk = async () => {
     let ends = 0;
-    await run(`window.openedAt = document.querySelector(".lines")?.scrollTop; document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); 1`);
+    await run(`window.openedAt = document.querySelector(".lines")?.scrollTop; document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); new Promise((done) => setTimeout(done, 60))`);
     for (let i = 0; i < 150; i++) {
       await key("Tab", 9);
       const next = await run(`(() => {
