@@ -1465,6 +1465,13 @@ func (s *ProgramSuite) TestFocusFollowsOneSheetIntoAnother() {
 	s.Equal("act-stage-Open", s.rec.Focused()[0], "the button under both gets it back")
 }
 
+func (s *ProgramSuite) TestAViewMayAskWhatThePageWasGiven() {
+	s.mount(strings.Replace(sheetsSource, `says = "Logged"`, `says = pine\given("words") ?? "Logged"`, 1))
+	s.hit("act-stage-Open", Event{})
+	s.Contains(s.rec.HTML("app"), "Logged")
+	s.Contains(s.rec.HTML("app"), "The log")
+}
+
 func (s *ProgramSuite) TestViewsRefuseAnUnaskedSheet() {
 	source := strings.Replace(gallerySource, "does: Do.other, asks: true", "does: Do.other", 1)
 	s.Require().NotEqual(gallerySource, source)

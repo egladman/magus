@@ -36,20 +36,27 @@ type page[E Element[E]] struct {
 // onPage shows a program in dom. A page with no root gives nothing, and the
 // run that follows says it has none.
 func onPage[E Element[E]](dom DOM[E]) showing {
+	// Finding the root empties it, so what it was given is read once.
+	var flags map[string]string
+	read := false
 	return showing{
 		given: func(key string) (string, bool) {
-			_, flags, err := dom.Root(rootID)
-			if err != nil {
-				return "", false
+			if !read {
+				_, got, err := dom.Root(rootID)
+				if err != nil {
+					return "", false
+				}
+				flags, read = got, true
 			}
 			value, ok := flags[key]
 			return value, ok
 		},
 		open: func(hear func(delivery), is standing) (painter, error) {
-			root, _, err := dom.Root(rootID)
+			root, got, err := dom.Root(rootID)
 			if err != nil {
 				return nil, err
 			}
+			flags, read = got, true
 			if is.dark {
 				dom.Dim()
 			}

@@ -20,8 +20,9 @@ type DOM[E Element[E]] interface {
 	// Post queues fn for the goroutine that drives the page and returns at
 	// once. Any goroutine may call it. Functions run in the order posted.
 	Post(fn func())
-	// Root finds the element a program mounts into. flags holds its data-
-	// attributes, keyed without the prefix. A missing element is an error.
+	// Root finds the element a program mounts into and empties it. flags holds
+	// its data- attributes, keyed without the prefix. A missing element is an
+	// error.
 	Root(id string) (root E, flags map[string]string, err error)
 	// Build makes a new part of the page from steps, a JSON list. An element
 	// is its tag, how many attributes it has, each name and value, how many

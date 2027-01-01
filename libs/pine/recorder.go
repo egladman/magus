@@ -328,6 +328,7 @@ func (r *Recorder) Root(id string) (*recorded, map[string]string, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("the page has no element with id %q", id)
 	}
+	root.children = nil
 	return root, r.flags[id], nil
 }
 
