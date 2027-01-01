@@ -9,6 +9,19 @@
   --cut: light-dark(#fbdedc, #5c2629); --new: light-dark(#d2f0d9, #1c4a2b);
 }
 
+/* What is bright on purpose: words on a filled button, the page's title, and the sign for the microphone. */
+:root { --on: #fff; --title: var(--ink); --sign: var(--ink); --signed: var(--back); }
+
+/* A dark room. It is dark whatever the device says, its words are soft and warm, and nothing is filled with light. */
+:root[data-room="dark"] {
+  color-scheme: dark; scrollbar-color: var(--rim) transparent;
+  --back: #12100e; --side: #181512; --ink: #cdbfac; --soft: #a89a88;
+  --button: #231e19; --rim: #4a4036; --box: #1b1714; --here: #30281f; --line: #2a241e; --pick: #372b1c;
+  --accent: #c99a5b; --fill: #4d3a22; --due: #d98e4a; --bad: #e07a6a;
+  --gone: #d98a7e; --came: #9fb57a; --cut: #43231f; --new: #2c3620;
+  --on: #d9c8b0; --title: var(--soft); --sign: #30281f; --signed: #d9c8b0;
+}
+
 /* The scale. Every gap, corner and text size below is one of these, and lint refuses a number of its own. */
 :root { --s1: .125rem; --s2: .25rem; --s3: .5rem; --s4: .75rem; --s5: 1rem; --less: .9em; --head: 1.25em; --big: 1.6em; --far: 4rem; --tick: 1.1em; }
 
@@ -27,6 +40,7 @@ button:active { filter: brightness(.86); }
 /* A name takes the focus only to be read out, so it is not drawn as a control. */
 :is(h1, h2, h3)[tabindex="-1"]:focus-visible { outline: none; }
 h1, h2, h3 { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+h1 { color: var(--title); }
 h3 { font-size: inherit; }
 p { overflow-wrap: anywhere; }
 .soft { color: var(--soft); }
@@ -61,7 +75,7 @@ p { overflow-wrap: anywhere; }
 .b { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--hit); min-width: var(--hit); padding: var(--s1) calc(var(--hit) * .36); border: 1px solid var(--rim); border-radius: var(--corner); background: var(--button); font-weight: 500; text-align: center; overflow-wrap: break-word; }
 .b > .label { min-width: 0; }
 .b.sq { padding: 0; }
-.b.main { background: var(--fill); border-color: transparent; color: #fff; font-weight: 600; }
+.b.main { background: var(--fill); border-color: transparent; color: var(--on); font-weight: 600; }
 .b.bad { color: var(--bad); }
 .b:disabled { opacity: .45; }
 
@@ -69,7 +83,7 @@ p { overflow-wrap: anywhere; }
 /* The sign that the microphone is on takes its own room at the top, and everything else starts under it. */
 .screen { --ear: 0rem; }
 .hearing { --ear: var(--hit); }
-.ear { position: fixed; inset: 0 0 auto; z-index: 6; display: grid; place-items: center; height: var(--ear); overflow: hidden; background: var(--ink); color: var(--back); font-weight: 650; white-space: nowrap; }
+.ear { position: fixed; inset: 0 0 auto; z-index: 6; display: grid; place-items: center; height: var(--ear); overflow: hidden; background: var(--sign); color: var(--signed); font-weight: 650; white-space: nowrap; }
 .app { height: calc(100dvh - var(--ear)); margin-top: var(--ear); display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status" "foot"; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
@@ -118,7 +132,7 @@ p { overflow-wrap: anywhere; }
 .row > .pic, .tick { grid-area: 1 / 1 / 3 / 2; }
 .tick { width: var(--pic); height: var(--pic); display: grid; place-items: center; border: 1px solid var(--rim); border-radius: var(--inner); }
 .tick .ic { visibility: hidden; }
-[aria-selected="true"] > .tick { background: var(--fill); border-color: transparent; color: #fff; }
+[aria-selected="true"] > .tick { background: var(--fill); border-color: transparent; color: var(--on); }
 [aria-selected="true"] > .tick .ic { visibility: visible; }
 .selecting .row[aria-selected="true"] { background: var(--pick); }
 @media (hover: hover) { .row:hover { background: var(--side); } }

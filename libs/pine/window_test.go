@@ -32,6 +32,7 @@ type tile struct {
 	app    App
 	name   string
 	menus  []draw.Command
+	dark   bool
 	can    []string
 	send   func(draw.Event)
 	sign   string
@@ -49,7 +50,7 @@ type tile struct {
 }
 
 func (t *tile) Open(first draw.Start, send func(draw.Event)) error {
-	t.name, t.menus, t.send = first.Name, first.Commands, send
+	t.name, t.menus, t.dark, t.send = first.Name, first.Commands, first.Dark, send
 	return t.Draw(first.Screen)
 }
 
@@ -285,6 +286,15 @@ func (s *WindowSuite) TestAWrongCommandIsRefused() {
 	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "c")]`), "the platform uses already")
 	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "n"), pine\command("Nora", does: Msg.nora, key: "n")]`), "which another one has")
 	s.Contains(says(`[pine\command("Thin", does: Msg.ask)]`), "only one says that it asks")
+}
+
+func (s *WindowSuite) TestAWindowKnowsItsRoom() {
+	usual, err := s.desk.show(peopleSource, Window{})
+	s.Require().NoError(err)
+	s.False(usual.dark)
+	dark, err := s.desk.show(strings.Replace(peopleSource, "view: view);", `view: view, room: pine\Room.dark);`, 1), Window{})
+	s.Require().NoError(err)
+	s.True(dark.dark)
 }
 
 // commanded is people.buzz with commands in its menus.

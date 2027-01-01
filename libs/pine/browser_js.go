@@ -978,6 +978,24 @@ func (b *browser) Report(err error) {
 	js.Global().Get("console").Call("error", err.Error())
 }
 
+// dimBar is the --back of a dark room in views.css. A browser takes no variable
+// for the color of its bars.
+const dimBar = "#12100e"
+
+// Dim reports a page that was white while it loaded, since nothing here runs
+// early enough to change that.
+func (b *browser) Dim() {
+	b.doc.Get("documentElement").Get("dataset").Set("room", "dark")
+	bar := b.doc.Call("createElement", "meta")
+	bar.Set("name", "theme-color")
+	bar.Set("content", dimBar)
+	b.doc.Get("head").Call("prepend", bar)
+	early := b.doc.Call("querySelector", `meta[name="color-scheme"]`)
+	if !early.Truthy() || early.Get("content").String() != "dark" {
+		b.Report(errors.New(`pine: this app is for a dark room, and its page is white until it starts: put <meta name="color-scheme" content="dark"> in its head`))
+	}
+}
+
 func (e browserElement) SetAttr(name, value string) {
 	switch name {
 	case "value":

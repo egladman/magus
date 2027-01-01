@@ -852,7 +852,7 @@ export fun focus(ids: [str]) > Work { return Work{ kind = WorkKind.focus, ids = 
 extern fun PineGiven(key: str) > str?;
 
 /// @private
-extern fun PineRun(model: any, start: any, render: any, step: any, run: any, stop: any, commands: any) > void;
+extern fun PineRun(model: any, start: any, render: any, step: any, run: any, stop: any, commands: any, dark: bool) > void;
 
 // given is what the page was given under key, in its root's data- attributes,
 // or null. Read it to make the first model.
@@ -3593,12 +3593,17 @@ fun menus(commands: [Command]) > [Command] {
     return all;
 }
 
+// Room is where an app is used. usual is anywhere, and the device says whether
+// it is light or dark. dark is beside a bed or a film, where a bright screen is
+// wrong whatever the device says. pine decides what that looks like.
+export enum Room { usual, dark }
+
 // run runs the program for as long as it is open. messages is the enum its
 // messages are in. update changes model in place. It may return Work, and may
 // leave out event. view answers a Screen, and is called after every update.
 // first is done at the start. What it recalls comes before any view.
 // commands fill the menus.
-export fun run(model: any, messages: any, update: any, view: any, first: [Work] = [], commands: [Command] = []) > void {
+export fun run(model: any, messages: any, update: any, view: any, first: [Work] = [], commands: [Command] = [], room: Room = Room.usual) > void {
     final held = mut Held{ messages = messages, commands = commands, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
     held.broken = refuseCommands(held);
     final opening = vet(held, sent: first);
@@ -3713,5 +3718,6 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
         },
         stop: fun (work: Work) > void { if (work.runner as? StoppableWork -> s) { s.stop(); } },
         commands: menus(commands),
+        dark: room == Room.dark,
     );
 }

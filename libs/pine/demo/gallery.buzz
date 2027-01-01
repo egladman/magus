@@ -962,4 +962,6 @@ fun view(model: Model) > pine\Screen {
     };
 }
 
-fun main() > void { pine\run(opening(), messages: Do, update: update, view: view); }
+fun main() > void {
+    pine\run(opening(), messages: Do, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
+}

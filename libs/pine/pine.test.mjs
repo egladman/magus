@@ -27,7 +27,8 @@ class Element {
 }
 
 // open runs pine.js on an empty page. fetch answers with response, or never.
-const open = ({ still = false, response } = {}) => {
+// scheme is what the page's color-scheme says, if it has one.
+const open = ({ still = false, response, scheme } = {}) => {
   let now = 0;
   const timers = [];
   const guards = [];
@@ -60,6 +61,7 @@ const open = ({ still = false, response } = {}) => {
       return reached;
     },
     press: (more) => ["pointerdown", "pointerup", "mousedown", "mouseup", "click"].map((type) => page.send(type, more)),
+    get scheme() { return body.children.find((c) => c.tag === "pine-loading").style.colorScheme; },
     get game() { return body.children.find((c) => c.tag === "pine-loading")?.shadowRoot; },
     get said() { return page.game?.children.find((c) => c.role === "status")?.textContent; },
     get tiers() { return page.game.children.find((c) => c.tag === "div").children.length; },
@@ -71,6 +73,7 @@ const open = ({ still = false, response } = {}) => {
       body, head: { appendChild: (el) => el.onload() }, readyState: "complete", documentElement: {},
       currentScript: { src: "http://page/pine.js" },
       createElement: (tag) => new Element(tag),
+      querySelector: () => (scheme ? { content: scheme } : null),
       addEventListener: (type, fn) => { heard[type] = fn; },
     },
     matchMedia: () => ({ matches: still }),
@@ -168,6 +171,13 @@ test("reduced motion shows a still tree and no game", () => {
   page.press();
   assert.equal(page.tiers, before);
   assert.equal(page.said, "Loading");
+});
+
+test("a page for a dark room is dark while it loads", () => {
+  const [usual, dark] = [open(), open({ scheme: "dark" })];
+  for (const page of [usual, dark]) page.advance(500);
+  assert.equal(usual.scheme, "light dark");
+  assert.equal(dark.scheme, "dark");
 });
 
 test("a slow load says so", () => {

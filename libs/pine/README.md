@@ -159,6 +159,13 @@ with the id of the line it opens at as `at`. One tap sends `picks` with the
 line's id as `event.with`. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
 reading opens a web page outside the app.
 
+pine follows the device, light or dark. An app used beside a bed or a film says
+so once, with `room: pine\Room.dark` on `run`. It is then dark whatever the
+device says, with soft, warm words and nothing filled with light. An app picks
+no color. Its page needs `<meta name="color-scheme" content="dark">` in the head,
+or it is white until the program starts, and the console says that. A code to
+scan keeps its white, because a camera has to read it.
+
 Every Place has a `symbol`, drawn beside its name. One without is refused.
 
 A place that is no list is a `Home`. It says in one sentence what needs a

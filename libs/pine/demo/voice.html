@@ -13,6 +13,11 @@
 // ?show=sheet has a sheet open too. With none, each turn meets another browser.
 const show = new URLSearchParams(location.search).get("show") ?? "";
 document.getElementById("app").dataset.show = show;
+// ?room=dark has the sign for the microphone in a dark room.
+if (location.search.includes("room=dark")) {
+  document.getElementById("app").dataset.room = "dark";
+  document.head.insertAdjacentHTML("beforeend", `<meta name="color-scheme" content="dark">`);
+}
 const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
 const soon = (fn) => setTimeout(fn, 10);
 // end says twice that from is over, the second time when nobody waits for it.

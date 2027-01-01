@@ -416,6 +416,32 @@ export const measure = ({ touch }) => {
     if (!document.title.startsWith(`${ear.textContent}: `)) say("ear", `the title is ${document.title}, and another tab would not show that the microphone is on`);
   }
 
+  // In a dark room nothing is filled with light but a code to scan, which a camera has to read,
+  // and a mark no larger than a letter and the space around it
+  const html = document.documentElement;
+  if (html.dataset.room === "dark") {
+    const ink = bright(colour(getComputedStyle(document.body).color));
+    if (getComputedStyle(html).colorScheme !== "dark") say("room", "the browser draws its own parts light");
+    if (getComputedStyle(html).scrollbarColor === "auto") say("room", "the scrollbar is the browser's own, which is bright");
+    const bars = document.querySelector("meta[name=theme-color]");
+    const back = colour(getComputedStyle(document.body).backgroundColor);
+    const asked = (bars?.content.match(/[\da-f]{2}/gi) ?? []).map((n) => parseInt(n, 16)).join();
+    if (asked !== [back.r, back.g, back.b].join()) say("room", `the browser's bars are ${bars?.content ?? "its own colour"}, unlike the page`);
+    const mark = 2 * parseFloat(getComputedStyle(html).fontSize);
+    const large = (el) => { const box = el.getBoundingClientRect(); return Math.min(box.width, box.height) > mark || Math.max(box.width, box.height) > mark * 2; };
+    for (const el of all("body, body *").filter((el) => shown(el) && !el.matches(".ic") && large(el))) {
+      const fill = colour(getComputedStyle(el).backgroundColor);
+      if (fill.a > 0 && bright(fill) > 0.06) say("room", `${title(el)} is filled with light`);
+    }
+    for (const t of texts) if (bright(colour(getComputedStyle(t.el).color)) > 0.62) say("room", `"${t.says}" is too bright`);
+    for (const el of all("h1").filter(shown)) if (bright(colour(getComputedStyle(el).color)) >= ink) say("room", `the title ${title(el)} is as bright as the words`);
+  }
+
+  // A sheet takes the focus when it opens, so a keyboard is never left under it
+  for (const sheet of all(".sheet").filter(shown)) {
+    if (window.openedOn && !sheet.contains(window.openedOn)) say("focus", "the sheet opened and the keyboard focus is not in it");
+  }
+
   // A sheet has a way out a finger can press
   for (const sheet of all(".sheet").filter(shown)) {
     const out = [...sheet.querySelectorAll("button")].find((b) => /^(Cancel|Close|Done)$/.test(b.textContent.trim()) && shown(b) && !b.disabled);
@@ -564,6 +590,13 @@ export const breaks = [
   { rule: "more", on: "one item", js: `document.querySelector(".rest").insertAdjacentHTML("beforeend", "<button class=b>…</button>")` },
   { rule: "cut", on: "one item", css: ".acts .b { width: 40px; white-space: nowrap; }" },
   { rule: "cut", on: "changes waiting", css: ".diff { position: static !important; } .detail .heard { top: 2000px; }" },
+  { rule: "room", on: "a player in a dark room", css: ".b { background: #2b6be0 !important; }" },
+  { rule: "room", on: "a player in a dark room", css: ".says { color: #fff; }" },
+  { rule: "room", on: "a player in a dark room", css: "h1 { color: var(--ink) !important; }" },
+  { rule: "room", on: "a player in a dark room", css: ":root { color-scheme: light !important; }" },
+  { rule: "room", on: "a player in a dark room", js: `document.querySelector("meta[name=theme-color]").remove()` },
+  { rule: "room", on: "a player in a dark room", css: ":root { scrollbar-color: auto !important; }" },
+  { rule: "focus", on: "a sheet from another", js: `document.activeElement.blur()` },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "overlap", on: "ticking several", phone: true, css: ".option { flex-wrap: nowrap; } .option .label { flex: 1; }" },
   { rule: "touch", on: "one item", phone: true, css: ".b { min-height: 30px; }" },

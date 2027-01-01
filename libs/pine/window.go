@@ -40,8 +40,8 @@ func WindowModule(w Window, dev device.Device, opts ...Option) buzz.Module {
 			value, ok := w.Given[key]
 			return value, ok
 		},
-		open: func(hear func(delivery), commands []draw.Command) (painter, error) {
-			return &window{Renderer: w.Renderer, made: w, commands: commands, hear: hear, used: vm.Null}, nil
+		open: func(hear func(delivery), is standing) (painter, error) {
+			return &window{Renderer: w.Renderer, made: w, is: is, hear: hear, used: vm.Null}, nil
 		},
 	}
 	switch {
@@ -57,10 +57,9 @@ func WindowModule(w Window, dev device.Device, opts ...Option) buzz.Module {
 type window struct {
 	draw.Renderer
 	made Window
-	// commands is what the menus hold.
-	commands []draw.Command
-	hear     func(delivery)
-	read     reader
+	is   standing
+	hear func(delivery)
+	read reader
 	// used makes the message for each thing a person uses on the screen.
 	used vm.Value
 	// drawing is true while the screen changes, when what the Renderer hears
@@ -160,7 +159,7 @@ func (w *window) show(s draw.Screen) error {
 	if w.opened {
 		return w.Draw(s)
 	}
-	if err := w.Open(draw.Start{Name: w.made.Name, Screen: s, Commands: w.commands, Fetch: w.fetch}, w.send); err != nil {
+	if err := w.Open(draw.Start{Name: w.made.Name, Screen: s, Commands: w.is.commands, Dark: w.is.dark, Fetch: w.fetch}, w.send); err != nil {
 		return err
 	}
 	w.opened = true

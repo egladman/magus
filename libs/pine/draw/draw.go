@@ -68,6 +68,9 @@ type Start struct {
 	Screen Screen
 	// Commands never change. Screen.Can says which can be used.
 	Commands []Command
+	// Dark says the app is for a dark room. The window is then dark whatever
+	// the device says, with its bars, and nothing in it is bright.
+	Dark bool
 
 	// Fetch gets a Picture's bytes. It waits, so a renderer calls it away from
 	// the thread that draws and brings the answer back with Post.

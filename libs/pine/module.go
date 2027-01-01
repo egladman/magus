@@ -143,7 +143,15 @@ type showing struct {
 	// given is what the host tells the program under key.
 	given func(key string) (string, bool)
 	// open makes the painter. hear takes what it hears from then on.
-	open func(hear func(delivery), commands []draw.Command) (painter, error)
+	open func(hear func(delivery), is standing) (painter, error)
+}
+
+// standing is what a program says once, when it starts.
+type standing struct {
+	// commands is what the menus hold.
+	commands []draw.Command
+	// dark says the program is for a dark room.
+	dark bool
 }
 
 // painter puts a program's view in front of a person and hears what they use.
@@ -351,12 +359,12 @@ func commands(all vm.Value) []draw.Command {
 	return out
 }
 
-// mount backs PineRun(model, start, render, step, run, stop, commands). It fails when the page
+// mount backs PineRun(model, start, render, step, run, stop, commands, dark). It fails when the page
 // cannot hold the program, when model cannot change, and with whatever the
 // first view raises.
 func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, set settings, args []vm.Value) error {
-	if len(args) != 7 {
-		return errors.New("pine: PineRun takes (model, start, render, step, run, stop, commands)")
+	if len(args) != 8 || !args[7].IsBool() {
+		return errors.New("pine: PineRun takes (model, start, render, step, run, stop, commands, dark)")
 	}
 	if model := args[0]; !model.IsMutableObject() {
 		name := cmp.Or(model.ObjectTypeName(), "Model")
@@ -377,7 +385,7 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 		listening: map[string]bool{},
 		cancel:    cancel,
 	}
-	shown, err := to.open(func(d delivery) { a.deliver(ctx, d) }, commands(args[6]))
+	shown, err := to.open(func(d delivery) { a.deliver(ctx, d) }, standing{commands: commands(args[6]), dark: args[7].AsBool()})
 	if err != nil {
 		cancel()
 		return fmt.Errorf("pine: %w", err)

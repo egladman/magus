@@ -187,7 +187,7 @@ const hand = ({ send, logged }, address, found) => {
   // field may open another card, which has to be there before the first press.
   const walk = async () => {
     let ends = 0;
-    await run(`window.openedAt = document.querySelector(".lines")?.scrollTop; document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); new Promise((done) => setTimeout(done, 60))`);
+    await run(`window.openedAt = document.querySelector(".lines")?.scrollTop; window.openedOn = document.activeElement; document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); new Promise((done) => setTimeout(done, 60))`);
     for (let i = 0; i < 150; i++) {
       await key("Tab", 9);
       const next = await run(`(() => {

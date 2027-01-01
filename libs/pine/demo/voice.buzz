@@ -70,5 +70,5 @@ fun main() > void {
         listening = show != "",
         turns = if (show == "") 6 else 1,
         sheet = show == "sheet",
-    }, messages: Msg, update: update, view: view);
+    }, messages: Msg, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
 }

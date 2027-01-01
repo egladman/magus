@@ -1400,6 +1400,14 @@ fun view(model: Model) > pine\Screen {
 }
 fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }`
 
+func (s *ProgramSuite) TestAPageKnowsItsRoom() {
+	s.mount(sheetsSource)
+	s.False(s.rec.Dimmed())
+	s.SetupTest()
+	s.mount(strings.Replace(sheetsSource, "view: view);", `view: view, room: pine\Room.dark);`, 1))
+	s.True(s.rec.Dimmed())
+}
+
 func (s *ProgramSuite) TestFocusFollowsOneSheetIntoAnother() {
 	s.mount(sheetsSource)
 	s.hit("act-stage-Open", Event{})

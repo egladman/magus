@@ -3,7 +3,7 @@
 import "pine";
 import "std";
 
-enum Msg { ticked, toggled, jumped, typed, back, on, picked, closed, erased }
+enum Msg { ticked, toggled, jumped, typed, back, on, picked, closed, erasing, erased }
 
 final LINES = [
     "We should have left before the rain.",
@@ -34,6 +34,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
         .back -> { move(model, to: model.at - 1); },
         .toggled -> { model.playing = !model.playing; },
         .picked -> { model.chosen = (event.with as? str)!; model.film = []; },
+        .erasing -> { model.word = "maple"; },
         .closed, .erased -> { model.film = []; model.word = ""; },
         .typed -> { model.typed = event.value; },
         .jumped -> {
@@ -85,6 +86,7 @@ fun sheet(model: Model) > pine\Sheet? {
         lines = model.film,
         at = model.film[model.film.len() / 2].id,
         picks = Msg.picked,
+        blocks = if (pine\given("erases") == null) [] else [pine\reading("Captions", value: "The Mill Road", act: pine\action("Erase", does: Msg.erasing, asks: true))],
         answer = pine\action("Keep This Time", does: Msg.closed),
         cancels = Msg.closed,
     };

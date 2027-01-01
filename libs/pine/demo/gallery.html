@@ -12,7 +12,9 @@
 // ?selected=K7Q2,M3XD opens with those rows, and &sheet=pack over the first.
 // ?words=long and ?words=missing try the layout with other content.
 // ?staged=two starts with changes waiting, and ?staged=moved with one whose
-// price moved since. ?write=fails makes eBay refuse them.
+// price moved since. ?write=fails makes eBay refuse them. ?room=dark is an app
+// for a dark room.
+if (location.search.includes("room=dark")) document.head.insertAdjacentHTML("beforeend", `<meta name="color-scheme" content="dark">`);
 for (const [name, value] of new URLSearchParams(location.search)) document.getElementById("app").dataset[name] = value;
 </script>
 <script type="text/buzz" src="gallery.buzz"></script>

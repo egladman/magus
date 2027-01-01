@@ -85,5 +85,5 @@ fun view(model: Model) > pine\Screen {
 }
 
 fun main() > void {
-    pine\run(mut Model{ playing = pine\given("playing") != null, resuming = pine\given("resuming") != null, long = pine\given("words") == "long" }, messages: Msg, update: update, view: view);
+    pine\run(mut Model{ playing = pine\given("playing") != null, resuming = pine\given("resuming") != null, long = pine\given("words") == "long" }, messages: Msg, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
 }

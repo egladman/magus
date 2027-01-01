@@ -39,6 +39,7 @@ type Recorder struct {
 	picking   chan opened
 	holds     []context.Context
 	title     string
+	dim       bool
 	hearing   *hearing
 	speaking  *speaking
 	spoken    []string
@@ -506,6 +507,12 @@ func (r *Recorder) Hold(ctx context.Context) error {
 }
 
 func (r *Recorder) Sign(words string) { r.title = words }
+
+// Dim records that the page is for a dark room.
+func (r *Recorder) Dim() { r.dim = true }
+
+// Dimmed reports whether the page was made fit for a dark room.
+func (r *Recorder) Dimmed() bool { return r.dim }
 
 // Signed returns what the page's title says before its own words, or "".
 func (r *Recorder) Signed() string { return r.title }

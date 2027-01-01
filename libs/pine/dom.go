@@ -44,6 +44,9 @@ type DOM[E Element[E]] interface {
 	// Sign puts words before the page's title, in place of the last ones. ""
 	// takes them away.
 	Sign(words string)
+	// Dim makes the page, and the browser's own bars, fit for a dark room. It
+	// is called once, before anything is drawn.
+	Dim()
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
 	// Report shows the person operating the page an error the program
