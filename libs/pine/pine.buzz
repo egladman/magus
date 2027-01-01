@@ -944,6 +944,8 @@ object Held {
     sure: Action? = null,
     // asked is the button a sheet came from.
     asked: str = "",
+    // within is the button in one sheet that another came from.
+    within: str = "",
     said: str = "",
     // heard is what a press changed on a Stage, and heardAt when that was.
     heard: str = "",
@@ -2535,6 +2537,10 @@ fun perform(held: Held, tell: Tell, a: Action, button: str, event: Event) > [Wor
         held.asked = button;
         return opened(held, sent: sent);
     }
+    if (before and (held.screen.sheet == null or !sameSheet(was.sheet!, b: held.screen.sheet!))) {
+        held.within = button;
+        return turned(held, was: was.sheet, sent: sent);
+    }
     if (was.home != null and held.screen.at != was.at) { return arrived(held, was: was, button: button, sent: sent); }
     return joined(home(held, first: button), rest: sent);
 }
@@ -2625,18 +2631,21 @@ fun snapped(held: Held, tell: Tell, shot: str, does: fun (all: Shots) > any, pag
 }
 
 // opened starts a sheet that has just appeared: no answers yet, and the
-// focus inside it.
-fun opened(held: Held, sent: [Work]) > [Work] {
+// focus inside it, on first when the sheet has that.
+fun opened(held: Held, sent: [Work], first: str = "") > [Work] {
     held.answers = {};
     held.line = "";
-    return joined(focus(starts(held.screen.sheet!)), rest: sent);
+    final ids = mut [<str>];
+    if (first != "") { ids.append(first); }
+    foreach (id in starts(held.screen.sheet!)) { ids.append(id); }
+    return joined(focus(ids), rest: sent);
 }
 
 // turned follows a sheet that came, went or gave way to another. was is the
-// one on screen before.
-fun turned(held: Held, was: Sheet?, sent: [Work]) > [Work] {
+// one on screen before. first is where the focus was in the one that came back.
+fun turned(held: Held, was: Sheet?, sent: [Work], first: str = "") > [Work] {
     final now = held.screen.sheet;
-    if (now != null and (was == null or !sameSheet(was!, b: now!))) { return opened(held, sent: sent); }
+    if (now != null and (was == null or !sameSheet(was!, b: now!))) { return opened(held, sent: sent, first: first); }
     if (now == null and was != null) { return closed(held, sent: sent); }
     return sent;
 }
@@ -3105,6 +3114,7 @@ fun answered(held: Held, tell: Tell, page: Event, other: Action? = null) > [Work
         if (unmatched(held, s: s)) { return []; }
         final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: a), step: 0, page: page, with: a.with);
         held.undo = null;
+        held.within = buttonId(a, within: "sheet");
         final sent = turned(held, was: s, sent: tell.send(a.does, event: event));
         if (a.tone != Tone.destructive) { return sent; }
         held.dropped = null;
@@ -3123,7 +3133,7 @@ fun cancelled(held: Held, tell: Tell, page: Event) > [Work] {
     }
     if (held.screen.sheet -> s) {
         if (s.cancels == null) { return answered(held, tell: tell, page: page); }
-        return closed(held, sent: tell.send(s.cancels, event: carry(page, rows: listed(held.screen).selected)));
+        return turned(held, was: s, sent: tell.send(s.cancels, event: carry(page, rows: listed(held.screen).selected)), first: held.within);
     }
     return [];
 }

@@ -1374,6 +1374,52 @@ func (s *ProgramSuite) TestGalleryOpenPlacesKeepTabOutOfTheRest() {
 	s.Equal("places-open", s.rec.Focused()[0])
 }
 
+// sheetsSource is a program where one sheet opens another. The second goes
+// back to the first on Cancel, and its answer closes both.
+const sheetsSource = `import "pine";
+enum Msg { log, wipe, back, done }
+object Model { at: int = 0 }
+fun update(model: Model, msg: Msg) > void {
+    model.at = match (msg) { .log -> 1, .wipe -> 2, .back -> model.at - 1, .done -> 0 };
+}
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Log",
+        stage = pine\Stage{ says = "Logged", controls = [pine\action("Open", does: Msg.log, asks: true)] },
+        sheet = if (model.at == 0) null else if (model.at == 1) pine\Sheet{
+            title = "The log",
+            blocks = [pine\reading("Kept", value: "30 days", act: pine\action("Delete", does: Msg.wipe, asks: true))],
+            answer = pine\action("Copy", does: Msg.done),
+            cancels = Msg.back,
+        } else pine\Sheet{
+            title = "Delete it?",
+            answer = pine\action("Delete All", does: Msg.done),
+            cancels = Msg.back,
+        },
+    };
+}
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }`
+
+func (s *ProgramSuite) TestFocusFollowsOneSheetIntoAnother() {
+	s.mount(sheetsSource)
+	s.hit("act-stage-Open", Event{})
+	s.Equal([]string{"cancel"}, s.rec.Focused())
+	inner := regexp.MustCompile(`id="(act-[^"]*Delete)"`).FindStringSubmatch(s.rec.HTML("app"))
+	s.Require().Len(inner, 2)
+
+	s.hit(inner[1], Event{})
+	s.Contains(s.rec.HTML("app"), "Delete it?")
+	s.Equal("cancel", s.rec.Focused()[0], "the second sheet takes the focus")
+	s.True(s.press(KeyPress{Key: "Escape"}))
+	s.Contains(s.rec.HTML("app"), "The log")
+	s.Equal([]string{inner[1], "cancel"}, s.rec.Focused(), "the first gets it back where it was")
+
+	s.hit(inner[1], Event{})
+	s.hit("act-sheet-Delete All", Event{})
+	s.NotContains(s.rec.HTML("app"), `role="dialog"`)
+	s.Equal("act-stage-Open", s.rec.Focused()[0], "the button under both gets it back")
+}
+
 func (s *ProgramSuite) TestViewsRefuseAnUnaskedSheet() {
 	source := strings.Replace(gallerySource, "does: Do.other, asks: true", "does: Do.other", 1)
 	s.Require().NotEqual(gallerySource, source)
