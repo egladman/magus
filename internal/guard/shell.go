@@ -434,8 +434,8 @@ func relinkingStage(ctx context.Context, deps Dependencies, stages []runStage) (
 	if root == "" {
 		return "", ""
 	}
-	ix, note, ok := declaredPolicies(ctx, deps, root, lazyWorkspace(ctx, deps, root))
-	if !ok {
+	ix, note, err := declaredPolicies(ctx, deps, root, lazyWorkspace(ctx, deps, root))
+	if err != nil {
 		return "", note
 	}
 	for _, s := range stages[:len(stages)-1] {

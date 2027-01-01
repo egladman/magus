@@ -334,7 +334,12 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 	case gateUnscoped:
 		state = "the `" + string(types.TargetCI) + "` verdict at this commit was recorded before gate records named their scope, so it reads as project scope"
 	}
-	head := fmt.Sprintf("pushing %s, which no passing gate covers: %s.\n", commit, state)
+	head := fmt.Sprintf("pushing %s, which no passing gate covers: %s.", commit, state)
+	// A deny shows its first line, and this is the repair the reader acts on.
+	if ev.narrow.unread != "" {
+		head += fmt.Sprintf(" Narrow runs were not weighed: %s.", strings.ReplaceAll(ev.narrow.unread, "\n", "; "))
+	}
+	head += "\n"
 	if cover == gateIncomplete {
 		head += "That run is still going or it was killed.\n"
 	}
@@ -1162,10 +1167,7 @@ func (n narrowCoverage) admission(commit string) string {
 // shortfall is the refusal's account of the narrow runs, "" when none were
 // weighed.
 func (n narrowCoverage) shortfall() string {
-	switch {
-	case n.unread != "":
-		return fmt.Sprintf("Narrow runs were not weighed: %s.\n", n.unread)
-	case !n.weighed:
+	if !n.weighed {
 		return ""
 	}
 	var b strings.Builder
