@@ -38,7 +38,6 @@ p { overflow-wrap: anywhere; }
 .ic.ahead { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4l8 8-8 8'/%3E%3C/svg%3E"); }
 .ic.coin { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM15 8.5c-.6-1-1.700-1.500-3-1.500-3.500 0-3.500 4.500 0 5s3.500 5 0 5c-1.400 0-2.500-.5-3-1.500M12 5.500v13'/%3E%3C/svg%3E"); }
 .ic.check { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-11'/%3E%3C/svg%3E"); }
-.ic.bin { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'/%3E%3C/svg%3E"); }
 .ic.copy { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h11v11H9zM5 15H4V4h11v1'/%3E%3C/svg%3E"); }
 .ic.home { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8M5.5 9v11h13V9'/%3E%3C/svg%3E"); }
 .ic.tray { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13l3-8h12l3 8v6H3zM3 13h5l1.5 3h5L16 13h5'/%3E%3C/svg%3E"); }
@@ -206,8 +205,7 @@ p { overflow-wrap: anywhere; }
 .warnings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); overflow-wrap: anywhere; }
 .acts, .acts .rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .acts > :empty { display: none; }
-.detail:not(:has(.fan)) .bad .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.detail:not(:has(.fan)) .bad { padding: 0; }
+.bar .bad { margin-inline-start: auto; }
 .app .acts:has(.lead > *) { display: contents; }
 .acts:has(.lead > *) .rest { grid-column: 1 / -1; }
 .lead { order: 1; grid-column: 1 / -1; position: sticky; bottom: calc(-1 * var(--s5)); display: flex; margin: auto calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s4) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); background: var(--side); }
@@ -373,7 +371,6 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
   .open :is(.top, .list) { visibility: visible; }
   .open:not(.telling) .status { display: flex; }
   #back { display: none; }
-  .bar .bad { margin-inline-start: auto; }
   .app .acts:has(.lead > *) { display: flex; }
   .lead { order: 0; position: static; margin: 0; padding: 0; background: none; }
   .veil { place-items: center; }

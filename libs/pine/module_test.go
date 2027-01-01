@@ -1890,6 +1890,47 @@ func (s *ProgramSuite) TestChangesFollowWhoIsSignedIn() {
 	s.Len(s.rec.kept, 1)
 }
 
+func (s *ProgramSuite) TestASheetsAnswerNeverMovesThePageUnderIt() {
+	s.mount(strings.Replace(peopleSource, `picked: [str] = ["a"]`, `picked: [str] = []`, 1))
+	s.hit("row-a", Event{})
+	open := `class="screen open"`
+	s.Contains(s.rec.HTML("app"), open)
+	s.hit("act--Thin", Event{})
+	s.hit("act-sheet-Toss", Event{})
+	s.Contains(s.page(), "Pick an egg first.")
+	s.Contains(s.rec.HTML("app"), open, "a refused answer leaves the record open")
+	s.hit("act-sheet-Toss", Event{})
+	s.NotContains(s.page(), "Toss One?")
+	s.Contains(s.rec.HTML("app"), open, "the record is still there")
+	s.hit("act--Thin", Event{})
+	s.hit("act-sheet-Toss", Event{})
+	s.NotContains(s.rec.HTML("app"), open, "the program has nothing picked")
+}
+
+func (s *ProgramSuite) TestADestroyingButtonHasWordsAndNoSymbol() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	_, after, found := strings.Cut(s.page(), `id="act--Delete"`)
+	s.Require().True(found)
+	button, _, _ := strings.Cut(after, "</button>")
+	s.Contains(button, "Delete")
+	s.NotContains(button, `class="ic`)
+}
+
+func (s *ProgramSuite) TestTheTimeHasADate() {
+	told := strings.Replace(clockSource, "{model.ticks} at {model.at}", "{model.date.year}-{model.date.month}-{model.date.day}", 1)
+	told = strings.Replace(told, "at: int = 0,", "at: int = 0, date: pine\\Date = pine\\Date{ year = 0, month = 0, day = 0 },", 1)
+	s.mount(strings.Replace(told, "model.at = event.at;", "model.at = event.at; model.date = event.time.date();", 1))
+	late := time.FixedZone("", -5*60*60)
+	// 37 days at a time meets every month, leap years and years before 1970.
+	for day := time.Date(1899, time.December, 31, 23, 59, 59, 0, late); day.Year() < 2101; day = day.AddDate(0, 0, 37) {
+		for _, at := range []time.Time{day, day.Add(time.Second)} {
+			s.rec.Jump(at)
+			s.click("button[0]")
+			s.Require().Contains(s.rec.HTML("app"), at.Format("2006-1-2,"))
+		}
+	}
+}
+
 func (s *ProgramSuite) TestNamesOfPinesOwnAreRefused() {
 	s.mount(peopleSource)
 	s.hit("act--Mine", Event{})

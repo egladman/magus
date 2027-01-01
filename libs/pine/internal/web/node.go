@@ -67,9 +67,7 @@ func press(id, class string, children []*Node, more ...Attr) *Node {
 
 func act(a draw.Action) *Node {
 	var drawn []*Node
-	if a.Destructive {
-		drawn = append(drawn, symbol("bin"))
-	} else if a.Symbol != draw.None {
+	if a.Symbol != draw.None {
 		drawn = append(drawn, symbol(string(a.Symbol)))
 	}
 	drawn = append(drawn, words("span", "label", a.Label))

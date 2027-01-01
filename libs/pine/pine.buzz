@@ -570,6 +570,29 @@ export object Response {
 export object Time {
     milliseconds: int = 0,
     zone: int = 0,
+
+    // date is the day it was for the person.
+    fun date() > Date {
+        // Counted from March 1 of year 0, a leap day ends its year.
+        final days = (this.milliseconds + this.zone * 60000 + 719468 * 86400000) / 86400000;
+        final inEra = days % 146097;
+        final years = (inEra - inEra / 1460 + inEra / 36524 - inEra / 146096) / 365;
+        final inYear = inEra - (365 * years + years / 4 - years / 100);
+        final months = (5 * inYear + 2) / 153;
+        final month = if (months < 10) months + 3 else months - 9;
+        return Date{
+            year = days / 146097 * 400 + years + (if (month < 3) 1 else 0),
+            month = month,
+            day = inYear - (153 * months + 2) / 5 + 1,
+        };
+    }
+}
+
+// Date is a day on the calendar. month and day count from 1.
+export object Date {
+    year: int,
+    month: int,
+    day: int,
 }
 
 // Event is what a message arrives with. with is what its action or its work
@@ -1265,7 +1288,6 @@ fun act(held: Held, a: Action, within: str = "", filled: bool = false, sends: Wi
         id = gives(held, id: id, wire: sends ?? Wire{ did = Did.acted, id = id, act = a }),
         label = if (asks(a) and sends == null) "{a.label}…" else a.label,
         spoken = a.spoken,
-        hint = if (bad) a.label else "",
         symbol = if (bad) draw\DrawSymbol.none else draw\DrawSymbol(a.symbol.value)!,
         filled = !bad and (filled or a.tone == Tone.needed),
         destructive = bad,
@@ -2873,9 +2895,14 @@ fun answered(held: Held, tell: Tell, page: Event, other: Action? = null) > [Work
         final a = other ?? s.answer!;
         if (unmatched(held, s: s)) { return []; }
         final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: a), step: 0, page: page, with: a.with);
-        if (a.tone == Tone.destructive) { return perform(held, tell: tell, a: a, button: held.asked, event: event); }
         held.undo = null;
-        return turned(held, was: s, sent: tell.send(a.does, event: event));
+        final sent = turned(held, was: s, sent: tell.send(a.does, event: event));
+        if (a.tone != Tone.destructive) { return sent; }
+        held.dropped = null;
+        if (a.undo == null or held.screen.sheet != null) { return sent; }
+        held.undo = a.undo;
+        held.undoWith = a.with;
+        return both(sent, second: [focus(["undo", "row-{held.cursor}", "select"])]);
     }
     return [];
 }
@@ -3317,6 +3344,8 @@ fun recalls(work: [Work]) > int {
 fun see(held: Held, drawn: any) > void {
     held.seen = true;
     if (drawn as? Screen -> s) {
+        // A narrow window goes back to the list when what was picked is gone.
+        if (!held.selecting and listed(held.screen).selected.len() > 0 and listed(s).selected.len() == 0) { held.open = false; }
         held.screen = s;
         held.node = null;
         adopt(held);
