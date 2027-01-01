@@ -8,7 +8,8 @@
 // a folder to write each screen's HTML there, to compare with another build's,
 // and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
-// A screen with focus has the keyboard focus on that id once its steps are done.
+// A screen with focus has the keyboard focus on that id once its steps are
+// done, or on one of them where "|" parts several.
 // A screen with loading is measured before its program starts: waits never
 // finishes the download, and fails breaks it.
 // An error or warning in the console fails a screen, unless it holds one of the
@@ -144,7 +145,10 @@ const hand = ({ send, logged, held }, address, found) => {
     return { value: got.result.value };
   };
   const key = async (name, code) => {
-    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code });
+    // Chrome presses a button on Enter only when the key brings its text.
+    const text = name === "Enter" ? { text: "\r" } : {};
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code: name, windowsVirtualKeyCode: code, ...text });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name, windowsVirtualKeyCode: code });
   };
 
   const open = async (screen, size, text) => {
@@ -181,6 +185,15 @@ const hand = ({ send, logged, held }, address, found) => {
       if (ids === "reload") {
         const again = await visit(typed ? `${screen.path}&who=${typed}` : screen.path);
         if (again) return again;
+        continue;
+      }
+      if (ids.startsWith("Enter ")) {
+        const to = ids.slice("Enter ".length);
+        const there = async () => (await run(`${JSON.stringify(to.split("|"))}.includes(document.activeElement?.id)`)).value;
+        for (let i = 0; i < 150 && !(await there()); i++) await key("Tab", 9);
+        if (!(await there())) return `has no ${to} that Tab reaches`;
+        await key("Enter", 13);
+        await run(`window.pressed = true; new Promise((done) => setTimeout(done, 60))`);
         continue;
       }
       const pressed = await run(`(async () => {
@@ -309,7 +322,7 @@ const main = async () => {
       await walk();
       if (screen.focus) {
         const on = await run("window.openedOn?.id || window.openedOn?.localName");
-        if (on.value !== screen.focus) note({ where, rule: "focus", says: `the keyboard focus is on ${on.value ?? on.failed}, not ${screen.focus}` });
+        if (!screen.focus.split("|").includes(on.value)) note({ where, rule: "focus", says: `the keyboard focus is on ${on.value ?? on.failed}, not ${screen.focus}` });
       }
       for (const scheme of ["light", "dark"]) {
         await light(scheme);

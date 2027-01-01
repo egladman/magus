@@ -1,7 +1,7 @@
 // The gallery's screens. A step is the id of what to press, "a|b" is
-// whichever of the two is in view, and "a=b" types b into a. zone is where
-// the person arrives once the page is open. logs is what the page is meant to
-// put in the console.
+// whichever of the two is in view, and "a=b" types b into a. "Enter a" goes to
+// a with Tab and presses Enter there. zone is where the person arrives once
+// the page is open. logs is what the page is meant to put in the console.
 export const screens = [
   {
     name: "what the browser does besides draw",
@@ -145,6 +145,13 @@ export const screens = [
   { name: "the live camera", path: "gallery.html?at=camera" },
   { name: "a refused camera", path: "gallery.html?at=camera&camera=refused" },
   { name: "the places", path: "gallery.html", steps: ["places-open|places-more"], only: [900, 390] },
+  { name: "a place that hid when it was pressed", path: "gallery.html", steps: ["places-open|places-more", "place-people"], only: [900, 390], focus: "places-open|places-more" },
+  { name: "a place that hid when Enter was pressed", path: "gallery.html", steps: ["Enter places-open|places-more", "Enter place-people"], only: [900, 390], focus: "places-open|places-more" },
+  { name: "a place in the bar chosen from them all", path: "gallery.html", steps: ["places-more", "place-listed"], only: [390], focus: "place-listed|places-more" },
+  { name: "a deleted item brought back", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "act--Delete", "undo"] },
+  { name: "a closed item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK", "back"], only: [390], focus: "row-G5ZK" },
+  { name: "a closed sheet over the list", path: "gallery.html", steps: ["act-top-New Item", "cancel"], only: [390], focus: "act-top-New Item" },
+  { name: "selecting given up", path: "gallery.html", steps: ["select", "row-K7Q2", "select"], only: [390], focus: "select" },
   { name: "long words in the list", path: "gallery.html?words=long" },
   { name: "long words in an item", path: "gallery.html?words=long&selected=G5ZK", steps: ["row-G5ZK"] },
   { name: "missing words in the list", path: "gallery.html?words=missing" },

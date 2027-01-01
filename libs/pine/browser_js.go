@@ -352,9 +352,20 @@ func (b *browser) Focus(root browserElement, ids, others []string) {
 		return
 	}
 	at := b.doc.Get("activeElement")
-	if !at.Truthy() || at.Equal(b.doc.Get("body")) || !root.v.Call("contains", at).Bool() {
+	if !at.Truthy() || at.Equal(b.doc.Get("body")) || !root.v.Call("contains", at).Bool() || !reachable(at) {
 		b.take(root, others)
 	}
+}
+
+// reachable reports whether el may keep the focus. A browser takes it from an
+// element that was hidden, covered or disabled only when it next paints, and
+// until then calls that element active.
+func reachable(el js.Value) bool {
+	// checkVisibility would say the first two, and Safari 16 has none.
+	return el.Call("getClientRects").Length() > 0 &&
+		js.Global().Call("getComputedStyle", el).Get("visibility").String() == "visible" &&
+		!el.Call("closest", "[inert]").Truthy() &&
+		!el.Call("matches", ":disabled").Bool()
 }
 
 // take gives the focus to the first of ids that keeps it, and reports whether
@@ -365,9 +376,8 @@ func (b *browser) take(root browserElement, ids []string) bool {
 		if !el.Truthy() || !root.v.Call("contains", el).Bool() {
 			continue
 		}
-		// A hidden, inert or disabled element ignores focus.
 		el.Call("focus")
-		if b.doc.Get("activeElement").Equal(el) {
+		if b.doc.Get("activeElement").Equal(el) && reachable(el) {
 			return true
 		}
 	}
