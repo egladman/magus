@@ -147,7 +147,7 @@ func TestMagusfileImportIgnoresCwd(t *testing.T) {
 		{
 			name:      "cwd module is not a fallback",
 			cwdHelper: helper,
-			wantErr:   `buzz: import "helper": module not found`,
+			wantErr:   `import "helper": module not found`,
 		},
 	}
 	for _, tc := range cases {

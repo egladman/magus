@@ -423,10 +423,15 @@ type typeError struct {
 	Code      diagnostics.Code
 	Msg       string
 	Severity  Severity
-	// namespace is the qualifier an UnimportedNamespace error names, so the session
-	// can add the import line for it once it knows the module's path.
+	// namespace is the module an error names, so the session can add its import line.
 	namespace string
+	// member is the name no module or scope here has, and bare is Msg without its hint.
+	// The session, which knows every module, may have a better hint.
+	member, bare string
+	cause        error
 }
+
+func (e typeError) Unwrap() error { return e.cause }
 
 func (e typeError) Error() string {
 	msg := fmt.Sprintf("buzz: line %d:%d: %s", e.Line, e.Col, e.Msg)
@@ -2596,7 +2601,7 @@ func (c *checker) infer(n ast.Node) types.Type {
 			return types.Unknown
 		}
 		if !slices.Contains(et.Cases, v.Name) {
-			c.errorf(v.Pos, "enum %s has no case %q", et.Name, v.Name)
+			c.unknownMember(v.Pos, "", "", fmt.Sprintf("enum %s has no case %q", et.Name, v.Name), v.Name, et.Cases)
 			return types.Unknown
 		}
 		// Record the resolution for the compiler: it emits the same access as an
@@ -2711,7 +2716,7 @@ func (c *checker) inferIdent(v *ast.IdentExpr) types.Type {
 	if c.private[v.Name] {
 		c.errorfc(v.Pos, UndefinedName, "undefined: %s (an imported module declares %q but does not export it; add `export` to it)", v.Name, v.Name)
 	} else {
-		c.errorfc(v.Pos, UndefinedName, "undefined: %s", v.Name)
+		c.undefinedName(v.Pos, v.Name)
 	}
 	// Any would add a second error at the next member access.
 	return types.Unknown
@@ -2923,14 +2928,13 @@ func (c *checker) inferCall(v *ast.CallExpr) types.Type {
 		return c.inferConversion(v, target)
 	}
 	if id, ok := v.Callee.(*ast.IdentExpr); ok {
-		if _, defined := c.lookup(id.Name); !defined {
-			if hint := undefinedCallHint(id.Name, v.Args); hint != "" {
-				c.errorfc(id.Pos, UndefinedName, "undefined: %s%s", id.Name, hint)
-				for _, a := range v.Args {
-					c.infer(a)
-				}
-				return types.Unknown
+		if _, defined := c.lookup(id.Name); !defined && !c.private[id.Name] {
+			c.undefinedCall(id.Pos, id.Name, v.Args)
+			c.nameUnlabeled(v, nil)
+			for _, a := range v.Args {
+				c.infer(a)
 			}
+			return types.Unknown
 		}
 	}
 	calleeTyp := c.infer(v.Callee)
@@ -3446,10 +3450,10 @@ func (c *checker) inferMember(v *ast.MemberExpr) types.Type {
 			// AND exported finals/vars), so a miss is a real error rather than an
 			// untracked export. This returned Unknown before, which meant a call to a
 			// member that does not exist type-checked and failed at RUN time.
-			c.errorfc(v.Pos, UnknownMember, "module %s has no member %q", t.Name, v.Name)
+			c.unknownMember(v.Pos, UnknownMember, t.Name, fmt.Sprintf("module %s has no member %q", t.Name, v.Name), v.Name, memberNames(t))
 			return types.Unknown
 		}
-		c.errorf(v.Pos, "object %s has no field or method %q", t.Name, v.Name)
+		c.unknownMember(v.Pos, "", "", fmt.Sprintf("object %s has no field or method %q", t.Name, v.Name), v.Name, memberNames(t))
 		return types.Unknown
 	case *types.ListType:
 		if v.Name == "len" {
@@ -3500,7 +3504,7 @@ func (c *checker) inferMember(v *ast.MemberExpr) types.Type {
 			}
 			return types.Int
 		}
-		c.errorf(v.Pos, "enum %s has no case %q", t.Name, v.Name)
+		c.unknownMember(v.Pos, "", "", fmt.Sprintf("enum %s has no case %q", t.Name, v.Name), v.Name, t.Cases)
 		return types.Unknown
 	}
 	if ot == types.Str {

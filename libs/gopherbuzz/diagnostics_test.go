@@ -113,8 +113,8 @@ func TestDiagnosticOf(t *testing.T) {
 
 	missing := importing(`import "./gone";`)
 	got, ok = DiagnosticFromError(missing)
-	assert.False(t, ok, "a missing import has no position")
-	assert.Equal(t, module, got.File)
+	require.True(t, ok)
+	assert.Equal(t, Diagnostic{File: module, Line: 1, Col: 1, Code: UnresolvedImport, Msg: got.Msg}, got, "a missing import is reported where it is written")
 	var gone *MissingImportError
 	require.ErrorAs(t, missing, &gone)
 	assert.Equal(t, "./gone", gone.Path)

@@ -85,6 +85,9 @@ func joinFindings(findings []syntaxFinding, then error) error {
 	if len(findings) == 0 {
 		return then
 	}
+	if more, ok := then.(*syntaxErrors); ok {
+		return &syntaxErrors{found: mergeFindings(findings, more.found), then: more.then}
+	}
 	return &syntaxErrors{found: mergeFindings(findings, nil), then: then}
 }
 
