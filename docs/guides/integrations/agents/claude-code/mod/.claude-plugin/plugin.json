@@ -1,6 +1,6 @@
 {
   "name": "magus",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "magus in Claude Code: health of the binary, guard and server; a pane of jobs, runs and agents; prompt-cache expiry, price-step, subagent and budget cost gates",
   "userConfig": {
     "cacheGate": {
