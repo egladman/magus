@@ -1481,10 +1481,11 @@ fun toLine(held: Held, g: Stage, id: str, said: str) > draw\DrawLine {
 }
 
 fun toAsk(held: Held, a: Ask) > draw\DrawAsk {
+    final field = gives(held, id: "ask", wire: Wire{ did = Did.asking });
     final answers = mut [<draw\DrawAction>];
     foreach (one in a.answers) { answers.append(act(held, a: one, within: "ask")); }
     return draw\DrawAsk{
-        field = draw\DrawField{ id = gives(held, id: "ask", wire: Wire{ did = Did.asking }), label = a.label, kind = toKind(a.kind), value = a.value },
+        field = draw\DrawField{ id = field, label = a.label, kind = toKind(a.kind), value = a.value },
         says = a.says,
         answers = answers,
     };
@@ -1494,21 +1495,26 @@ fun toStage(held: Held, g: Stage) > draw\DrawStage {
     final before = mut [<draw\DrawLine>];
     final after = mut [<draw\DrawLine>];
     final controls = mut [<draw\DrawAction>];
+    // The controls are over a live picture or cards, and under everything else.
+    final over = g.live != null or g.stack != null;
+    if (over) { foreach (a in g.controls) { controls.append(act(held, a: a, within: "stage")); } }
     foreach (l in g.before) { before.append(toLine(held, g: g, id: l.id, said: l.text)); }
+    final says = toLine(held, g: g, id: g.id, said: g.says);
     foreach (l in g.after) { after.append(toLine(held, g: g, id: l.id, said: l.text)); }
-    foreach (a in g.controls) { controls.append(act(held, a: a, within: "stage")); }
+    final ask = if (g.ask -> a) toAsk(held, a: a) else null;
+    if (!over) { foreach (a in g.controls) { controls.append(act(held, a: a, within: "stage")); } }
     return draw\DrawStage{
         name = g.name,
         about = g.about,
         before = before,
-        says = toLine(held, g: g, id: g.id, said: g.says),
+        says = says,
         after = after,
         passed = if (g.passed > g.length) g.length else g.passed,
         length = g.length,
         note = g.note,
         heard = held.heard,
         controls = controls,
-        ask = if (g.ask -> a) toAsk(held, a: a) else null,
+        ask = ask,
         live = if (g.live -> l) draw\DrawLive{ wide = l.wide, refused = l.refused } else null,
         stack = if (g.stack -> k) toStack(held, k: k) else null,
         problem = if (pictures(g)) held.screen.problem else "",
@@ -2453,6 +2459,13 @@ fun toScreen(held: Held) > draw\DrawScreen {
     if (broken == "") { broken = refuseMessages(held); }
     if (broken != "") { return draw\DrawScreen{ broken = broken, leave = leave }; }
     final over = asking(held);
+    final places = toPlaces(held, s: s);
+    final period = if (s.period -> p) draw\DrawPeriod{
+        name = p.name,
+        earlier = own(held, id: "earlier", label: "Earlier", did: Did.moment, at: -1, disabled: p.earlier == null),
+        later = own(held, id: "later", label: "Later", did: Did.moment, at: 1, disabled: p.later == null),
+    } else null;
+    final actions = tops(held, s: s);
     final guide = if (guiding(s) -> g) toGuide(held, g: g) else null;
     final home = if (guide == null and s.home != null) toHome(held, h: s.home!) else null;
     final stage = if (s.stage -> g) toStage(held, g: g) else null;
@@ -2463,13 +2476,9 @@ fun toScreen(held: Held) > draw\DrawScreen {
     final shown = draw\DrawScreen{
         title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
         tally = if ((s.waiting?.count ?? 0) > 0) "{s.waiting!.count} waiting" else "",
-        places = toPlaces(held, s: s),
-        actions = tops(held, s: s),
-        period = if (s.period -> p) draw\DrawPeriod{
-            name = p.name,
-            earlier = own(held, id: "earlier", label: "Earlier", did: Did.moment, at: -1, disabled: p.earlier == null),
-            later = own(held, id: "later", label: "Later", did: Did.moment, at: 1, disabled: p.later == null),
-        } else null,
+        places = places,
+        actions = actions,
+        period = period,
         list = if (s.list != null) toList(held, s: s) else null,
         detail = if (s.list != null) toDetail(held, s: s) else null,
         home = home,
@@ -2930,6 +2939,8 @@ fun stays(s: Screen, both: Clash) > str {
 }
 
 // near is what was on screen around id, nearest first.
+// Ids are in the order they were given. So toScreen has to give them in the
+// order they are shown.
 fun near(held: Held, id: str) > [str] {
     final ids = mut [<str>];
     var at = -1;
@@ -2939,6 +2950,8 @@ fun near(held: Held, id: str) > [str] {
     }
     final all = mut [<str>];
     if (at < 0) { return all; }
+    // All of a question's answers can go at once, and its field stays.
+    if (id.indexOf("act-ask-") == 0) { all.append("ask"); }
     foreach (by in 1..9) {
         if (at - by >= 0) { all.append(ids[at - by]); }
         if (at + by < ids.len()) { all.append(ids[at + by]); }

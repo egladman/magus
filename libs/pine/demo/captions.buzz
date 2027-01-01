@@ -118,7 +118,8 @@ fun view(model: Model) > pine\Screen {
             name = "The Mill Road",
             before = lines(model.at - 2, to: model.at),
             says = LINES[model.at],
-            id = "{model.at}",
+            // Between two lines there is none to press.
+            id = if (model.asks) "" else "{model.at}",
             after = lines(model.at + 1, to: model.at + 3),
             picks = Msg.jumped,
             picking = "Go to",

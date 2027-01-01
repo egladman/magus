@@ -1473,6 +1473,14 @@ func (s *ProgramSuite) TestAViewMayAskWhatThePageWasGiven() {
 	s.Contains(s.rec.HTML("app"), "The log")
 }
 
+func (s *ProgramSuite) TestFocusEndsBesideAnAnswerInTheOrderShown() {
+	s.mount(strings.Replace(captionsSource, `asks = pine\given("asks") != null`, `asks = true`, 1))
+	s.Require().NoError(s.rec.Dispatch("app", "#ask", "input", Event{Value: "kettle"}))
+	s.hit("act-ask-Go to Line 6", Event{})
+	s.hit("cancel", Event{})
+	s.Equal([]string{"ask", "act-ask-Go to Line 5", "act-stage-Previous Line"}, s.rec.FocusedElse()[:3])
+}
+
 func (s *ProgramSuite) TestFocusEndsBesideAButtonThatWent() {
 	source := strings.Replace(sheetsSource, `controls = [pine\action("Open", does: Msg.log, asks: true)]`,
 		`controls = if (model.at < 0) [pine\action("Before", does: Msg.back)] else [pine\action("Before", does: Msg.back), pine\action("Open", does: Msg.log, asks: true)]`, 1)
