@@ -207,12 +207,14 @@ func (b binding) matches(p KeyPress) bool {
 type delivery struct {
 	msg vm.Value
 	// with is what msg is about, as the program said it.
-	with string
+	with vm.Value
+	// work names the work that answers, for a failure nobody asked about.
+	work string
 	// made says msg is a function that makes the message, for the element id.
 	made bool
 	id   string
-	// hold keeps msg while the delivery waits: an earlier answer's calls would
-	// otherwise leave nothing naming it.
+	// hold keeps msg and with while the delivery waits: an earlier answer's
+	// calls would otherwise leave nothing naming them.
 	hold  *vm.Pin
 	event Event
 	// loaded and total say how far a file has got.
@@ -221,6 +223,24 @@ type delivery struct {
 	failure       string
 	// at is when the page got the event, before any wait in the queue.
 	at int
+}
+
+// failed is why the work has no good answer, or "".
+func (d delivery) failed() string {
+	if r := d.response; r != nil && (r.Status < 200 || r.Status > 299) {
+		return fmt.Sprintf("the server answered %d", r.Status)
+	}
+	return d.failure
+}
+
+// named is the work f holds as its failure names it. A query may hold what a
+// person typed, so it is left out.
+func named(f map[string]vm.Value) string {
+	if method := f["method"]; method.IsString() && method.AsString() != "" {
+		return method.AsString() + " " + f["url"].AsString()
+	}
+	_, kind, _ := f["kind"].EnumCase()
+	return kind
 }
 
 // given backs PineGiven(key). A page with no root gave nothing, and the run
@@ -273,7 +293,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 	a.hear = func(name, value string) bool {
 		for _, h := range a.hosted {
 			if h.name == name {
-				a.deliver(ctx, delivery{msg: h.msg.value, event: Event{Value: value}})
+				a.deliver(ctx, delivery{msg: h.msg.value, with: vm.Null, event: Event{Value: value}})
 				return true
 			}
 		}
@@ -338,12 +358,14 @@ func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 // being answered waits its turn, so update never re-enters. An update that
 // raised may have changed half the model, so its result is not drawn.
 func (a *app[E]) deliver(ctx context.Context, d delivery) {
-	// The work's answer was asked for by nobody.
 	if d.msg.IsNull() {
+		if why := d.failed(); why != "" {
+			a.dom.Report(fmt.Errorf("pine: %s failed and has no then: %s", d.work, why))
+		}
 		return
 	}
 	d.at = a.dev.Clock.Now()
-	d.hold = a.sess.Pin(d.msg)
+	d.hold = a.sess.Pin(vm.ListValue([]vm.Value{d.msg, d.with}))
 	a.queue = append(a.queue, d)
 	if !a.draining {
 		a.drain(ctx)
@@ -421,7 +443,7 @@ func (a *app[E]) follow(ctx context.Context) {
 func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 	f := fields(work)
 	_, kind, _ := f["kind"].EnumCase()
-	reply := delivery{msg: f["then"], with: f["with"].AsString()}
+	reply := delivery{msg: f["then"], with: f["with"], work: named(f)}
 	life, cancel := context.WithCancel(ctx)
 	held := a.sess.Pin(work)
 	begun := &lasting{end: func() { cancel(); held.Release() }}
@@ -536,7 +558,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	defer sent.Release()
 	returned, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
 		msg,
-		vm.StringValue(d.with),
+		d.with,
 		vm.StringValue(d.event.Value),
 		vm.StringValue(d.event.Key),
 		vm.BoolValue(d.event.Checked),
@@ -576,7 +598,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 	if !ok {
 		return errors.New("pine: update returned a value that is not Work")
 	}
-	reply := delivery{msg: f["then"], with: f["with"].AsString()}
+	reply := delivery{msg: f["then"], with: f["with"], work: named(f)}
 	switch kind {
 	case "send":
 		return a.send(ctx, work, f, reply)
@@ -898,9 +920,10 @@ func bindings(name string, list vm.Value) ([]binding, error) {
 		if !f["name"].IsString() {
 			return nil, fmt.Errorf("pine: %s holds a value that names no event", name)
 		}
-		b := binding{name: f["name"].AsString(), msg: message{value: f["msg"]}, typing: f["typing"].IsBool() && f["typing"].AsBool()}
-		if f["with"].IsString() {
-			b.msg.with = f["with"].AsString()
+		b := binding{name: f["name"].AsString(), msg: message{value: f["msg"], with: vm.Null}, typing: f["typing"].IsBool() && f["typing"].AsBool()}
+		// A Hosted event has no with.
+		if with, ok := f["with"]; ok {
+			b.msg.with = with
 		}
 		b.command = f["command"].IsBool() && f["command"].AsBool()
 		if f["area"].IsString() {

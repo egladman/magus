@@ -24,7 +24,7 @@ export object Attr {
 export object Handler {
     on: On,
     msg: any,
-    with: str = "",
+    with: any = null,
 }
 
 // Key answers a key press anywhere on the page with msg. name is the
@@ -34,7 +34,7 @@ export object Handler {
 export object Key {
     name: str,
     msg: any,
-    with: str = "",
+    with: any = null,
     typing: bool = false,
     // command answers only with Command held, or Control elsewhere.
     command: bool = false,
@@ -59,7 +59,7 @@ export object Node {
 export fun attr(name: str, value: str) > Attr { return Attr{ name = name, value = value }; }
 
 // key answers the key named name with msg, except while the person types.
-export fun key(name: str, msg: any, with: str = "") > Key { return Key{ name = name, msg = msg, with = with }; }
+export fun key(name: str, msg: any, with: any = null) > Key { return Key{ name = name, msg = msg, with = with }; }
 
 // page is node as the whole page, with the key presses and outside events it
 // answers now.
@@ -77,7 +77,7 @@ export fun element(tag: str, attrs: [Attr], children: [Node]) > Node {
 }
 
 // on returns node answering event with msg as well.
-export fun on(node: Node, event: On, msg: any, with: str = "") > Node {
+export fun on(node: Node, event: On, msg: any, with: any = null) > Node {
     final handlers = node.handlers.cloneMutable();
     handlers.append(Handler{ on = event, msg = msg, with = with });
     return Node{ kind = node.kind, tag = node.tag, content = node.content, attrs = node.attrs, handlers = handlers, children = node.children };
@@ -93,7 +93,7 @@ fun joined(attrs: [Attr], extra: [Attr]) > [Attr] {
 export fun div(attrs: [Attr], children: [Node]) > Node { return element("div", attrs: attrs, children: children); }
 
 // button is always type="button", so it never submits a form by accident.
-export fun button(attrs: [Attr], click: any, children: [Node], with: str = "") > Node {
+export fun button(attrs: [Attr], click: any, children: [Node], with: any = null) > Node {
     return Node{
         tag = "button",
         attrs = joined(attrs, extra: [attr("type", value: "button")]),
@@ -124,7 +124,7 @@ export fun progress(value: int, max: int) > Node {
 
 // textInput is a labeled text field. input arrives with event.value holding
 // the field's text.
-export fun textInput(label: str, attrs: [Attr], value: str, input: any, with: str = "") > Node {
+export fun textInput(label: str, attrs: [Attr], value: str, input: any, with: any = null) > Node {
     final field = Node{
         tag = "input",
         attrs = joined(attrs, extra: [attr("type", value: "text"), attr("value", value: value)]),
@@ -135,7 +135,7 @@ export fun textInput(label: str, attrs: [Attr], value: str, input: any, with: st
 
 // fileInput is a labeled file picker. picked arrives with event.pictures,
 // whatever the files hold. accept is a MIME pattern such as "image/*".
-export fun fileInput(label: str, attrs: [Attr], accept: str, capture: Capture, picked: any, with: str = "") > Node {
+export fun fileInput(label: str, attrs: [Attr], accept: str, capture: Capture, picked: any, with: any = null) > Node {
     final own = mut [attr("type", value: "file"), attr("accept", value: accept)];
     if (capture == Capture.environment) {
         own.append(attr("capture", value: "environment"));

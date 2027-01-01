@@ -24,7 +24,7 @@ fun rows(wanted: int) > [Row] {
 fun update(model: Model, msg: Msg, event: pine\Event) > void {
     match (msg) {
         .bumped -> {
-            final row = model.rows[std\parseInt(event.with)!];
+            final row = model.rows[(event.with as? int)!];
             row.count = row.count + 1;
         },
         .bumpedAll -> {
@@ -39,7 +39,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
 fun view(model: Model) > element\Node {
     final items = mut [<element\Node>];
     foreach (i, row in model.rows) {
-        items.append(element\button([], click: Msg.bumped, with: "{i}", children: [element\text("Row {i}: {row.count}")]));
+        items.append(element\button([], click: Msg.bumped, with: i, children: [element\text("Row {i}: {row.count}")]));
     }
     return element\div([], children: [
         element\textInput("Typed", attrs: [], value: model.typed, input: Msg.typed),

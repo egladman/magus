@@ -26,7 +26,7 @@ export object Action {
     label: str,
     spoken: str = "",
     does: any,
-    with: str = "",
+    with: any = null,
     tone: Tone = Tone.quiet,
     asks: bool = false,
     enabled: bool = true,
@@ -40,19 +40,19 @@ export object Action {
 // finishes, and pine then ends its label with an ellipsis. Actions that do
 // the same thing start with the same word. rows is the part of the selection
 // it touches. With several selected, a number in label counts them.
-export fun action(label: str, does: any, with: str = "", asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing, rows: [str]? = null, spoken: str = "") > Action {
+export fun action(label: str, does: any, with: any = null, asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing, rows: [str]? = null, spoken: str = "") > Action {
     return Action{ label = label, spoken = spoken, does = does, with = with, asks = asks, enabled = enabled, symbol = symbol, subject = subject, rows = rows };
 }
 
 // needed is the one action a Screen is waiting on a person for. A Screen
 // holds at most one, and it is drawn filled.
-export fun needed(label: str, does: any, with: str = "", asks: bool = false, enabled: bool = true) > Action {
+export fun needed(label: str, does: any, with: any = null, asks: bool = false, enabled: bool = true) > Action {
     return Action{ label = label, does = does, with = with, tone = Tone.needed, asks = asks, enabled = enabled };
 }
 
 // remove destroys something. It acts at once and pine offers undo. Without
 // an undo, pine asks before it sends does. Both carry with.
-export fun remove(label: str, does: any, undo: any, with: str = "") > Action {
+export fun remove(label: str, does: any, undo: any, with: any = null) > Action {
     return Action{ label = label, does = does, with = with, tone = Tone.destructive, undo = undo, subject = Subject.record };
 }
 
@@ -448,10 +448,11 @@ export object Sheet {
     problem: str = "",
 }
 
-// Period is the stretch of time a Screen shows, such as a month. earlier
-// and later arrive when a person moves; leave one out where there is no more.
+// Period is the stretch of time a Screen shows, such as a month. moves arrives
+// with earlier or later as event.with; leave one out where there is no more.
 export object Period {
     name: str,
+    moves: any,
     earlier: any = null,
     later: any = null,
 }
@@ -510,7 +511,8 @@ export object Response {
 // Event is what a message arrives with. with is what its action or its work
 // was given. A field nothing of that kind sets keeps its default.
 export object Event {
-    with: str = "",
+    // with is the value the program sent, such as event.with as? View.
+    with: any = null,
     // rows is what the action touches: its own rows, or the selection it was
     // drawn for.
     rows: [str] = [],
@@ -553,6 +555,20 @@ export object Event {
             return if (r.status < 200 or r.status > 299) result\fail::<str>("the server answered {r.status}") else result\ok::<str>(r.body);
         }
         return result\ok::<str>(this.value);
+    }
+
+    // refusal is the JSON a server sent with its error. It is null when the
+    // server sent no error, or sent one that is not JSON.
+    fun refusal() > serialize\Boxed? {
+        if (this.response -> r) {
+            if (r.status >= 200 and r.status <= 299) { return null; }
+            try {
+                return serialize\jsonDecode(r.body);
+            } catch (_: serialize\JsonParseError) {
+                return null;
+            }
+        }
+        return null;
     }
 
     // json is text decoded. It also fails when the answer is not JSON.
@@ -600,7 +616,7 @@ export enum<str> WorkKind { send = "send", start = "start", after = "after", ann
 export object Work {
     kind: WorkKind,
     then: any = null,
-    with: str = "",
+    with: any = null,
     progress: any = null,
     method: str = "",
     url: str = "",
@@ -619,14 +635,14 @@ export object Work {
 
 // get asks the app's own server for url. pine encodes query into it. Read the
 // answer with event.text or event.json.
-export fun get(url: str, then: any, with: str = "", query: {str: str} = {}) > Work {
+export fun get(url: str, then: any, with: any = null, query: {str: str} = {}) > Work {
     return Work{ kind = WorkKind.send, method = "GET", url = url, query = query, then = then, with = with };
 }
 
 // send sends body to the app's own server. A File goes whole, or as the form
 // field named field. A str goes as the JSON it holds, and anything else is
 // encoded as JSON. progress arrives with event.loaded and event.total.
-export fun send(method: str, to: str, then: any, body: any = null, field: str = "", with: str = "", query: {str: str} = {}, progress: any = null) > Work {
+export fun send(method: str, to: str, then: any, body: any = null, field: str = "", with: any = null, query: {str: str} = {}, progress: any = null) > Work {
     final file = body as? File;
     final json = if (body == null or file != null) null else (body as? str) ?? serialize\jsonEncode(body);
     return Work{ kind = WorkKind.send, method = method, url = to, query = query, json = json, file = file, field = field, then = then, with = with, progress = progress };
@@ -634,22 +650,22 @@ export fun send(method: str, to: str, then: any, body: any = null, field: str = 
 
 // start runs a Runner, which another package supplies. event.text holds its
 // answer. A Runner that raises before it answers has failed.
-export fun start(runner: Runner, then: any, with: str = "") > Work {
+export fun start(runner: Runner, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.start, runner = runner, then = then, with = with };
 }
 
 // after answers once delay milliseconds have passed.
-export fun after(delay: int, then: any, with: str = "") > Work {
+export fun after(delay: int, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.after, delay = delay, then = then, with = with };
 }
 
 // copy puts text on the clipboard. event.error says when it was refused.
-export fun copy(text: str, then: any = null, with: str = "") > Work {
+export fun copy(text: str, then: any = null, with: any = null) > Work {
     return Work{ kind = WorkKind.copy, detail = text, then = then, with = with };
 }
 
 // preview makes an address an image can show file from, in event.value.
-export fun preview(file: File, then: any, with: str = "") > Work {
+export fun preview(file: File, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.preview, file = file, then = then, with = with };
 }
 
@@ -657,26 +673,26 @@ export fun preview(file: File, then: any, with: str = "") > Work {
 // event.file its name. One over atMost bytes fails. Nothing arrives when they
 // pick none. Return it from the update that answers a press, because a browser
 // opens no file at any other time.
-export fun open(atMost: int, then: any, with: str = "") > Work {
+export fun open(atMost: int, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.open, atMost = atMost, then = then, with = with };
 }
 
 // keep puts text on this device under name, where recall finds it the next
 // time the app runs. An empty text forgets name.
-export fun keep(name: str, text: str, then: any = null, with: str = "") > Work {
+export fun keep(name: str, text: str, then: any = null, with: any = null) > Work {
     return Work{ kind = WorkKind.keep, name = name, detail = text, then = then, with = with };
 }
 
 // recall reads what keep put under name. event.text holds it, or "" when there
 // is nothing.
-export fun recall(name: str, then: any, with: str = "") > Work {
+export fun recall(name: str, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.recall, name = name, then = then, with = with };
 }
 
 // every answers each time delay milliseconds have passed, for as long as a
 // Screen lists it in during. What came due while the computer slept is
 // answered once.
-export fun every(delay: int, then: any, with: str = "") > Work {
+export fun every(delay: int, then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.every, delay = delay, then = then, with = with };
 }
 
@@ -685,7 +701,7 @@ export fun awake() > Work { return Work{ kind = WorkKind.awake }; }
 
 // front answers each time a person comes back to the app, for as long as a
 // Screen lists it in during.
-export fun front(then: any, with: str = "") > Work {
+export fun front(then: any, with: any = null) > Work {
     return Work{ kind = WorkKind.front, then = then, with = with };
 }
 
@@ -757,7 +773,7 @@ object Held {
     start: str = "",
     cursor: str = "",
     undo: any = null,
-    undoWith: str = "",
+    undoWith: any = null,
     sure: Action? = null,
     // asked is the button a sheet came from.
     asked: str = "",
@@ -1986,7 +2002,7 @@ fun refuse(s: Screen) > str {
     foreach (i, a in acts) {
         if (a.label == "") { return "An action has no label."; }
         foreach (j, b in acts) {
-            if (j < i and a.does == b.does and a.with == b.with and a.label.split(" ")[0] != b.label.split(" ")[0]) {
+            if (j < i and a.does == b.does and "{a.with}" == "{b.with}" and a.label.split(" ")[0] != b.label.split(" ")[0]) {
                 return "{b.label} and {a.label} do the same thing, so start both with the same word.";
             }
         }
@@ -2055,7 +2071,7 @@ fun toScreen(held: Held) > draw\DrawScreen {
 
 // The checker never passes a generic of G as one of any, so these cast.
 // carry is page with what a person used added to it.
-fun carry(page: Event, with: str = "", rows: [str] = [], place: str = "", fields: {str: str} = {}, ticked: {str: [str]} = {}, files: {str: File} = {}, shot: str = "", pictures: [File] = [], staged: [Change] = [], step: int = 0) > Event {
+fun carry(page: Event, with: any = null, rows: [str] = [], place: str = "", fields: {str: str} = {}, ticked: {str: [str]} = {}, files: {str: File} = {}, shot: str = "", pictures: [File] = [], staged: [Change] = [], step: int = 0) > Event {
     return Event{
         with = with, rows = rows, place = place, fields = fields, ticked = ticked, files = files, shot = shot, pictures = pictures, staged = staged, step = step,
         value = page.value, key = page.key, checked = page.checked, shift = page.shift, command = page.command,
@@ -2140,7 +2156,7 @@ fun told(held: Held, tell: Tell, msg: any, step: int, page: Event) > [Work] {
 }
 
 // gave is what a person filled in, each kind in its own part of the Event.
-fun gave(held: Held, blocks: [Block], rows: [str], step: int, page: Event, with: str = "") > Event {
+fun gave(held: Held, blocks: [Block], rows: [str], step: int, page: Event, with: any = null) > Event {
     final fields = mut {<str: str>};
     final ticked = mut {<str: [str]>};
     final files = mut {<str: File>};
@@ -2176,11 +2192,11 @@ fun filed(held: Held, id: str, page: Event) > void {
 // moment shows an earlier or a later period.
 fun moment(held: Held, tell: Tell, by: int, page: Event) > [Work] {
     final p = held.screen.period!;
-    final msg = if (by < 0) p.earlier else p.later;
-    if (msg == null) { return []; }
+    final to = if (by < 0) p.earlier else p.later;
+    if (to == null) { return []; }
     held.history = false;
     held.undo = null;
-    final sent = tell.send(msg, event: carry(page));
+    final sent = tell.send(p.moves, event: carry(page, with: to));
     final now = held.screen.period;
     final ends = now == null or (if (by < 0) now!.earlier else now!.later) == null;
     return joined(focus([if (ends == (by < 0)) "later" else "earlier"]), rest: sent);
@@ -2631,8 +2647,7 @@ fun senders(s: Screen) > [Sender] {
         }
     }
     if (s.period -> p) {
-        maybe("Earlier", msg: p.earlier);
-        maybe("Later", msg: p.later);
+        maybe("The period {p.name}", msg: p.moves);
     }
     if (s.list -> l) {
         all.append(Sender{ by = "Selecting a row", msg = l.selects });
@@ -2706,9 +2721,18 @@ fun vet(held: Held, sent: any) > [Work] {
             held.broken = "The work to {w.kind.value} goes on until it is stopped, so list it in the Screen's during.";
             return [];
         }
-        work.append(reported(w));
+        work.append(w);
     }
     return work;
+}
+
+// heard is work with its failures told. A Node has no status line, so there the
+// host reports them.
+fun heard(held: Held, work: [Work]) > [Work] {
+    if (held.node != null) { return work; }
+    final all = mut [<Work>];
+    foreach (w in work) { all.append(reported(w)); }
+    return all;
 }
 
 // reported is w, with pine to say why it failed where the program asked for no
@@ -2763,7 +2787,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
     final opening = vet(held, sent: first);
     PineRun(
         model,
-        start: fun () > [Work] => opening,
+        start: fun () > [Work] => heard(held, work: opening),
         render: fun () > any {
             if (!held.seen) { see(held, drawn: view(model)); }
             if (held.node != null and held.broken == "") { return held.node; }
@@ -2777,7 +2801,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
         },
         step: fun (
             msg: any,
-            with: str,
+            with: any,
             value: str,
             key: str,
             checked: bool,
@@ -2806,7 +2830,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             final tell = Tell{
                 send = fun (sent: any, about: Event) > [Work] {
                     final before = held.screen;
-                    final sends = vet(held, sent: update(model, msg: sent, event: about));
+                    final sends = heard(held, work: vet(held, sent: update(model, msg: sent, event: about)));
                     // A Node has no rules to keep, so it is drawn once, last.
                     if (held.node != null) { held.seen = false; return sends; }
                     see(held, drawn: view(model));

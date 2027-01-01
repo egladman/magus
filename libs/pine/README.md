@@ -34,14 +34,17 @@ fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: v
 `messages` is the enum the messages are in. pine compares every message on a
 screen with it, so a button that sends another app's message is named in place of
 the page. A message carries no data. An action says what it is about in `with`,
-and `update` reads `event.with`.
+which holds any value. `with: View.money` is read as `event.with as? View`, which is
+null for a value of another type.
 
 When a program needs the event, or has work to hand back, its `update` is
 `fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]?`. Work is
 anything slow or outside the program: `pine\get("/books", then: Msg.loaded)`. Its
 answer arrives as the message in `then`. `event.json()` and `event.text()` read it,
-and fail when there was no network or the server answered with an error. `first` on
-`run` is the work to do at the start. `pine\given("key")` reads the page's
+and fail when there was no network or the server answered with an error.
+`event.refusal()` is the JSON the server sent with that error. `first` on `run` is the
+work to do at the start. `pine\after(0, then: Msg.began)` there starts what is not a
+request. `pine\given("key")` reads the page's
 `data-key`.
 
 Run `magus run build libs/pine` and serve the resulting `gen/` directory with a
@@ -132,7 +135,8 @@ A List that is `one` offers no Select Multiple, because there is nothing to do
 to several rows together. A `Part` whose rows are one of the Screen's places
 gives that `place` instead of a heading, so the two always share a name.
 
-A `Period` puts the month on a Screen, with a button each way. A Sheet can
+A `Period` puts the month on a Screen, with a button each way. Both send `moves`,
+with `earlier` or `later` as the month to show. A Sheet can
 ask for `several` options, a `secret` or a `file`, and show a long `text` to
 read first. When one question follows another, give each Sheet its `progress`,
 and `backs` to return. Keep the earlier answers in the model and pass them in

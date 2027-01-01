@@ -147,7 +147,7 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 		msg, _ := h.ObjectFieldAt(hat[1])
 		with, _ := h.ObjectFieldAt(hat[2])
 		path := string(s.path)
-		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg, with: with.AsString()}
+		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg, with: with}
 		n.set("data-on-"+event, path)
 	}
 	children, _ := v.ObjectFieldAt(at[5])

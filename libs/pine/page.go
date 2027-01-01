@@ -19,7 +19,7 @@ import (
 type message struct {
 	value vm.Value
 	// with is what the message is about.
-	with string
+	with vm.Value
 	made bool
 	id   string
 }
@@ -55,7 +55,7 @@ func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
 		return nil, err
 	}
 	for _, k := range web.Keys(screen) {
-		s.keys = append(s.keys, binding{name: k.Name, msg: message{value: used, made: true, id: k.ID}, typing: k.Typing, command: k.Command, area: k.Area})
+		s.keys = append(s.keys, binding{name: k.Name, msg: message{value: used, with: vm.Null, made: true, id: k.ID}, typing: k.Typing, command: k.Command, area: k.Area})
 	}
 	return s.drawn(drawn, used), nil
 }
@@ -72,7 +72,7 @@ func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
 	if len(from.On) > 0 {
 		path := string(s.path)
 		for _, event := range from.On {
-			s.handlers[event+" "+path] = message{value: used, made: true, id: from.ID}
+			s.handlers[event+" "+path] = message{value: used, with: vm.Null, made: true, id: from.ID}
 			n.attrs = append(n.attrs, pair{name: "data-on-" + event, value: path})
 		}
 	}

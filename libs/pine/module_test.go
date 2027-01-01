@@ -172,7 +172,7 @@ func (s *ProgramSuite) TestEveryPlaceAMessageCanBeIsChecked() {
 	s.Contains(s.broken(`selects = Msg.pick`, `selects = `+other), "Selecting a row sends Tone.quiet,")
 	s.Contains(s.broken(`title = "Post",`, `title = "Post", went = `+other+`,`), "A place sends Tone.quiet,")
 	s.Contains(s.broken(`title = "Post",`, `title = "Post", hosted = [pine\hosted("rang", msg: `+other+`)],`), "The event rang sends Tone.quiet,")
-	s.Contains(s.broken(`title = "Post",`, `title = "Post", period = pine\Period{ name = "May", later = `+other+` },`), "Later sends Tone.quiet,")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", period = pine\Period{ name = "May", moves = `+other+`, later = 6 },`), "The period May sends Tone.quiet,")
 	s.Contains(s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Read", answer = pine\action("Close", does: Msg.three), backs = `+other+`, cancels = Msg.two },`), "Back sends Tone.quiet,")
 }
 
@@ -221,19 +221,43 @@ func (s *ProgramSuite) TestWithSaysWhatAnActionIsAbout() {
 	source := strings.NewReplacer(
 		`object Model { gone: bool = false }`, `object Model { gone: bool = false, said: str = "" }`,
 		`fun update(model: Model, msg: Msg) > void { if (msg == Msg.gone) { model.gone = true; } }`,
-		`fun update(model: Model, msg: Msg, event: pine\Event) > void { model.said = "{msg} {event.with}"; }`,
+		`fun update(model: Model, msg: Msg, event: pine\Event) > void { model.said = if (event.with as? int -> n) "{msg} {n + 1}" else "{msg} {event.with}"; }`,
 		`title = "Post",`, `title = "Post", said = model.said,`,
-		`"Archive", does: Msg.two`, `"Archive", does: Msg.one, with: "box"`,
+		`"Archive", does: Msg.two`, `"Archive", does: Msg.one, with: 41`,
 		`"Send", does: Msg.one`, `"Send", does: Msg.one, with: "letter"`,
-		`undo: null`, `undo: Msg.three, with: "bin"`,
+		`undo: null`, `undo: Msg.three, with: Msg.two`,
 	).Replace(rulesSource)
 	s.mount(source)
 	s.hit("act--Archive", Event{})
-	s.Contains(s.rec.HTML("app"), "Msg.one box", "two words for one message are two acts when they are about different things")
+	s.Contains(s.rec.HTML("app"), "Msg.one 42", "two words for one message are two acts when they are about different things")
 	s.hit("act--Delete", Event{})
-	s.Contains(s.rec.HTML("app"), "Msg.gone bin")
+	s.Contains(s.rec.HTML("app"), "Msg.gone Msg.two")
 	s.hit("undo", Event{})
-	s.Contains(s.rec.HTML("app"), "Msg.three bin")
+	s.Contains(s.rec.HTML("app"), "Msg.three Msg.two")
+}
+
+func (s *ProgramSuite) TestAServersOwnErrorIsRead() {
+	s.mount(loaderSource)
+	s.Require().NoError(s.rec.Respond(0, device.Response{Status: 409, Body: `{"error":"someone else has it open"}`}))
+	s.Contains(s.rec.HTML("app"), "Bad answer: someone else has it open")
+
+	s.SetupTest()
+	s.mount(loaderSource)
+	s.Require().NoError(s.rec.Respond(0, device.Response{Status: 502, Body: "<html>"}))
+	s.Contains(s.rec.HTML("app"), "Bad answer: the server answered 502")
+}
+
+func (s *ProgramSuite) TestWorkThatFailsUnheardInANodeIsReported() {
+	s.mount(strings.Replace(loaderSource, "then: Msg.saved", "then: null", 1))
+	s.True(s.press(KeyPress{Key: "Enter"}))
+	s.Require().NoError(s.rec.Fail(1, errors.New("no network")))
+	s.Require().Len(s.rec.Errors(), 1)
+	s.EqualError(s.rec.Errors()[0], "pine: PATCH /v1/items/1 failed and has no then: no network")
+
+	s.True(s.press(KeyPress{Key: "Enter"}))
+	s.Require().NoError(s.rec.Respond(2, device.Response{Status: 500}))
+	s.Require().Len(s.rec.Errors(), 2)
+	s.ErrorContains(s.rec.Errors()[1], "the server answered 500")
 }
 
 func (s *ProgramSuite) TestDispatchRefusesAnElementNothingHandles() {

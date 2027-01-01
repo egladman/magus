@@ -4,7 +4,7 @@ import "std";
 // The gallery is made-up stock in every state the views draw. Nothing in it
 // is saved.
 
-enum Do { pick, place, make, made, wrote, begin, step, leave, again, connect, asked, agreed, unasked, earlier, later, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply, phone, phoned, joined, took, removed, retried, submit, enter }
+enum Do { pick, place, make, made, wrote, begin, step, leave, again, connect, asked, agreed, unasked, turned, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply, phone, phoned, joined, took, removed, retried, submit, enter }
 
 object Item {
     code: str,
@@ -397,8 +397,7 @@ fun update(model: Model, msg: Do, event: pine\Event) > [pine\Work] {
             model.wrote = "Q8TN";
         },
         .wrote -> { model.wrote = ""; },
-        .earlier -> { turn(model, to: model.month + 1); },
-        .later -> { turn(model, to: model.month - 1); },
+        .turned -> { if (event.with as? int -> to) { turn(model, to: to); } },
         .connect -> {
             model.shop = if (model.at == "home") "eBay" else "Poshmark";
             model.setup = 1;
@@ -936,7 +935,7 @@ fun view(model: Model) > pine\Screen {
             raw = fun (field: str, value: str) > str => stored(field, value: value),
         },
         actions = if (small or (model.at == "home" and model.guide >= 0 and model.guideOpen)) [] else if (model.at == "connections") [pine\action("Connect a Phone", does: Do.phone, asks: true, symbol: pine\Symbol.add)] else [pine\action("New Item", does: Do.make, asks: true, symbol: pine\Symbol.add)],
-        period = if (!monthly) null else pine\Period{ name = months[model.month], earlier = if (model.month < months.len() - 1) Do.earlier else null, later = if (model.month > 0) Do.later else null },
+        period = if (!monthly) null else pine\Period{ name = months[model.month], moves = Do.turned, earlier = if (model.month < months.len() - 1) model.month + 1 else null, later = if (model.month > 0) model.month - 1 else null },
         home = page,
         list = if (page != null) null else pine\List{
             headings = if (monthly) pine\Headings{ name = "seller", value = "got" } else if (!all) pine\Headings{ name = "title", next = if (model.at == "supplies") "stock" else "items", value = if (model.at == "supplies") "" else "ask" } else pine\Headings{ name = "title", code = "code", who = "own", where = "on", next = "next", value = "ask", floor = "floor", date = "added" },

@@ -20,7 +20,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
         .loaded -> {
             final doc = event.json();
             if (doc.error -> err) {
-                model.status = "Bad answer: {err.message}";
+                model.status = "Bad answer: {event.refusal()?.map()?["error"]?.stringValue() ?? err.message}";
             } else {
                 model.name = doc.value!.map()?["name"]?.stringValue() ?? "";
                 model.draft = model.name;
