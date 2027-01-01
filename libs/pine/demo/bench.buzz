@@ -1,12 +1,8 @@
-import "std";
 import "pine";
+import "pine/element";
+import "std";
 
-enum Tag { bumped, bumpedAll, typed }
-
-object Msg {
-    tag: Tag,
-    row: int = 0,
-}
+enum Msg { bumped, bumpedAll, typed }
 
 object Row {
     count: int = 0,
@@ -17,19 +13,18 @@ object Model {
     typed: str = "",
 }
 
-fun init(flags: {str: str}) > Model {
-    final rows = mut [<Row>];
-    final wanted = std\parseInt(flags["rows"] ?? "1000") ?? 1000;
+fun rows(wanted: int) > [Row] {
+    final all = mut [<Row>];
     for (var i = 0; i < wanted; i = i + 1) {
-        rows.append(mut Row{});
+        all.append(mut Row{});
     }
-    return mut Model{ rows = rows };
+    return all;
 }
 
-fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
-    match (msg.tag) {
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
         .bumped -> {
-            final row = model.rows[msg.row];
+            final row = model.rows[std\parseInt(event.with)!];
             row.count = row.count + 1;
         },
         .bumpedAll -> {
@@ -37,32 +32,22 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
                 row.count = row.count + 1;
             }
         },
-        .typed -> {
-            model.typed = event.value;
-        },
+        .typed -> { model.typed = event.value; },
     }
-    return [];
 }
 
-fun label(content: str) > pine\Node::<Msg> {
-    return pine\text::<Msg>(content);
-}
-
-fun view(model: Model) > pine\Node::<Msg> {
-    final items = mut [<pine\Node::<Msg> >];
+fun view(model: Model) > element\Node {
+    final items = mut [<element\Node>];
     foreach (i, row in model.rows) {
-        items.append(pine\button::<Msg>([], click: Msg{ tag = .bumped, row = i }, children: [label("Row {i}: {row.count}")]));
+        items.append(element\button([], click: Msg.bumped, with: "{i}", children: [element\text("Row {i}: {row.count}")]));
     }
-    return pine\div::<Msg>([], children: [
-        pine\textInput::<Msg>("Typed", attrs: [], value: model.typed, input: Msg{ tag = .typed }),
-        pine\button::<Msg>([pine\attr("id", value: "all")], click: Msg{ tag = .bumpedAll }, children: [label("Bump every row")]),
-        pine\list::<Msg>([], items: items),
+    return element\div([], children: [
+        element\textInput("Typed", attrs: [], value: model.typed, input: Msg.typed),
+        element\button([element\attr("id", value: "all")], click: Msg.bumpedAll, children: [element\text("Bump every row")]),
+        element\list([], items: items),
     ]);
 }
 
-fun main(args: [str]) > void !> str {
-    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{ init = init, update = update, view = view });
-    if (mounted.error -> err) {
-        throw err.message;
-    }
+fun main() > void {
+    pine\run(mut Model{ rows = rows(std\parseInt(pine\given("rows") ?? "1000") ?? 1000) }, messages: Msg, update: update, view: view);
 }

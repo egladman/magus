@@ -1,40 +1,31 @@
 import "pine";
-import "pine/views";
+
+enum Msg { pick, one, two, three, four, gone }
 
 object Model { gone: bool = false }
 
-fun init(flags: {str: str}) > Model { return mut Model{}; }
+fun update(model: Model, msg: Msg) > void { if (msg == Msg.gone) { model.gone = true; } }
 
-fun update(model: Model, msg: int, event: views\Event) > [pine\Effect::<int>] {
-    if (msg == 9) { model.gone = true; }
-    return [];
-}
-
-fun view(model: Model) > views\Screen::<int> {
-    final row = views\Row{ id = "a", name = "Letter", next = "To send", due = true };
-    return views\Screen::<int>{
+fun view(model: Model) > pine\Screen {
+    final row = pine\Row{ id = "a", name = "Letter", next = "To send", due = true };
+    return pine\Screen{
         title = "Post", labels = { "name": "Name", "next": "Next" },
-        list = views\List::<int>{
-            headings = views\Headings{ name = "name", next = "next" },
-            parts = [views\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
+        list = pine\List{
+            headings = pine\Headings{ name = "name", next = "next" },
+            parts = [pine\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
             selected = if (model.gone) [] else ["a"],
-            selects = 0,
-            empty = views\Empty::<int>{ why = "No post." },
-            detail = views\Detail::<int>{
+            selects = Msg.pick,
+            empty = pine\Empty{ why = "No post." },
+            detail = pine\Detail{
                 name = "Letter",
                 actions = [
-                    views\needed::<int>("Send", does: 1),
-                    views\action::<int>("Archive", does: 2),
-                    views\remove::<int>("Delete", does: 9, undo: null),
+                    pine\needed("Send", does: Msg.one),
+                    pine\action("Archive", does: Msg.two),
+                    pine\remove("Delete", does: Msg.gone, undo: null),
                 ],
             },
         },
     };
 }
 
-fun main(args: [str]) > void !> str {
-    final mounted = views\run::<Model, int>(views\Program::<Model, int>{ init = init, update = update, view = view });
-    if (mounted.error -> err) {
-        throw err.message;
-    }
-}
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

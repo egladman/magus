@@ -7,23 +7,23 @@ import (
 // ModulePath is the import spelling: `import "pine"`.
 const ModulePath = "pine"
 
-// Source is the pine module's Buzz half: the node, event and program types and
-// every constructor. Module binds it together with its natives.
+// Source is the pine module's Buzz half: every word a program may say, and the
+// rules its screens keep. Module binds it together with its natives.
 //
 //go:embed pine.buzz
 var Source string
 
-// ViewsPath is the import spelling: `import "pine/views"`.
-const ViewsPath = "pine/views"
+// ElementPath is the import spelling: `import "pine/element"`.
+const ElementPath = "pine/element"
 
-// Views is the Buzz source of the views module: a list with its detail, the
-// sheet over it, and the rules they enforce.
+// Elements is the Buzz source of the element module, for a program that draws
+// its own HTML in place of a screen.
 //
-//go:embed views.buzz
-var Views string
+//go:embed element.buzz
+var Elements string
 
 // PortraitPath is the import spelling: `import "portrait"`. It is the file's
-// bare name because the views import it as a sibling.
+// bare name because pine imports it as a sibling.
 const PortraitPath = "portrait"
 
 // Portrait is the Buzz source of the portrait module, which draws the picture
@@ -42,7 +42,7 @@ const ScanPath = "scan"
 var Scan string
 
 // DrawPath is the import spelling: `import "draw/gen/draw"`, the file's own
-// path beside the views.
+// path beside pine's.
 const DrawPath = "draw/gen/draw"
 
 // Draw is the Buzz copy of package draw: what is on screen at one moment, as

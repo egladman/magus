@@ -20,6 +20,9 @@ import (
 //go:embed testdata/counter.buzz
 var counterSource string
 
+//go:embed testdata/buttons.buzz
+var buttonsSource string
+
 //go:embed testdata/form.buzz
 var formSource string
 
@@ -102,7 +105,7 @@ func (s *ProgramSuite) pickBack() {
 }
 
 func (s *ProgramSuite) TestCounterDrawsItsFirstView() {
-	s.mount(counterSource)
+	s.mount(buttonsSource)
 
 	s.Equal(
 		`<div><button type="button" data-on-click="0.0">-</button>0<button type="button" data-on-click="0.2">+</button></div>`,
@@ -111,7 +114,7 @@ func (s *ProgramSuite) TestCounterDrawsItsFirstView() {
 }
 
 func (s *ProgramSuite) TestCounterClickChangesOnlyTheCount() {
-	s.mount(counterSource)
+	s.mount(buttonsSource)
 
 	s.click("button[1]")
 	s.click("button[1]")
@@ -122,28 +125,102 @@ func (s *ProgramSuite) TestCounterClickChangesOnlyTheCount() {
 	s.Empty(s.rec.Errors())
 }
 
-func (s *ProgramSuite) TestMountFailsAsAValueWithoutItsRoot() {
-	s.Require().ErrorContains(s.run(counterSource), `the page has no element with id "app"`)
+func (s *ProgramSuite) TestRunFailsWithoutItsRoot() {
+	s.Require().ErrorContains(s.run(buttonsSource), `the page has no element with id "app"`)
 }
 
-func (s *ProgramSuite) TestAPageNamesWhatItCannotRead() {
+func (s *ProgramSuite) TestAViewAnswersAScreenOrANode() {
 	s.rec.AddRoot("app", nil)
 	err := s.run(`import "pine";
+enum Msg { one }
 object Odd {}
-fun main(args: [str]) > void {
-    _ = pine\mount::<int, str>("app", program: pine\Program::<int, str>{
-        init = fun (flags: {str: str}) > int => 0,
-        update = fun (model: int, msg: str, event: pine\Event) > [pine\Effect::<str>] => [],
-        view = fun (model: int) > pine\Node::<str> => pine\Node::<str>{
-            page = pine\Page::<str>{ screen = Odd{}, used = fun (id: str, value: str, on: bool) > str => id },
-        },
-    });
-}`)
-	s.ErrorContains(err, "reading the screen: has no broken")
+fun update(_: int, _: Msg) > void {}
+fun view(_: int) > Odd { return Odd{}; }
+fun main() > void { pine\run(0, messages: Msg, update: update, view: view); }`)
+	s.ErrorContains(err, "view returned a value that is not a Screen or a Node")
+}
+
+func (s *ProgramSuite) TestTheCounterCounts() {
+	s.mount(counterSource)
+	s.hit("act-top-More", Event{})
+	s.hit("act-top-More", Event{})
+	s.Contains(s.rec.HTML("app"), ">2<")
+	s.hit("act-top-Fewer", Event{})
+	s.Contains(s.rec.HTML("app"), ">1<")
+}
+
+// other is a message of an enum the programs in these tests do not run with.
+const other = `pine\Tone.quiet`
+
+func (s *ProgramSuite) TestAButtonWithAnotherAppsMessageIsNamed() {
+	s.Contains(s.broken(`"Archive", does: Msg.two`, `"Archive", does: `+other), "Archive sends Tone.quiet, which is not one of this app's messages.")
+	s.Contains(s.broken(`"Archive", does: Msg.two`, `"Archive", does: "two"`), "Archive sends two, which is not one of this app's messages.")
+	s.Contains(s.broken(`undo: null`, `undo: `+other), "Undo after Delete sends Tone.quiet,")
+}
+
+func (s *ProgramSuite) TestEveryPlaceAMessageCanBeIsChecked() {
+	s.Contains(s.broken(`selects = Msg.pick`, `selects = `+other), "Selecting a row sends Tone.quiet,")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", went = `+other+`,`), "A place sends Tone.quiet,")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", hosted = [pine\hosted("rang", msg: `+other+`)],`), "The event rang sends Tone.quiet,")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", period = pine\Period{ name = "May", later = `+other+` },`), "Later sends Tone.quiet,")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Read", answer = pine\action("Close", does: Msg.three), backs = `+other+`, cancels = Msg.two },`), "Back sends Tone.quiet,")
+}
+
+func (s *ProgramSuite) TestWorkThatAnswersWithAnotherAppsMessageIsNamed() {
+	s.mount(strings.Replace(rulesSource, `view: view)`, `view: view, first: [pine\after(1, then: `+other+`)])`, 1))
+	s.Contains(s.rec.HTML("app"), "The work to after answers with Tone.quiet, which is not one of this app's messages.")
+}
+
+func (s *ProgramSuite) TestANodesMessageIsCheckedWhenItArrives() {
+	s.mount(strings.Replace(buttonsSource, `click: Msg.more`, `click: `+other, 1))
+	s.NotContains(s.rec.HTML("app"), "is not one of")
+	s.click("button[1]")
+	s.Contains(s.rec.HTML("app"), "The page sent Tone.quiet, which is not one of this app's messages.")
+}
+
+func (s *ProgramSuite) TestAnUpdateThatReturnsSomethingElseIsNamed() {
+	s.mount(strings.Replace(buttonsSource, `fun update(model: Model, msg: Msg) > void {`, `fun update(_: Model, _: Msg) > int { return 3; }
+fun unused(model: Model, msg: Msg) > void {`, 1))
+	s.click("button[1]")
+	s.Contains(s.rec.HTML("app"), `update returned something that is not a list of pine\Work.`)
+}
+
+func (s *ProgramSuite) TestARequestThatCannotBeSentSaysWhy() {
+	returning := func(work string) string {
+		return strings.Replace(buttonsSource, `fun update(model: Model, msg: Msg) > void {`, `fun update(_: Model, _: Msg) > [pine\Work] { return [`+work+`]; }
+fun unused(model: Model, msg: Msg) > void {`, 1)
+	}
+	s.mount(returning(`pine\send("PATHC", to: "/a", then: Msg.more)`))
+	s.click("button[1]")
+	s.Require().Len(s.rec.Errors(), 1)
+	s.ErrorContains(s.rec.Errors()[0], `a request to /a has the method "PATHC", want one of GET, POST`)
+	s.mount(returning(`pine\send("POST", to: "/a", field: "photo", then: Msg.more)`))
+	s.click("button[1]")
+	s.Require().Len(s.rec.Errors(), 2)
+	s.ErrorContains(s.rec.Errors()[1], "a request to /a names the form field photo and carries no File")
+}
+
+func (s *ProgramSuite) TestWithSaysWhatAnActionIsAbout() {
+	source := strings.NewReplacer(
+		`object Model { gone: bool = false }`, `object Model { gone: bool = false, said: str = "" }`,
+		`fun update(model: Model, msg: Msg) > void { if (msg == Msg.gone) { model.gone = true; } }`,
+		`fun update(model: Model, msg: Msg, event: pine\Event) > void { model.said = "{msg} {event.with}"; }`,
+		`title = "Post",`, `title = "Post", said = model.said,`,
+		`"Archive", does: Msg.two`, `"Archive", does: Msg.one, with: "box"`,
+		`"Send", does: Msg.one`, `"Send", does: Msg.one, with: "letter"`,
+		`undo: null`, `undo: Msg.three, with: "bin"`,
+	).Replace(rulesSource)
+	s.mount(source)
+	s.hit("act--Archive", Event{})
+	s.Contains(s.rec.HTML("app"), "Msg.one box", "two words for one message are two acts when they are about different things")
+	s.hit("act--Delete", Event{})
+	s.Contains(s.rec.HTML("app"), "Msg.gone bin")
+	s.hit("undo", Event{})
+	s.Contains(s.rec.HTML("app"), "Msg.three bin")
 }
 
 func (s *ProgramSuite) TestDispatchRefusesAnElementNothingHandles() {
-	s.mount(counterSource)
+	s.mount(buttonsSource)
 
 	s.Require().ErrorContains(s.rec.Dispatch("app", "div", "click", Event{}), "nothing handles click")
 	s.Require().ErrorContains(s.rec.Dispatch("app", "button[2]", "click", Event{}), "no element matches")
@@ -766,13 +843,13 @@ func (s *ProgramSuite) TestGalleryOffersEditOnlyWhenSomethingTickedCanChange() {
 
 func (s *ProgramSuite) TestViewsRefuseACountOfRowsAnActionDoesNotTouch() {
 	several := strings.NewReplacer(
-		`else [row]`, `else [row, views\Row{ id = "b", name = "Bill" }]`,
+		`else [row]`, `else [row, pine\Row{ id = "b", name = "Bill" }]`,
 		`else ["a"]`, `else ["a", "b"]`,
 		`"Archive"`, `"Archive 1"`,
 	).Replace(rulesSource)
 	s.mount(several)
 	s.Contains(s.rec.HTML("app"), "Archive 1 counts 1 and acts on 2.")
-	s.mount(strings.Replace(several, `does: 2)`, `does: 2, rows: ["b"])`, 1))
+	s.mount(strings.Replace(several, `does: Msg.two)`, `does: Msg.two, rows: ["b"])`, 1))
 	s.NotContains(s.rec.HTML("app"), "Archive 1 counts")
 }
 
@@ -797,7 +874,7 @@ func (s *ProgramSuite) TestGalleryAnEmptyListSaysWhy() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseAnEmptyListWithNoReason() {
-	s.mount(strings.NewReplacer(`empty = views\Empty::<int>{ why = "No post." },`, "", "gone: bool = false", "gone: bool = true").Replace(rulesSource))
+	s.mount(strings.NewReplacer(`empty = pine\Empty{ why = "No post." },`, "", "gone: bool = false", "gone: bool = true").Replace(rulesSource))
 	s.Contains(s.rec.HTML("app"), "The list Post is empty and does not say why.")
 }
 
@@ -818,7 +895,7 @@ func (s *ProgramSuite) TestGalleryAddingAnItemEndsWithItsCode() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseAQuestionWithNoWayOut() {
-	s.mount(strings.Replace(rulesSource, `title = "Post",`, `title = "Post", sheet = views\Sheet::<int>{ title = "Who?", blocks = [views\field::<int>("name", value: "")], answer = views\action::<int>("Send It", does: 3) },`, 1))
+	s.mount(strings.Replace(rulesSource, `title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Who?", blocks = [pine\field("name", value: "")], answer = pine\action("Send It", does: Msg.three) },`, 1))
 	s.Contains(s.rec.HTML("app"), "The sheet Who? asks something and cannot be cancelled.")
 }
 
@@ -838,7 +915,7 @@ func (s *ProgramSuite) TestGalleryAPageOpensInTheBrowser() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseAPageWithNoWebAddress() {
-	s.mount(strings.Replace(rulesSource, `                actions = [`, `                groups = [views\Group::<int>{ heading = "", blocks = [views\reading::<int>("Site", value: "Open", page: views\Page{ name = "Open", address = "javascript:alert(1)" })] }],
+	s.mount(strings.Replace(rulesSource, `                actions = [`, `                groups = [pine\Group{ heading = "", blocks = [pine\reading("Site", value: "Open", page: pine\Page{ name = "Open", address = "javascript:alert(1)" })] }],
                 actions = [`, 1))
 	s.Contains(s.rec.HTML("app"), "The page Open has no address starting with https:// or http://.")
 }
@@ -890,18 +967,18 @@ func (s *ProgramSuite) onHome(home string) string {
 	start, end := strings.Index(rulesSource, "        list = "), strings.LastIndex(rulesSource, "        },\n    };")
 	s.Require().Positive(start)
 	s.Require().Greater(end, start)
-	placed := strings.Replace(rulesSource[:start], `views\Row{ `, `views\Row{ place = "all", `, 1)
-	s.mount(placed + "        home = views\\Home::<int>{ " + home + rulesSource[end+len("        "):])
+	placed := strings.Replace(rulesSource[:start], `pine\Row{ `, `pine\Row{ place = "all", `, 1)
+	s.mount(placed + "        home = pine\\Home{ " + home + rulesSource[end+len("        "):])
 	return s.rec.HTML("app")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAHomeRowThatNeedsNothing() {
-	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [views\Row{ id = "b", name = "Bill", next = "To pay" }, row] }] `), "The row Bill on Home has no place to open.")
-	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [views\Row{ id = "a", name = "Bill", place = "all" }, row] }] `), "The row Bill is on Home and does not say what it needs.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "b", name = "Bill", next = "To pay" }, row] }] `), "The row Bill on Home has no place to open.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "Bill", place = "all" }, row] }] `), "The row Bill is on Home and does not say what it needs.")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
-	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], guide = views\Guide::<int>{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [views\field::<int>("name", value: "")], act = views\action::<int>("Send", does: 1), goes = 2, leaves = 3, returns = 4 } `), "The step One has fields and Send. Give each step one thing to do.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [row] }], guide = pine\Guide{ title = "Start", steps = ["One"], at = 0, asks = "Who?", blocks = [pine\field("name", value: "")], act = pine\action("Send", does: Msg.one), goes = Msg.two, leaves = Msg.three, returns = Msg.four } `), "The step One has fields and Send. Give each step one thing to do.")
 }
 
 func (s *ProgramSuite) TestGalleryConnectsAPhone() {
@@ -978,23 +1055,23 @@ func (s *ProgramSuite) TestGalleryTakesPicturesWithoutTheLiveCamera() {
 }
 
 func (s *ProgramSuite) TestViewsDrawTheLiveCameraFirst() {
-	page := s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [], takes = 1, removes = 2, retries = 3, more = true }), views\live::<int>(views\Live{})] `)
+	page := s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [row] }], blocks = [pine\shots(pine\Shots{ all = [], takes = Msg.one, removes = Msg.two, retries = Msg.three, more = true }), pine\live(pine\Live{})] `)
 	s.Require().Contains(page, "<canvas")
 	s.Less(strings.Index(page, "<canvas"), strings.Index(page, `id="take-"`))
 }
 
 func (s *ProgramSuite) TestViewsOfferOneWayToChooseForEverySlot() {
-	page := s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [views\Shot{ id = "a", name = "Front" }], takes = 1, removes = 2, retries = 3 })] `)
+	page := s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [row] }], blocks = [pine\shots(pine\Shots{ all = [pine\Shot{ id = "a", name = "Front" }], takes = Msg.one, removes = Msg.two, retries = Msg.three })] `)
 	s.Contains(page, `aria-label="Choose Pictures"`)
 	s.NotContains(page, `id="take-"`, "nothing more is asked for")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAPlaceWithNoSymbol() {
-	s.Contains(s.broken(`        list = `, `        places = [views\Place{ id = "all", title = "Exports", symbol = views\Symbol.none }], list = `), "The place Exports has no picture beside its name.")
+	s.Contains(s.broken(`        list = `, `        places = [pine\Place{ id = "all", title = "Exports", symbol = pine\Symbol.none }], list = `), "The place Exports has no picture beside its name.")
 }
 
 func (s *ProgramSuite) TestViewsDrawEverySymbol() {
-	line := regexp.MustCompile(`enum<str> Symbol \{([^}]*)\}`).FindStringSubmatch(Views)
+	line := regexp.MustCompile(`enum<str> Symbol \{([^}]*)\}`).FindStringSubmatch(Source)
 	s.Require().Len(line, 2)
 	drawn := regexp.MustCompile(`enum<str> DrawSymbol \{([^}]*)\}`).FindStringSubmatch(Draw)
 	s.Require().Len(drawn, 2)
@@ -1005,14 +1082,14 @@ func (s *ProgramSuite) TestViewsDrawEverySymbol() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseAPairingWithOneWayIn() {
-	home := `says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\pairing::<int>(views\Pairing{ device = "phone", scans = "%s", address = "%s", checks = [%s] })] `
+	home := `says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [row] }], blocks = [pine\pairing(pine\Pairing{ device = "phone", scans = "%s", address = "%s", checks = [%s] })] `
 	s.Contains(s.onHome(fmt.Sprintf(home, "http://a", "", `"Is it on?"`)), "The phone needs a code to scan and an address to type")
 	s.Contains(s.onHome(fmt.Sprintf(home, "http://a", "a", "")), "does not say what to try")
 	s.Contains(s.onHome(fmt.Sprintf(home, strings.Repeat("a", 214), "a", `"Is it on?"`)), "a code holds 213")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAFailedPictureWithNoReason() {
-	s.Contains(s.onHome(`says = "Hello.", parts = [views\Part{ heading = "Now", rows = [row] }], blocks = [views\shots::<int>(views\Shots::<int>{ all = [views\Shot{ id = "a", name = "Front", stage = views\Stage.failed }], takes = 1, removes = 2, retries = 3 })] `), "The picture Front failed and does not say why.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [row] }], blocks = [pine\shots(pine\Shots{ all = [pine\Shot{ id = "a", name = "Front", stage = pine\ShotStage.failed }], takes = Msg.one, removes = Msg.two, retries = Msg.three })] `), "The picture Front failed and does not say why.")
 }
 
 func (s *ProgramSuite) TestGalleryDrawsEachPerson() {
@@ -1179,7 +1256,7 @@ func (s *ProgramSuite) TestViewsRefuseAnEllipsisTheProgramWrote() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseASecondNeededAction() {
-	s.Contains(s.broken(`views\action::<int>("Archive"`, `views\needed::<int>("Archive"`), "at most one needed action")
+	s.Contains(s.broken(`pine\action("Archive"`, `pine\needed("Archive"`), "at most one needed action")
 }
 
 func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
@@ -1187,11 +1264,11 @@ func (s *ProgramSuite) TestViewsRefuseTheSameActionTwice() {
 }
 
 func (s *ProgramSuite) TestViewsRefuseANeededActionWhenNobodyIsNeeded() {
-	s.Contains(s.broken(`actions = [`, `progress = views\Progress{ steps = ["Send"], at = 0 }, actions = [`), "waits on nobody")
+	s.Contains(s.broken(`actions = [`, `progress = pine\Progress{ steps = ["Send"], at = 0 }, actions = [`), "waits on nobody")
 }
 
 func (s *ProgramSuite) TestViewsRefuseTwoWordsForOneAct() {
-	s.Contains(s.broken(`does: 2`, `does: 1`), "start both with the same word")
+	s.Contains(s.broken(`does: Msg.two`, `does: Msg.one`), "start both with the same word")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAnActionNamedAsTheirOwn() {

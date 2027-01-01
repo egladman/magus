@@ -1,6 +1,6 @@
 namespace pinedraws;
 
-// The looks belong to pine, so a program drawn by pine/views brings none.
+// The looks belong to pine, so a program that says its screens brings none.
 // What shows only once a page is drawn is measured in a browser.
 
 import "assert";
@@ -30,10 +30,10 @@ export fun check(files: [Path]) > [Finding] !> any {
             faults = source\inStyle(text);
         } else if (path.endsWith(".html")) {
             final program = texts[path.sub(0, len: path.len() - 5) + ".buzz"];
-            if (program != null and source\usesViews(program!)) {
+            if (program != null and source\saysScreens(program!)) {
                 faults = source\inPage(text);
             }
-        } else if (source\usesViews(text)) {
+        } else if (source\saysScreens(text)) {
             faults = source\inProgram(text);
         }
         foreach (fault in faults) {
@@ -43,7 +43,7 @@ export fun check(files: [Path]) > [Finding] !> any {
     return found;
 }
 
-final USES = "import \"pine\";\nimport \"pine/views\";\n";
+final USES = "import \"pine\";\nfun view(model: Model) > pine\\Screen;\n";
 
 fun said(path: str, text: str) > [str] {
     try {
@@ -55,33 +55,34 @@ fun said(path: str, text: str) > [str] {
 
 test "a program that says what things are passes" {
     assert\equal(said("a.buzz", text: USES
-        + "// pine\\element(\"p\") and action(\"New…\") are only named here\n"
-        + "final a = views\\action::<Do>(\"Print Label\", does: Do.print, asks: true);\n"
-        + "final b = views\\action::<Do>(\"Print \{n\} Labels\", does: Do.print, asks: true);\n"
-        + "final c = pine\\focus::<Do>([\"x\"]);\n"), want: [<str>], message: "clean");
+        + "// action(\"New…\") is only named here\n"
+        + "final a = pine\\action(\"Print Label\", does: Msg.print, asks: true);\n"
+        + "final b = pine\\action(\"Print \{n\} Labels\", does: Msg.print, asks: true);\n"
+        + "final c = pine\\needed(\"Enter the Sale\", does: Msg.begin, with: \"listed/3\");\n"
+        + "final d = pine\\needed(\"Take It Down\", does: Msg.begin, with: \"sold/4\");\n"), want: [<str>], message: "clean");
 }
 
-test "a program without the views keeps its own markup" {
-    assert\equal(said("a.buzz", text: "import \"pine\";\nfinal n = pine\\element::<int>(\"p\", attrs: [], children: []);\n"),
-        want: [<str>], message: "the views are not in use");
+test "a program of elements keeps its own markup" {
+    assert\equal(said("a.buzz", text: "import \"pine\";\nimport \"pine/element\";\nfinal n = element\\text(\"a\");\n"),
+        want: [<str>], message: "no screen");
 }
 
-test "a program drawn by the views brings no markup" {
-    assert\equal(said("a.buzz", text: USES + "final n = pine\\element::<int>(\"p\", attrs: [], children: []);\n"),
-        want: ["3 a.buzz draws with pine\\element"], message: "markup");
+test "a program of screens brings no markup" {
+    assert\equal(said("a.buzz", text: USES + "import \"pine/element\";\n"),
+        want: ["3 a.buzz draws its own elements beside a Screen"], message: "markup");
 }
 
 test "a typed ellipsis is reported at its label" {
-    assert\equal(said("a.buzz", text: USES + "final a = views\\action::<Do>(\n    \"Print Label…\", does: Do.print);\n"),
+    assert\equal(said("a.buzz", text: USES + "final a = pine\\action(\n    \"Print Label…\", does: Msg.print);\n"),
         want: ["4 a.buzz types the ellipsis in \"Print Label…\""], message: "one character");
-    assert\equal(said("a.buzz", text: USES + "final a = needed(\"Send...\", does: Do.send);\n"),
+    assert\equal(said("a.buzz", text: USES + "final a = needed(\"Send...\", does: Msg.send);\n"),
         want: ["3 a.buzz types the ellipsis in \"Send...\""], message: "three dots");
 }
 
 test "two words for one act are reported at the second" {
     assert\equal(said("a.buzz", text: USES
-        + "final a = views\\needed::<Do>(\"Send to eBay\", does: Do.send);\nfinal b = views\\action::<Do>(\"List\", does: Do.send);\n"),
-        want: ["4 a.buzz says \"List\" for Do.send, which is \"Send\" elsewhere"], message: "words");
+        + "final a = pine\\needed(\"Send to eBay\", does: Msg.send);\nfinal b = pine\\action(\"List\", does: Msg.send);\n"),
+        want: ["4 a.buzz says \"List\" for Msg.send, which is \"Send\" elsewhere"], message: "words");
 }
 
 test "a page brings no style" {

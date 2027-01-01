@@ -18,8 +18,10 @@ import (
 // the function value answers for the element with id.
 type message struct {
 	value vm.Value
-	made  bool
-	id    string
+	// with is what the message is about.
+	with string
+	made bool
+	id   string
 }
 
 // message is what d sends the program's update.
@@ -36,11 +38,11 @@ func (a *app[E]) message(ctx context.Context, d delivery) (vm.Value, error) {
 	return msg, nil
 }
 
-// page draws the screen a Page holds, with the keys it answers.
+// page draws the screen v, a Drawn, holds, with the keys it answers.
 func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
 	at, ok := s.pageAt.of(v, "screen", "used")
 	if !ok {
-		return nil, errors.New("pine: a Node's page holds a value that is not a Page")
+		return nil, errors.New("pine: a page holds no way to say what a person used")
 	}
 	held, _ := v.ObjectFieldAt(at[0])
 	used, _ := v.ObjectFieldAt(at[1])

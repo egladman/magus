@@ -1,48 +1,38 @@
 import "pine";
+import "pine/element";
 import "shelf";
 
-enum Msg { save, saveLong, fall, instant, read, wrote, failed }
+enum Msg { save, saveLong, fall, instant, read, wrote }
 
 object Model {
     said: str = "opening",
     answers: int = 0,
 }
 
-fun init(flags: {str: str}) > Model {
-    return mut Model{};
-}
+fun open() > pine\Work { return pine\start(shelf\Read{ name = "note" }, then: Msg.read); }
 
-fun open() > pine\Effect::<Msg> {
-    return pine\run::<Msg>(shelf\Read{ name = "note" }, done: Msg.read, failed: Msg.failed);
-}
+fun write(text: str) > pine\Work { return pine\start(shelf\Write{ name = "note", text = text }, then: Msg.wrote); }
 
-fun write(text: str) > pine\Effect::<Msg> {
-    return pine\run::<Msg>(shelf\Write{ name = "note", text = text }, done: Msg.wrote, failed: Msg.failed);
-}
-
-fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
     if (msg == Msg.save) { return [write("eggs")]; }
     if (msg == Msg.saveLong) { return [write("a long list")]; }
-    if (msg == Msg.fall) {
-        return [pine\run::<Msg>(shelf\Break{}, done: Msg.read, failed: Msg.failed), open()];
-    }
-    if (msg == Msg.instant) {
-        return [pine\run::<Msg>(shelf\Instant{}, done: Msg.read, failed: Msg.failed)];
-    }
+    if (msg == Msg.fall) { return [pine\start(shelf\Break{}, then: Msg.read), open()]; }
+    if (msg == Msg.instant) { return [pine\start(shelf\Instant{}, then: Msg.read)]; }
     model.answers = model.answers + 1;
-    if (msg == Msg.read) { model.said = "read {event.value}"; }
-    if (msg == Msg.wrote) { model.said = "wrote"; }
-    if (msg == Msg.failed) { model.said = "failed: " + (event.error?.message ?? "no reason"); }
-    return [];
+    final got = event.text();
+    if (got.error -> err) {
+        model.said = "failed: {err.message}";
+        return null;
+    }
+    model.said = if (msg == Msg.read) "read {got.value!}" else "wrote";
+    return null;
 }
 
-fun press(label: str, msg: Msg) > pine\Node::<Msg> {
-    return pine\button::<Msg>([], click: msg, children: [pine\text::<Msg>(label)]);
-}
+fun press(label: str, msg: Msg) > element\Node { return element\button([], click: msg, children: [element\text(label)]); }
 
-fun view(model: Model) > pine\Node::<Msg> {
-    return pine\div::<Msg>([], children: [
-        pine\status::<Msg>([pine\text::<Msg>("{model.said}, answers {model.answers}")]),
+fun view(model: Model) > element\Node {
+    return element\div([], children: [
+        element\status([element\text("{model.said}, answers {model.answers}")]),
         press("Save", msg: Msg.save),
         press("Save a Long One", msg: Msg.saveLong),
         press("Break", msg: Msg.fall),
@@ -50,14 +40,4 @@ fun view(model: Model) > pine\Node::<Msg> {
     ]);
 }
 
-fun main(args: [str]) > void !> str {
-    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{
-        init = init,
-        start = fun (model: Model) > [pine\Effect::<Msg>] => [open()],
-        update = update,
-        view = view,
-    });
-    if (mounted.error -> err) {
-        throw err.message;
-    }
-}
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view, first: [open()]); }

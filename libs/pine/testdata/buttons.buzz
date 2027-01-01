@@ -1,0 +1,23 @@
+import "pine";
+import "pine/element";
+
+enum Msg { fewer, more }
+
+object Model { count: int = 0 }
+
+fun update(model: Model, msg: Msg) > void {
+    match (msg) {
+        .fewer -> { model.count = model.count - 1; },
+        .more -> { model.count = model.count + 1; },
+    }
+}
+
+fun view(model: Model) > element\Node {
+    return element\div([], children: [
+        element\button([], click: Msg.fewer, children: [element\text("-")]),
+        element\text("{model.count}"),
+        element\button([], click: Msg.more, children: [element\text("+")]),
+    ]);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

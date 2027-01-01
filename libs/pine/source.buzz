@@ -12,9 +12,10 @@ export object Fault {
     fix: str,
 }
 
-final VIEWS = std\pattern(`(?m)^import\s+"pine/views"`);
-final DRAWN = std\pattern(`\bpine\\(element|text|attr|on|div|button|label|image|list|status|progress|textInput|fileInput|mount)\b`);
-final LABEL = std\pattern(`\b(?:action|needed|remove)(?:::<[^>]*>)?\(\s*"([^"]*)"(?:\s*,\s*does:\s*([\w.\\]+))?`);
+final PINE = std\pattern(`(?m)^import\s+"pine"`);
+final ELEMENT = std\pattern(`^import\s+"pine/element"`);
+final SCREEN = std\pattern(`\bpine\\Screen\b`);
+final LABEL = std\pattern(`\b(?:action|needed|remove)\(\s*"([^"]*)"(?:\s*,\s*does:\s*([\w.\\]+)([^()]*\bwith:)?)?`);
 final STYLED = std\pattern(`(?i)<style\b|rel\s*=\s*["']?stylesheet|\sstyle\s*=`);
 final SPACED = std\pattern(`(?:^|[;\{\s])((?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)*|border-(?:[a-z]+-)*radius|font-size)\s*:\s*([^;\}]*)`);
 final LENGTH = std\pattern(`(?:^|[\s,(*/+-])(\d*\.?\d+(?:rem|em|px))\b`);
@@ -23,9 +24,10 @@ final LENGTH = std\pattern(`(?:^|[\s,(*/+-])(\d*\.?\d+(?:rem|em|px))\b`);
 // taken back out of a padding.
 final HAIRLINE = "1px";
 
-// usesViews reports whether src is a program drawn by pine's views.
-export fun usesViews(src: str) > bool {
-    return VIEWS.match(src) != null;
+// saysScreens reports whether src is a program that says what its screens
+// are, rather than one that draws its own elements.
+export fun saysScreens(src: str) > bool {
+    return PINE.match(src) != null and SCREEN.match(src) != null;
 }
 
 fun uncommented(src: str) > [str] {
@@ -36,15 +38,15 @@ fun uncommented(src: str) > [str] {
 
 fun holds(text: str, part: str) > bool { return text.indexOf(part) != null; }
 
-// inProgram finds what a program drawn by the views wrote that is pine's to
-// write. A label built while the program runs is judged when it is drawn.
+// inProgram finds what a program of screens wrote that is pine's to write. A
+// label built while the program runs is judged when it is drawn.
 export fun inProgram(src: str) > [Fault] {
     final found = mut [<Fault>];
     final lines = uncommented(src);
     foreach (i, line in lines) {
-        if (DRAWN.match(line) -> m) {
-            found.append(Fault{ line = i + 1, says = "draws with pine\\{m[1]}",
-                fix = "Say what it is with a view from pine/views, which draws it. If none fits, that view is missing from pine." });
+        if (ELEMENT.match(line) != null) {
+            found.append(Fault{ line = i + 1, says = "draws its own elements beside a Screen",
+                fix = "Say what it is with a word from pine, which draws it. If none fits, that word is missing from pine." });
         }
     }
     final first = mut {<str: str>};
@@ -63,6 +65,8 @@ export fun inProgram(src: str) > [Fault] {
         }
         final word = label.split(" ")[0];
         final does = if (m.len() > 2) m[2] else "";
+        // One message about two different things may have two words.
+        if (m.len() > 3 and m[3] != "") { continue; }
         if (does == "" or word == "" or holds(word, part: "\{")) { continue; }
         if (first[does] == null) { first[does] = word; }
         if (first[does] != word) {
@@ -73,7 +77,7 @@ export fun inProgram(src: str) > [Fault] {
     return found;
 }
 
-// inPage finds styling in the page a program drawn by the views runs in.
+// inPage finds styling in the page a program of screens runs in.
 export fun inPage(html: str) > [Fault] {
     final found = mut [<Fault>];
     foreach (i, line in html.split("\n")) {

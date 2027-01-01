@@ -1,11 +1,47 @@
 # pine
 
-pine runs Buzz programs in a browser. A page stores its state in a model.
-When a user clicks a button, `update` changes the model and `view` describes
-the resulting HTML.
+pine runs Buzz programs in a browser. A program keeps its state in a model.
+When a person presses a button, `update` changes the model and `view` says what
+is on screen. pine draws it.
 
-Start with the [photo capture demo](demo/capture.buzz). Run
-`magus run build libs/pine` and serve the resulting `gen/` directory with a
+```buzz
+import "pine";
+
+enum Msg { fewer, more }
+
+object Model { count: int = 0 }
+
+fun update(model: Model, msg: Msg) > void {
+    match (msg) {
+        .fewer -> { model.count = model.count - 1; },
+        .more -> { model.count = model.count + 1; },
+    }
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Counter", home = pine\Home{ says = "{model.count}" },
+        actions = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
+    };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+```
+
+`messages` is the enum the messages are in. pine compares every message on a
+screen with it, so a button that sends another app's message is named in place of
+the page. A message carries no data. An action says what it is about in `with`,
+and `update` reads `event.with`.
+
+When a program needs the event, or has work to hand back, its `update` is
+`fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]?`. Work is
+anything slow or outside the program: `pine\get("/books", then: Msg.loaded)`. Its
+answer arrives as the message in `then`. `event.json()` and `event.text()` read it,
+and fail when there was no network or the server answered with an error. `first` on
+`run` is the work to do at the start. `pine\given("key")` reads the page's
+`data-key`.
+
+Run `magus run build libs/pine` and serve the resulting `gen/` directory with a
 static web server. The page loads gopherbuzz as WebAssembly.
 
 A page starts pine with `<script src="pine.js"></script>` in its head, served
@@ -23,7 +59,7 @@ program writes `import "feed";`.
 `pine\after` sends a message once some milliseconds have passed, and every
 event carries the page's clock as `event.at`.
 
-A program lists the outside events it answers in `hosted`. A script on the
+A Screen lists the outside events it answers in `hosted`. A script on the
 page sends one with `document.dispatchEvent(new CustomEvent(name, { detail }))`.
 A Go host sends one with `App.Deliver`, which it gets from `WithMounted`.
 `pine\announce` dispatches a custom event the other way.
@@ -31,8 +67,8 @@ A Go host sends one with `App.Deliver`, which it gets from `WithMounted`.
 Work that is not pine's, such as keeping text on the device, comes from another
 package. The package declares an `object<pine\Runner>` for each thing it can do,
 and its `run` calls `answer` once with a `Result`. The program returns
-`pine\run(runner, done: ..., failed: ...)`, and the answer arrives as
-`event.value` or `event.error`. Pine never learns what the work was. A package
+`pine\start(runner, then: ...)` and reads the answer with `event.text()`. Pine
+never learns what the work was. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
 fixed set of modules. [shelf.buzz](testdata/shelf.buzz) is a small one.
@@ -41,8 +77,13 @@ An update that raises, or that runs past the host's `WithEventLimit`, is
 reported and not drawn. The last view stays on the page and the next event is
 answered.
 
-`import "pine/views"` gives a program a list, the detail of what is selected
-and a sheet that asks one question. The program says what each thing is, and
+A page no Screen fits can draw its own HTML. Its `view` returns a Node from
+`import "pine/element"` to the same `run`, as the
+[photo capture demo](demo/capture.buzz) does. pine checks such a page's messages
+only when they arrive.
+
+A Screen is a list, the detail of what is selected and a sheet that asks one
+question. The program says what each thing is, and
 pine decides the look, the window forms and the keyboard. A Screen that breaks
 a rule, such as two needed actions, a button that counts rows it does not touch
 or a label that ends in its own ellipsis, shows the rule in place of the page. The [gallery](demo/gallery.buzz) uses all

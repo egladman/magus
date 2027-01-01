@@ -70,30 +70,43 @@ func (l *layout) of(v vm.Value, names ...string) ([]int, bool) {
 type snapshotter[E Element[E]] struct {
 	nodeAt, attrAt, handlerAt, pageAt layout
 	handlers                          map[string]message
-	// keys is what the keyboard does on a Page.
-	keys []binding
-	read reader
-	path []byte
+	// keys is what the keyboard does, and hosted what the page hears.
+	keys, hosted []binding
+	read         reader
+	path         []byte
 }
 
-var errNotNode = errors.New("pine: view returned a value that is not a Node")
+var errNotNode = errors.New("pine: view returned a value that is not a Screen or a Node")
 
-// tree copies the Node tree under v, collecting its handlers.
+// tree draws v, a Drawn or the Node a page is made of, collecting its handlers,
+// keys and hosted events.
 func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]message, error) {
 	s.handlers = map[string]message{}
 	s.keys = nil
 	s.path = append(s.path[:0], '0')
-	n, err := s.node(v)
+	f := fields(v)
+	draw := s.node
+	_, isPage := f["screen"]
+	if isPage {
+		draw = s.page
+	}
+	n, err := draw(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !isPage {
+		if s.keys, err = bindings("keys", f["keys"]); err != nil {
+			return nil, nil, err
+		}
+	}
+	s.hosted, err = bindings("hosted", f["hosted"])
 	return n, s.handlers, err
 }
 
 func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
-	at, ok := s.nodeAt.of(v, "kind", "tag", "content", "attrs", "handlers", "children", "page")
+	at, ok := s.nodeAt.of(v, "kind", "tag", "content", "attrs", "handlers", "children")
 	if !ok {
 		return nil, errNotNode
-	}
-	if page, _ := v.ObjectFieldAt(at[6]); !page.IsNull() {
-		return s.page(page)
 	}
 	kindValue, _ := v.ObjectFieldAt(at[0])
 	_, kind, ok := kindValue.EnumCase()
@@ -122,7 +135,7 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 		n.set(name.AsString(), value.AsString())
 	}
 	for _, h := range handlers.ListItems() {
-		hat, ok := s.handlerAt.of(h, "on", "msg")
+		hat, ok := s.handlerAt.of(h, "on", "msg", "with")
 		if !ok {
 			return nil, errors.New("pine: a Node's handlers hold a value that is not a Handler")
 		}
@@ -132,8 +145,9 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 			return nil, errors.New("pine: a Handler names no event")
 		}
 		msg, _ := h.ObjectFieldAt(hat[1])
+		with, _ := h.ObjectFieldAt(hat[2])
 		path := string(s.path)
-		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg}
+		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg, with: with.AsString()}
 		n.set("data-on-"+event, path)
 	}
 	children, _ := v.ObjectFieldAt(at[5])

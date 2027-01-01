@@ -1,82 +1,446 @@
 namespace pine;
 
-// Handlers carry message values so the view never captures application state.
+// A program says what each thing is. pine decides how it looks, where it goes
+// at each window size, and what the keyboard does.
 
+import "draw/gen/draw";
+import "portrait";
 import "result";
+import "scan";
 import "serialize";
+import "std";
 
-export enum NodeKind { element, text }
+// Symbol is a picture pine draws beside a place or an action.
+export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin", share = "share", plug = "plug", barcode = "barcode", phone = "phone", help = "help" }
 
-// On names the DOM events a handler can answer. keydown arrives with
-// event.key holding the key's name, such as "Enter" or "s".
-export enum On { click, input, change, keydown }
+export enum Tone { quiet, needed, destructive }
 
-// Capture picks the camera a file input opens on a phone.
-export enum Capture { none, environment, user }
+// Subject is what an action acts on. A record's actions sit in the bar over
+// the detail, and the thing's own sit under its name.
+export enum Subject { thing, record }
 
-export enum EffectKind { upload, preview, send, after, announce, focus, copy, run }
+// Action is one thing a person can do. does is the message it sends, and
+// with says what it is about, as event.with. Build one with action, needed
+// or remove.
+export object Action {
+    label: str,
+    does: any,
+    with: str = "",
+    tone: Tone = Tone.quiet,
+    asks: bool = false,
+    enabled: bool = true,
+    undo: any = null,
+    symbol: Symbol = Symbol.none,
+    subject: Subject = Subject.thing,
+    rows: [str]? = null,
+}
 
-// Method is a request's HTTP method; its value is the name on the wire.
-export enum<str> Method { get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
+// action is an ordinary action. asks says it opens a sheet before it
+// finishes, and pine then ends its label with an ellipsis. Actions that do
+// the same thing start with the same word. rows is the part of the selection
+// it touches. With several selected, a number in label counts them.
+export fun action(label: str, does: any, with: str = "", asks: bool = false, enabled: bool = true, symbol: Symbol = Symbol.none, subject: Subject = Subject.thing, rows: [str]? = null) > Action {
+    return Action{ label = label, does = does, with = with, asks = asks, enabled = enabled, symbol = symbol, subject = subject, rows = rows };
+}
 
-// BodyKind says what a request's Body sends.
-export enum BodyKind { none, json, file }
+// needed is the one action a Screen is waiting on a person for. A Screen
+// holds at most one, and it is drawn filled.
+export fun needed(label: str, does: any, with: str = "", asks: bool = false, enabled: bool = true) > Action {
+    return Action{ label = label, does = does, with = with, tone = Tone.needed, asks = asks, enabled = enabled };
+}
 
-export object Attr {
+// remove destroys something. It acts at once and pine offers undo. Without
+// an undo, pine asks before it sends does. Both carry with.
+export fun remove(label: str, does: any, undo: any, with: str = "") > Action {
+    return Action{ label = label, does = does, with = with, tone = Tone.destructive, undo = undo, subject = Subject.record };
+}
+
+export enum Kind { reading, words, number, lines, choice, several, secret, file, code, pairing, shots, live }
+
+export object Option {
+    id: str,
+    label: str,
+    note: str = "",
+}
+
+// Pairing brings another device into the app, such as a phone. scans is the
+// address its camera opens. address and code are the same way in, typed by
+// hand. checks says what to try, in order, when it does not connect. Once
+// joined is true, a sentence saying so takes the place of all of it.
+export object Pairing {
+    device: str,
+    scans: str,
+    address: str,
+    code: str = "",
+    checks: [str],
+    joined: bool = false,
+}
+
+// ShotStage is how far one Shot has come. held is taken and not sent.
+export enum ShotStage { wanted, held, sending, sent, failed }
+
+// Shot is one picture a person takes. source is where to see it, as
+// preview answers. loaded and total count what has been sent of it.
+export object Shot {
+    id: str,
     name: str,
+    says: str = "",
+    stage: ShotStage = ShotStage.wanted,
+    source: str = "",
+    loaded: int = 0,
+    total: int = 0,
+    problem: str = "",
+}
+
+// Shots is the pictures a person takes or chooses, each seen before it goes.
+// takes arrives with Event.shot and Event.pictures, removes and retries with
+// Event.shot. A shot of "" is several chosen at once. They fill the wanted ones
+// in order, and more keeps any left over.
+export object Shots {
+    all: [Shot],
+    takes: any,
+    removes: any,
+    retries: any,
+    more: bool = false,
+}
+
+// Live is what the camera sees now. The module that reads the camera draws
+// into the canvas whose id is "camera", which stays through every redraw.
+// seen is the newest thing it read. refused says why there is no camera.
+export object Live {
+    wide: bool = false,
+    seen: str = "",
+    refused: str = "",
+}
+
+// Block is one labeled value. Build one with reading, field or choice. Only
+// a reading holds its label: a field's is in the Screen's labels.
+export object Block {
+    kind: Kind,
+    label: str = "",
     value: str,
+    id: str = "",
+    options: [Option] = [],
+    empty: str = "",
+    wants: str = "",
+    accept: str = "",
+    act: Action? = null,
+    link: Link? = null,
+    page: Page? = null,
+    pairing: Pairing? = null,
+    shots: Shots? = null,
+    live: Live? = null,
 }
 
-// Handler delivers msg to update when its event fires on the node.
-export object Handler::<G> {
-    on: On,
-    msg: G,
-}
-
-// Key answers a key press anywhere on the page with msg. name is the
-// browser's key name, such as "Enter", "Escape" or "s". A press in a text
-// field, or with Control, Alt or Meta held, reaches a Key only when typing
-// is set. A press an element's keydown handler answers never does.
-export object Key::<G> {
+// Page is a web page outside the app, such as a live listing. A Block whose
+// label or value is name opens it in the browser. address starts with
+// https:// or http://.
+export object Page {
     name: str,
-    msg: G,
-    typing: bool = false,
-    // command answers only with Command held, or Control elsewhere.
-    command: bool = false,
-    // area answers only a press inside the element whose data-keys is area.
-    area: str = "",
+    address: str,
 }
 
-// Hosted answers an event from outside the program's own page: one its Go
-// host delivers, or a custom event a script dispatches on the document.
-// The payload arrives as event.value. A detail that is not a string arrives
-// empty.
-export object Hosted::<G> {
+// Link names another record. A Block whose label or value is name links to
+// it: place opens with row selected. card is what a mouse resting there sees,
+// so say it on that record's own screen too.
+export object Link {
     name: str,
-    msg: G,
+    place: str,
+    row: str,
+    card: {str: str} = {},
 }
 
-export object Node::<G> {
-    // page stands for a whole page. The rest is unread when it is set.
-    page: Page::<G>? = null,
-    kind: NodeKind = NodeKind.element,
-    tag: str = "",
-    // content is a text node's text.
-    content: str = "",
-    attrs: [Attr] = [],
-    handlers: [Handler::<G>] = [],
-    children: [Node::<G>] = [],
+// reading is a value a person cannot change, with at most one action.
+export fun reading(label: str, value: str, act: Action? = null, link: Link? = null, page: Page? = null) > Block {
+    return Block{ kind = Kind.reading, label = label, value = value, act = act, link = link, page = page };
 }
 
-// Page is a page the host draws from screen, a value of package draw's Screen.
-// used makes the message for what a person used on it.
-export object Page::<G> {
-    screen: any,
-    used: fun (id: str, value: str, on: bool) > G,
+// field is a value a person can edit. In a detail it is plain text until
+// they press Edit, and the change waits in the Screen's Edits. empty stands
+// in for no value; wants does too, and says a person has to fill it.
+export fun field(id: str, value: str, kind: Kind = Kind.words, empty: str = "None", wants: str = "") > Block {
+    return Block{ kind = kind, id = id, value = value, empty = empty, wants = wants };
 }
 
-// File is a file the person picked. Only the host can read its bytes: pass
-// it to upload or preview.
+// choice is a value picked from options, by its id. A sheet lists them all.
+export fun choice(id: str, options: [Option], value: str, link: Link? = null) > Block {
+    return Block{ kind = Kind.choice, id = id, options = options, value = value, link = link };
+}
+
+// several is a choice of any number of options. Event.ticked holds the ids
+// picked. This, secret and file are asked in a sheet or a guide.
+export fun several(id: str, options: [Option], picked: [str]) > Block {
+    return Block{ kind = Kind.several, id = id, options = options, value = picked.join("\n") };
+}
+
+// secret is a value such as an access key, hidden as it is typed. It is
+// never shown back, so it takes no value: say in empty that one is saved.
+export fun secret(id: str, empty: str = "None") > Block {
+    return Block{ kind = Kind.secret, id = id, value = "", empty = empty };
+}
+
+// file is one file from this computer. Event.files holds it once picked.
+// accept lists the kinds to offer, such as ".json" or "image/*".
+export fun file(id: str, accept: str = "") > Block {
+    return Block{ kind = Kind.file, id = id, value = "", accept = accept };
+}
+
+// code is a short code read off another screen and typed. A phone offers its
+// one-time-code keyboard, in capitals.
+export fun code(id: str, empty: str = "None") > Block {
+    return Block{ kind = Kind.code, id = id, value = "", empty = empty };
+}
+
+// pairing, shots and live go in a sheet, a guide or a home. live is drawn
+// before the blocks beside it, so none of them can move it.
+export fun pairing(p: Pairing) > Block {
+    return Block{ kind = Kind.pairing, value = "", pairing = p };
+}
+
+export fun shots(s: Shots) > Block {
+    return Block{ kind = Kind.shots, value = "", shots = s };
+}
+
+export fun live(l: Live) > Block {
+    return Block{ kind = Kind.live, value = "", live = l };
+}
+
+// Change is one value a person changed: waiting in Edits, or done and kept
+// in an Entry. Its two values are as Edits reads them, and the shown pair
+// is what a choice calls them. problem says why it could not be applied.
+export object Change {
+    row: str,
+    name: str,
+    field: str,
+    kind: Kind,
+    was: str,
+    now: str,
+    wasShown: str = "",
+    nowShown: str = "",
+    problem: str = "",
+}
+
+// Edits is how a person's changes reach the program. Keep Event.staged when
+// stages arrives, somewhere that outlives the page.
+// When applies arrives, write each change and drop it from staged once value
+// answers its now. One that fails stays, with its problem. A change that
+// leaves staged any other way is an error.
+export object Edits {
+    staged: [Change],
+    stages: any,
+    applies: any,
+    // value answers what a row holds now, or null where it cannot change.
+    value: fun (row: str, field: str) > str?,
+    // goes says what else a change reaches, such as a live listing.
+    goes: fun (row: str, fields: [str]) > str = fun (row: str, fields: [str]) > str => "",
+    // reads turns what a person typed into a value.
+    reads: fun (field: str, typed: str) > str = fun (field: str, typed: str) > str => typed,
+    // raw is a value as the record stores it, name included.
+    raw: fun (field: str, value: str) > str = fun (field: str, value: str) > str => quoted(field, value: value),
+}
+
+// Entry is one thing that happened to a record: the changes one Apply made,
+// or an act, in said.
+export object Entry {
+    when: str,
+    who: str,
+    said: str = "",
+    changes: [Change] = [],
+}
+
+// Row is one thing in a list. due says next waits on a person. more is a
+// quiet addition to name. A narrow list leaves out code, floor and date.
+// place is only for a Home: where the row's own list is. An empty picture is
+// still to be taken. pine draws one from person, an id that never changes.
+export object Row {
+    id: str,
+    name: str,
+    picture: str? = null,
+    person: str = "",
+    more: str = "",
+    code: str = "",
+    who: str = "",
+    where: str = "",
+    next: str = "",
+    due: bool = false,
+    value: str = "",
+    floor: str = "",
+    date: str = "",
+    place: str = "",
+}
+
+// Headings say which value each of a Row's parts shows, by its id in the
+// Screen's labels. A part without one is never drawn.
+export object Headings {
+    name: str,
+    code: str = "",
+    who: str = "",
+    where: str = "",
+    next: str = "",
+    value: str = "",
+    floor: str = "",
+    date: str = "",
+}
+
+// Part is rows under one heading. why says what no rows means here, and a
+// Part with neither is not drawn. Rows that are one of the Screen's places
+// name that place instead, and pine writes its title.
+export object Part {
+    heading: str = "",
+    place: str = "",
+    rows: [Row],
+    why: str = "",
+}
+
+// Empty is what a List with no rows says instead. act is the one thing to do
+// about it, unless an action of the Screen does that already.
+export object Empty {
+    why: str,
+    act: Action? = null,
+}
+
+// Progress is a run of steps, of which steps[at] is the current one. needed
+// says that step waits on a person. An at past the end means all are done.
+export object Progress {
+    steps: [str],
+    at: int,
+    needed: bool = false,
+}
+
+export object Group {
+    heading: str,
+    blocks: [Block],
+    note: str = "",
+}
+
+// Detail describes what is selected. pine draws its parts in this order.
+// adds asks for more pictures. renames is the id name is edited under.
+// history is oldest first, the order it was written in. warnings are
+// sentences a person has to act on, such as why this cannot be listed yet.
+// person replaces pictures, as on a Row.
+export object Detail {
+    pictures: [str] = [],
+    adds: any = null,
+    person: str = "",
+    name: str,
+    renames: str = "",
+    code: str = "",
+    date: str = "",
+    about: str = "",
+    warnings: [str] = [],
+    history: [Entry]? = null,
+    actions: [Action] = [],
+    progress: Progress? = null,
+    groups: [Group] = [],
+    note: str = "",
+}
+
+// List is rows in parts, and the detail of the selected ones. selects
+// arrives with the ids now selected, in the order they are listed. A List
+// that can have no rows needs an empty. one says there is nothing to do to
+// several rows together, so only one is ever selected.
+export object List {
+    headings: Headings,
+    parts: [Part],
+    selected: [str],
+    selects: any,
+    detail: Detail? = null,
+    empty: Empty? = null,
+    one: bool = false,
+}
+
+// Home is a place that is no list. It answers what needs a person now: says
+// in one sentence, next as the one thing to do first. Each row of parts
+// says what it needs in next, and opens its own record. next arrives with
+// what the blocks hold, and problem says why that would not do.
+export object Home {
+    says: str,
+    next: Action? = null,
+    blocks: [Block] = [],
+    problem: str = "",
+    parts: [Part] = [],
+    guide: Guide? = null,
+}
+
+// Guide is numbered steps, shown one at a time in Home's own space.
+// A step has one thing to do: fields, or act until done.
+// goes arrives with the step asked for; past the last one, the guide is
+// finished. leaves and returns arrive when a person leaves and comes back.
+// goes and leaves carry the fields.
+export object Guide {
+    title: str,
+    steps: [str],
+    at: int,
+    asks: str,
+    says: str = "",
+    blocks: [Block] = [],
+    act: Action? = null,
+    done: bool = false,
+    problem: str = "",
+    open: bool = true,
+    goes: any,
+    leaves: any,
+    returns: any,
+}
+
+// Sheet asks one question over the Screen. Without cancels it asks nothing:
+// a person reads it and presses its answer. code is copied by hand onto
+// something else, so it is drawn to be read from arm's length.
+export object Sheet {
+    title: str,
+    about: str = "",
+    code: str = "",
+    text: str = "",
+    blocks: [Block] = [],
+    answer: Action,
+    cancels: any = null,
+    backs: any = null,
+    progress: Progress? = null,
+    problem: str = "",
+}
+
+// Period is the stretch of time a Screen shows, such as a month. earlier
+// and later arrive when a person moves; leave one out where there is no more.
+export object Period {
+    name: str,
+    earlier: any = null,
+    later: any = null,
+}
+
+// Place is somewhere a person can go. Each one has a symbol, so a place is
+// found by its picture as well as its name.
+export object Place {
+    id: str,
+    title: str,
+    symbol: Symbol,
+    group: str = "",
+    count: int? = null,
+}
+
+// Screen is everything a person sees. went arrives with the id of the place
+// picked, and with the rows to select there when a link led to it. said is
+// news, and takes the place of status while it is set. labels is the one
+// name each field and column has, by id. It shows a list or a home.
+export object Screen {
+    title: str,
+    places: [Place] = [],
+    at: str = "",
+    went: any = null,
+    actions: [Action] = [],
+    period: Period? = null,
+    list: List? = null,
+    home: Home? = null,
+    labels: {str: str} = {},
+    edits: Edits? = null,
+    sheet: Sheet? = null,
+    status: str = "",
+    said: str = "",
+    // hosted are the outside events it answers now.
+    hosted: [Hosted] = [],
+}
+
+// File is a file a person picked. Only pine can read its bytes: pass it to
+// send or preview.
 export object File {
     id: int,
     name: str,
@@ -84,65 +448,80 @@ export object File {
     mime: str,
 }
 
-// Body is what a request sends. Build one with json or file; the default
-// sends nothing.
-export object Body {
-    kind: BodyKind = BodyKind.none,
-    // text is a json body's JSON.
-    text: str = "",
-    file: File? = null,
-}
-
-// Request is one request to the page's own origin. pine encodes query
-// into the URL.
-export object Request {
-    method: Method = Method.get,
-    url: str,
-    query: {str: str} = {},
-    body: Body = Body{},
-}
-
-// Response is what the server answered a sent Request, whatever its status.
+// Response is what a server answered, whatever its status.
 export object Response {
     status: int,
     body: str,
     headers: {str: str} = {},
+}
 
-    // json decodes body, failing when it is not JSON.
+// Event is what a message arrives with. with is what its action or its work
+// was given. A field nothing of that kind sets keeps its default.
+export object Event {
+    with: str = "",
+    // rows is what the action touches: its own rows, or the selection it was
+    // drawn for.
+    rows: [str] = [],
+    place: str = "",
+    // fields holds what was typed by id, ticked what several holds, and files
+    // what file holds.
+    fields: {str: str} = {},
+    ticked: {str: [str]} = {},
+    files: {str: File} = {},
+    // pictures are the files a person just took or chose, for shot.
+    shot: str = "",
+    pictures: [File] = [],
+    staged: [Change] = [],
+    step: int = 0,
+    // value is what a Runner or a Hosted event answered, a preview's address,
+    // or an input's text.
+    value: str = "",
+    key: str = "",
+    checked: bool = false,
+    shift: bool = false,
+    // command is Command, or Control elsewhere.
+    command: bool = false,
+    // loaded and total count what has been sent, in bytes.
+    loaded: int = 0,
+    total: int = 0,
+    response: Response? = null,
+    // error says why the work has no answer, such as no network.
+    error: result\Diagnostic? = null,
+    // at is when pine got the event, in milliseconds since it started. It
+    // never runs backwards.
+    at: int = 0,
+
+    // text is what the work answered. It fails when nothing came back and
+    // when the server answered with an error. response has its own words.
+    fun text() > result\Result::<str> {
+        if (this.error -> err) { return result\fail::<str>(err.message); }
+        if (this.response -> r) {
+            return if (r.status < 200 or r.status > 299) result\fail::<str>("the server answered {r.status}") else result\ok::<str>(r.body);
+        }
+        return result\ok::<str>(this.value);
+    }
+
+    // json is text decoded. It also fails when the answer is not JSON.
     fun json() > result\Result::<serialize\Boxed> {
+        final got = this.text();
+        if (got.error -> err) { return result\fail::<serialize\Boxed>(err.message); }
         try {
-            return result\ok::<serialize\Boxed>(serialize\jsonDecode(this.body));
+            return result\ok::<serialize\Boxed>(serialize\jsonDecode(got.value!));
         } catch (err: serialize\JsonParseError) {
-            return result\fail::<serialize\Boxed>(err.message ?? "the response is not JSON");
+            return result\fail::<serialize\Boxed>(err.message ?? "the answer is not JSON");
         }
     }
 }
 
-// Event carries what the browser reported with a message. A field no event
-// of that kind sets keeps its default.
-export object Event {
-    // value is an input's text, or the address a preview made.
-    value: str = "",
-    // key is the name of the key a keydown reported.
-    key: str = "",
-    checked: bool = false,
-    // shift and command are keys held during a click or a key press. command
-    // is Command or Control.
-    shift: bool = false,
-    command: bool = false,
-    files: [File] = [],
-    // loaded and total count an upload's bytes.
-    loaded: int = 0,
-    total: int = 0,
-    // status is the HTTP status an upload ended with, 0 when none arrived.
-    status: int = 0,
-    // response is what a sent Request got back.
-    response: Response? = null,
-    error: result\Diagnostic? = null,
-    // at is when the page got the event, in milliseconds since the page
-    // loaded. It never runs backwards.
-    at: int = 0,
+// Hosted answers an event from outside the app with msg: one its Go host
+// delivers, or a custom event a script dispatches on the document. What it
+// carries arrives as event.value, empty unless it is a string.
+export object Hosted {
+    name: str,
+    msg: any,
 }
+
+export fun hosted(name: str, msg: any) > Hosted { return Hosted{ name = name, msg = msg }; }
 
 // Runner is work another package does for a program once update returns,
 // such as keeping text on the device. The package declares an object<Runner>
@@ -151,255 +530,1977 @@ export protocol Runner {
     fun run(answer: fun (got: result\Result::<str>) > void) > void;
 }
 
-// Effect is work the host does after update returns. Build one with
-// upload, preview, send, after, announce, focus, copy or run.
-export object Effect::<G> {
-    kind: EffectKind,
-    file: File? = null,
+export enum<str> WorkKind { send = "send", start = "start", after = "after", announce = "announce", focus = "focus", copy = "copy", preview = "preview" }
+
+// Work is anything slow or outside the app. update returns it and pine does
+// it. Build one with get, send, start, after, copy, preview, announce or
+// focus. Its answer arrives as the message in then. A null then asks for none.
+export object Work {
+    kind: WorkKind,
+    then: any = null,
+    with: str = "",
+    progress: any = null,
+    method: str = "",
     url: str = "",
+    query: {str: str} = {},
+    json: str? = null,
+    file: File? = null,
     field: str = "",
-    request: Request? = null,
-    // delay is an after effect's wait in milliseconds.
     delay: int = 0,
-    // event and detail name and fill the custom event an announce dispatches.
-    // detail is also the text a copy puts on the clipboard.
     event: str = "",
     detail: str = "",
-    // ids are the elements a focus tries, in order.
     ids: [str] = [],
     runner: Runner? = null,
-    progress: G? = null,
-    done: G? = null,
-    failed: G? = null,
 }
 
-// Program is one interface. init receives the root element's data-
-// attributes, keyed without the prefix. start returns effects to run once
-// the first view is on the page, such as loading its data. update changes
-// model in place and returns the effects to run. keys returns the key
-// presses and hosted the host events to answer, read after every update.
-export object Program::<M, G> {
-    init: fun (flags: {str: str}) > M,
-    start: fun (model: M) > [Effect::<G>] = fun (model: M) > [Effect::<G>] => [],
-    update: fun (model: M, msg: G, event: Event) > [Effect::<G>],
-    view: fun (model: M) > Node::<G>,
-    keys: fun (model: M) > [Key::<G>] = fun (model: M) > [Key::<G>] => [],
-    hosted: fun (model: M) > [Hosted::<G>] = fun (model: M) > [Hosted::<G>] => [],
+// get asks the app's own server for url. pine encodes query into it. Read the
+// answer with event.text or event.json.
+export fun get(url: str, then: any, with: str = "", query: {str: str} = {}) > Work {
+    return Work{ kind = WorkKind.send, method = "GET", url = url, query = query, then = then, with = with };
 }
 
-/// @private
-extern fun PineMount(rootId: str, init: any, start: any, render: any, keys: any, hosted: any, step: any, run: any) > str;
-
-export fun attr(name: str, value: str) > Attr {
-    return Attr{ name = name, value = value };
+// send sends body to the app's own server. A File goes whole, or as the form
+// field named field. A str goes as the JSON it holds, and anything else is
+// encoded as JSON. progress arrives with event.loaded and event.total.
+export fun send(method: str, to: str, then: any, body: any = null, field: str = "", with: str = "", query: {str: str} = {}, progress: any = null) > Work {
+    final file = body as? File;
+    final json = if (body == null or file != null) null else (body as? str) ?? serialize\jsonEncode(body);
+    return Work{ kind = WorkKind.send, method = method, url = to, query = query, json = json, file = file, field = field, then = then, with = with, progress = progress };
 }
 
-// key answers the key named name with msg, except while the person types.
-export fun key::<G>(name: str, msg: G) > Key::<G> {
-    return Key::<G>{ name = name, msg = msg };
+// start runs a Runner, which another package supplies. event.text holds its
+// answer. A Runner that raises before it answers has failed.
+export fun start(runner: Runner, then: any, with: str = "") > Work {
+    return Work{ kind = WorkKind.start, runner = runner, then = then, with = with };
 }
 
-// hosted answers the host event named name with msg.
-export fun hosted::<G>(name: str, msg: G) > Hosted::<G> {
-    return Hosted::<G>{ name = name, msg = msg };
+// after answers once delay milliseconds have passed. Return another from the
+// update that answers it to keep a clock running.
+export fun after(delay: int, then: any, with: str = "") > Work {
+    return Work{ kind = WorkKind.after, delay = delay, then = then, with = with };
 }
 
-export fun text::<G>(content: str) > Node::<G> {
-    return Node::<G>{ kind = NodeKind.text, content = content };
+// copy puts text on the clipboard. event.error says when it was refused.
+export fun copy(text: str, then: any = null, with: str = "") > Work {
+    return Work{ kind = WorkKind.copy, detail = text, then = then, with = with };
 }
 
-export fun element::<G>(tag: str, attrs: [Attr], children: [Node::<G>]) > Node::<G> {
-    return Node::<G>{ tag = tag, attrs = attrs, children = children };
-}
-
-// on returns node answering event with msg as well.
-export fun on::<G>(node: Node::<G>, event: On, msg: G) > Node::<G> {
-    final handlers = node.handlers.cloneMutable();
-    handlers.append(Handler::<G>{ on = event, msg = msg });
-    return Node::<G>{
-        kind = node.kind,
-        tag = node.tag,
-        content = node.content,
-        attrs = node.attrs,
-        handlers = handlers,
-        children = node.children,
-    };
-}
-
-fun with(attrs: [Attr], extra: [Attr]) > [Attr] {
-    if (attrs.len() == 0) {
-        return extra;
-    }
-    final all = attrs.cloneMutable();
-    foreach (a in extra) {
-        all.append(a);
-    }
-    return all;
-}
-
-export fun div::<G>(attrs: [Attr], children: [Node::<G>]) > Node::<G> {
-    return element::<G>("div",attrs: attrs, children: children);
-}
-
-// button is always type="button", so it never submits a form by accident.
-export fun button::<G>(attrs: [Attr], click: G, children: [Node::<G>]) > Node::<G> {
-    return Node::<G>{
-        tag = "button",
-        attrs = with(attrs, extra: [attr("type", value: "button")]),
-        handlers = [Handler::<G>{ on = On.click, msg = click }],
-        children = children,
-    };
-}
-
-export fun label::<G>(attrs: [Attr], children: [Node::<G>]) > Node::<G> {
-    return element::<G>("label",attrs: attrs, children: children);
-}
-
-export fun image::<G>(src: str, alt: str) > Node::<G> {
-    return Node::<G>{ tag = "img", attrs = [attr("src", value: src), attr("alt", value: alt)] };
-}
-
-// list is a ul holding one li per item.
-export fun list::<G>(attrs: [Attr], items: [Node::<G>]) > Node::<G> {
-    final rows = mut [<Node::<G> >];
-    foreach (item in items) {
-        rows.append(Node::<G>{ tag = "li", children = [item] });
-    }
-    return Node::<G>{ tag = "ul", attrs = attrs, children = rows };
-}
-
-// status announces its children to a screen reader when they change.
-export fun status::<G>(children: [Node::<G>]) > Node::<G> {
-    return element::<G>("p",attrs: [attr("role", value: "status")], children: children);
-}
-
-export fun progress::<G>(value: int, max: int) > Node::<G> {
-    return Node::<G>{ tag = "progress", attrs = [attr("value", value: "{value}"), attr("max", value: "{max}")] };
-}
-
-// textInput is a labeled text field. input arrives with event.value holding
-// the field's text.
-export fun textInput::<G>(label: str, attrs: [Attr], value: str, input: G) > Node::<G> {
-    final field = Node::<G>{
-        tag = "input",
-        attrs = with(attrs, extra: [attr("type", value: "text"), attr("value", value: value)]),
-        handlers = [Handler::<G>{ on = On.input, msg = input }],
-    };
-    return Node::<G>{ tag = "label", children = [Node::<G>{ kind = NodeKind.text, content = label }, field] };
-}
-
-// fileInput is a labeled file picker. picked arrives with event.files.
-// accept is a MIME pattern such as "image/*".
-export fun fileInput::<G>(label: str, attrs: [Attr], accept: str, capture: Capture, picked: G) > Node::<G> {
-    final own = mut [attr("type", value: "file"), attr("accept", value: accept)];
-    if (capture == Capture.environment) {
-        own.append(attr("capture", value: "environment"));
-    } else if (capture == Capture.user) {
-        own.append(attr("capture", value: "user"));
-    }
-    final field = Node::<G>{
-        tag = "input",
-        attrs = with(attrs, extra: own),
-        handlers = [Handler::<G>{ on = On.change, msg = picked }],
-    };
-    return Node::<G>{ tag = "label", children = [Node::<G>{ kind = NodeKind.text, content = label }, field] };
-}
-
-// upload posts file to url as multipart form field `field`. progress
-// arrives with event.loaded and event.total, done with event.status, and
-// failed with event.error.
-export fun upload::<G>(file: File, url: str, field: str, progress: G, done: G, failed: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.upload, file = file, url = url, field = field, progress = progress, done = done, failed = failed };
-}
-
-// json is a Body sending text as application/json.
-export fun json(text: str) > Body {
-    return Body{ kind = BodyKind.json, text = text };
-}
-
-// file is a Body sending the picked file whole, typed with its MIME type.
-export fun file(picked: File) > Body {
-    return Body{ kind = BodyKind.file, file = picked };
-}
-
-// send sends req. done arrives with event.response for any status, a 404 or
-// 500 included. failed arrives with event.error when no response came.
-export fun send::<G>(req: Request, done: G, failed: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.send, request = req, done = done, failed = failed };
-}
-
-// after delivers done once delay milliseconds have passed. Return another
-// from the update that answers it to keep a clock running.
-export fun after::<G>(delay: int, done: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.after, delay = delay, done = done };
+// preview makes an address an image can show file from, in event.value.
+export fun preview(file: File, then: any, with: str = "") > Work {
+    return Work{ kind = WorkKind.preview, file = file, then = then, with = with };
 }
 
 // announce dispatches the custom event named event on the document, where a
 // script on the page can answer it. Nothing comes back.
-export fun announce::<G>(event: str, detail: str) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.announce, event = event, detail = detail };
+export fun announce(event: str, detail: str) > Work {
+    return Work{ kind = WorkKind.announce, event = event, detail = detail };
 }
 
-// focus moves the keyboard focus, once the next view is on the page, to the
-// first element in ids that can take it. A hidden element cannot.
-export fun focus::<G>(ids: [str]) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.focus, ids = ids };
+// focus moves the keyboard focus, once the next view is drawn, to the first
+// element in ids that can take it. A hidden element cannot.
+export fun focus(ids: [str]) > Work { return Work{ kind = WorkKind.focus, ids = ids }; }
+
+/// @private
+extern fun PineGiven(key: str) > str?;
+
+/// @private
+extern fun PineRun(start: any, render: any, step: any, run: any) > void;
+
+// given is what the page was given under key, in its root's data- attributes,
+// or null. Read it to make the first model.
+export fun given(key: str) > str? { return PineGiven(key); }
+
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent }
+
+// Wire is what a thing on screen does when a person uses it.
+object Wire {
+    did: Did,
+    id: str = "",
+    row: str = "",
+    at: int = 0,
+    act: Action? = null,
 }
 
-// copy puts text on the clipboard. failed arrives with event.error when the
-// browser refuses.
-export fun copy::<G>(text: str, done: G, failed: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.copy, detail = text, done = done, failed = failed };
+// Came is where a person followed a link from.
+object Came {
+    place: str,
+    rows: [str],
+    open: bool,
+    button: str,
 }
 
-// run runs a Runner, which another package supplies. done arrives with
-// event.value holding its answer, and failed with event.error. A Runner that
-// raises before it answers has failed.
-export fun run::<G>(runner: Runner, done: G, failed: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.run, runner = runner, done = done, failed = failed };
+// Held is what the page knows and the program does not.
+object Held {
+    messages: any,
+    screen: Screen,
+    // node is what view returned in place of a Screen.
+    node: any = null,
+    // seen is false until view has answered for the model as it stands.
+    seen: bool = false,
+    // typed is this round of edits by field, answers a sheet's values by field.
+    typed: {str: str} = {},
+    answers: {str: str} = {},
+    // files holds what was picked; answers says which of them still count.
+    files: {str: File} = {},
+    editing: bool = false,
+    history: bool = false,
+    reviewing: bool = false,
+    raw: bool = false,
+    // keeping is true while the program is handed the changes to keep.
+    keeping: bool = false,
+    dropped: [Change]? = null,
+    trail: [Came] = [],
+    selecting: bool = false,
+    open: bool = false,
+    places: bool = false,
+    shown: int = 0,
+    // start opens a range, and cursor is the row the arrows leave.
+    start: str = "",
+    cursor: str = "",
+    undo: any = null,
+    undoWith: str = "",
+    sure: Action? = null,
+    // asked is the button a sheet came from.
+    asked: str = "",
+    said: str = "",
+    // code is the drawing of scans, kept because each one is slow to make.
+    scans: str = "",
+    code: str = "",
+    broken: str = "",
+    // uses is what each id on screen does.
+    uses: mut {str: Wire},
 }
 
-// withProgress returns effect answering each step of its upload with
-// progress, carrying event.loaded and event.total.
-export fun withProgress::<G>(effect: Effect::<G>, progress: G) > Effect::<G> {
-    return Effect::<G>{
-        kind = effect.kind,
-        file = effect.file,
-        url = effect.url,
-        field = effect.field,
-        request = effect.request,
-        delay = effect.delay,
-        event = effect.event,
-        detail = effect.detail,
-        ids = effect.ids,
-        runner = effect.runner,
-        progress = progress,
-        done = effect.done,
-        failed = effect.failed,
+fun has(ids: [str], id: str) > bool {
+    foreach (one in ids) { if (one == id) { return true; } }
+    return false;
+}
+
+// listed is the list of a Screen, with nothing in it on a Home.
+fun listed(s: Screen) > List {
+    return s.list ?? List{ headings = Headings{ name = "" }, parts = [], selected = [], selects = 0 };
+}
+
+// guiding is the guide in view.
+fun guiding(s: Screen) > Guide? {
+    final g = s.home?.guide;
+    return if (g != null and g!.open) g else null;
+}
+
+// ticks is the ids a several-choice holds in one value.
+fun ticks(value: str) > [str] { return if (value == "") [<str>] else value.split("\n"); }
+
+fun rowIds(list: List) > [str] {
+    final ids = mut [<str>];
+    foreach (part in list.parts) { foreach (r in part.rows) { ids.append(r.id); } }
+    return ids;
+}
+
+fun place_(ids: [str], id: str) > int {
+    foreach (i, one in ids) { if (one == id) { return i; } }
+    return -1;
+}
+
+fun between(ids: [str], a: str, b: str) > [str] {
+    final x = place_(ids, id: a);
+    final y = place_(ids, id: b);
+    final found = mut [<str>];
+    foreach (i, id in ids) {
+        if ((i >= x and i <= y) or (i >= y and i <= x)) { found.append(id); }
+    }
+    return found;
+}
+
+fun quoted(field: str, value: str) > str {
+    return "\"{field}\": \"{value.replace("\\", with: "\\\\").replace("\"", with: "\\\"").replace("\n", with: "\\n")}\"";
+}
+
+fun plural(count: int, word: str) > str { return if (count == 1) "1 {word}" else "{count} {word}s"; }
+
+// fills reports whether a person puts a value in b.
+fun fills(b: Block) > bool { return b.kind != Kind.reading and b.kind != Kind.pairing and b.kind != Kind.shots and b.kind != Kind.live; }
+
+// homeAsks is the blocks on a Home that shows no guide.
+fun homeAsks(s: Screen) > [Block] { return if (guiding(s) != null) [<Block>] else s.home?.blocks ?? [<Block>]; }
+
+// called is the one name of the field or column id.
+fun called(s: Screen, id: str) > str { return s.labels[id] ?? ""; }
+
+// titled is the label b is drawn under.
+fun titled(s: Screen, b: Block) > str { return if (b.id == "") b.label else called(s, id: b.id); }
+
+// headed is the headings with the labels they stand for.
+fun headed(s: Screen) > Headings {
+    final h = listed(s).headings;
+    return Headings{
+        name = called(s, id: h.name), code = called(s, id: h.code), who = called(s, id: h.who), where = called(s, id: h.where),
+        next = called(s, id: h.next), value = called(s, id: h.value), floor = called(s, id: h.floor), date = called(s, id: h.date),
     };
 }
 
-// preview makes an address an image can show file from. ready arrives with
-// event.value holding it.
-export fun preview::<G>(file: File, ready: G, failed: G) > Effect::<G> {
-    return Effect::<G>{ kind = EffectKind.preview, file = file, done = ready, failed = failed };
+fun waiting(s: Screen) > [Change] { return s.edits?.staged ?? [<Change>]; }
+
+fun findStaged(all: [Change], row: str, field: str) > int {
+    foreach (i, c in all) { if (c.row == row and c.field == field) { return i; } }
+    return -1;
 }
 
-// mount renders program into the element with id rootId and keeps it
-// answering events. It fails when the page has no such element.
-export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result::<bool> {
-    final held = mut [<M>];
-    final failure = PineMount(
-        rootId,
-        init: fun (flags: {str: str}) > void {
-            held.append(program.init(flags));
+fun optionLabel(options: [Option], id: str) > str {
+    foreach (o in options) { if (o.id == id) { return o.label; } }
+    return id;
+}
+
+// Shown is a field's value over the selected rows, waiting changes included.
+object Shown {
+    value: str,
+    mixed: bool = false,
+    editable: bool = false,
+    waits: bool = false,
+    change: Change? = null,
+}
+
+fun shown(s: Screen, b: Block) > Shown {
+    if (b.kind == Kind.reading or s.edits == null) { return Shown{ value = b.value }; }
+    final e = s.edits!;
+    var found: str? = null;
+    var mixed = false;
+    var frozen = false;
+    var change: Change? = null;
+    foreach (id in listed(s).selected) {
+        final holds = e.value(id, field: b.id);
+        if (holds == null) {
+            frozen = true;
+            continue;
+        }
+        final at = findStaged(e.staged, row: id, field: b.id);
+        final now = if (at < 0) holds! else e.staged[at].now;
+        if (at >= 0) { change = e.staged[at]; }
+        if (found != null and found! != now) { mixed = true; }
+        found = now;
+    }
+    if (found == null) { return Shown{ value = b.value }; }
+    // A row that cannot change still holds what the program said it does.
+    if (frozen and found! != b.value) { mixed = true; }
+    return Shown{ value = if (mixed) "" else found!, mixed = mixed, editable = true, waits = change != null, change = if (listed(s).selected.len() == 1) change else null };
+}
+
+fun editable(s: Screen) > [str] {
+    final ids = mut [<str>];
+    foreach (b in inDetail(s)) { if (shown(s, b: b).editable) { ids.append("field-{b.id}"); } }
+    return ids;
+}
+
+// changeable is the selected rows Edit reaches: each holds a field the
+// detail offers.
+fun changeable(s: Screen) > [str] {
+    final rows = mut [<str>];
+    if (s.edits == null) { return rows; }
+    foreach (id in listed(s).selected) {
+        foreach (b in inDetail(s)) {
+            if (b.kind != Kind.reading and s.edits!.value(id, field: b.id) != null) {
+                rows.append(id);
+                break;
+            }
+        }
+    }
+    return rows;
+}
+
+// reached is the rows a touches.
+fun reached(s: Screen, a: Action) > [str] { return a.rows ?? listed(s).selected; }
+
+// counts is the first whole number in a label.
+fun counts(label: str) > int? {
+    foreach (word in label.split(" ")) { if (std\parseInt(word) -> n) { return n; } }
+    return null;
+}
+
+// miscounts answers how a says it touches other rows than it does, or "".
+fun miscounts(s: Screen, a: Action) > str {
+    final rows = reached(s, a: a);
+    foreach (id in rows) { if (!has(listed(s).selected, id: id)) { return "{a.label} acts on {id}, which is not selected."; } }
+    if (listed(s).selected.len() < 2) { return ""; }
+    if (counts(a.label) -> n) { if (n != rows.len()) { return "{a.label} counts {n} and acts on {rows.len()}."; } }
+    return "";
+}
+
+// put stages one change over what is staged already. A value put back to
+// what the record holds is no change.
+fun put(all: mut [Change], c: Change, holds: str) > void {
+    final at = findStaged(all, row: c.row, field: c.field);
+    var was = c.was;
+    var wasShown = c.wasShown;
+    if (at >= 0) {
+        was = all[at].was;
+        wasShown = all[at].wasShown;
+        all.remove(at);
+    }
+    if (c.now == holds) { return; }
+    all.append(Change{ row = c.row, name = c.name, field = c.field, kind = c.kind, was = was, now = c.now, wasShown = wasShown, nowShown = c.nowShown });
+}
+
+// moved_ is what the record holds instead of what a change started from.
+fun moved_(s: Screen, c: Change) > str? {
+    final holds = s.edits!.value(c.row, field: c.field);
+    return if (holds != null and holds! == c.was) null else holds ?? "";
+}
+
+fun gone(s: Screen, c: Change) > bool { return s.edits!.value(c.row, field: c.field) == null; }
+
+fun unsettled(s: Screen) > bool {
+    foreach (c in waiting(s)) { if (moved_(s, c: c) != null) { return true; } }
+    return false;
+}
+
+fun same(a: [Change], b: [Change]) > bool {
+    if (a.len() != b.len()) { return false; }
+    foreach (c in a) {
+        final at = findStaged(b, row: c.row, field: c.field);
+        if (at < 0 or b[at].was != c.was or b[at].now != c.now) { return false; }
+    }
+    return true;
+}
+
+// lost answers which change left the waiting ones without being applied, or
+// was applied and not written to the History on screen.
+fun lost(before: Screen, after: Screen) > str {
+    foreach (c in waiting(before)) {
+        if (findStaged(waiting(after), row: c.row, field: c.field) >= 0) { continue; }
+        final holds = after.edits?.value(c.row, field: c.field);
+        if (holds == null or holds! != c.now) { return "The change to {called(after, id: c.field)} of {c.name} is neither applied nor still waiting."; }
+        final a = listed(before).selected;
+        final b = listed(after).selected;
+        if (a.len() != 1 or b.len() != 1 or a[0] != c.row or b[0] != c.row) { continue; }
+        final old = listed(before).detail?.history;
+        final new = listed(after).detail?.history;
+        if (old != null and new != null and old!.len() == new!.len()) { return "The change to {called(after, id: c.field)} of {c.name} was applied and its History does not say so."; }
+    }
+    return "";
+}
+
+// Piece is a run of words that stayed, left or arrived.
+object Piece {
+    how: int,
+    said: str,
+}
+
+fun split(content: str) > [str] {
+    final all = mut [<str>];
+    foreach (w in content.split(" ")) { if (w != "") { all.append(w); } }
+    return all;
+}
+
+// pieces marks only the words that differ. It compares the middle word by
+// word, and marks a very long one whole to stay quick.
+fun pieces(was: str, now: str) > [Piece] {
+    final x = split(was);
+    final y = split(now);
+    var head = 0;
+    while (head < x.len() and head < y.len() and x[head] == y[head]) { head = head + 1; }
+    var tail = 0;
+    while (tail < x.len() - head and tail < y.len() - head and x[x.len() - 1 - tail] == y[y.len() - 1 - tail]) { tail = tail + 1; }
+    final n = x.len() - head - tail;
+    final m = y.len() - head - tail;
+    final wide = m + 1;
+    final whole = n * m > 40000;
+    final common = mut [<int>];
+    if (!whole) {
+        foreach (i in 0..(n + 1) * wide) { common.append(0); }
+        var i = n - 1;
+        while (i >= 0) {
+            var j = m - 1;
+            while (j >= 0) {
+                final down = common[(i + 1) * wide + j];
+                final right = common[i * wide + j + 1];
+                common[i * wide + j] = if (x[head + i] == y[head + j]) common[(i + 1) * wide + j + 1] + 1 else if (down > right) down else right;
+                j = j - 1;
+            }
+            i = i - 1;
+        }
+    }
+    final all = mut [<Piece>];
+    foreach (k in 0..head) { say(all, how: 0, word: x[k]); }
+    var i = 0;
+    var j = 0;
+    while (i < n or j < m) {
+        if (!whole and i < n and j < m and x[head + i] == y[head + j]) {
+            say(all, how: 0, word: x[head + i]);
+            i = i + 1;
+            j = j + 1;
+        } else if (i < n and (whole or j >= m or common[(i + 1) * wide + j] >= common[i * wide + j + 1])) {
+            say(all, how: -1, word: x[head + i]);
+            i = i + 1;
+        } else {
+            say(all, how: 1, word: y[head + j]);
+            j = j + 1;
+        }
+    }
+    foreach (k in 0..tail) { say(all, how: 0, word: x[x.len() - tail + k]); }
+    return all;
+}
+
+fun say(all: mut [Piece], how: int, word: str) > void {
+    if (all.len() > 0 and all[all.len() - 1].how == how) {
+        final last = all.remove(all.len() - 1)!;
+        all.append(Piece{ how = how, said = "{last.said} {word}" });
+    } else {
+        all.append(Piece{ how = how, said = word });
+    }
+}
+
+// Amount is a number in hundredths, and what is written before it.
+object Amount {
+    sign: str,
+    hundredths: int,
+}
+
+fun amount(content: str) > Amount? {
+    var sign = "";
+    var digits = "";
+    foreach (i in 0..content.len()) {
+        final c = content.sub(i, len: 1);
+        if (c == "." or std\parseInt(c) != null) { digits = digits + c; } else if (digits == "") { sign = sign + c; }
+    }
+    final parts = digits.split(".");
+    final whole = std\parseInt(parts[0]);
+    if (whole == null) { return null; }
+    final rest = std\parseInt((if (parts.len() > 1) "{parts[1]}00" else "00").sub(0, len: 2)) ?? 0;
+    return Amount{ sign = sign, hundredths = whole! * 100 + rest };
+}
+
+// difference says how far a number went, as "down $11, 8%".
+fun difference(was: str, now: str) > str {
+    final a = amount(was);
+    final b = amount(now);
+    if (a == null or b == null or a!.hundredths == 0) { return ""; }
+    final by = b!.hundredths - a!.hundredths;
+    final far = if (by < 0) -by else by;
+    final rest = far % 100;
+    final cents = if (rest == 0) "" else if (rest < 10) ".0{rest}" else ".{rest}";
+    final share = std\toInt((far * 100 + a!.hundredths / 2) / a!.hundredths);
+    final part = if (share == 0) "under 1" else "{share}";
+    final way = if (by < 0) "down" else "up";
+    return "{way} {b!.sign}{std\toInt((far - rest) / 100)}{cents}, {part}%";
+}
+
+fun heading(s: Screen, part: Part) > str {
+    foreach (p in s.places) { if (p.id == part.place) { return p.title; } }
+    return part.heading;
+}
+
+// miscalled answers what is wrong with the heading of part, or "".
+fun miscalled(s: Screen, part: Part) > str {
+    final name = heading(s, part: part);
+    if (part.place != "") {
+        if (part.heading != "") { return "The group {part.heading} has a heading and a place. Leave the heading out."; }
+        if (name == "") { return "A group's place, {part.place}, is not one of this Screen's places."; }
+        return "";
+    }
+    if (name == "") { return "A group of rows has no heading."; }
+    foreach (p in s.places) { if (p.title == name) { return "The group {name} is named like a place. Give it place {p.id} instead of a heading."; } }
+    return "";
+}
+
+// domId tells a sheet's field from one with the same id in the detail under it.
+fun domId(kind: str, id: str, within: str) > str {
+    return if (within == "sheet") "{kind}-sheet-{id}" else "{kind}-{id}";
+}
+
+// gives puts wire behind id, and answers the id to draw. A second thing asking
+// for the same id gets one of its own.
+fun gives(held: Held, id: str, wire: Wire) > str {
+    var free = id;
+    var n = 2;
+    while (held.uses[free] != null) {
+        free = "{id}-{n}";
+        n = n + 1;
+    }
+    held.uses[free] = wire;
+    return free;
+}
+
+fun asks(a: Action) > bool {
+    return a.asks or (a.tone == Tone.destructive and a.undo == null);
+}
+
+fun buttonId(a: Action, within: str) > str {
+    return if (a.tone == Tone.needed) "act-needed" else "act-{within}-{a.label}";
+}
+
+// act is an action as it is drawn. sends is what it does in a sheet, where the
+// answer is not the action's own message.
+fun act(held: Held, a: Action, within: str = "", filled: bool = false, sends: Wire? = null) > draw\DrawAction {
+    final id = buttonId(a, within: within);
+    final bad = a.tone == Tone.destructive;
+    return draw\DrawAction{
+        id = gives(held, id: id, wire: sends ?? Wire{ did = Did.acted, id = id, act = a }),
+        label = if (asks(a) and sends == null) "{a.label}…" else a.label,
+        hint = if (bad) a.label else "",
+        symbol = if (bad) draw\DrawSymbol.none else draw\DrawSymbol(a.symbol.value)!,
+        filled = !bad and (filled or a.tone == Tone.needed),
+        destructive = bad,
+        disabled = !a.enabled,
+    };
+}
+
+// own is one of pine's own actions.
+fun own(held: Held, id: str, label: str, did: Did, spoken: str = "", at: int = 0, filled: bool = false, disabled: bool = false) > draw\DrawAction {
+    return draw\DrawAction{ id = gives(held, id: id, wire: Wire{ did = did, id = id, at = at }), label = label, spoken = spoken, filled = filled, disabled = disabled };
+}
+
+fun face(person: str) > draw\DrawPicture { return draw\DrawPicture{ source = portrait\source(person), face = true }; }
+
+fun rowPicture(r: Row) > draw\DrawPicture? {
+    if (r.person != "") { return face(r.person); }
+    if (r.picture -> source) { return draw\DrawPicture{ source = source }; }
+    return null;
+}
+
+// pictured reports whether any row ever has a picture.
+fun pictured(parts: [Part]) > bool {
+    foreach (part in parts) { foreach (r in part.rows) { if (r.person != "" or r.picture != null) { return true; } } }
+    return false;
+}
+
+// spoken is a Row as one line, with the headings a sighted person reads
+// above the columns.
+fun spoken(r: Row, h: Headings) > str {
+    var said = r.name;
+    foreach (bit in [r.more, r.next]) { if (bit != "") { said = "{said}, {bit}"; } }
+    foreach (heading, value in { h.value: r.value, h.who: r.who, h.where: r.where, h.code: r.code, h.floor: r.floor, h.date: r.date }) {
+        if (heading != "" and value != "") { said = "{said}, {heading} {value}"; }
+    }
+    return said;
+}
+
+fun toRow(held: Held, r: Row, h: Headings, on: bool) > draw\DrawRow {
+    return draw\DrawRow{
+        id = gives(held, id: "row-{r.id}", wire: Wire{ did = Did.row, id = r.id }),
+        name = r.name,
+        more = r.more,
+        picture = if (held.selecting) null else rowPicture(r),
+        code = if (h.code == "") "" else r.code,
+        who = if (h.who == "") "" else r.who,
+        where = if (h.where == "") "" else r.where,
+        next = if (h.next == "") "" else r.next,
+        due = r.due,
+        value = if (h.value == "") "" else r.value,
+        floor = if (h.floor == "") "" else r.floor,
+        date = if (h.date == "") "" else r.date,
+        spoken = spoken(r, h: h),
+        on = on,
+    };
+}
+
+fun toList(held: Held, s: Screen) > draw\DrawList {
+    final l = listed(s);
+    final all = rowIds(l);
+    if (all.len() == 0) {
+        final e = l.empty!;
+        return draw\DrawList{ name = s.title, selecting = held.selecting, empty = draw\DrawEmpty{ why = e.why, act = if (e.act -> a) act(held, a: a, within: "empty") else null } };
+    }
+    var cursor = held.cursor;
+    if (!has(all, id: cursor)) { cursor = if (l.selected.len() > 0) l.selected[0] else all[0]; }
+    final h = headed(s);
+    final parts = mut [<draw\DrawPart>];
+    foreach (part in l.parts) {
+        if (part.rows.len() == 0 and part.why == "") { continue; }
+        final rows = mut [<draw\DrawRow>];
+        foreach (r in part.rows) { rows.append(toRow(held, r: r, h: h, on: has(l.selected, id: r.id))); }
+        parts.append(draw\DrawPart{ heading = heading(s, part: part), rows = rows, why = part.why });
+    }
+    return draw\DrawList{
+        name = s.title,
+        headings = draw\DrawHeadings{ name = h.name, code = h.code, who = h.who, where = h.where, next = h.next, value = h.value, floor = h.floor, date = h.date },
+        parts = parts,
+        cursor = "row-{cursor}",
+        selecting = held.selecting,
+        pictured = pictured(l.parts),
+        down = gives(held, id: "rows-down", wire: Wire{ did = Did.moved, at = 1 }),
+        up = gives(held, id: "rows-up", wire: Wire{ did = Did.moved, at = -1 }),
+        all = if (l.one) "" else gives(held, id: "rows-all", wire: Wire{ did = Did.everything }),
+    };
+}
+
+fun toHome(held: Held, h: Home) > draw\DrawHome {
+    final parts = mut [<draw\DrawPart>];
+    foreach (part in h.parts) {
+        if (part.rows.len() == 0) { continue; }
+        final rows = mut [<draw\DrawRow>];
+        foreach (r in part.rows) {
+            final id = "home-{r.place}-{r.id}";
+            rows.append(draw\DrawRow{
+                id = gives(held, id: id, wire: Wire{ did = Did.linked, id = r.place, row = r.id, act = Action{ label = id, does = 0 } }),
+                name = r.name, more = r.more, picture = rowPicture(r), next = r.next, due = r.due, value = r.value,
+            });
+        }
+        parts.append(draw\DrawPart{ heading = heading(held.screen, part: part), rows = rows });
+    }
+    return draw\DrawHome{
+        says = h.says,
+        blocks = asked(held, blocks: h.blocks, within: "home"),
+        problem = h.problem,
+        next = if (h.next -> a) act(held, a: a, within: "home") else null,
+        paused = if (h.guide -> g) draw\DrawPaused{ says = "{g.title}, step {g.at + 1} of {g.steps.len()}: {g.steps[g.at]}", act = own(held, id: "guide-open", label: "Continue", did: Did.guideOpened) } else null,
+        parts = parts,
+        pictured = pictured(h.parts),
+    };
+}
+
+// toGuide fills what the step still wants, and the way on once it is done.
+fun toGuide(held: Held, g: Guide) > draw\DrawGuide {
+    final wants = g.act != null and !g.done;
+    final last = g.at == g.steps.len() - 1;
+    return draw\DrawGuide{
+        title = g.title,
+        progress = draw\DrawProgress{ steps = g.steps, at = g.at },
+        count = "Step {g.at + 1} of {g.steps.len()}",
+        asks = g.asks,
+        says = g.says,
+        blocks = asked(held, blocks: g.blocks, within: "guide"),
+        problem = g.problem,
+        act = if (g.act -> a) act(held, a: a, within: "guide", filled: wants) else null,
+        leave = own(held, id: "guide-leave", label: "Leave for Now", did: Did.guideLeft),
+        back = if (g.at > 0) own(held, id: "guide-back", label: "Back", did: Did.stepped, at: g.at - 1) else null,
+        next = own(held, id: "guide-next", label: if (last) "Finish" else if (wants) "Skip" else "Next", did: Did.stepped, at: g.at + 1, filled: !wants),
+    };
+}
+
+// runsLong reports whether a change needs lines of its own to be read.
+fun runsLong(c: Change) > bool {
+    if (c.kind == Kind.number or c.kind == Kind.choice) { return false; }
+    return c.kind == Kind.lines or c.was.len() + c.now.len() > 48;
+}
+
+// side is the pieces one side of a long change holds.
+fun side(all: [Piece], how: int) > [draw\DrawPiece] {
+    final kept = mut [<draw\DrawPiece>];
+    foreach (p in all) { if (p.how == 0 or p.how == how) { kept.append(draw\DrawPiece{ said = p.said, marked = p.how != 0 }); } }
+    return kept;
+}
+
+fun toChange(c: Change, label: str, undo: draw\DrawAction? = null) > draw\DrawChange {
+    if (runsLong(c)) {
+        final all = pieces(c.was, now: c.now);
+        return draw\DrawChange{ label = label, was = side(all, how: -1), now = side(all, how: 1), long = true, undo = undo };
+    }
+    final was = if (c.wasShown != "") c.wasShown else c.was;
+    final now = if (c.nowShown != "") c.nowShown else c.now;
+    return draw\DrawChange{
+        label = label,
+        was = [draw\DrawPiece{ said = if (was == "") "None" else was }],
+        now = [draw\DrawPiece{ said = if (now == "") "None" else now }],
+        by = if (c.kind == Kind.number) difference(was, now: now) else "",
+        undo = undo,
+    };
+}
+
+// toStored is changes as lines of the stored record.
+fun toStored(s: Screen, row: str, changes: [Change]) > [draw\DrawStored] {
+    final raw = s.edits?.raw ?? (fun (field: str, value: str) > str => quoted(field, value: value));
+    final lines = mut [draw\DrawStored{ said = "  \{" }, draw\DrawStored{ said = "    {quoted("id", value: row)}," }];
+    foreach (i, c in changes) {
+        final comma = if (i < changes.len() - 1) "," else "";
+        lines.append(draw\DrawStored{ said = "   {raw(c.field, value: c.was)}{comma}", side = draw\DrawSide.was });
+        lines.append(draw\DrawStored{ said = "   {raw(c.field, value: c.now)}{comma}", side = draw\DrawSide.now });
+    }
+    lines.append(draw\DrawStored{ said = "  \}" });
+    return lines;
+}
+
+fun modes(held: Held) > [draw\DrawMode] {
+    final all = mut [<draw\DrawMode>];
+    foreach (label, did in { "Plain": Did.plain, "Raw": Did.raw }) {
+        all.append(draw\DrawMode{ id = gives(held, id: "show-{label}", wire: Wire{ did = did }), label = label, on = held.raw == (did == Did.raw) });
+    }
+    return all;
+}
+
+// toText is said, leading where l or p does when one is named that.
+fun toText(held: Held, said: str, l: Link?, p: Page?, within: str) > draw\DrawText {
+    if (l != null and l!.name == said) {
+        final id = "link-{within}";
+        final card = mut [<draw\DrawPair>];
+        foreach (label, value in l!.card) { card.append(draw\DrawPair{ label = label, value = value }); }
+        return draw\DrawText{ said = said, link = draw\DrawLink{ id = gives(held, id: id, wire: Wire{ did = Did.linked, id = l!.place, row = l!.row, act = Action{ label = id, does = 0 } }), card = card } };
+    }
+    return draw\DrawText{ said = said, address = if (p != null and p!.name == said) p!.address else "" };
+}
+
+fun toKind(kind: Kind) > draw\DrawKind {
+    return match (kind) {
+        .number -> draw\DrawKind.number,
+        .lines -> draw\DrawKind.lines,
+        .choice -> draw\DrawKind.choice,
+        .secret -> draw\DrawKind.secret,
+        .code -> draw\DrawKind.code,
+        .file -> draw\DrawKind.file,
+        else -> draw\DrawKind.words,
+    };
+}
+
+fun toField(held: Held, b: Block, now: Shown, typed: str?, within: str = "") > draw\DrawField {
+    final wants = b.wants != "" and now.value == "" and !now.mixed;
+    final options = mut [<draw\DrawOption>];
+    if (b.kind == Kind.choice and now.mixed) { options.append(draw\DrawOption{ value = "", label = "Mixed" }); }
+    foreach (o in b.options) { options.append(draw\DrawOption{ value = o.id, label = o.label }); }
+    return draw\DrawField{
+        id = gives(held, id: domId("field", id: b.id, within: within), wire: Wire{ did = if (b.kind == Kind.file) Did.filed else Did.typed, id = b.id }),
+        label = titled(held.screen, b: b),
+        kind = toKind(b.kind),
+        value = if (b.kind == Kind.file) "" else typed ?? now.value,
+        empty = if (now.mixed) "Mixed" else if (wants) b.wants else b.empty,
+        wants = wants,
+        options = options,
+        accept = b.accept,
+    };
+}
+
+fun toFact(held: Held, b: Block, now: Shown, within: str) > draw\DrawFact {
+    final name = titled(held.screen, b: b);
+    final change = if (now.change -> c) toChange(c, label: name) else null;
+    if (change != null and change!.long) { return draw\DrawFact{ label = draw\DrawText{ said = name }, value = draw\DrawText{ said = "" }, change = change }; }
+    final value = if (now.mixed) "Mixed" else optionLabel(b.options, id: now.value);
+    final none = value == "";
+    final said = if (!none) value else if (b.wants == "") b.empty else b.wants;
+    return draw\DrawFact{
+        label = toText(held, said: name, l: b.link, p: b.page, within: name),
+        value = if (change != null) draw\DrawText{ said = said } else toText(held, said: said, l: b.link, p: b.page, within: name),
+        none = none,
+        due = none and b.wants != "",
+        note = if (now.waits) "not applied" else "",
+        change = change,
+        act = if (b.act != null and !held.editing) act(held, a: b.act!, within: "{within}-{name}") else null,
+    };
+}
+
+// line is one value of the detail: a field while a person edits it.
+fun line(held: Held, b: Block, within: str) > draw\DrawBlock {
+    final now = shown(held.screen, b: b);
+    if (held.editing and now.editable) { return draw\DrawBlock{ field = toField(held, b: b, now: now, typed: held.typed[b.id]) }; }
+    return draw\DrawBlock{ fact = toFact(held, b: b, now: now, within: within) };
+}
+
+fun toProgress(p: Progress?) > draw\DrawProgress? {
+    return if (p -> now) draw\DrawProgress{ steps = now.steps, at = now.at, needed = now.needed } else null;
+}
+
+fun toPictures(held: Held, d: Detail, several: bool) > draw\DrawPictures {
+    final fan = mut [<draw\DrawPicture>];
+    if (several and d.pictures.len() > 0) {
+        foreach (p in d.pictures) { fan.append(draw\DrawPicture{ source = p }); }
+        return draw\DrawPictures{ fan = fan };
+    }
+    final count = d.pictures.len();
+    final at = if (held.shown < count) held.shown else 0;
+    final rest = mut [<draw\DrawThumb>];
+    foreach (i, p in d.pictures) {
+        if (i == at) { continue; }
+        rest.append(draw\DrawThumb{ id = gives(held, id: "shot-{i}", wire: Wire{ did = Did.shown, at = i }), spoken = "Show picture {i + 1}", picture = draw\DrawPicture{ source = p } });
+    }
+    return draw\DrawPictures{
+        large = if (count > 0) draw\DrawPicture{ source = d.pictures[at], alt = "Picture {at + 1} of {count}" } else null,
+        rest = rest,
+        adds = if (d.adds != null) own(held, id: "shot-add", label: "Add Pictures…", did: Did.added) else null,
+    };
+}
+
+// toBar holds what acts on the record.
+fun toBar(held: Held, s: Screen) > draw\DrawBar {
+    if (held.editing) {
+        return draw\DrawBar{ doing = "Editing", ways = [own(held, id: "drop", label: "Cancel", did: Did.drop), own(held, id: "keep", label: "Done", did: Did.keep)] };
+    }
+    if (held.history) {
+        return draw\DrawBar{ doing = "History", modes = modes(held), ways = [own(held, id: "unhistory", label: "Close", did: Did.unhistory)] };
+    }
+    final count = listed(s).selected.len();
+    final back = if (held.trail.len() > 0) gives(held, id: "return", wire: Wire{ did = Did.returned }) else gives(held, id: "back", wire: Wire{ did = Did.back });
+    final ways = mut [draw\DrawAction{ id = back, label = if (held.trail.len() > 0) "Back" else if (held.selecting) "{count} Selected" else s.title, symbol = draw\DrawSymbol.back }];
+    final acts = mut [<draw\DrawAction>];
+    // A phone draws the first and a desktop the second, so one answer serves both.
+    final can = changeable(s).len();
+    if (held.selecting and can > 0) { ways.append(own(held, id: "edit", label: "Edit {can}", did: Did.edit)); }
+    if (listed(s).detail -> d) {
+        if (count > 0) {
+            if (can > 0) { ways.append(own(held, id: "change", label: "Edit", did: Did.edit)); }
+            if (count == 1 and d.history != null) { ways.append(own(held, id: "history", label: "History", did: Did.history)); }
+            foreach (a in d.actions) { if (a.subject == Subject.record) { acts.append(act(held, a: a)); } }
+        }
+    }
+    return draw\DrawBar{ ways = ways, acts = acts };
+}
+
+// toHistory lists a record's entries, the newest first.
+fun toHistory(held: Held, s: Screen, d: Detail) > draw\DrawHistory {
+    final all = d.history!;
+    final entries = mut [<draw\DrawEntry>];
+    foreach (n in 0..all.len()) {
+        final at = all.len() - 1 - n;
+        final entry = all[at];
+        var back = entry.changes.len() > 0 and s.edits != null;
+        if (back) { foreach (c in entry.changes) { if (gone(s, c: c)) { back = false; } } }
+        final changes = mut [<draw\DrawChange>];
+        if (entry.said == "" and !held.raw) { foreach (c in entry.changes) { changes.append(toChange(c, label: called(s, id: c.field))); } }
+        entries.append(draw\DrawEntry{
+            when = entry.when,
+            who = entry.who,
+            said = entry.said,
+            changes = changes,
+            stored = if (entry.said == "" and held.raw) toStored(s, row: listed(s).selected[0], changes: entry.changes) else [],
+            back = if (back) own(held, id: "put-back-{at}", label: "Put Back", did: Did.putBack, spoken: "Put Back the values from before {entry.when}", at: at) else null,
+        });
+    }
+    return draw\DrawHistory{ name = d.name, entries = entries };
+}
+
+// settling is one of the answers to a change that is waiting.
+fun settling(held: Held, c: Change, verb: str, label: str, did: Did, spoken: str = "") > draw\DrawAction {
+    return draw\DrawAction{ id = gives(held, id: "{verb}-{c.row}-{c.field}", wire: Wire{ did = did, id = c.field, row = c.row }), label = label, spoken = spoken };
+}
+
+fun toWaiting(held: Held, s: Screen, c: Change) > draw\DrawWaiting {
+    final name = called(s, id: c.field);
+    var asks = "";
+    var answers = [<draw\DrawAction>];
+    if (gone(s, c: c)) {
+        asks = "{name} can no longer be changed here. Undo it to apply the rest.";
+        if (held.raw) { answers = [settling(held, c: c, verb: "unstage", label: "Undo", did: Did.unstage)]; }
+    } else if (moved_(s, c: c) -> holds) {
+        final theirs = if (holds == "") "empty" else holds;
+        asks = "{name} became {theirs} after you changed it. Which one do you want?";
+        answers = [
+            settling(held, c: c, verb: "mine", label: "Keep Mine", did: Did.mine),
+            settling(held, c: c, verb: "theirs", label: "Use the New One", did: Did.unstage),
+        ];
+    }
+    return draw\DrawWaiting{
+        change = if (held.raw) null else toChange(c, label: name, undo: settling(held, c: c, verb: "unstage", label: "Undo", did: Did.unstage, spoken: "Undo the change to {name}")),
+        problem = if (c.problem == "") "" else "{name} was not changed. {c.problem}",
+        asks = asks,
+        answers = answers,
+    };
+}
+
+// toReview lists every waiting change by record, and asks before any is
+// written.
+fun toReview(held: Held, s: Screen) > draw\DrawReview {
+    final all = waiting(s);
+    final done = mut {<str: bool>};
+    final records = mut [<draw\DrawReviewed>];
+    foreach (first in all) {
+        if (done[first.row] != null) { continue; }
+        done[first.row] = true;
+        final changes = mut [<Change>];
+        final fields = mut [<str>];
+        foreach (c in all) { if (c.row == first.row) { changes.append(c); fields.append(c.field); } }
+        final goes = s.edits!.goes(first.row, fields: fields);
+        var shows: draw\DrawPicture? = draw\DrawPicture{};
+        foreach (part in listed(s).parts) { foreach (r in part.rows) { if (r.id == first.row) { shows = rowPicture(r); } } }
+        final each = mut [<draw\DrawWaiting>];
+        foreach (c in changes) { each.append(toWaiting(held, s: s, c: c)); }
+        records.append(draw\DrawReviewed{
+            picture = shows,
+            name = first.name,
+            goes = if (goes == "") "Changes nothing outside this app." else goes,
+            stored = if (held.raw) toStored(s, row: first.row, changes: changes) else [],
+            changes = each,
+        });
+    }
+    return draw\DrawReview{
+        title = "Apply {plural(all.len(), word: "Change")}?",
+        modes = modes(held),
+        records = records,
+        discard = draw\DrawAction{ id = gives(held, id: "discard", wire: Wire{ did = Did.discard }), label = "Discard All", destructive = true },
+        cancel = own(held, id: "cancel", label: "Cancel", did: Did.unreview),
+        apply = own(held, id: "apply", label: "Apply", did: Did.apply, filled: true, disabled: unsettled(s)),
+    };
+}
+
+fun toRecord(held: Held, s: Screen, d: Detail) > draw\DrawRecord {
+    final acts = mut [<draw\DrawAction>];
+    if (!held.editing) { foreach (a in d.actions) { if (a.subject != Subject.record) { acts.append(act(held, a: a)); } } }
+    final groups = mut [<draw\DrawGroup>];
+    if (renaming(d) -> b) {
+        final now = shown(s, b: b);
+        if (now.waits or (held.editing and now.editable)) { groups.append(draw\DrawGroup{ blocks = [line(held, b: b, within: "")] }); }
+    }
+    foreach (g in d.groups) {
+        final blocks = mut [<draw\DrawBlock>];
+        foreach (b in g.blocks) { blocks.append(line(held, b: b, within: g.heading)); }
+        groups.append(draw\DrawGroup{ heading = g.heading, blocks = blocks, note = g.note });
+    }
+    return draw\DrawRecord{
+        pictures = if (d.pictures.len() > 0 or d.adds != null) toPictures(held, d: d, several: listed(s).selected.len() > 1) else null,
+        face = if (d.person == "") null else face(d.person),
+        name = d.name,
+        code = if (d.code == "") null else draw\DrawAction{ id = gives(held, id: "copy", wire: Wire{ did = Did.copy, id = d.code }), label = d.code, spoken = "Copy code {d.code}", hint = "Copy Code" },
+        date = d.date,
+        about = d.about,
+        warnings = d.warnings,
+        acts = acts,
+        progress = toProgress(d.progress),
+        groups = groups,
+        note = d.note,
+    };
+}
+
+fun toDetail(held: Held, s: Screen) > draw\DrawDetail {
+    final bar = toBar(held, s: s);
+    if (listed(s).selected.len() == 0) {
+        return draw\DrawDetail{ bar = bar, says = if (rowIds(listed(s)).len() > 0) "Pick from the list to see it here." else "" };
+    }
+    if (listed(s).detail -> d) {
+        return if (held.history) draw\DrawDetail{ bar = bar, history = toHistory(held, s: s, d: d) } else draw\DrawDetail{ bar = bar, record = toRecord(held, s: s, d: d) };
+    }
+    return draw\DrawDetail{ bar = bar };
+}
+
+fun toPlaces(held: Held, s: Screen) > draw\DrawPlaces {
+    final all = mut [<draw\DrawPlace>];
+    foreach (p in s.places) {
+        all.append(draw\DrawPlace{ id = gives(held, id: "place-{p.id}", wire: Wire{ did = Did.went, id = p.id }), label = p.title, symbol = draw\DrawSymbol(p.symbol.value)!, group = p.group, count = p.count, here = p.id == s.at });
+    }
+    return draw\DrawPlaces{
+        all = all,
+        open = held.places,
+        menu = own(held, id: "places-open", label: "Places", did: Did.places),
+        close = own(held, id: "places-close", label: "Close", did: Did.places),
+        more = own(held, id: "places-more", label: if (held.places) "Less" else "More", did: Did.places),
+    };
+}
+
+// tops is the actions over the whole screen.
+fun tops(held: Held, s: Screen) > [draw\DrawAction] {
+    final all = mut [<draw\DrawAction>];
+    if (held.selecting) {
+        all.append(own(held, id: "all", label: "Select All", did: Did.everything));
+        all.append(own(held, id: "select", label: "Done", did: Did.selecting));
+        return all;
+    }
+    if (rowIds(listed(s)).len() > 0 and !listed(s).one) { all.append(own(held, id: "select", label: "Select Multiple", did: Did.selecting)); }
+    foreach (a in s.actions) { all.append(act(held, a: a, within: "top")); }
+    return all;
+}
+
+fun toStatus(held: Held, s: Screen) > draw\DrawStatus {
+    final count = waiting(s).len();
+    return draw\DrawStatus{
+        says = if (held.said != "") held.said else if (s.said != "") s.said else if (count > 0) "" else s.status,
+        waiting = if (count > 0) "{plural(count, word: "change")} not applied" else "",
+        review = if (count > 0) own(held, id: "review", label: "Review…", did: Did.review) else null,
+        undo = if (held.undo != null or held.dropped != null) own(held, id: "undo", label: "Undo", did: Did.undone) else null,
+        news = count > 0 or held.said != "" or s.said != "",
+    };
+}
+
+fun toChoice(held: Held, b: Block, within: str) > draw\DrawChoice {
+    final now = held.answers[b.id] ?? b.value;
+    final many = b.kind == Kind.several;
+    final options = mut [<draw\DrawOption>];
+    foreach (o in b.options) {
+        options.append(draw\DrawOption{
+            id = gives(held, id: "{domId("option", id: b.id, within: within)}-{o.id}", wire: Wire{ did = if (many) Did.ticked else Did.answering, id = b.id, row = o.id }),
+            value = o.id, label = o.label, note = o.note,
+            on = if (many) has(ticks(now), id: o.id) else o.id == now,
+        });
+    }
+    return draw\DrawChoice{ name = b.id, label = titled(held.screen, b: b), several = many, options = options };
+}
+
+fun toPairing(held: Held, p: Pairing) > draw\DrawPairing {
+    if (p.joined) { return draw\DrawPairing{ joined = "The {p.device} is connected." }; }
+    if (held.scans != p.scans) {
+        held.scans = p.scans;
+        held.code = scan\source(p.scans)!;
+    }
+    return draw\DrawPairing{
+        scan = draw\DrawPicture{ source = held.code, alt = "Code for the {p.device}’s camera" },
+        says = "Point the {p.device}’s camera at the code, then open what it finds.",
+        visit = "Or open this address on the {p.device}:",
+        address = p.address,
+        enter = if (p.code == "") "" else "It asks for this code:",
+        code = p.code,
+        failing = "If it does not connect",
+        checks = p.checks,
+    };
+}
+
+// taker asks for the pictures of one shot, or for any with no shot.
+fun taker(held: Held, shot: str, name: str, camera: bool, another: bool) > draw\DrawAction {
+    final label = if (camera) (if (another) "Take Another" else "Take Picture") else if (another) "Choose More" else if (shot == "") "Choose Pictures" else "Choose Picture";
+    return draw\DrawAction{ id = gives(held, id: "{if (camera) "take" else "choose"}-{shot}", wire: Wire{ did = Did.took, id = shot }), label = label, spoken = if (name == "") "" else "{label}, {name}" };
+}
+
+fun toShot(held: Held, s: Shot) > draw\DrawShot {
+    final wanted = s.stage == ShotStage.wanted;
+    final failed = s.stage == ShotStage.failed;
+    return draw\DrawShot{
+        id = "shot-{s.id}",
+        name = s.name,
+        says = if (wanted) s.says else "",
+        state = match (s.stage) {
+            .wanted -> "",
+            .held -> "Not sent yet",
+            .sending -> "Sending",
+            .sent -> "Sent",
+            .failed -> s.problem,
         },
-        start: fun () > [Effect::<G>] => program.start(held[0]),
-        render: fun () > Node::<G> => program.view(held[0]),
-        keys: fun () > [Key::<G>] => program.keys(held[0]),
-        hosted: fun () > [Hosted::<G>] => program.hosted(held[0]),
+        failed = failed,
+        picture = draw\DrawPicture{ source = s.source, alt = if (s.source == "") "" else "{s.name}, as taken" },
+        loaded = s.loaded,
+        total = if (s.stage != ShotStage.sending) 0 else if (s.total > 0) s.total else 1,
+        take = if (wanted) taker(held, shot: s.id, name: s.name, camera: true, another: false) else null,
+        choose = if (wanted) taker(held, shot: s.id, name: s.name, camera: false, another: false) else null,
+        resend = if (failed) draw\DrawAction{ id = gives(held, id: "resend-{s.id}", wire: Wire{ did = Did.resent, id = s.id }), label = "Try Again", spoken = "Try Again, {s.name}" } else null,
+        remove = if (failed or s.stage == ShotStage.held) draw\DrawAction{ id = gives(held, id: "untake-{s.id}", wire: Wire{ did = Did.untook, id = s.id }), label = "Remove", spoken = "Remove, {s.name}" } else null,
+    };
+}
+
+fun toShots(held: Held, s: Shots) > draw\DrawShots {
+    final all = mut [<draw\DrawShot>];
+    var wants = false;
+    foreach (one in s.all) {
+        all.append(toShot(held, s: one));
+        wants = wants or one.stage == ShotStage.wanted;
+    }
+    final some = s.all.len() > 0;
+    return draw\DrawShots{
+        all = all,
+        take = if (s.more) taker(held, shot: "", name: "", camera: true, another: some) else null,
+        choose = if (s.more or wants) taker(held, shot: "", name: "", camera: false, another: some and !wants) else null,
+    };
+}
+
+fun asked(held: Held, blocks: [Block], within: str) > [draw\DrawBlock] {
+    final all = mut [<draw\DrawBlock>];
+    foreach (b in blocks) {
+        all.append(match (b.kind) {
+            .live -> draw\DrawBlock{ live = draw\DrawLive{ wide = b.live!.wide, seen = b.live!.seen, refused = b.live!.refused } },
+            .pairing -> draw\DrawBlock{ pairing = toPairing(held, p: b.pairing!) },
+            .shots -> draw\DrawBlock{ shots = toShots(held, s: b.shots!) },
+            .choice, .several -> draw\DrawBlock{ choice = toChoice(held, b: b, within: within) },
+            .reading -> line(held, b: b, within: within),
+            else -> draw\DrawBlock{ field = toField(held, b: b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within) },
+        });
+    }
+    return all;
+}
+
+fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
+    return draw\DrawSheet{
+        title = s.title,
+        about = s.about,
+        code = s.code,
+        text = s.text,
+        blocks = asked(held, blocks: s.blocks, within: "sheet"),
+        progress = toProgress(s.progress),
+        problem = s.problem,
+        cancel = if (s.cancels == null) null else own(held, id: "cancel", label: "Cancel", did: Did.cancelled),
+        back = if (s.backs == null) null else own(held, id: "sheet-back", label: "Back", did: Did.backed),
+        answer = act(held, a: s.answer, within: "sheet", filled: true, sends: Wire{ did = Did.answered }),
+    };
+}
+
+// asking is the sheet on screen: the program's, or this module's own before
+// something that cannot be undone.
+fun asking(held: Held) > Sheet? {
+    if (held.sure -> a) {
+        return Sheet{ title = "{a.label}?", about = "This cannot be undone.", answer = Action{ label = a.label, does = a.does, tone = Tone.destructive }, cancels = 0 };
+    }
+    return held.screen.sheet;
+}
+
+fun renaming(d: Detail) > Block? {
+    return if (d.renames == "") null else field(d.renames, value: d.name);
+}
+
+fun inDetail(s: Screen) > [Block] {
+    final all = mut [<Block>];
+    if (listed(s).detail?.renames != null) { if (renaming(listed(s).detail!) -> b) { all.append(b); } }
+    if (listed(s).detail -> d) { foreach (g in d.groups) { foreach (b in g.blocks) { all.append(b); } } }
+    return all;
+}
+
+fun ownEllipsis(label: str) > bool {
+    return label.indexOf("…") != null or label.indexOf("...") != null;
+}
+
+// OURS is the words on pine's own buttons.
+final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue"];
+
+// refuseHome answers which rule a Home breaks, or "".
+// refuseBlock answers which rule a pairing, shots or live breaks, or "".
+fun refuseBlock(b: Block) > str {
+    if (b.pairing -> p) {
+        if (p.device == "") { return "A pairing does not say which device it brings in."; }
+        if (p.scans == "" or p.address == "") { return "The {p.device} needs a code to scan and an address to type, in case one fails."; }
+        if (p.scans.len() > 213) { return "The address for the {p.device}’s camera is {p.scans.len()} bytes, and a code holds 213."; }
+        if (p.checks.len() == 0) { return "Pairing the {p.device} does not say what to try when it does not connect."; }
+    }
+    if (b.shots -> all) {
+        if (all.all.len() == 0 and !all.more) { return "There are no pictures to take and no way to add one."; }
+        final seen = mut {<str: bool>};
+        foreach (s in all.all) {
+            if (s.id == "" or s.name == "") { return "A picture to take has no id or no name."; }
+            if (seen[s.id] != null) { return "Two pictures to take have the id {s.id}."; }
+            seen[s.id] = true;
+            if (s.stage == ShotStage.failed and s.problem == "") { return "The picture {s.name} failed and does not say why."; }
+        }
+    }
+    return "";
+}
+
+fun refuseHome(s: Screen, h: Home) > str {
+    if (h.says == "") { return "Home does not say what needs a person now."; }
+    if (h.next == null) { foreach (b in h.blocks) { if (fills(b)) { return "Home asks for {titled(s, b: b)} and has no next to send it with."; } } }
+    final seen = mut {<str: bool>};
+    foreach (part in h.parts) {
+        final wrong = miscalled(s, part: part);
+        if (wrong != "") { return wrong; }
+        foreach (r in part.rows) {
+            if (r.place == "") { return "The row {r.name} on Home has no place to open."; }
+            if (r.next == "") { return "The row {r.name} is on Home and does not say what it needs."; }
+            if (r.person != "" and r.picture != null) { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
+            if (seen["{r.place} {r.id}"] != null) { return "The row {r.name} is on Home twice."; }
+            seen["{r.place} {r.id}"] = true;
+        }
+    }
+    if (h.guide -> g) {
+        if (g.at < 0 or g.at >= g.steps.len()) { return "The guide is at step {g.at + 1} of {g.steps.len()}. Leave it out once it is finished."; }
+        if (g.act != null and g.act!.tone != Tone.quiet) { return "pine fills what a guide's step wants, so make {g.act!.label} with action."; }
+        foreach (b in g.blocks) { if (g.act != null and (fills(b) or b.kind == Kind.shots)) { return "The step {g.steps[g.at]} has fields and {g.act!.label}. Give each step one thing to do."; } }
+    }
+    return "";
+}
+
+// refuse answers which rule a Screen breaks, or "".
+fun refuse(s: Screen) > str {
+    final acts = mut [<Action>];
+    foreach (a in s.actions) { acts.append(a); }
+    foreach (p in s.places) { if (p.symbol == Symbol.none) { return "The place {p.title} has no picture beside its name. Give it a symbol."; } }
+    if ((s.list == null) == (s.home == null)) { return "The Screen {s.title} shows a list or a home, never both and never neither."; }
+    if (s.home -> h) {
+        final wrong = refuseHome(s, h: h);
+        if (wrong != "") { return wrong; }
+        final first = if (guiding(s) -> g) g.act else h.next;
+        if (first -> a) { acts.append(a); }
+    } else if (rowIds(listed(s)).len() == 0) {
+        if (listed(s).empty == null or listed(s).empty!.why == "") { return "The list {s.title} is empty and does not say why. Give it an Empty."; }
+        if (listed(s).empty!.act -> a) { acts.append(a); }
+    }
+    if (listed(s).detail -> d) {
+        if (d.person != "" and (d.pictures.len() > 0 or d.adds != null)) { return "{d.name} has pictures and a person. pine draws a person itself, so leave the pictures out."; }
+        foreach (w in d.warnings) { if (w == "") { return "A warning about {d.name} says nothing."; } }
+        foreach (a in d.actions) {
+            acts.append(a);
+            final wrong = miscounts(s, a: a);
+            if (wrong != "") { return wrong; }
+        }
+        foreach (e in d.history ?? [<Entry>]) {
+            if ((e.said == "") == (e.changes.len() == 0)) { return "The entry of {e.when} says what happened or lists changes, and never both."; }
+            foreach (c in e.changes) { if (called(s, id: c.field) == "") { return "The entry of {e.when} changes {c.field}, which has no label on this Screen."; } }
+        }
+    }
+    foreach (c in waiting(s)) {
+        if (called(s, id: c.field) == "") { return "The change to {c.field} of {c.name} has no label on this Screen."; }
+        if (c.was == c.now) { return "The change to {called(s, id: c.field)} of {c.name} changes nothing."; }
+    }
+    final h = listed(s).headings;
+    foreach (id in [h.name, h.code, h.who, h.where, h.next, h.value, h.floor, h.date]) {
+        if (id != "" and called(s, id: id) == "") { return "The column {id} has no label on this Screen."; }
+    }
+    final labels = mut {<str: bool>};
+    var filled = 0;
+    foreach (a in acts) {
+        if (has(OURS, id: a.label)) { return "pine draws {a.label} itself, so an action needs another word."; }
+        if (labels[a.label] != null) { return "The action {a.label} is on this Screen twice."; }
+        labels[a.label] = true;
+    }
+    final ids = mut {<str: bool>};
+    final blocks = inDetail(s).cloneMutable();
+    if (guiding(s) -> g) { foreach (b in g.blocks) { blocks.append(b); } } else if (s.home -> h) { foreach (b in h.blocks) { blocks.append(b); } }
+    final behind = blocks.len();
+    if (s.sheet -> sheet) {
+        acts.append(sheet.answer);
+        final wrong = miscounts(s, a: sheet.answer);
+        if (wrong != "") { return wrong; }
+        if (sheet.answer.tone == Tone.needed) { return "A sheet's answer is filled already, so {sheet.answer.label} cannot be the needed action."; }
+        if (sheet.cancels == null) {
+            var asked = sheet.answer.tone == Tone.destructive or sheet.backs != null;
+            foreach (b in sheet.blocks) { asked = asked or fills(b) or b.kind == Kind.shots; }
+            if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
+        }
+        foreach (b in sheet.blocks) { blocks.append(b); }
+    }
+    if (s.period -> p) { if (p.name == "") { return "The Screen {s.title} moves through time and does not say which period it shows."; } }
+    foreach (b in inDetail(s)) {
+        if (b.kind == Kind.pairing or b.kind == Kind.shots or b.kind == Kind.live) { return "A pairing, pictures to take and a live picture go in a sheet, a guide or a home, never in a detail."; }
+        if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file or b.kind == Kind.code) { return "{titled(s, b: b)} can only be asked in a sheet, a guide or a home."; }
+    }
+    final once = mut {<Kind: bool>};
+    foreach (i, b in blocks) {
+        final wrong = refuseBlock(b);
+        if (wrong != "") { return wrong; }
+        if (b.kind == Kind.shots or b.kind == Kind.live) {
+            if (once[b.kind] != null) { return "A Screen takes pictures in one place and shows the camera in one place."; }
+            once[b.kind] = true;
+        }
+        if (b.kind == Kind.secret and b.value != "") { return "{titled(s, b: b)} is a secret and would be shown back. Leave its value out."; }
+        if (b.act -> a) { acts.append(a); }
+        if (b.link -> l) { if (l.name != titled(s, b: b) and l.name != b.value and l.name != optionLabel(b.options, id: b.value)) { return "The link to {l.name} is neither the label nor the value of {titled(s, b: b)}."; } }
+        if (b.page -> p) {
+            if (p.name != titled(s, b: b) and p.name != b.value) { return "The page {p.name} is neither the label nor the value of {titled(s, b: b)}."; }
+            if (b.link != null and b.link!.name == p.name) { return "{p.name} leads to a record and to a web page. Put one on the label and one on the value."; }
+            if (!p.address.startsWith("https://") and !p.address.startsWith("http://")) { return "The page {p.name} has no address starting with https:// or http://."; }
+        }
+        if (!fills(b)) { continue; }
+        if (b.id == "") { return "A field holding {b.value} has no id."; }
+        if (b.label != "") { return "The field {b.id} brings its own label. Put it in the Screen's labels."; }
+        if (called(s, id: b.id) == "") { return "The field {b.id} has no label on this Screen."; }
+        final id = domId("field", id: b.id, within: if (i < behind) "" else "sheet");
+        if (ids[id] != null) { return "Two fields on this Screen have the id {b.id}."; }
+        ids[id] = true;
+    }
+    foreach (i, a in acts) {
+        if (a.label == "") { return "An action has no label."; }
+        foreach (j, b in acts) {
+            if (j < i and a.does == b.does and a.with == b.with and a.label.split(" ")[0] != b.label.split(" ")[0]) {
+                return "{b.label} and {a.label} do the same thing, so start both with the same word.";
+            }
+        }
+        if (ownEllipsis(a.label)) { return "pine adds the ellipsis, so {a.label} must not hold one."; }
+        if (a.tone == Tone.needed) { filled = filled + 1; }
+    }
+    if (filled > 1) { return "A Screen has at most one needed action, and this one has {filled}."; }
+    if (filled > 0 and listed(s).detail?.progress != null and !listed(s).detail!.progress!.needed) {
+        return "An action is needed, and the progress says its step waits on nobody.";
+    }
+    if (listed(s).one and listed(s).selected.len() > 1) { return "The list {s.title} takes one row at a time and has {listed(s).selected.len()} selected."; }
+    final rows = mut {<str: bool>};
+    foreach (part in listed(s).parts) {
+        foreach (r in part.rows) {
+            if (rows[r.id] != null) { return "Two rows have the id {r.id}."; }
+            rows[r.id] = true;
+            if (r.person != "" and r.picture != null) { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
+            if (r.due and r.next == "") { return "The row {r.name} is due and does not say what for."; }
+            if (r.place != "") { return "The row {r.name} names a place, and only a row on Home opens one."; }
+        }
+    }
+    foreach (id in listed(s).selected) { if (rows[id] == null) { return "The selection holds {id}, which is no row."; } }
+    return "";
+}
+
+// toScreen is what is on screen now, with what each id on it does kept in uses.
+fun toScreen(held: Held) > draw\DrawScreen {
+    final s = held.screen;
+    held.uses = mut {<str: Wire>};
+    final leave = gives(held, id: "leave", wire: Wire{ did = Did.left });
+    var broken = if (held.broken != "") held.broken else refuse(s);
+    if (broken == "") { broken = refuseMessages(held); }
+    if (broken != "") { return draw\DrawScreen{ broken = broken, leave = leave }; }
+    final over = asking(held);
+    final guide = if (guiding(s) -> g) toGuide(held, g: g) else null;
+    final home = if (guide == null and s.home != null) toHome(held, h: s.home!) else null;
+    final sheet = if (over -> asks) toSheet(held, s: asks) else null;
+    final review = if (sheet == null and held.reviewing) toReview(held, s: s) else null;
+    var enter = "";
+    if (sheet != null) { enter = sheet!.answer.id; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; }
+    return draw\DrawScreen{
+        title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
+        places = toPlaces(held, s: s),
+        actions = tops(held, s: s),
+        period = if (s.period -> p) draw\DrawPeriod{
+            name = p.name,
+            earlier = own(held, id: "earlier", label: "Earlier", did: Did.moment, at: -1, disabled: p.earlier == null),
+            later = own(held, id: "later", label: "Later", did: Did.moment, at: 1, disabled: p.later == null),
+        } else null,
+        list = if (s.home == null) toList(held, s: s) else null,
+        detail = if (s.home == null) toDetail(held, s: s) else null,
+        home = home,
+        guide = guide,
+        status = toStatus(held, s: s),
+        sheet = sheet,
+        review = review,
+        enter = enter,
+        leave = leave,
+        open = held.open,
+    };
+}
+
+// The checker never passes a generic of G as one of any, so these cast.
+// carry is page with what a person used added to it.
+fun carry(page: Event, with: str = "", rows: [str] = [], place: str = "", fields: {str: str} = {}, ticked: {str: [str]} = {}, files: {str: File} = {}, shot: str = "", pictures: [File] = [], staged: [Change] = [], step: int = 0) > Event {
+    return Event{
+        with = with, rows = rows, place = place, fields = fields, ticked = ticked, files = files, shot = shot, pictures = pictures, staged = staged, step = step,
+        value = page.value, key = page.key, checked = page.checked, shift = page.shift, command = page.command,
+        loaded = page.loaded, total = page.total, response = page.response, error = page.error, at = page.at,
+    };
+}
+fun joined(first: Work, rest: [Work]) > [Work] {
+    final all = rest.cloneMutable();
+    all.append(first);
+    return all;
+}
+
+fun both(first: [Work], second: [Work]) > [Work] {
+    final all = first.cloneMutable();
+    foreach (e in second) { all.append(e); }
+    return all;
+}
+
+
+
+// home is where the focus goes when what held it has gone.
+fun home(held: Held, first: str = "") > Work {
+    return focus([first, "back", "row-{held.cursor}", "select"]);
+}
+
+// Tell passes a message to the program and reads its next Screen.
+object Tell {
+    send: fun (msg: any, event: Event) > [Work],
+}
+
+fun selectRows(held: Held, tell: Tell, ids: [str], page: Event) > [Work] {
+    held.shown = 0;
+    held.history = false;
+    held.trail = [];
+    return tell.send(listed(held.screen).selects, event: carry(page, rows: ids));
+}
+
+// perform sends an action's message, then offers its undo and moves the
+// focus into the sheet it opened.
+fun perform(held: Held, tell: Tell, a: Action, button: str, event: Event) > [Work] {
+    final was = held.screen;
+    final before = held.screen.sheet != null;
+    held.undo = null;
+    held.dropped = null;
+    final sent = tell.send(a.does, event: carry(event, with: a.with, rows: a.rows ?? event.rows, fields: event.fields, ticked: event.ticked, files: event.files));
+    if (was.home != null and homeAsks(held.screen).len() == 0) { held.answers = {}; }
+    if (a.tone == Tone.destructive) {
+        held.undo = a.undo;
+        held.undoWith = a.with;
+        held.open = false;
+        held.selecting = false;
+        return joined(focus([if (a.undo != null) "undo" else "", "row-{held.cursor}", "select"]), rest: sent);
+    }
+    if (held.screen.sheet != null and !before) {
+        if (!a.asks and held.screen.sheet!.cancels != null) { held.broken = "{a.label} opened a sheet and does not say that it asks."; }
+        held.asked = button;
+        return opened(held, sent: sent);
+    }
+    if (was.home != null and held.screen.at != was.at) { return arrived(held, was: was, button: button, sent: sent); }
+    return joined(home(held, first: button), rest: sent);
+}
+
+// arrived opens what an action on Home led to, with Back leading home.
+fun arrived(held: Held, was: Screen, button: str, sent: [Work]) > [Work] {
+    final now = listed(held.screen).selected;
+    held.trail = [Came{ place = was.at, rows = [], open = false, button = button }];
+    held.open = now.len() == 1;
+    held.cursor = if (now.len() > 0) now[0] else "";
+    held.start = held.cursor;
+    return joined(focus(["return", "row-{held.cursor}"]), rest: sent);
+}
+
+// told sends a guide's message with what its fields hold now.
+fun told(held: Held, tell: Tell, msg: any, step: int, page: Event) > [Work] {
+    final g = guiding(held.screen)!;
+    final sent = tell.send(msg, event: gave(held, blocks: g.blocks, rows: [], step: step, page: page));
+    final now = guiding(held.screen);
+    if (now != null and now!.at == g.at) { return joined(focus(["guide-next"]), rest: sent); }
+    held.answers = {};
+    return joined(focus(["guide-step", "guide-open", "place-{held.screen.at}"]), rest: sent);
+}
+
+// gave is what a person filled in, each kind in its own part of the Event.
+fun gave(held: Held, blocks: [Block], rows: [str], step: int, page: Event, with: str = "") > Event {
+    final fields = mut {<str: str>};
+    final ticked = mut {<str: [str]>};
+    final files = mut {<str: File>};
+    foreach (b in blocks) {
+        final now = held.answers[b.id] ?? b.value;
+        if (b.kind == Kind.several) { ticked[b.id] = ticks(now); } else if (b.kind == Kind.file) {
+            if (now != "") { files[b.id] = held.files[b.id]!; }
+        } else if (fills(b)) { fields[b.id] = now; }
+    }
+    return carry(page, with: with, rows: rows, step: step, fields: fields, ticked: ticked, files: files);
+}
+
+fun tick(held: Held, id: str, option: str, on: bool) > void {
+    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? homeAsks(held.screen);
+    foreach (b in blocks) {
+        if (b.id != id) { continue; }
+        final before = ticks(held.answers[id] ?? b.value);
+        final now = mut [<str>];
+        foreach (o in b.options) { if (if (o.id == option) on else has(before, id: o.id)) { now.append(o.id); } }
+        held.answers = with(held.answers, id: id, value: now.join("\n"));
+    }
+}
+
+fun filed(held: Held, id: str, page: Event) > void {
+    if (page.pictures.len() > 0) {
+        final all = held.files.cloneMutable();
+        all[id] = page.pictures[0];
+        held.files = all;
+    }
+    held.answers = with(held.answers, id: id, value: if (page.pictures.len() == 0) "" else page.pictures[0].name);
+}
+
+// moment shows an earlier or a later period.
+fun moment(held: Held, tell: Tell, by: int, page: Event) > [Work] {
+    final p = held.screen.period!;
+    final msg = if (by < 0) p.earlier else p.later;
+    if (msg == null) { return []; }
+    held.history = false;
+    held.undo = null;
+    final sent = tell.send(msg, event: carry(page));
+    final now = held.screen.period;
+    final ends = now == null or (if (by < 0) now!.earlier else now!.later) == null;
+    return joined(focus([if (ends == (by < 0)) "later" else "earlier"]), rest: sent);
+}
+
+// answersNow reports whether what a person types answers a sheet, a guide or a
+// home.
+fun answersNow(held: Held) > bool { return asking(held) != null or guiding(held.screen) != null or homeAsks(held.screen).len() > 0; }
+
+// snapped tells the program about one shot, and moves the focus to what can
+// be done with it next.
+fun snapped(held: Held, tell: Tell, shot: str, does: fun (all: Shots) > any, page: Event) > [Work] {
+    final blocks = if (asking(held) -> s) s.blocks else guiding(held.screen)?.blocks ?? homeAsks(held.screen);
+    foreach (b in blocks) {
+        if (b.shots -> all) {
+            final sent = tell.send(does(all), event: carry(page, shot: shot, pictures: page.pictures));
+            final next = if (shot == "") ["choose-"] else ["resend-{shot}", "untake-{shot}", "take-{shot}", "choose-{shot}", "shot-{shot}", "choose-"];
+            return joined(focus(next), rest: sent);
+        }
+    }
+    return [];
+}
+
+// opened starts a sheet that has just appeared: no answers yet, and the
+// focus inside it.
+fun opened(held: Held, sent: [Work]) > [Work] {
+    held.answers = {};
+    return joined(focus(starts(held.screen.sheet!)), rest: sent);
+}
+
+// turned follows a sheet that came, went or gave way to another. was is the
+// one on screen before.
+fun turned(held: Held, was: Sheet?, sent: [Work]) > [Work] {
+    final now = held.screen.sheet;
+    if (now != null and (was == null or was!.title != now!.title)) { return opened(held, sent: sent); }
+    if (now == null and was != null) { return closed(held, sent: sent); }
+    return sent;
+}
+
+fun starts(s: Sheet) > [str] {
+    final ids = mut [<str>];
+    foreach (b in s.blocks) {
+        if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-sheet-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-sheet-{b.id}-{b.value}"); } else if (fills(b)) { ids.append("field-sheet-{b.id}"); }
+    }
+    ids.append(if (s.cancels == null) buttonId(s.answer, within: "sheet") else "cancel");
+    return ids;
+}
+
+fun picked(held: Held, tell: Tell, id: str, page: Event) > [Work] {
+    final all = rowIds(listed(held.screen));
+    final now = listed(held.screen).selected;
+    held.cursor = id;
+    var next = [id];
+    final one = listed(held.screen).one;
+    if (page.shift and !one and has(all, id: held.start)) {
+        next = between(all, a: held.start, b: id);
+    } else {
+        held.start = id;
+        if (held.selecting or (page.command and !one)) {
+            final kept = mut [<str>];
+            foreach (each in all) { if ((each == id) != has(now, id: each)) { kept.append(each); } }
+            next = kept;
+        } else {
+            held.open = true;
+            return joined(focus(["back", "row-{id}"]), rest: selectRows(held, tell: tell, ids: next, page: page));
+        }
+    }
+    return joined(focus(["row-{id}"]), rest: selectRows(held, tell: tell, ids: next, page: page));
+}
+
+fun moved(held: Held, tell: Tell, by: int, page: Event) > [Work] {
+    final all = rowIds(listed(held.screen));
+    var at = place_(all, id: held.cursor);
+    if (at < 0 and listed(held.screen).selected.len() > 0) { at = place_(all, id: listed(held.screen).selected[0]); }
+    if (at < 0) { at = 0; }
+    if (at + by < 0 or at + by >= all.len()) { return []; }
+    if (held.start == "") { held.start = all[at]; }
+    held.cursor = all[at + by];
+    final there = focus(["row-{held.cursor}"]);
+    if (page.shift and !listed(held.screen).one) { return joined(there, rest: selectRows(held, tell: tell, ids: between(all, a: held.start, b: held.cursor), page: page)); }
+    if (held.selecting) { return [there]; }
+    held.start = held.cursor;
+    return joined(there, rest: selectRows(held, tell: tell, ids: [held.cursor], page: page));
+}
+
+// selecting starts or ends picking several. Starting keeps the selection only
+// where its detail is in view, which a phone's list never has.
+fun selecting(held: Held, tell: Tell, page: Event) > [Work] {
+    final now = listed(held.screen).selected;
+    held.selecting = !held.selecting;
+    var next = if (held.open) now else [<str>];
+    if (!held.selecting) {
+        final all = rowIds(listed(held.screen));
+        next = if (now.len() > 0) [now[0]] else if (all.len() > 0) [all[0]] else [<str>];
+    }
+    held.open = false;
+    return joined(focus(["select"]), rest: selectRows(held, tell: tell, ids: next, page: page));
+}
+
+// stage hands the program every waiting change to keep.
+fun stage(held: Held, tell: Tell, next: [Change], page: Event) > [Work] {
+    if (same(waiting(held.screen), b: next)) { return []; }
+    held.undo = null;
+    held.dropped = null;
+    held.keeping = true;
+    final sent = tell.send(held.screen.edits!.stages, event: carry(page, rows: listed(held.screen).selected, staged: next));
+    held.keeping = false;
+    if (!same(waiting(held.screen), b: next)) { held.broken = "The program was handed {plural(next.len(), word: "change")} to keep and shows {waiting(held.screen).len()}."; }
+    return sent;
+}
+
+fun rowName(s: Screen, id: str) > str {
+    foreach (part in listed(s).parts) { foreach (r in part.rows) { if (r.id == id) { return r.name; } } }
+    return id;
+}
+
+// finish stages this round of edits, over every selected row.
+fun finish(held: Held, tell: Tell, page: Event) > [Work] {
+    final s = held.screen;
+    final next = waiting(s).cloneMutable();
+    foreach (b in inDetail(s)) {
+        final typed = held.typed[b.id];
+        if (typed == null or (typed! == "" and shown(s, b: b).mixed)) { continue; }
+        final now = if (b.kind == Kind.choice) typed! else s.edits!.reads(b.id, typed: typed!);
+        foreach (id in listed(s).selected) {
+            final holds = s.edits!.value(id, field: b.id);
+            if (holds == null) { continue; }
+            final choice = b.kind == Kind.choice;
+            put(next, c: Change{ row = id, name = rowName(s, id: id), field = b.id, kind = b.kind, was = holds!, now = now,
+                wasShown = if (choice) optionLabel(b.options, id: holds!) else "", nowShown = if (choice) optionLabel(b.options, id: now) else "" }, holds: holds!);
+        }
+    }
+    held.typed = {};
+    held.editing = false;
+    return stage(held, tell: tell, next: next, page: page);
+}
+
+// putBack stages the values an entry replaced. Nothing is applied.
+fun putBack(held: Held, tell: Tell, at: int, page: Event) > [Work] {
+    final s = held.screen;
+    final row = listed(s).selected[0];
+    final next = waiting(s).cloneMutable();
+    foreach (c in listed(s).detail!.history![at].changes) {
+        final holds = s.edits!.value(row, field: c.field);
+        if (holds == null) { continue; }
+        put(next, c: Change{ row = row, name = rowName(s, id: row), field = c.field, kind = c.kind, was = holds!, now = c.was,
+            wasShown = if (holds! == c.now) c.nowShown else "", nowShown = c.wasShown }, holds: holds!);
+    }
+    held.history = false;
+    if (same(waiting(s), b: next)) {
+        held.said = "It holds those values already.";
+        return [focus(["history"])];
+    }
+    return joined(focus(["review"]), rest: stage(held, tell: tell, next: next, page: page));
+}
+
+// settled drops one waiting change, or keeps it over a value that moved.
+fun settled(held: Held, tell: Tell, wire: Wire, page: Event) > [Work] {
+    final next = mut [<Change>];
+    foreach (c in waiting(held.screen)) {
+        if (c.row != wire.row or c.field != wire.id) { next.append(c); continue; }
+        final holds = held.screen.edits!.value(c.row, field: c.field);
+        if (wire.did == Did.unstage or holds == null or holds! == c.now) { continue; }
+        next.append(Change{ row = c.row, name = c.name, field = c.field, kind = c.kind, was = holds!, now = c.now, nowShown = c.nowShown });
+    }
+    if (next.len() == 0) { held.reviewing = false; }
+    return joined(focus(if (next.len() == 0) ["change", "row-{held.cursor}", "select"] else ["apply", "cancel"]), rest: stage(held, tell: tell, next: next, page: page));
+}
+
+fun applied(held: Held, tell: Tell, page: Event) > [Work] {
+    final all = waiting(held.screen);
+    if (all.len() == 0 or unsettled(held.screen)) { return []; }
+    held.undo = null;
+    held.dropped = null;
+    final sent = tell.send(held.screen.edits!.applies, event: carry(page, rows: listed(held.screen).selected, staged: all));
+    final left = waiting(held.screen);
+    final done = all.len() - left.len();
+    held.reviewing = false;
+    foreach (c in left) { if (c.problem != "") { held.reviewing = true; } }
+    if (done > 0) { held.said = "Applied {plural(done, word: "change")}."; }
+    return joined(focus(if (held.reviewing) ["apply", "cancel"] else ["history", "row-{held.cursor}", "select"]), rest: sent);
+}
+
+fun discarded(held: Held, tell: Tell, page: Event) > [Work] {
+    final all = waiting(held.screen);
+    final sent = stage(held, tell: tell, next: [], page: page);
+    held.dropped = all;
+    held.reviewing = false;
+    held.said = "Discarded {plural(all.len(), word: "change")}.";
+    return joined(focus(["undo"]), rest: sent);
+}
+
+// visit shows a record in its own place.
+fun visit(held: Held, tell: Tell, place: str, rows: [str], page: Event) > [Work] {
+    final sent = tell.send(held.screen.went, event: carry(page, place: place, rows: rows));
+    final got = listed(held.screen).selected;
+    if (held.screen.at != place or got.len() != rows.len() or (rows.len() > 0 and got[0] != rows[0])) { held.broken = "A link asked for {rows.join(", ")} in {place}, and the program shows something else."; }
+    held.cursor = if (rows.len() > 0) rows[0] else "";
+    held.start = held.cursor;
+    held.shown = 0;
+    held.history = false;
+    return sent;
+}
+
+fun followed(held: Held, tell: Tell, wire: Wire, page: Event) > [Work] {
+    final trail = held.trail.cloneMutable();
+    trail.append(Came{ place = held.screen.at, rows = listed(held.screen).selected, open = held.open, button = wire.act!.label });
+    final sent = visit(held, tell: tell, place: wire.id, rows: [wire.row], page: page);
+    held.trail = trail;
+    held.open = true;
+    held.selecting = false;
+    return joined(focus(["return"]), rest: sent);
+}
+
+fun returned(held: Held, tell: Tell, page: Event) > [Work] {
+    final trail = held.trail.cloneMutable();
+    final last = trail.remove(trail.len() - 1)!;
+    final sent = visit(held, tell: tell, place: last.place, rows: last.rows, page: page);
+    held.trail = trail;
+    held.open = last.open;
+    return joined(focus([last.button, "row-{held.cursor}"]), rest: sent);
+}
+
+fun with(all: {str: str}, id: str, value: str) > {str: str} {
+    final next = all.cloneMutable();
+    next[id] = value;
+    return next;
+}
+
+fun closed(held: Held, sent: [Work]) > [Work] {
+    if (asking(held) != null) { return sent; }
+    held.answers = {};
+    return joined(home(held, first: held.asked), rest: sent);
+}
+
+fun answered(held: Held, tell: Tell, page: Event) > [Work] {
+    final rows = listed(held.screen).selected;
+    if (held.sure -> a) {
+        held.sure = null;
+        return perform(held, tell: tell, a: a, button: held.asked, event: carry(page, rows: rows));
+    }
+    if (held.screen.sheet -> s) {
+        final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: s.answer), step: 0, page: page, with: s.answer.with);
+        if (s.answer.tone == Tone.destructive) { return perform(held, tell: tell, a: s.answer, button: held.asked, event: event); }
+        held.undo = null;
+        return turned(held, was: s, sent: tell.send(s.answer.does, event: event));
+    }
+    return [];
+}
+
+fun cancelled(held: Held, tell: Tell, page: Event) > [Work] {
+    if (held.sure != null) {
+        held.sure = null;
+        return closed(held, sent: []);
+    }
+    if (held.screen.sheet -> s) {
+        if (s.cancels == null) { return answered(held, tell: tell, page: page); }
+        return closed(held, sent: tell.send(s.cancels, event: carry(page, rows: listed(held.screen).selected)));
+    }
+    return [];
+}
+
+// left is what Escape does: it leaves the innermost thing a person is in.
+fun left(held: Held, tell: Tell, page: Event) > [Work] {
+    if (asking(held) != null) { return cancelled(held, tell: tell, page: page); }
+    if (held.reviewing) {
+        held.reviewing = false;
+        return [focus(["review"])];
+    }
+    if (held.places) { return shut(held); }
+    if (held.editing) { return dropped(held); }
+    if (held.history) {
+        held.history = false;
+        return [focus(["history"])];
+    }
+    if (held.trail.len() > 0) { return returned(held, tell: tell, page: page); }
+    if (held.open and held.selecting) { return back(held); }
+    if (held.selecting) { return selecting(held, tell: tell, page: page); }
+    return back(held);
+}
+
+fun dropped(held: Held) > [Work] {
+    held.typed = {};
+    held.editing = false;
+    return [focus(["change"])];
+}
+
+fun shut(held: Held) > [Work] {
+    held.places = false;
+    return [focus(["places-open", "places-more"])];
+}
+
+fun back(held: Held) > [Work] {
+    if (!held.open) { return []; }
+    held.open = false;
+    return [focus([if (held.selecting) "edit" else "", "row-{held.cursor}"])];
+}
+
+// STAYS is what a person does without leaving the fields they are editing.
+final STAYS = [Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
+
+// answer keeps an unfinished round of edits when a person goes elsewhere.
+fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
+    held.said = "";
+    if (!held.editing or STAYS.indexOf(wire.did) != null) { return does(held, tell: tell, wire: wire, used: used, page: page); }
+    final kept = finish(held, tell: tell, page: page);
+    return both(kept, second: does(held, tell: tell, wire: wire, used: used, page: page));
+}
+
+fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
+    final rows = listed(held.screen).selected;
+    match (wire.did) {
+        .acted -> {
+            final a = wire.act!;
+            if (a.tone == Tone.destructive and a.undo == null) {
+                held.sure = a;
+                held.asked = wire.id;
+                return [focus(["cancel"])];
+            }
+            return perform(held, tell: tell, a: a, button: wire.id, event: gave(held, blocks: if (held.screen.sheet == null) homeAsks(held.screen) else [], rows: rows, step: 0, page: page));
+        },
+        .took -> { return if (page.pictures.len() == 0) [] else snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots) > any => all.takes, page: page); },
+        .untook -> { return snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots) > any => all.removes, page: page); },
+        .resent -> { return snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots) > any => all.retries, page: page); },
+        .added -> {
+            final adds = Action{ label = "Add Pictures", does = listed(held.screen).detail!.adds, asks = true };
+            return perform(held, tell: tell, a: adds, button: wire.id, event: carry(page, rows: rows));
+        },
+        .went -> {
+            held.places = false;
+            held.open = false;
+            held.selecting = false;
+            held.undo = null;
+            held.dropped = null;
+            held.history = false;
+            held.trail = [];
+            if (held.screen.went == null) { return []; }
+            return joined(focus(["place-{wire.id}", "places-open", "places-more"]), rest: tell.send(held.screen.went, event: carry(page, place: wire.id)));
+        },
+        .places -> {
+            if (held.places) { return shut(held); }
+            held.places = true;
+            return [focus(["places-close", "place-{held.screen.at}"])];
+        },
+        .row -> { return picked(held, tell: tell, id: wire.id, page: page); },
+        .moved -> { return moved(held, tell: tell, by: wire.at, page: page); },
+        .everything -> { return selectRows(held, tell: tell, ids: rowIds(listed(held.screen)), page: page); },
+        .selecting -> { return selecting(held, tell: tell, page: page); },
+        .edit -> {
+            held.open = true;
+            final ids = editable(held.screen);
+            if (ids.len() == 0) { return [focus(["back"])]; }
+            held.editing = true;
+            return [focus(ids)];
+        },
+        .keep -> { return [focus(["change"])]; },
+        .drop -> { return dropped(held); },
+        .history -> {
+            held.history = true;
+            held.raw = false;
+            return [focus(["unhistory"])];
+        },
+        .unhistory -> {
+            held.history = false;
+            return [focus(["history"])];
+        },
+        .plain -> { held.raw = false; },
+        .raw -> { held.raw = true; },
+        .putBack -> { return putBack(held, tell: tell, at: wire.at, page: page); },
+        .review -> {
+            if (waiting(held.screen).len() == 0) { return []; }
+            held.reviewing = true;
+            held.raw = false;
+            return [focus(["apply", "cancel"])];
+        },
+        .unreview -> {
+            held.reviewing = false;
+            return [focus(["review"])];
+        },
+        .unstage, .mine -> { return settled(held, tell: tell, wire: wire, page: page); },
+        .apply -> { return applied(held, tell: tell, page: page); },
+        .discard -> { return discarded(held, tell: tell, page: page); },
+        .linked -> { return followed(held, tell: tell, wire: wire, page: page); },
+        .returned -> { return returned(held, tell: tell, page: page); },
+        .stepped -> { return told(held, tell: tell, msg: guiding(held.screen)!.goes, step: wire.at, page: page); },
+        .guideLeft -> { return told(held, tell: tell, msg: guiding(held.screen)!.leaves, step: guiding(held.screen)!.at, page: page); },
+        .ticked -> { tick(held, id: wire.id, option: wire.row, on: used.on); },
+        .filed -> { filed(held, id: wire.id, page: page); },
+        .moment -> { return moment(held, tell: tell, by: wire.at, page: page); },
+        .backed -> {
+            final s = held.screen.sheet!;
+            return turned(held, was: s, sent: tell.send(s.backs, event: gave(held, blocks: s.blocks, rows: rows, step: 0, page: page)));
+        },
+        .guideOpened -> {
+            held.answers = {};
+            return joined(focus(["guide-step"]), rest: tell.send(held.screen.home!.guide!.returns, event: carry(page)));
+        },
+        .back -> { return back(held); },
+        .shown -> { held.shown = wire.at; },
+        .typed -> {
+            if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: used.value); } else if (held.editing) { held.typed = with(held.typed, id: wire.id, value: used.value); }
+        },
+        .answering -> { held.answers = with(held.answers, id: wire.id, value: wire.row); },
+        .answered -> { return answered(held, tell: tell, page: page); },
+        .cancelled -> { return cancelled(held, tell: tell, page: page); },
+        .undone -> {
+            if (held.dropped -> all) { return joined(focus(["review"]), rest: stage(held, tell: tell, next: all, page: page)); }
+            final undo = held.undo;
+            held.undo = null;
+            return joined(home(held), rest: tell.send(undo, event: carry(page, with: held.undoWith)));
+        },
+        .left -> { return left(held, tell: tell, page: page); },
+        .copy -> { return [copy(wire.id, then: Wire{ did = Did.copied, id = wire.id })]; },
+        .copied -> { held.said = if (page.error == null) "Copied {wire.id}." else "This browser did not copy {wire.id}."; },
+    }
+    return [];
+}
+
+// Sender is one message on a Screen, and what a person calls what sends it.
+object Sender {
+    by: str,
+    msg: any,
+}
+
+// senders lists every message a Screen can send.
+fun senders(s: Screen) > [Sender] {
+    final all = mut [<Sender>];
+    final acts = s.actions.cloneMutable();
+    final blocks = inDetail(s).cloneMutable();
+    final maybe = fun (by: str, msg: any) > void { if (msg != null) { all.append(Sender{ by = by, msg = msg }); } };
+    maybe("A place", msg: s.went);
+    foreach (h in s.hosted) { all.append(Sender{ by = "The event {h.name}", msg = h.msg }); }
+    if (s.period -> p) {
+        maybe("Earlier", msg: p.earlier);
+        maybe("Later", msg: p.later);
+    }
+    if (s.list -> l) {
+        all.append(Sender{ by = "Selecting a row", msg = l.selects });
+        if (l.empty?.act -> a) { acts.append(a); }
+        if (l.detail -> d) {
+            maybe("Add Pictures", msg: d.adds);
+            foreach (a in d.actions) { acts.append(a); }
+        }
+    }
+    if (s.edits -> e) {
+        all.append(Sender{ by = "Changing a field", msg = e.stages });
+        all.append(Sender{ by = "Apply", msg = e.applies });
+    }
+    if (s.home -> h) {
+        if (h.next -> a) { acts.append(a); }
+        foreach (b in h.blocks) { blocks.append(b); }
+        if (h.guide -> g) {
+            foreach (m in [g.goes, g.leaves, g.returns]) { all.append(Sender{ by = "The guide {g.title}", msg = m }); }
+            if (g.act -> a) { acts.append(a); }
+            foreach (b in g.blocks) { blocks.append(b); }
+        }
+    }
+    if (s.sheet -> sheet) {
+        acts.append(sheet.answer);
+        maybe("Cancel", msg: sheet.cancels);
+        maybe("Back", msg: sheet.backs);
+        foreach (b in sheet.blocks) { blocks.append(b); }
+    }
+    foreach (b in blocks) {
+        if (b.act -> a) { acts.append(a); }
+        if (b.shots -> shots) { foreach (m in [shots.takes, shots.removes, shots.retries]) { all.append(Sender{ by = "Taking a picture", msg = m }); } }
+    }
+    foreach (a in acts) {
+        all.append(Sender{ by = a.label, msg = a.does });
+        maybe("Undo after {a.label}", msg: a.undo);
+    }
+    return all;
+}
+
+// known reports whether the program said it has msg. Without this a message
+// of another enum reaches update, matches nothing and is never seen.
+fun known(held: Held, msg: any) > bool {
+    foreach (m in held.messages) { if (m == msg) { return true; } }
+    return false;
+}
+
+fun refuseMessages(held: Held) > str {
+    foreach (one in senders(held.screen)) {
+        if (!known(held, msg: one.msg)) { return "{one.by} sends {one.msg}, which is not one of this app's messages."; }
+    }
+    return "";
+}
+
+// vet is the work a program returned, or none when something is wrong with it.
+fun vet(held: Held, sent: any) > [Work] {
+    if (sent == null) { return []; }
+    final all = sent as? [Work];
+    if (all == null) {
+        held.broken = "update returned something that is not a list of pine\\Work.";
+        return [];
+    }
+    foreach (w in all!) {
+        foreach (m in [w.then, w.progress]) {
+            if (m != null and !known(held, msg: m)) {
+                held.broken = "The work to {w.kind.value} answers with {m}, which is not one of this app's messages.";
+                return [];
+            }
+        }
+    }
+    return all!;
+}
+
+// see keeps what view drew: a Screen, or a Node of pine/element.
+fun see(held: Held, drawn: any) > void {
+    held.seen = true;
+    if (drawn as? Screen -> s) {
+        held.screen = s;
+        held.node = null;
+    } else {
+        held.node = drawn;
+    }
+}
+
+// Drawn is a Screen as Go gets it. used makes the message for what a person
+// used on it.
+object Drawn {
+    screen: draw\DrawScreen,
+    used: fun (id: str, value: str, on: bool) > draw\DrawEvent,
+    hosted: [Hosted],
+}
+
+// run runs the program for as long as it is open. messages is the enum its
+// messages are in. update changes model in place. It may return Work, and may
+// leave out event. view answers a Screen, and is called after every update.
+// first is the work to do at the start.
+export fun run(model: any, messages: any, update: any, view: any, first: [Work] = []) > void {
+    final held = mut Held{ messages = messages, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
+    final opening = vet(held, sent: first);
+    PineRun(
+        fun () > [Work] => opening,
+        render: fun () > any {
+            if (!held.seen) { see(held, drawn: view(model)); }
+            if (held.node != null and held.broken == "") { return held.node; }
+            return Drawn{
+                screen = toScreen(held),
+                used = fun (id: str, value: str, on: bool) > draw\DrawEvent => draw\DrawEvent{ id = id, value = value, on = on },
+                hosted = held.screen.hosted,
+            };
+        },
         step: fun (
-            msg: G,
+            msg: any,
+            with: str,
             value: str,
             key: str,
             checked: bool,
@@ -410,53 +2511,46 @@ export fun mount::<M, G>(rootId: str, program: Program::<M, G>) > result\Result:
             loaded: int,
             total: int,
             status: int,
-            responded: bool,
             body: str,
             headers: {str: str},
             failure: str,
             at: int,
             shift: bool,
             command: bool,
-        ) > [Effect::<G>] {
+        ) > [Work] {
             final files = mut [<File>];
-            foreach (i, id in ids) {
-                files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] });
-            }
-            var response: Response? = null;
-            if (responded) {
-                response = Response{ status = status, body = body, headers = headers };
-            }
-            var error: result\Diagnostic? = null;
-            if (failure != "") {
-                error = result\Diagnostic{ message = failure };
-            }
-            return program.update(
-                held[0],
-                msg: msg,
-                event: Event{
-                    value = value,
-                    key = key,
-                    checked = checked,
-                    shift = shift,
-                    command = command,
-                    files = files,
-                    loaded = loaded,
-                    total = total,
-                    status = status,
-                    response = response,
-                    error = error,
-                    at = at,
+            foreach (i, id in ids) { files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] }); }
+            final event = Event{
+                with = with, value = value, key = key, checked = checked, shift = shift, command = command, pictures = files,
+                loaded = loaded, total = total, at = at,
+                response = if (status == 0) null else Response{ status = status, body = body, headers = headers },
+                error = if (failure == "") null else result\Diagnostic{ message = failure },
+            };
+            final tell = Tell{
+                send = fun (sent: any, about: Event) > [Work] {
+                    final before = held.screen;
+                    final sends = vet(held, sent: update(model, msg: sent, event: about));
+                    // A Node has no rules to keep, so it is drawn once, last.
+                    if (held.node != null) { held.seen = false; return sends; }
+                    see(held, drawn: view(model));
+                    if (!held.keeping and held.broken == "") { held.broken = lost(before, after: held.screen); }
+                    return sends;
                 },
-            );
+            };
+            // An id that has left the screen does nothing.
+            if (msg as? draw\DrawEvent -> used) { return if (held.uses[used.id] -> wire) answer(held, tell: tell, wire: wire, used: used, page: event) else []; }
+            if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event); }
+            if (!known(held, msg: msg)) {
+                held.broken = "The page sent {msg}, which is not one of this app's messages.";
+                return [];
+            }
+            final was = held.screen.sheet;
+            return turned(held, was: was, sent: tell.send(msg, event: event));
         },
-        run: fun (effect: Effect::<G>, answered: fun (value: str, failed: bool, why: str) > void) > void {
-            effect.runner!.run(fun (got: result\Result::<str>) > void {
+        run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {
+            work.runner!.run(fun (got: result\Result::<str>) > void {
                 answered(got.value ?? "", failed: got.error != null, why: got.error?.message ?? "");
             });
         },
     );
-    if (failure != "") {
-        return result\fail::<bool>(failure);
-    }
-    return result\ok::<bool>(true);
 }

@@ -1,20 +1,13 @@
 import "pine";
+import "pine/element";
 
-enum Tag { ticked, looked, reset, heard, muted }
-
-object Msg {
-    tag: Tag,
-}
+enum Msg { ticked, looked, reset, heard, muted }
 
 object Model {
     ticks: int = 0,
     at: int = 0,
     heard: str = "none",
     listening: bool = true,
-}
-
-fun init(flags: {str: str}) > Model {
-    return mut Model{};
 }
 
 // tick is long enough for the VM to check its limit along the way.
@@ -25,50 +18,31 @@ fun tick(model: Model) > void {
     model.ticks = model.ticks - 1999;
 }
 
-fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Effect::<Msg>] {
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
     model.at = event.at;
-    if (msg.tag == Tag.ticked) {
-        tick(model);
-        return [pine\after::<Msg>(250, done: Msg{ tag = .ticked })];
+    match (msg) {
+        .ticked -> {
+            tick(model);
+            return [pine\after(250, then: Msg.ticked)];
+        },
+        .reset -> {
+            model.heard = "none";
+            return [pine\announce("clock:reset", detail: "now")];
+        },
+        .heard -> { model.heard = event.value; },
+        .muted -> { model.listening = false; },
+        .looked -> {},
     }
-    if (msg.tag == Tag.reset) {
-        model.heard = "none";
-        return [pine\announce::<Msg>("clock:reset", detail: "now")];
-    }
-    if (msg.tag == Tag.heard) {
-        model.heard = event.value;
-    }
-    if (msg.tag == Tag.muted) {
-        model.listening = false;
-    }
-    return [];
+    return null;
 }
 
-fun view(model: Model) > pine\Node::<Msg> {
-    return pine\div::<Msg>([], children: [
-        pine\status::<Msg>([pine\text::<Msg>("{model.ticks} at {model.at}, heard {model.heard}.")]),
-        pine\button::<Msg>([], click: Msg{ tag = .looked }, children: [pine\text::<Msg>("Look")]),
-        pine\button::<Msg>([], click: Msg{ tag = .reset }, children: [pine\text::<Msg>("Reset")]),
-        pine\button::<Msg>([], click: Msg{ tag = .muted }, children: [pine\text::<Msg>("Mute")]),
-    ]);
+fun view(model: Model) > element\Node {
+    return element\page(element\div([], children: [
+        element\status([element\text("{model.ticks} at {model.at}, heard {model.heard}.")]),
+        element\button([], click: Msg.looked, children: [element\text("Look")]),
+        element\button([], click: Msg.reset, children: [element\text("Reset")]),
+        element\button([], click: Msg.muted, children: [element\text("Mute")]),
+    ]), hosted: if (model.listening) [pine\hosted("clock:set", msg: Msg.heard)] else []);
 }
 
-fun hosted(model: Model) > [pine\Hosted::<Msg>] {
-    if (!model.listening) {
-        return [];
-    }
-    return [pine\hosted::<Msg>("clock:set", msg: Msg{ tag = .heard })];
-}
-
-fun main(args: [str]) > void !> str {
-    final mounted = pine\mount::<Model, Msg>("app", program: pine\Program::<Model, Msg>{
-        init = init,
-        start = fun (model: Model) > [pine\Effect::<Msg>] => [pine\after::<Msg>(100, done: Msg{ tag = .ticked })],
-        update = update,
-        view = view,
-        hosted = hosted,
-    });
-    if (mounted.error -> err) {
-        throw err.message;
-    }
-}
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view, first: [pine\after(100, then: Msg.ticked)]); }
