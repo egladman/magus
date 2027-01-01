@@ -172,6 +172,9 @@ func top(s draw.Screen) *Node {
 			sign(p.Later, "b sq", "ahead"),
 		}))
 	}
+	if s.Tally != "" {
+		drawn = append(drawn, words("span", "tally", s.Tally))
+	}
 	drawn = append(drawn, acted(s.Actions)...)
 	return node("header", either(s.Period == nil && len(s.Actions) == 1, "top lone", "top"), drawn, under(s)...)
 }

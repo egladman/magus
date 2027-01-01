@@ -35,7 +35,8 @@ fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: v
 screen with it, so a button that sends another app's message is named in place of
 the page. A message carries no data. An action says what it is about in `with`,
 which holds any value. `with: View.money` is read as `event.with as? View`, which is
-null for a value of another type.
+null for a value of another type. `(event.with as? str)!` stops with an error there,
+where `?? ""` would hide the mistake.
 
 When a program needs the event, or has work to hand back, its `update` is
 `fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]?`. Work is
@@ -51,7 +52,8 @@ Run `magus run build libs/pine` and serve the resulting `gen/` directory with a
 static web server. The page loads gopherbuzz as WebAssembly.
 
 A page starts pine with `<script src="pine.js"></script>` in its head, served
-beside `pine.wasm` and `wasm_exec.js`. Until the first view is ready it shows
+beside `pine.wasm` and `wasm_exec.js`. A page that starts `pine.wasm` by itself
+says so and runs nothing. Until the first view is ready it shows
 the loading screen every pine page has: a tree that grows with the download,
 and a small game. It goes the moment the app is ready. For half a second after
 that, a tap is taken as meant for the game and does nothing. A load that is
@@ -85,7 +87,8 @@ Work that is not pine's, such as making a sound, comes from another package. The
 and its `run` calls `answer` once with a `Result`. The program returns
 `pine\start(runner, then: ...)` and reads the answer with `event.text()`. Pine
 never learns what the work was. A Runner that goes on until it is stopped is an
-`object<pine\Runner, pine\StoppableWork>`, and a Screen lists it in `during`. A package
+`object<pine\Runner, pine\StoppableWork>`, and a Screen lists it in `during`. One that
+failed starts again when a person comes back to the page. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
 fixed set of modules. [shelf.buzz](testdata/shelf.buzz) is a small one.

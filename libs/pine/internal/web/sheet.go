@@ -7,7 +7,26 @@ import (
 	"github.com/egladman/magus/libs/pine/draw"
 )
 
+// control is where a person gives f's value.
 func control(f draw.Field) *Node {
+	drawn := entry(f)
+	if f.Enters != "" {
+		drawn.Also = []Sent{{"focusin", f.Enters}, {"focusout", f.Exits}}
+	}
+	return drawn
+}
+
+// field is a labeled control with what it offers under it. keys names the area
+// its key presses come from.
+func field(f draw.Field, keys ...Attr) []*Node {
+	drawn := []*Node{node("label", "line asked", []*Node{words("span", "of", f.Label), control(f)}, keys...)}
+	if f.Offer != nil {
+		drawn = append(drawn, node("div", "offer", []*Node{words("span", "soft", f.Offer.Says), act(f.Offer.Act)}))
+	}
+	return drawn
+}
+
+func entry(f draw.Field) *Node {
 	attrs := []Attr{{"id", f.ID}}
 	if f.Kind == draw.File {
 		attrs = append(attrs, Attr{"type", "file"})
@@ -185,7 +204,7 @@ func live(l draw.Live) *Node {
 
 // asked is blocks to answer. The camera goes before the rest, so none of them
 // can move it.
-func asked(blocks []draw.Block) []*Node {
+func asked(blocks []draw.Block, keys ...Attr) []*Node {
 	var drawn []*Node
 	for _, b := range blocks {
 		if b.Live != nil {
@@ -206,7 +225,7 @@ func asked(blocks []draw.Block) []*Node {
 			drawn = append(drawn, fact(*b.Fact))
 		}
 		if b.Field != nil {
-			drawn = append(drawn, node("label", "line asked", []*Node{words("span", "of", b.Field.Label), control(*b.Field)}))
+			drawn = append(drawn, field(*b.Field, keys...)...)
 		}
 	}
 	return drawn

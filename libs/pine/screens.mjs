@@ -98,6 +98,8 @@ const hand = (send, address, found) => {
   const open = async (screen, size, text) => {
     await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.touch });
     await send("Emulation.setTouchEmulationEnabled", { enabled: size.touch, maxTouchPoints: size.touch ? 5 : 1 });
+    // Several tabs are open at once, and only one of them has the real focus.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     const sized = await send("Page.setFontSizes", { fontSizes: { standard: 16 * text, fixed: 13 * text } });
     if (sized.failed) return sized.failed;
     await send("Page.navigate", { url: "about:blank" });
@@ -116,7 +118,7 @@ const hand = (send, address, found) => {
         if (!at) return document.querySelector("[role=alert]")?.textContent ?? "";
         const typed = ${JSON.stringify(typed ?? null)};
         if (typed === null) at.click();
-        else { at.value = typed; for (const type of ["input", "change"]) at.dispatchEvent(new Event(type, { bubbles: true })); }
+        else { at.focus(); at.value = typed; for (const type of ["input", "change"]) at.dispatchEvent(new Event(type, { bubbles: true })); }
         await new Promise((done) => setTimeout(done, 60));
         return true;
       })()`);

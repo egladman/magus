@@ -21,7 +21,10 @@ import (
 const LabelWASM = "wasm"
 
 // events are the DOM events a handler can name, matching the On enum.
-var events = []string{"click", "input", "change", "keydown"}
+var events = []string{"click", "input", "change", "keydown", "focusin", "focusout"}
+
+// hiddenEvent is the hosted event a page gets when it goes out of sight.
+const hiddenEvent = "pine:hidden"
 
 // methods are the ones a request may have.
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
@@ -320,7 +323,13 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		})
 	}
 	dom.ListenKeys(root, func(p KeyPress) bool { return a.press(ctx, p) })
-	dom.ListenFront(func() { a.returned(ctx) })
+	dom.ListenFront(func(front bool) {
+		if front {
+			a.returned(ctx)
+			return
+		}
+		a.hear(hiddenEvent, "")
+	})
 	first, err := s.CallValue(ctx, args[1], nil)
 	if err != nil {
 		return fmt.Errorf("pine: start: %w", err)
@@ -411,6 +420,8 @@ type lasting struct {
 	end func()
 	// front is the message for coming back to the app, where it asks for one.
 	front *delivery
+	// failed is set once the work has ended by failing.
+	failed bool
 }
 
 // follow ends the lasting work the view has dropped and starts what is
@@ -477,6 +488,7 @@ func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 			if life.Err() != nil {
 				return
 			}
+			begun.failed = failure != ""
 			step := reply
 			step.event.Value, step.failure = value, failure
 			a.deliver(ctx, step)
@@ -516,8 +528,21 @@ func (a *app[E]) awake(life context.Context) error {
 	return a.dev.Wake.Hold(life)
 }
 
-// returned answers a person who came back to the app.
+// returned answers a person who came back to the app. Work that failed, as a
+// camera does once its page is hidden, starts again if it is still listed.
 func (a *app[E]) returned(ctx context.Context) {
+	if !a.draining {
+		for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
+			if a.lasts[key].failed {
+				a.lasts[key].end()
+				delete(a.lasts, key)
+			}
+		}
+		a.draining = true
+		a.follow(ctx)
+		a.draining = false
+		a.drain(ctx)
+	}
 	for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
 		if one := a.lasts[key]; one != nil && one.front != nil {
 			a.deliver(ctx, *one.front)

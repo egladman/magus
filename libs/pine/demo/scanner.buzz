@@ -1,0 +1,137 @@
+// scanner.buzz is a camera page that stacks up what it reads. The page around
+// it sends a scan, since a demo has nothing to point a camera at.
+import "pine";
+
+enum Msg { saw, opened, typed, saved, byHand, closed, added, took, next, done }
+
+object Found {
+    code: str,
+    name: str,
+    tag: str,
+    ask: str = "",
+}
+
+final SHELF = [
+    Found{ code = "G5ZK", name = "Carhartt Detroit jacket", tag = "90" },
+    Found{ code = "M3XD", name = "Levi’s 501 jeans", tag = "34", ask = "30" },
+    Found{ code = "B4HW", name = "Blundstone 500 boots", tag = "85" },
+    Found{ code = "K7Q2", name = "Patagonia Synchilla fleece", tag = "58" },
+];
+
+object Model {
+    found: [Found] = [],
+    open: str = "",
+    pile: bool = false,
+    typing: bool = false,
+    refused: bool = false,
+    long: bool = false,
+    said: str = "",
+    problem: str = "",
+    waiting: int = 0,
+    log: str = "",
+}
+
+// see puts the newest scan on top, once.
+fun see(model: Model, code: str) > void {
+    final all = mut [<Found>];
+    foreach (f in model.found) { if (f.code == code) { all.append(f); } }
+    if (all.len() == 0) { foreach (f in SHELF) { if (f.code == code) { all.append(f); } } }
+    if (all.len() == 0) {
+        model.said = "{code} is not in any list.";
+        return;
+    }
+    foreach (f in model.found) { if (f.code != code) { all.append(f); } }
+    model.found = all;
+    model.open = code;
+    model.said = "";
+}
+
+// note adds to what the program has heard, which the page shows at its foot.
+fun note(model: Model, did: str) > void { model.log = if (model.log == "") did else "{model.log}, {did}"; }
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .saw -> { see(model, code: event.value); },
+        .opened -> { model.open = (event.with as? str)!; },
+        .typed -> {
+            final code = (event.with as? str)!;
+            final all = mut [<Found>];
+            foreach (f in model.found) { all.append(if (f.code == code) Found{ code = f.code, name = f.name, tag = f.tag, ask = (event.fields["ask"] ?? f.ask).split(".")[0] } else f); }
+            model.found = all;
+            note(model, did: "{code} {event.fields["ask"] ?? ""}");
+        },
+        .saved -> {
+            model.waiting = model.waiting + 1;
+            model.said = "Saved.";
+            note(model, did: "saved {event.with}");
+        },
+        .byHand -> { model.typing = true; },
+        .closed -> { model.typing = false; },
+        .added -> {
+            model.typing = false;
+            see(model, code: event.fields["code"] ?? "");
+        },
+        .took, .next -> { model.said = "Kept a picture."; },
+        .done -> {
+            model.found = [];
+            model.open = "";
+        },
+    }
+}
+
+fun card(f: Found, long: bool) > pine\Card {
+    final rest = if (long) ", tan, blanket lined, with a repair at the left cuff that somebody did well a long time ago" else "";
+    return pine\Card{
+        id = f.code,
+        name = "{f.name}{rest}",
+        about = "Ready to list",
+        blocks = [
+            pine\field("ask", value: f.ask, kind: pine\Kind.number, offer: pine\Offer{ value = f.tag, says = "The tag says ${f.tag}{rest}" }),
+        ],
+        next = pine\action("Save", does: Msg.saved, with: f.code),
+    };
+}
+
+fun view(model: Model) > pine\Screen {
+    final cards = mut [<pine\Card>];
+    foreach (f in model.found) { cards.append(card(f, long: model.long)); }
+    return pine\Screen{
+        title = if (model.pile) "Through a Pile" else "In a Store",
+        labels = { "ask": "Asking", "code": "Barcode" },
+        said = model.said,
+        problem = model.problem,
+        status = model.log,
+        waiting = pine\Waiting{ count = model.waiting, says = "Kept on this phone until the computer answers." },
+        stage = pine\Stage{
+            live = pine\Live{ wide = !model.pile, refused = if (model.refused) "This browser did not allow the camera. Type the barcode." else "" },
+            controls = if (model.pile) [
+                pine\needed("Take Picture", does: Msg.took, enabled: !model.refused),
+                pine\action("Next Thing", does: Msg.next),
+                pine\action("Stop Scanning", does: Msg.done),
+            ] else [
+                pine\action("Type a Barcode", does: Msg.byHand, asks: true),
+                pine\action("Stop Scanning", does: Msg.done),
+            ],
+            stack = pine\Stack{ cards = cards, open = model.open, opens = Msg.opened, keeps = Msg.typed, empty = "Hold a barcode in view." },
+        },
+        hosted = [pine\hosted("scan", msg: Msg.saw)],
+        sheet = if (!model.typing) null else pine\Sheet{
+            title = "Type a Barcode",
+            blocks = [pine\field("code", value: "", kind: pine\Kind.code)],
+            answer = pine\action("Add", does: Msg.added),
+            cancels = Msg.closed,
+        },
+    };
+}
+
+fun main() > void {
+    final model = mut Model{
+        pile = pine\given("pile") != null,
+        refused = pine\given("refused") != null,
+        long = pine\given("words") == "long",
+        waiting = if (pine\given("waiting") == null) 0 else 3,
+        problem = pine\given("problem") ?? "",
+    };
+    foreach (code in (pine\given("found") ?? "").split(",")) { if (code != "") { see(model, code: code); } }
+    pine\run(model, messages: Msg, update: update, view: view);
+}

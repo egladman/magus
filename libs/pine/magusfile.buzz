@@ -62,7 +62,7 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
                     "../diagnostics/**/*.go", "../diagnostics/go.mod", "../../assets/pico.min.css"]);
     ctx.writesFiles(["gen/pine.wasm", "gen/pine.js", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
                      "gen/bench.html", "gen/bench.buzz", "gen/gallery.html", "gen/gallery.buzz", "gen/device.html", "gen/device.buzz",
-                     "gen/counter.html", "gen/counter.buzz", "gen/player.html", "gen/player.buzz", "gen/captions.html", "gen/captions.buzz", "gen/lasting.html", "gen/lasting.buzz", "gen/words.html", "gen/words.buzz"]);
+                     "gen/counter.html", "gen/counter.buzz", "gen/player.html", "gen/player.buzz", "gen/captions.html", "gen/captions.buzz", "gen/lasting.html", "gen/lasting.buzz", "gen/words.html", "gen/words.buzz", "gen/scanner.html", "gen/scanner.buzz", "gen/bare.html"]);
     fs\mkdirAll("gen");
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
         _ = proc\exec("go",
@@ -75,11 +75,12 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
     fs\copyFile("../../assets/pico.min.css", "gen/pico.min.css");
     fs\copyFile("demo/index.html", "gen/index.html");
     fs\copyFile("demo/capture.buzz", "gen/capture.buzz");
+    fs\copyFile("demo/bare.html", "gen/bare.html");
     fs\copyFile("demo/bench.html", "gen/bench.html");
     fs\copyFile("demo/bench.buzz", "gen/bench.buzz");
     fs\copyFile("demo/gallery.html", "gen/gallery.html");
     fs\copyFile("demo/gallery.buzz", "gen/gallery.buzz");
-    foreach (name in ["device", "counter", "player", "captions", "lasting", "words"]) {
+    foreach (name in ["device", "counter", "player", "captions", "lasting", "words", "scanner"]) {
         fs\copyFile("demo/{name}.html", "gen/{name}.html");
         fs\copyFile("demo/{name}.buzz", "gen/{name}.buzz");
     }

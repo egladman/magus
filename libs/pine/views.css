@@ -68,6 +68,7 @@ p { overflow-wrap: anywhere; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
 .lone h1 { flex: 1 1 auto; }
+.top h1:has(+ .tally) { flex: 1 1 auto; }
 .top .b { white-space: nowrap; }
 :is(#select, #all) + .b, .top h1 + .b:not(#select, #all) { margin-inline-start: auto; }
 .period { display: inline-flex; align-items: center; gap: var(--s3); max-width: 100%; }
@@ -445,6 +446,30 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .app:has(> .list > .glance) > .status { background: var(--back); }
 @media (min-width: 37.5em) and (min-height: 30em) {
   .glance { align-self: center; min-height: min(100%, 32rem); }
+}
+
+/* A live picture keeps its place, and the cards scroll on their own beside or under it. */
+.scene { display: grid; grid-template: auto minmax(14rem, 1fr) / minmax(0, 1fr); gap: var(--s4); height: 100%; padding: var(--s3) var(--s3) 0; }
+.sight { display: grid; align-content: start; gap: var(--s3); }
+.scene .seen { display: none; }
+.scene canvas { max-height: 38dvh; object-fit: contain; }
+.steer { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.steer .b { flex: 1 1 auto; }
+/* News has two lines at all times, so it moves nothing when it comes. */
+.tell { position: relative; min-height: 2.8em; }
+.tell.due { color: var(--due); }
+.tell summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; cursor: default; }
+.tell [open] summary { position: absolute; inset: 0 0 auto; z-index: 1; display: block; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); background: var(--back); }
+.cards { display: grid; align-content: start; gap: var(--s3); overflow: auto; padding: var(--s1) var(--s1) var(--s3); }
+.scanned { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--corner); background: var(--box); }
+.scanned h2 { font-size: var(--head); }
+.scanned > :empty { display: none; }
+.offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.closed { text-align: start; overflow-wrap: anywhere; }
+.tally { margin-inline-start: auto; color: var(--soft); white-space: nowrap; }
+@media (min-width: 37.5em) and (min-height: 30em) {
+  .scene { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(16rem, 24rem); gap: var(--s5); }
+  .scene canvas { max-height: 60dvh; }
 }
 
 /* A long change has the width to itself, under its label and what undoes it. */

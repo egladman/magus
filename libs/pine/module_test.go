@@ -35,6 +35,9 @@ var buttonsSource string
 //go:embed testdata/form.buzz
 var formSource string
 
+//go:embed demo/scanner.buzz
+var scannerSource string
+
 //go:embed demo/words.buzz
 var wordsSource string
 
@@ -218,6 +221,108 @@ fun unused(model: Model, msg: Msg) > void {`, 1)
 	s.click("button[1]")
 	s.Require().Len(s.rec.Errors(), 2)
 	s.ErrorContains(s.rec.Errors()[1], "a request to /a names the form field photo and carries no File")
+}
+
+// scans starts the scanner with codes found, the last of them open.
+func (s *ProgramSuite) scans(codes string) {
+	s.rec.AddRoot("app", map[string]string{"found": codes})
+	s.Require().NoError(s.run(scannerSource))
+	s.Require().Contains(s.rec.HTML("app"), `class="scanned"`)
+}
+
+// open is the name of the card that is open.
+func (s *ProgramSuite) open() string {
+	_, after, _ := strings.Cut(s.rec.HTML("app"), `tabindex="-1">`)
+	name, _, _ := strings.Cut(after, "</h2>")
+	return name
+}
+
+func (s *ProgramSuite) typeIn(id, value string) {
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "focusin", Event{}))
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "input", Event{Value: value}))
+}
+
+func (s *ProgramSuite) leaveField(id string) {
+	s.Require().NoError(s.rec.Dispatch("app", "#"+id, "focusout", Event{}))
+}
+
+func (s *ProgramSuite) TestAScanWaitsWhileAPersonTypes() {
+	s.scans("M3XD,G5ZK")
+	s.typeIn("field-G5ZK-ask", "70.50")
+	s.Require().NoError(s.rec.DispatchPage("scan", "K7Q2"))
+	s.Equal("Carhartt Detroit jacket", s.open())
+	s.Contains(s.rec.HTML("app"), "Patagonia Synchilla fleece is waiting.")
+	s.Less(strings.Index(s.rec.HTML("app"), "open-K7Q2"), strings.Index(s.rec.HTML("app"), "open-M3XD"), "the one that waits is next")
+	s.NotContains(s.rec.HTML("app"), "G5ZK 70.50", "nobody left the card")
+
+	s.leaveField("field-G5ZK-ask")
+	s.Equal("Patagonia Synchilla fleece", s.open())
+	s.Contains(s.rec.HTML("app"), "G5ZK 70.50")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestLeavingACardHandsOverWhatWasTypedOnce() {
+	s.scans("M3XD,G5ZK")
+	s.typeIn("field-G5ZK-ask", "70.50")
+	s.hit("act-card-Save", Event{})
+	s.Contains(s.rec.HTML("app"), "G5ZK 70.50, saved G5ZK")
+	s.Contains(s.rec.HTML("app"), `value="70.50"`, "a person still in the field sees their own text")
+	s.change("field-G5ZK-ask", "70.50")
+	s.leaveField("field-G5ZK-ask")
+	s.Contains(s.rec.HTML("app"), `value="70"`)
+	s.hit("open-M3XD", Event{})
+	s.Equal("Levi’s 501 jeans", s.open())
+	s.Contains(s.rec.HTML("app"), "G5ZK 70.50, saved G5ZK</span>")
+}
+
+func (s *ProgramSuite) TestAScanAfterTypingStillHandsItOver() {
+	s.scans("M3XD,G5ZK")
+	s.typeIn("field-G5ZK-ask", "71")
+	s.leaveField("field-G5ZK-ask")
+	s.NotContains(s.rec.HTML("app"), "G5ZK 71")
+	s.Require().NoError(s.rec.DispatchPage("scan", "K7Q2"))
+	s.Equal("Patagonia Synchilla fleece", s.open())
+	s.Contains(s.rec.HTML("app"), "G5ZK 71")
+}
+
+func (s *ProgramSuite) TestAHiddenPageHandsOverWhatWasTyped() {
+	s.scans("G5ZK")
+	s.rec.Hide()
+	s.typeIn("field-G5ZK-ask", "72")
+	s.rec.Hide()
+	s.rec.Hide()
+	s.Contains(s.rec.HTML("app"), ">G5ZK 72</span>")
+}
+
+func (s *ProgramSuite) TestAnOfferIsSentOnlyOnceTaken() {
+	s.scans("M3XD,G5ZK")
+	s.hit("open-M3XD", Event{})
+	s.NotContains(s.rec.HTML("app"), "G5ZK 90")
+	s.hit("open-G5ZK", Event{})
+	s.hit("use-G5ZK-ask", Event{})
+	s.Contains(s.rec.HTML("app"), `value="90"`)
+	s.NotContains(s.rec.HTML("app"), "G5ZK 90")
+	s.hit("open-M3XD", Event{})
+	s.Contains(s.rec.HTML("app"), "G5ZK 90")
+}
+
+func (s *ProgramSuite) TestEnterInACardPressesItsButton() {
+	s.scans("G5ZK")
+	s.typeIn("field-G5ZK-ask", "73")
+	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "ask"}))
+	s.Contains(s.rec.HTML("app"), "G5ZK 73, saved G5ZK")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAStackThatCannotBeUsed() {
+	stack := func(cards string) string {
+		return `stack = pine\Stack{ opens = Msg.one, keeps = Msg.one, ` + cards + ` }`
+	}
+	s.Contains(s.onStage(stack(`cards = []`)), "has no cards and does not say why")
+	s.Contains(s.onStage(stack(`cards = [pine\Card{ id = "a", name = "A" }, pine\Card{ id = "a", name = "B" }]`)), "Two cards on Post have the id a")
+	s.Contains(s.onStage(stack(`open = "b", cards = [pine\Card{ id = "a", name = "A" }]`)), "opens b, which is no card")
+	s.Contains(s.onStage(stack(`cards = [pine\Card{ id = "a", name = "A", blocks = [pine\secret("key")] }]`)), "cannot be asked on a card")
+	s.Contains(s.onStage(`says = "Hello", live = pine\Live{}`), "has no words of its own")
+	s.Contains(s.onStage(`live = pine\Live{}, controls = [act("A"), act("B"), act("C"), act("D")]`), "room for three controls")
 }
 
 func (s *ProgramSuite) TestWordsThatLookLikeMarkupStayWords() {
@@ -776,6 +881,30 @@ func (s *ProgramSuite) TestTextIsKeptRecalledAndForgotten() {
 	s.Equal("milk", s.rec.Kept("note"))
 	s.hit("act-stage-Forget", Event{})
 	s.Empty(s.rec.Kept("note"))
+}
+
+func (s *ProgramSuite) TestReadingWithAsTheWrongTypeStopsTheProgram() {
+	s.mount(`import "pine";
+enum Msg { one }
+object Model { said: str = "" }
+fun update(model: Model, _: Msg, event: pine\Event) > void { model.said = (event.with as? str)!; }
+fun view(model: Model) > pine\Screen { return pine\Screen{ title = "Post", stage = pine\Stage{ says = "now {model.said}", controls = [pine\action("Go", does: Msg.one, with: 5)] } }; }
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }`)
+	s.Require().NoError(s.rec.Dispatch("app", "#act-stage-Go", "click", Event{}))
+	s.Require().Len(s.rec.Errors(), 1)
+	s.Contains(s.rec.Errors()[0].Error(), "force-unwrap of null value")
+}
+
+func (s *ProgramSuite) TestLastingWorkThatFailedStartsAgainOnReturn() {
+	s.mount(strings.Replace(lastingSource, `result\ok::<str>("twice")`, `result\fail::<str>("the camera stopped")`, 1))
+	s.hit("act-stage-Start", Event{})
+	s.Contains(s.rec.HTML("app"), "the bell stopped 0 time")
+	s.rec.Hide()
+	s.Contains(s.rec.HTML("app"), "the bell stopped 0 time")
+	s.rec.Return()
+	s.Contains(s.rec.HTML("app"), "the bell stopped 1 time")
+	s.rec.Return()
+	s.Contains(s.rec.HTML("app"), "the bell stopped 2 time", "it started again, and failed again")
 }
 
 func (s *ProgramSuite) TestWorkNobodyAskedAboutSaysWhyItFailed() {

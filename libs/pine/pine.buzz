@@ -131,6 +131,14 @@ export object Block {
     pairing: Pairing? = null,
     shots: Shots? = null,
     live: Live? = null,
+    offer: Offer? = null,
+}
+
+// Offer is a value for a field that nobody has confirmed, such as a price read
+// off a tag. says is where it comes from. pine adds the button that takes it.
+export object Offer {
+    value: str,
+    says: str,
 }
 
 // Page is a web page outside the app, such as a live listing. A Block whose
@@ -159,8 +167,9 @@ export fun reading(label: str, value: str, act: Action? = null, link: Link? = nu
 // field is a value a person can edit. In a detail it is plain text until
 // they press Edit, and the change waits in the Screen's Edits. empty stands
 // in for no value; wants does too, and says a person has to fill it.
-export fun field(id: str, value: str, kind: Kind = Kind.words, empty: str = "None", wants: str = "") > Block {
-    return Block{ kind = kind, id = id, value = value, empty = empty, wants = wants };
+// offer stands beside it in a sheet, a guide, a home or a card.
+export fun field(id: str, value: str, kind: Kind = Kind.words, empty: str = "None", wants: str = "", offer: Offer? = null) > Block {
+    return Block{ kind = kind, id = id, value = value, empty = empty, wants = wants, offer = offer };
 }
 
 // choice is a value picked from options, by its id. A sheet lists them all.
@@ -327,6 +336,35 @@ export object Ask {
     answers: [Action] = [],
 }
 
+// Card is one scanned thing in a Stack. Its fields are words, numbers, lines,
+// codes and choices, and problem is what is wrong with one of them.
+export object Card {
+    id: str,
+    name: str,
+    about: str = "",
+    blocks: [Block] = [],
+    problem: str = "",
+    next: Action? = null,
+}
+
+// Stack is scanned things with one open. opens arrives with a pressed card's
+// id as event.with. keeps arrives with the card's id and event.fields, before
+// anything that leaves the card. It holds only what a person typed or took, so
+// put it in the model at once. A newly opened card waits while they type.
+export object Stack {
+    cards: [Card],
+    open: str = "",
+    opens: any,
+    keeps: any,
+    empty: str = "",
+}
+
+// Waiting is what has not been sent yet: how many, and where it is until then.
+export object Waiting {
+    count: int,
+    says: str,
+}
+
 // Stage is one big thing a person glances at, says, with at most six controls
 // that stay in reach. name and about are over it, and note is under it. before
 // leads up to says and after follows it. A screen reader is told what changed
@@ -334,8 +372,12 @@ export object Ask {
 export object Stage {
     name: str = "",
     about: str = "",
+    // live and stack take the place of every word, and leave room for three
+    // controls.
+    live: Live? = null,
+    stack: Stack? = null,
     before: [Line] = [],
-    says: str,
+    says: str = "",
     // id is the line that says is, where says is one of several lines.
     id: str = "",
     after: [Line] = [],
@@ -486,6 +528,9 @@ export object Screen {
     sheet: Sheet? = null,
     status: str = "",
     said: str = "",
+    // problem is trouble that stays until the program clears it.
+    problem: str = "",
+    waiting: Waiting? = null,
     // hosted are the outside events it answers now.
     hosted: [Hosted] = [],
     // during is the work that goes on for as long as it is listed.
@@ -725,7 +770,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard }
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -734,6 +779,7 @@ object Wire {
     row: str = "",
     at: int = 0,
     act: Action? = null,
+    value: str = "",
 }
 
 // Came is where a person followed a link from.
@@ -781,6 +827,16 @@ object Held {
     // heard is what a press changed on a Stage, and heardAt when that was.
     heard: str = "",
     heardAt: int = 0,
+    // card is the open card as drawn. wants is one the program has opened
+    // since, which waits while a person is inField, a field of card.
+    card: str = "",
+    wants: str = "",
+    inField: str = "",
+    // texts is what card's fields show that a person put there, and unsent the
+    // part of it keeps has not had.
+    texts: {str: str} = {},
+    unsent: {str: str} = {},
+    keeps: any = null,
     // code is the drawing of scans, kept because each one is slow to make.
     scans: str = "",
     code: str = "",
@@ -1320,7 +1376,45 @@ fun toStage(held: Held, g: Stage) > draw\DrawStage {
         heard = held.heard,
         controls = controls,
         ask = if (g.ask -> a) toAsk(held, a: a) else null,
+        live = if (g.live -> l) draw\DrawLive{ wide = l.wide, refused = l.refused } else null,
+        stack = if (g.stack -> k) toStack(held, k: k) else null,
+        problem = if (pictures(g)) held.screen.problem else "",
+        said = if (!pictures(g)) "" else if (held.screen.said != "") held.screen.said else g.live?.seen ?? "",
     };
+}
+
+// pictures reports whether a stage shows a picture or cards in place of words.
+fun pictures(g: Stage?) > bool { return g != null and (g!.live != null or g!.stack != null); }
+
+fun cardIn(k: Stack?, id: str) > Card? {
+    foreach (c in k?.cards ?? [<Card>]) { if (c.id == id) { return c; } }
+    return null;
+}
+
+fun toCard(held: Held, c: Card) > draw\DrawCard {
+    final blocks = mut [<draw\DrawBlock>];
+    foreach (b in c.blocks) {
+        blocks.append(if (b.kind == Kind.reading) line(held, b: b, within: "card") else draw\DrawBlock{ field = toField(held, b: b, now: Shown{ value = b.value }, typed: held.texts[b.id], card: c.id) });
+    }
+    return draw\DrawCard{
+        id = "card-{c.id}",
+        name = c.name,
+        about = c.about,
+        blocks = blocks,
+        problem = c.problem,
+        next = if (c.next -> a) act(held, a: a, within: "card") else null,
+    };
+}
+
+// toStack draws the open card first. One that waits for it comes next, and the
+// rest keep the program's order.
+fun toStack(held: Held, k: Stack) > draw\DrawStack {
+    final order = mut [<Card>];
+    if (cardIn(k, id: held.wants) -> c) { order.append(c); }
+    foreach (c in k.cards) { if (c.id != held.card and c.id != held.wants) { order.append(c); } }
+    final closed = mut [<draw\DrawLine>];
+    foreach (c in order) { closed.append(draw\DrawLine{ id = gives(held, id: "open-{c.id}", wire: Wire{ did = Did.cardOpened, id = c.id }), text = c.name, spoken = "Open {c.name}" }); }
+    return draw\DrawStack{ open = if (cardIn(k, id: held.card) -> c) toCard(held, c: c) else null, closed = closed, empty = k.empty };
 }
 
 // changed is what a press changed on a Stage, for a screen reader.
@@ -1411,13 +1505,14 @@ fun toKind(kind: Kind) > draw\DrawKind {
     };
 }
 
-fun toField(held: Held, b: Block, now: Shown, typed: str?, within: str = "") > draw\DrawField {
+fun toField(held: Held, b: Block, now: Shown, typed: str?, within: str = "", card: str = "") > draw\DrawField {
+    final name = if (card == "") b.id else "{card}-{b.id}";
     final wants = b.wants != "" and now.value == "" and !now.mixed;
     final options = mut [<draw\DrawOption>];
     if (b.kind == Kind.choice and now.mixed) { options.append(draw\DrawOption{ value = "", label = "Mixed" }); }
     foreach (o in b.options) { options.append(draw\DrawOption{ value = o.id, label = o.label }); }
     return draw\DrawField{
-        id = gives(held, id: domId("field", id: b.id, within: within), wire: Wire{ did = if (b.kind == Kind.file) Did.filed else Did.typed, id = b.id }),
+        id = gives(held, id: domId("field", id: name, within: within), wire: Wire{ did = if (card != "") Did.carded else if (b.kind == Kind.file) Did.filed else Did.typed, id = b.id, row = card }),
         label = titled(held.screen, b: b),
         kind = toKind(b.kind),
         value = if (b.kind == Kind.file) "" else typed ?? now.value,
@@ -1425,6 +1520,16 @@ fun toField(held: Held, b: Block, now: Shown, typed: str?, within: str = "") > d
         wants = wants,
         options = options,
         accept = b.accept,
+        offer = if (b.offer -> o) draw\DrawOffer{
+            says = o.says,
+            act = draw\DrawAction{
+                id = gives(held, id: domId("use", id: name, within: within), wire: Wire{ did = Did.offered, id = b.id, row = card, value = o.value }),
+                label = "Use This",
+                spoken = "Use This, {o.says}",
+            },
+        } else null,
+        enters = if (card == "") "" else gives(held, id: "enter-{name}", wire: Wire{ did = Did.entered, id = b.id, row = card }),
+        exits = if (card == "") "" else gives(held, id: "exit-{name}", wire: Wire{ did = Did.exited, id = b.id, row = card }),
     };
 }
 
@@ -1656,12 +1761,14 @@ fun tops(held: Held, s: Screen) > [draw\DrawAction] {
 
 fun toStatus(held: Held, s: Screen) > draw\DrawStatus {
     final count = waiting(s).len();
+    // A stage with a picture or cards has a strip for these.
+    final news = if (pictures(s.stage)) "" else if (s.problem != "") s.problem else s.said;
     return draw\DrawStatus{
-        says = if (held.said != "") held.said else if (s.said != "") s.said else if (count > 0) "" else s.status,
+        says = if (held.said != "") held.said else if (news != "") news else if (count > 0) "" else if (s.status == "" and (s.waiting?.count ?? 0) > 0) s.waiting!.says else s.status,
         waiting = if (count > 0) "{plural(count, word: "change")} not applied" else "",
         review = if (count > 0) own(held, id: "review", label: "Review…", did: Did.review) else null,
         undo = if (held.undo != null or held.dropped != null) own(held, id: "undo", label: "Undo", did: Did.undone) else null,
-        news = count > 0 or held.said != "" or s.said != "",
+        news = count > 0 or held.said != "" or news != "",
     };
 }
 
@@ -1801,7 +1908,7 @@ fun ownEllipsis(label: str) > bool {
 }
 
 // OURS is the words on pine's own buttons.
-final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue"];
+final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue", "Use This"];
 
 // SLOW is the work that ends by itself.
 final SLOW = [WorkKind.send, WorkKind.after, WorkKind.announce, WorkKind.focus, WorkKind.copy, WorkKind.preview, WorkKind.open, WorkKind.keep, WorkKind.recall];
@@ -1826,8 +1933,39 @@ fun refuseDuring(s: Screen) > str {
     return "";
 }
 
+// ON_A_CARD are the kinds of field a card can hold.
+final ON_A_CARD = [Kind.words, Kind.number, Kind.lines, Kind.code, Kind.choice];
+
+// refuseStack answers which rule a Stack breaks, or "".
+fun refuseStack(s: Screen, k: Stack) > str {
+    if (k.cards.len() == 0 and k.empty == "") { return "The stack of {s.title} has no cards and does not say why. Give it an empty."; }
+    final seen = mut {<str: bool>};
+    foreach (c in k.cards) {
+        if (c.id == "" or c.name == "") { return "A card on {s.title} has no id or no name."; }
+        if (seen[c.id] != null) { return "Two cards on {s.title} have the id {c.id}."; }
+        seen[c.id] = true;
+        final ids = mut {<str: bool>};
+        foreach (b in c.blocks) {
+            if (b.act != null or b.link != null or b.page != null) { return "{titled(s, b: b)} on the card {c.name} leads somewhere. A card has one button, its next."; }
+            if (b.kind == Kind.reading) { continue; }
+            if (ON_A_CARD.indexOf(b.kind) == null) { return "{titled(s, b: b)} cannot be asked on a card. Ask it in a sheet."; }
+            if (b.id == "") { return "A field on the card {c.name} has no id."; }
+            if (b.label != "" or called(s, id: b.id) == "") { return "The field {b.id} on the card {c.name} takes its name from the Screen's labels. Put it there."; }
+            if (ids[b.id] != null) { return "Two fields on the card {c.name} have the id {b.id}."; }
+            ids[b.id] = true;
+        }
+    }
+    if (k.open != "" and seen[k.open] == null) { return "The stack of {s.title} opens {k.open}, which is no card."; }
+    return "";
+}
+
 // refuseStage answers which rule a Stage breaks, or "".
 fun refuseStage(s: Screen, g: Stage) > str {
+    if (pictures(g)) {
+        if (g.name != "" or g.about != "" or g.says != "" or g.id != "" or g.before.len() > 0 or g.after.len() > 0 or g.note != "" or g.length > 0 or g.ask != null) { return "The stage of {s.title} shows a picture or cards, so it has no words of its own. Say it in the Screen's said or problem."; }
+        if (g.controls.len() > 3) { return "A stage with a picture or cards has room for three controls, and this one has {g.controls.len()}. Put the rest in the Screen's actions."; }
+        return if (g.stack -> k) refuseStack(s, k: k) else "";
+    }
     if (g.says == "" and g.id == "" and g.before.len() == 0 and g.after.len() == 0) { return "The stage of {s.title} says nothing."; }
     if (g.controls.len() > 6) { return "A stage has room for six controls, and this one has {g.controls.len()}. Put the rest in the Screen's actions."; }
     if (g.passed < 0 or g.length < 0) { return "The stage of {s.title} has {g.passed} passed of {g.length}, and neither can be below 0."; }
@@ -1901,6 +2039,7 @@ fun refuse(s: Screen) > str {
     final acts = mut [<Action>];
     foreach (a in s.actions) { acts.append(a); }
     foreach (p in s.places) { if (p.symbol == Symbol.none) { return "The place {p.title} has no picture beside its name. Give it a symbol."; } }
+    if (s.waiting -> w) { if (w.count < 0 or w.says == "") { return "What waits on {s.title} has a count of {w.count} and says \"{w.says}\". Give it a count from 0 and say where it waits."; } }
     final shows = (if (s.list == null) 0 else 1) + (if (s.home == null) 0 else 1) + (if (s.stage == null) 0 else 1);
     if (shows != 1) { return "The Screen {s.title} shows one of a list, a home and a stage, and it has {shows} of them."; }
     final lasts = refuseDuring(s);
@@ -1910,6 +2049,7 @@ fun refuse(s: Screen) > str {
         if (wrong != "") { return wrong; }
         foreach (a in g.controls) { acts.append(a); }
         foreach (a in g.ask?.answers ?? [<Action>]) { acts.append(a); }
+        if (cardIn(g.stack, id: g.stack?.open ?? "")?.next -> a) { acts.append(a); }
     } else if (s.home -> h) {
         final wrong = refuseHome(s, h: h);
         if (wrong != "") { return wrong; }
@@ -1971,10 +2111,12 @@ fun refuse(s: Screen) > str {
     }
     if (s.period -> p) { if (p.name == "") { return "The Screen {s.title} moves through time and does not say which period it shows."; } }
     foreach (b in inDetail(s)) {
+        if (b.offer != null) { return "{titled(s, b: b)} has an offer, which goes in a sheet, a guide, a home or a card."; }
         if (b.kind == Kind.pairing or b.kind == Kind.shots or b.kind == Kind.live) { return "A pairing, pictures to take and a live picture go in a sheet, a guide or a home, never in a detail."; }
         if (b.kind == Kind.several or b.kind == Kind.secret or b.kind == Kind.file or b.kind == Kind.code) { return "{titled(s, b: b)} can only be asked in a sheet, a guide or a home."; }
     }
     final once = mut {<Kind: bool>};
+    if (s.stage?.live != null) { once[Kind.live] = true; }
     foreach (i, b in blocks) {
         final wrong = refuseBlock(b);
         if (wrong != "") { return wrong; }
@@ -2033,6 +2175,13 @@ fun everyAnswer(s: Sheet) > [Action] {
     return all;
 }
 
+// entered is what Enter means in a card. In a field of several lines it is a
+// new line.
+fun entered(c: draw\DrawCard) > str {
+    foreach (b in c.blocks) { if (b.field?.kind == draw\DrawKind.lines) { return ""; } }
+    return if (c.next == null or c.next!.disabled) "" else c.next!.id;
+}
+
 // toScreen is what is on screen now, with what each id on it does kept in uses.
 fun toScreen(held: Held) > draw\DrawScreen {
     final s = held.screen;
@@ -2048,9 +2197,10 @@ fun toScreen(held: Held) > draw\DrawScreen {
     final sheet = if (over -> asks) toSheet(held, s: asks) else null;
     final review = if (sheet == null and held.reviewing) toReview(held, s: s) else null;
     var enter = "";
-    if (sheet != null) { enter = sheet!.answer?.id ?? ""; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; } else if (stage?.ask -> a) { if (a.answers.len() == 1) { enter = a.answers[0].id; } }
+    if (sheet != null) { enter = sheet!.answer?.id ?? ""; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; } else if (stage?.ask -> a) { if (a.answers.len() == 1) { enter = a.answers[0].id; } } else if (stage?.stack?.open -> c) { enter = entered(c); }
     return draw\DrawScreen{
         title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
+        tally = if ((s.waiting?.count ?? 0) > 0) "{s.waiting!.count} waiting" else "",
         places = toPlaces(held, s: s),
         actions = tops(held, s: s),
         period = if (s.period -> p) draw\DrawPeriod{
@@ -2504,11 +2654,85 @@ fun back(held: Held) > [Work] {
 }
 
 // STAYS is what a person does without leaving the fields they are editing.
+// IN_A_CARD leave the open card and its text as they are, and NOTICED are not
+// presses at all.
+final IN_A_CARD = [Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
+final NOTICED = [Did.entered, Did.exited, Did.hidden];
+
+// adopt draws the card the program opened. It waits while a person types in
+// another, or has text there that keeps has not had.
+fun adopt(held: Held) > void {
+    final stack = held.screen.stage?.stack;
+    final open = stack?.open ?? "";
+    held.wants = "";
+    if (stack != null and held.card == open) {
+        held.keeps = stack!.keeps;
+        return;
+    }
+    if (cardIn(stack, id: held.card) != null and held.inField != "") {
+        held.wants = open;
+        return;
+    }
+    if (holdsAny(held.unsent)) { return; }
+    held.card = open;
+    held.keeps = stack?.keeps;
+    held.inField = "";
+    held.texts = {};
+}
+
+fun holdsAny(all: {str: str}) > bool {
+    foreach (id, _ in all) { if (id != "") { return true; } }
+    return false;
+}
+
+// hearing is the outside events pine answers now, its own among them.
+fun hearing(held: Held) > [Hosted] {
+    final all = mut [<Hosted>];
+    foreach (h in held.screen.hosted) { all.append(h); }
+    if (holdsAny(held.unsent)) { all.append(Hosted{ name = "pine:hidden", msg = Wire{ did = Did.hidden } }); }
+    return all;
+}
+
+// handOver sends the program what a person put in the open card since it last
+// heard. The field they are still in goes on showing their text.
+fun handOver(held: Held, tell: Tell, page: Event) > [Work] {
+    if (!holdsAny(held.unsent)) { return []; }
+    final fields = held.unsent;
+    final mine = if (held.inField == "") null else held.texts[held.inField];
+    held.unsent = {};
+    held.texts = if (mine == null) {<str: str>} else with({<str: str>}, id: held.inField, value: mine!);
+    return tell.send(held.keeps, event: carry(page, with: held.card, fields: fields));
+}
+
+// caught hands over what was typed in a card the program has moved on from.
+fun caught(held: Held, tell: Tell, sent: [Work], page: Event) > [Work] {
+    final stack = held.screen.stage?.stack;
+    if (stack != null and held.card == stack!.open) { return sent; }
+    if (held.inField != "" and cardIn(stack, id: held.card) != null) { return sent; }
+    return both(sent, second: handOver(held, tell: tell, page: page));
+}
+
+// fill puts a value in a field of the open card. A browser says again what a
+// field holds as a person leaves it, which changes nothing.
+fun fill(held: Held, wire: Wire, value: str) > void {
+    final card = cardIn(held.screen.stage?.stack, id: held.card);
+    if (card == null or wire.row != held.card) { return; }
+    foreach (b in card!.blocks) {
+        if (b.id != wire.id or (held.texts[b.id] ?? b.value) == value) { continue; }
+        held.texts = with(held.texts, id: b.id, value: value);
+        held.unsent = with(held.unsent, id: b.id, value: value);
+    }
+}
+
 final STAYS = [Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
 
 // answer keeps an unfinished round of edits when a person goes elsewhere.
 fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
-    held.said = "";
+    if (NOTICED.indexOf(wire.did) == null) { held.said = ""; }
+    if (IN_A_CARD.indexOf(wire.did) == null and holdsAny(held.unsent)) {
+        final given = handOver(held, tell: tell, page: page);
+        return both(given, second: does(held, tell: tell, wire: wire, used: used, page: page));
+    }
     if (!held.editing or STAYS.indexOf(wire.did) != null) { return does(held, tell: tell, wire: wire, used: used, page: page); }
     final kept = finish(held, tell: tell, page: page);
     return both(kept, second: does(held, tell: tell, wire: wire, used: used, page: page));
@@ -2611,7 +2835,24 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         .answered -> { return answered(held, tell: tell, page: page, other: wire.act); },
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
-        .unheard -> {},
+        .unheard, .hidden -> {},
+        .entered -> { if (wire.row == held.card) { held.inField = wire.id; } },
+        .exited -> {
+            if (wire.row != held.card or wire.id != held.inField) { return []; }
+            held.inField = "";
+            held.texts = held.unsent;
+            adopt(held);
+        },
+        .carded -> { fill(held, wire: wire, value: used.value); },
+        .offered -> {
+            if (wire.row != "") { fill(held, wire: wire, value: wire.value); } else { held.answers = with(held.answers, id: wire.id, value: wire.value); }
+        },
+        .cardOpened -> {
+            held.inField = "";
+            final opens = held.screen.stage?.stack?.opens;
+            if (opens == null) { return []; }
+            return joined(focus(["card-{wire.id}"]), rest: tell.send(opens, event: carry(page, with: wire.id)));
+        },
         .cancelled -> { return cancelled(held, tell: tell, page: page); },
         .undone -> {
             if (held.dropped -> all) { return joined(focus(["review"]), rest: stage(held, tell: tell, next: all, page: page)); }
@@ -2643,6 +2884,11 @@ fun senders(s: Screen) > [Sender] {
     foreach (w in s.during) { maybe("The work to {w.kind.value} in during", msg: w.then); }
     if (s.stage -> g) {
         maybe("A line", msg: g.picks);
+        if (g.stack -> k) {
+            all.append(Sender{ by = "Opening a card", msg = k.opens });
+            all.append(Sender{ by = "Typing in a card", msg = k.keeps });
+            foreach (c in k.cards) { if (c.next -> a) { acts.append(a); } }
+        }
         foreach (a in g.controls) { acts.append(a); }
         if (g.ask -> a) {
             all.append(Sender{ by = "Typing an answer", msg = a.types });
@@ -2767,6 +3013,7 @@ fun see(held: Held, drawn: any) > void {
     if (drawn as? Screen -> s) {
         held.screen = s;
         held.node = null;
+        adopt(held);
     } else {
         held.node = drawn;
     }
@@ -2798,7 +3045,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             return Drawn{
                 screen = screen,
                 used = fun (id: str, value: str, on: bool) > draw\DrawEvent => draw\DrawEvent{ id = id, value = value, on = on },
-                hosted = held.screen.hosted,
+                hosted = hearing(held),
                 during = if (screen.broken == "") lasting(held.screen) else [<Lasting>],
             };
         },
@@ -2836,7 +3083,12 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                     final sends = heard(held, work: vet(held, sent: update(model, msg: sent, event: about)));
                     // A Node has no rules to keep, so it is drawn once, last.
                     if (held.node != null) { held.seen = false; return sends; }
+                    final waited = held.wants;
                     see(held, drawn: view(model));
+                    if (held.wants != "" and held.wants != waited) {
+                        held.heard = "{cardIn(held.screen.stage?.stack, id: held.wants)?.name ?? ""} is waiting.";
+                        held.heardAt = at;
+                    }
                     if (!held.keeping and held.broken == "") { held.broken = lost(before, after: held.screen); }
                     return sends;
                 },
@@ -2847,8 +3099,8 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             if (msg as? draw\DrawEvent -> used) {
                 if (held.uses[used.id] -> wire) {
                     final was = held.screen.stage;
-                    final sends = answer(held, tell: tell, wire: wire, used: used, page: event);
-                    if (wire.did != Did.asking) {
+                    final sends = caught(held, tell: tell, sent: answer(held, tell: tell, wire: wire, used: used, page: event), page: event);
+                    if (wire.did != Did.asking and IN_A_CARD.indexOf(wire.did) == null) {
                         held.heard = changed(was, now: held.screen.stage);
                         held.heardAt = at;
                     }
@@ -2866,7 +3118,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 return [];
             }
             final was = held.screen.sheet;
-            return turned(held, was: was, sent: tell.send(msg, event: event));
+            return turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
         },
         run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {
             work.runner!.run(fun (got: result\Result::<str>) > void {

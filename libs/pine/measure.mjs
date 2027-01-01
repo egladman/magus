@@ -12,7 +12,7 @@ export const measure = ({ touch }) => {
   const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status");
   const paneName = (pane) => PANES[Object.keys(PANES).find((name) => pane.classList.contains(name))];
   // A scrolled strip or a sticky bar covers what passes under it, so those are apart.
-  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
+  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .cards, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
   const NEAR = 8;
   const EDGE = 16;
 
@@ -368,6 +368,19 @@ export const measure = ({ touch }) => {
     pane.scrollTop = scrolled;
   }
 
+  // News comes and goes beside a picture a person is aiming, so it has its room
+  // at all times, and the newest card is in view under it.
+  for (const scene of all(".scene").filter(shown)) {
+    for (const pane of [scene.parentElement, ...all(".cards", scene)]) pane.scrollTop = 0;
+    const tell = scene.querySelector(".tell");
+    const two = 2 * parseFloat(getComputedStyle(tell).lineHeight);
+    if (tell.offsetHeight < two - 1 || tell.offsetHeight > two + 8) say("scene", `the news has ${px(tell.offsetHeight)} of room; it is two lines, ${px(two)}, with words or without`);
+    const view = scene.querySelector("canvas")?.getBoundingClientRect();
+    const name = scene.querySelector(".scanned h2")?.getBoundingClientRect();
+    if (view && view.height > innerHeight * 0.62) say("scene", `the picture is ${px(view.height)} high in a window of ${innerHeight}, which leaves no room for what it reads`);
+    if (parseFloat(root.fontSize) < 24 && name && (name.top < 0 || name.top > innerHeight * 0.75)) say("scene", `the open card starts ${px(name.top)} down a window of ${innerHeight}, out of view`);
+  }
+
   const page = document.documentElement;
   if (page.scrollHeight > page.clientHeight + 1) say("cut", `the page is ${page.scrollHeight} high in a window of ${page.clientHeight}, so all of it scrolls`);
 
@@ -404,6 +417,9 @@ export const breaks = [
   { rule: "stage", on: "a player", css: ".reach .b { min-height: var(--hit); }" },
   { rule: "stage", on: "a counter", phone: true, css: ".reach { grid-row: 1; }" },
   { rule: "stage", on: "a line found by its words", phone: true, css: ".nears { display: grid !important; }" },
+  { rule: "scene", on: "scanned cards", phone: true, css: ".tell { min-height: 0; }" },
+  { rule: "scene", on: "scanned cards", phone: true, css: ".scene canvas { max-height: none; height: 90dvh; }" },
+  { rule: "scene", on: "scanned cards", phone: true, css: ".scene { grid-template-rows: 90dvh auto; }" },
   { rule: "equal", on: "a sleep timer", phone: true, css: ".equals { display: flex; flex-wrap: wrap; }" },
   { rule: "equal", on: "a sleep timer", css: ".equals .b:last-child { background: var(--fill); }" },
   { rule: "equal", on: "a sleep timer", css: ".sheet { gap: 0; } .sheet .answers { padding-top: 8px; }" },

@@ -10,15 +10,20 @@ import (
 type Attr struct{ Name, Value string }
 
 // Node is one element of a page, or the text Text when it has no Tag. Each
-// event named in On sends what the element with id ID now holds.
+// event named in On sends what the element with id ID now holds. Each in Also
+// has an id of its own.
 type Node struct {
 	Tag      string
 	Text     string
 	Attrs    []Attr
 	On       []string
 	ID       string
+	Also     []Sent
 	Children []*Node
 }
+
+// Sent is an event that sends ID in place of its element's own.
+type Sent struct{ Event, ID string }
 
 func text(content string) *Node { return &Node{Text: content} }
 

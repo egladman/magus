@@ -32,6 +32,9 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	if js.Global().Get("pineBuild").Type() != js.TypeFunction {
+		return errors.New(`this page does not load pine.js: put <script src="pine.js"></script> in its head, in place of the script that starts pine.wasm`)
+	}
 	source, err := programSource()
 	if err != nil {
 		return err

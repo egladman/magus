@@ -123,8 +123,48 @@ func (b *browser) Build(steps string) browserElement {
 	return browserElement{js.Global().Call("pineBuild", steps)}
 }
 
+// afterPress answers a way to hold work back until no finger or button is
+// down. Leaving a field may redraw the page, and the press that left it has
+// to reach what it was aimed at first.
+func (b *browser) afterPress() func(work func()) {
+	var waits []func()
+	down := false
+	var end js.Func
+	end = js.FuncOf(func(js.Value, []js.Value) any {
+		if down {
+			return nil
+		}
+		all := waits
+		waits = nil
+		for _, work := range all {
+			work()
+		}
+		return nil
+	})
+	pressed := func(name string, now bool) {
+		b.doc.Call("addEventListener", name, js.FuncOf(func(js.Value, []js.Value) any {
+			down = now
+			if !down {
+				js.Global().Call("setTimeout", end)
+			}
+			return nil
+		}), true)
+	}
+	pressed("pointerdown", true)
+	pressed("pointerup", false)
+	pressed("pointercancel", false)
+	return func(work func()) {
+		waits = append(waits, work)
+		js.Global().Call("setTimeout", end)
+	}
+}
+
 func (b *browser) Listen(root browserElement, event string, fn func(key string, ev Event)) {
 	el := root.v
+	later := func(work func()) { work() }
+	if event == "focusout" {
+		later = b.afterPress()
+	}
 	el.Call("addEventListener", event, js.FuncOf(func(_ js.Value, args []js.Value) any {
 		target := args[0].Get("target")
 		if target.Get("closest").Type() != js.TypeFunction {
@@ -134,7 +174,8 @@ func (b *browser) Listen(root browserElement, event string, fn func(key string, 
 		if !holder.Truthy() || !el.Call("contains", holder).Bool() {
 			return nil
 		}
-		fn(holder.Call("getAttribute", "data-on-"+event).String(), b.event(args[0]))
+		ev := b.event(args[0])
+		later(func() { fn(holder.Call("getAttribute", "data-on-"+event).String(), ev) })
 		return nil
 	}))
 }
@@ -173,11 +214,9 @@ func (b *browser) ListenKeys(root browserElement, fn func(press KeyPress) bool) 
 	}))
 }
 
-func (b *browser) ListenFront(fn func()) {
+func (b *browser) ListenFront(fn func(front bool)) {
 	b.doc.Call("addEventListener", "visibilitychange", js.FuncOf(func(js.Value, []js.Value) any {
-		if !b.hidden() {
-			fn()
-		}
+		fn(!b.hidden())
 		return nil
 	}))
 }

@@ -65,7 +65,7 @@ func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
 	if from.Tag == "" {
 		return &node[E]{text: true, content: from.Text}
 	}
-	n := &node[E]{tag: from.Tag, attrs: make([]pair, 0, len(from.Attrs)+len(from.On))}
+	n := &node[E]{tag: from.Tag, attrs: make([]pair, 0, len(from.Attrs)+len(from.On)+len(from.Also))}
 	for _, a := range from.Attrs {
 		n.attrs = append(n.attrs, pair{name: a.Name, value: a.Value})
 	}
@@ -75,6 +75,11 @@ func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
 			s.handlers[event+" "+path] = message{value: used, with: vm.Null, made: true, id: from.ID}
 			n.attrs = append(n.attrs, pair{name: "data-on-" + event, value: path})
 		}
+	}
+	for _, also := range from.Also {
+		path := string(s.path)
+		s.handlers[also.Event+" "+path] = message{value: used, with: vm.Null, made: true, id: also.ID}
+		n.attrs = append(n.attrs, pair{name: "data-on-" + also.Event, value: path})
 	}
 	if len(from.Children) > 0 {
 		n.children = make([]*node[E], 0, len(from.Children))
