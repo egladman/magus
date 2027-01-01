@@ -73,26 +73,67 @@ func (p *page[E]) paint(v vm.Value, over sign, focus, others []string) ([]bindin
 		return nil, err
 	}
 	start = timed(p.DOM, "snapshot", start)
+	old, was := p.tree, p.Active(p.root)
 	p.drawing = true
-	p.patch(p.tree, next)
+	p.patch(old, next)
 	p.drawing = false
 	p.touched = ""
 	timed(p.DOM, "patch", start)
 	p.tree, p.handlers, p.keys = next, handlers, p.snap.keys
 	if len(focus) > 0 {
 		p.Focus(p.root, focus, others)
+	} else if was != "" && p.Active(p.root) != was {
+		p.Focus(p.root, []string{was}, old.beside(was))
 	}
 	return p.snap.hosted, nil
 }
 
-func (p *page[E]) listen(front func(front bool)) {
+func (p *page[E]) on() string { return p.Active(p.root) }
+
+// beside is the ids of what can have the focus nearest to id under n, and last
+// the title.
+func (n *node[E]) beside(id string) []string {
+	var ids []string
+	at := -1
+	var walk func(n *node[E])
+	walk = func(n *node[E]) {
+		if one, ok := n.attr("id"); ok && n.focusable() {
+			if one == id {
+				at = len(ids)
+			}
+			ids = append(ids, one)
+		}
+		for _, c := range n.children {
+			walk(c)
+		}
+	}
+	walk(n)
+	var near []string
+	for by := 1; at >= 0 && by < 9; by++ {
+		if at-by >= 0 {
+			near = append(near, ids[at-by])
+		}
+		if at+by < len(ids) {
+			near = append(near, ids[at+by])
+		}
+	}
+	return append(near, "title")
+}
+
+// focusable reports whether a person can use n, and so give it the focus.
+func (n *node[E]) focusable() bool {
+	return slices.ContainsFunc(n.attrs, func(a pair) bool { return strings.HasPrefix(a.name, "data-on-") })
+}
+
+func (p *page[E]) listen(front func(front bool), acted func()) {
+	p.ListenActs(acted)
 	for _, event := range events {
 		p.Listen(p.root, event, func(key string, ev Event) {
 			if msg, ok := p.handlers[fmt.Sprintf("%s %s", event, key)]; ok && !p.drawing {
 				if event == "change" {
 					p.touched = key
 				}
-				p.hear(delivery{msg: msg.value, with: msg.with, made: msg.made, id: msg.id, event: ev})
+				p.hear(delivery{msg: msg.value, with: msg.with, made: msg.made, id: msg.id, event: ev, used: !strings.HasPrefix(event, "focus")})
 			}
 		})
 	}
@@ -105,7 +146,7 @@ func (p *page[E]) listen(front func(front bool)) {
 func (p *page[E]) press(k KeyPress) bool {
 	for _, b := range p.keys {
 		if b.matches(k) {
-			p.hear(delivery{msg: b.msg.value, with: b.msg.with, made: b.msg.made, id: b.msg.id, event: Event{Key: k.Key, Shift: k.Shift, Command: k.Command}})
+			p.hear(delivery{msg: b.msg.value, with: b.msg.with, made: b.msg.made, id: b.msg.id, event: Event{Key: k.Key, Shift: k.Shift, Command: k.Command}, used: true})
 			return true
 		}
 	}

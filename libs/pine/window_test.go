@@ -25,7 +25,7 @@ type desk struct {
 	tiles []*tile
 }
 
-// tile draws only a Stage.
+// tile draws a Stage, and of a Home only what comes next.
 type tile struct {
 	draw.Views
 	desk   *desk
@@ -38,6 +38,7 @@ type tile struct {
 	sign   string
 	status string
 	waits  string
+	screen draw.Screen
 	stage  draw.Stage
 	list   draw.List
 	detail draw.Detail
@@ -66,6 +67,7 @@ func (t *tile) Broken(says string) error {
 
 func (t *tile) Draw(s draw.Screen) error {
 	t.sign, t.focus, t.status, t.waits, t.can = s.Microphone, s.Focus, s.Status.Says, s.Status.Waiting, s.Can
+	t.screen = s
 	t.draws++
 	// A toolkit that tells of its own changes as if a person made them.
 	if t.draws > 1 {
@@ -76,6 +78,11 @@ func (t *tile) Draw(s draw.Screen) error {
 
 func (t *tile) Stage(s draw.Stage) error {
 	t.stage = s
+	return nil
+}
+
+func (t *tile) Home(h draw.Home) error {
+	t.stage.Controls = []draw.Action{*h.Next}
 	return nil
 }
 
@@ -177,6 +184,34 @@ func (s *WindowSuite) TestComingBackIsHeard() {
 	t.send(draw.Event{ID: draw.Front})
 	s.Equal("back", t.stage.Says.Text)
 	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestAWindowSaysWhenAPersonMovedOn() {
+	t, err := s.desk.show(arrivalsSource, Window{})
+	s.Require().NoError(err)
+	t.press("Export")
+	s.desk.rec.Advance(200)
+	t.send(draw.Event{ID: draw.Acted})
+	s.desk.rec.Advance(3000)
+	s.Nil(t.screen.Sheet)
+	s.Equal("Export Ready is waiting.", t.screen.Status.Says)
+
+	t.send(draw.Event{ID: t.screen.Status.Opens.ID})
+	s.Require().NotNil(t.screen.Sheet)
+	s.Equal("cancel", t.screen.Focus[0])
+}
+
+func (s *WindowSuite) TestALateSheetComesToAWindowInTwoSteps() {
+	t, err := s.desk.show(arrivalsSource, Window{})
+	s.Require().NoError(err)
+	t.press("Export")
+	s.desk.rec.Advance(1500)
+	s.Require().NotNil(t.screen.Sheet)
+	s.True(t.screen.Sheet.Coming)
+	s.Empty(t.screen.Focus)
+	s.desk.rec.Advance(500)
+	s.False(t.screen.Sheet.Coming)
+	s.Equal("cancel", t.screen.Focus[0])
 }
 
 func (s *WindowSuite) TestAToolkitSelectsRows() {

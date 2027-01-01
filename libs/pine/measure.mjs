@@ -16,7 +16,7 @@ export const measure = ({ touch }) => {
   const NEAR = 8;
   const EDGE = 16;
 
-  const refused = document.querySelector("[role=alert]");
+  const refused = document.querySelector("[role=alert]:not(.sheet *)");
   if (refused) say("refused", `pine refused the screen: ${refused.textContent}`);
 
   const controls = all("button, input, select, textarea, a[href]").filter(shown);
@@ -470,7 +470,9 @@ export const measure = ({ touch }) => {
 
   // A sheet takes the focus when it opens, so a keyboard is never left under it
   for (const sheet of all(".sheet").filter(shown)) {
-    if (window.openedOn && !sheet.contains(window.openedOn)) say("focus", "the sheet opened and the keyboard focus is not in it");
+    const coming = !sheet.hasAttribute("aria-modal");
+    if (window.openedOn && !coming && !sheet.contains(window.openedOn)) say("focus", "the sheet opened and the keyboard focus is not in it");
+    if (coming && sheet.contains(window.openedOn)) say("focus", "the sheet is still coming and has the keyboard focus");
   }
 
   // A sheet has a way out a finger can press
@@ -635,6 +637,7 @@ export const breaks = [
   { rule: "contrast", on: "loading in a dark room", css: "pine-loading { color: #4a4036 !important; }" },
   { rule: "focus", on: "a closed sheet whose button went", js: `document.activeElement.blur()` },
   { rule: "focus", on: "a sheet from another", js: `document.activeElement.blur()` },
+  { rule: "focus", on: "arrivals: a lost connection while typing", js: `document.getElementById("cancel").focus()` },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "overlap", on: "ticking several", phone: true, css: ".option { flex-wrap: nowrap; } .option .label { flex: 1; }" },
   { rule: "touch", on: "one item", phone: true, css: ".b { min-height: 30px; }" },

@@ -144,7 +144,7 @@ func coded(code, class string) *Node {
 	})
 }
 
-func dialog(title, class string, children []*Node) *Node {
-	return node("div", "veil", []*Node{node("section", class, children,
-		Attr{"role", "dialog"}, Attr{"aria-modal", "true"}, Attr{"aria-label", title})})
+func dialog(title, class string, children []*Node, more ...Attr) *Node {
+	attrs := append([]Attr{{"role", "dialog"}, {"aria-modal", "true"}, {"aria-label", title}}, more...)
+	return node("div", "veil", []*Node{node("section", class, children, attrs...)})
 }

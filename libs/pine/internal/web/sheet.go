@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -251,9 +252,16 @@ func pickable(l draw.LineList, name string) *Node {
 const holdsID = "sheet-holds"
 
 func sheet(s draw.Sheet) *Node {
+	var named, alert []Attr
+	if s.Urgent {
+		named = []Attr{{"id", "sheet-about"}}
+		if s.Coming {
+			alert = []Attr{{"role", "alert"}}
+		}
+	}
 	about := []*Node{words("h2", "title", s.Title)}
 	if s.About != "" {
-		about = append(about, words("p", "soft", s.About))
+		about = append(about, node("p", "soft", []*Node{text(s.About)}, named...))
 	}
 	if s.Code != "" {
 		about = append(about, coded(s.Code, "mark"))
@@ -265,7 +273,7 @@ func sheet(s draw.Sheet) *Node {
 	if s.Progress != nil {
 		drawn = append(drawn, track(*s.Progress))
 	}
-	drawn = append(drawn, node("div", "", about))
+	drawn = append(drawn, node("div", "", about, alert...))
 	if s.Text != "" {
 		var told []*Node
 		for p := range strings.SplitSeq(s.Text, "\n\n") {
@@ -297,5 +305,20 @@ func sheet(s draw.Sheet) *Node {
 	for _, b := range s.Blocks {
 		wide = wide || b.Pairing != nil
 	}
-	return dialog(s.Title, either(wide, "sheet wide", "sheet"), drawn)
+	over := dialog(s.Title, either(wide, "sheet wide", "sheet"), drawn)
+	section := over.Children[0]
+	if s.Coming {
+		section.Attrs = slices.DeleteFunc(section.Attrs, func(a Attr) bool { return a.Name == "aria-modal" })
+	}
+	if s.Urgent {
+		for i, a := range section.Attrs {
+			if a.Name == "role" {
+				section.Attrs[i].Value = "alertdialog"
+			}
+		}
+		if s.About != "" {
+			section.Attrs = append(section.Attrs, Attr{"aria-describedby", "sheet-about"})
+		}
+	}
+	return over
 }

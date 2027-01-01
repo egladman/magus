@@ -39,7 +39,7 @@ func Screen(s draw.Screen, look string) (*Node, error) {
 		panes = append(panes, detail(s, *s.Detail))
 	}
 	var covered []Attr
-	if s.Sheet != nil || s.Review != nil {
+	if modal(s) || s.Review != nil {
 		covered = []Attr{{"inert", ""}}
 	}
 	parts := []*Node{
@@ -90,6 +90,9 @@ type Key struct {
 	Area    string
 }
 
+// modal reports whether a sheet has the keyboard to itself.
+func modal(s draw.Screen) bool { return s.Sheet != nil && !s.Sheet.Coming }
+
 // Keys is what the keyboard does on s. A list takes the arrows only while the
 // focus is among its rows.
 func Keys(s draw.Screen) []Key {
@@ -99,7 +102,7 @@ func Keys(s draw.Screen) []Key {
 	}
 	if s.Enter != "" {
 		area := "home"
-		if s.Sheet != nil {
+		if modal(s) {
 			area = "sheet"
 		} else if s.Guide != nil {
 			area = "guide"
@@ -108,10 +111,10 @@ func Keys(s draw.Screen) []Key {
 		}
 		all = append(all, Key{Name: "Enter", ID: s.Enter, Typing: true, Area: area})
 	}
-	if s.Sheet != nil && s.Sheet.Lines != nil {
+	if modal(s) && s.Sheet.Lines != nil {
 		all = append(all, Key{Name: "ArrowDown", ID: s.Sheet.Lines.Down, Area: "lines"}, Key{Name: "ArrowUp", ID: s.Sheet.Lines.Up, Area: "lines"})
 	}
-	if s.Sheet != nil || s.Review != nil || s.List == nil {
+	if modal(s) || s.Review != nil || s.List == nil {
 		return all
 	}
 	if s.List.Down != "" {
@@ -206,6 +209,7 @@ func status(s draw.Screen) *Node {
 	if now.Says != "" || now.Waiting == "" {
 		drawn = append(drawn, words("span", "", now.Says))
 	}
+	drawn = append(drawn, maybe(now.Opens)...)
 	if now.Waiting != "" {
 		drawn = append(drawn, words("b", "", now.Waiting))
 	}

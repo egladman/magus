@@ -69,6 +69,10 @@ type window struct {
 	boxes map[string]box
 	// front hears each time a person comes back or leaves.
 	front func(front bool)
+	// acted hears each time a person does anything, and last is the id of what
+	// they last used.
+	acted func()
+	last  string
 }
 
 // box is what is in a field, and how often pine has replaced it.
@@ -179,6 +183,12 @@ func (w *window) send(e draw.Event) {
 		}
 		return
 	}
+	if e.ID == draw.Acted {
+		if w.acted != nil {
+			w.acted()
+		}
+		return
+	}
 	// Nothing can be used before there is a view.
 	if w.used.IsNull() {
 		return
@@ -187,7 +197,8 @@ func (w *window) send(e draw.Event) {
 		b.value = e.Value
 		w.boxes[e.ID] = b
 	}
-	w.hear(delivery{msg: w.used, with: vm.Null, made: true, id: e.ID, rows: e.Rows, event: Event{Value: e.Value, Checked: e.On, Files: e.Files}})
+	w.last = e.ID
+	w.hear(delivery{msg: w.used, with: vm.Null, made: true, id: e.ID, rows: e.Rows, event: Event{Value: e.Value, Checked: e.On, Files: e.Files}, used: true})
 }
 
 func (w *window) fetch(ctx context.Context, source string) ([]byte, error) {
@@ -227,6 +238,8 @@ func (w *window) PreviewURL(fileID int) (string, error) {
 	return pickedFile + strconv.Itoa(fileID), nil
 }
 
-func (w *window) listen(front func(front bool)) { w.front = front }
+func (w *window) listen(front func(front bool), acted func()) { w.front, w.acted = front, acted }
+
+func (w *window) on() string { return w.last }
 
 func (w *window) under() any { return w.Renderer }

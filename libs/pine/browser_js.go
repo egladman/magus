@@ -357,6 +357,32 @@ func (b *browser) Focus(root browserElement, ids, others []string) {
 	}
 }
 
+func (b *browser) Active(root browserElement) string {
+	at := b.doc.Get("activeElement")
+	if !at.Truthy() || at.Get("id").Type() != js.TypeString || !root.v.Call("contains", at).Bool() || !reachable(at) {
+		return ""
+	}
+	return at.Get("id").String()
+}
+
+// ListenActs hears every act before the page does, so a click is never older
+// than the press it is part of. A key that is only held with another is none.
+func (b *browser) ListenActs(fn func()) {
+	heard := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		switch key := args[0].Get("key"); {
+		case key.Type() != js.TypeString:
+			fn()
+		case key.String() != "Shift" && key.String() != "Control" && key.String() != "Alt" && key.String() != "Meta":
+			fn()
+		}
+		return nil
+	})
+	how := map[string]any{"capture": true, "passive": true}
+	for _, event := range []string{"keydown", "pointerdown", "wheel"} {
+		b.doc.Call("addEventListener", event, heard, how)
+	}
+}
+
 // reachable reports whether el may keep the focus. A browser takes it from an
 // element that was hidden, covered or disabled only when it next paints, and
 // until then calls that element active.

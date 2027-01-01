@@ -39,6 +39,9 @@ var buttonsSource string
 //go:embed testdata/form.buzz
 var formSource string
 
+//go:embed demo/arrivals.buzz
+var arrivalsSource string
+
 //go:embed demo/scanner.buzz
 var scannerSource string
 
@@ -1479,6 +1482,140 @@ func (s *ProgramSuite) TestFocusEndsBesideAnAnswerInTheOrderShown() {
 	s.hit("act-ask-Go to Line 6", Event{})
 	s.hit("cancel", Event{})
 	s.Equal([]string{"ask", "act-ask-Go to Line 5", "act-stage-Previous Line"}, s.rec.FocusedElse()[:3])
+}
+
+// arrive mounts the arrivals demo, whose timer brings show, and starts that
+// timer, which rings after 900 milliseconds.
+func (s *ProgramSuite) arrive(show string) {
+	s.mountWith(arrivalsSource, map[string]string{"show": show})
+	s.hit("act-top-Start Timer", Event{})
+}
+
+// jot types a note while 100 milliseconds pass for each letter.
+func (s *ProgramSuite) jot(note string) {
+	for i := range note {
+		s.Require().NoError(s.rec.Dispatch("app", "#field-note", "input", Event{Value: note[:i+1]}))
+		s.rec.Advance(100)
+	}
+}
+
+func (s *ProgramSuite) focus() string { return s.rec.Active(s.rec.roots["app"]) }
+
+func (s *ProgramSuite) TestATimersSheetWaitsWhileAPersonTypes() {
+	s.arrive("break")
+	s.jot("milk and eggs")
+	page := s.page()
+	s.Equal("field-note", s.focus())
+	s.Contains(page, `value="milk and eggs"`)
+	s.NotContains(page, `role="dialog"`)
+	s.Regexp(`role="status"><span class="">Time for a Break is waiting\.</span><button[^>]*aria-label="Open Time for a Break"`, page)
+
+	s.rec.Advance(60000)
+	s.NotContains(s.page(), `role="dialog"`, "only the person opens it")
+}
+
+func (s *ProgramSuite) TestATimersSheetWaitsWhileAPersonReads() {
+	s.arrive("break")
+	s.rec.Advance(1000)
+	s.NotContains(s.page(), `role="dialog"`)
+	s.Contains(s.page(), "Time for a Break is waiting.")
+	s.NotEqual("cancel", s.focus())
+}
+
+func (s *ProgramSuite) TestATimersSheetWaitsWhenNothingHasTheFocus() {
+	s.arrive("break")
+	s.rec.active = ""
+	s.rec.Advance(1000)
+	s.Empty(s.focus())
+	s.Contains(s.page(), "Time for a Break is waiting.")
+}
+
+func (s *ProgramSuite) TestASheetThatWaitsOpensWhenPressed() {
+	s.arrive("break")
+	s.jot("milk and eggs")
+	s.hit("waiting-open", Event{})
+	s.Equal("cancel", s.focus())
+	s.Contains(s.page(), `aria-modal="true"`)
+	s.NotContains(s.page(), "is waiting")
+
+	s.hit("cancel", Event{})
+	s.Contains(s.page(), `value="milk and eggs"`, "what was typed is still there")
+	s.NotContains(s.page(), "is waiting")
+	s.NotEmpty(s.focus())
+}
+
+func (s *ProgramSuite) TestAnExportWaitsForAPersonWhoMovedOn() {
+	s.mountWith(arrivalsSource, nil)
+	s.hit("act-home-Export", Event{})
+	s.jot("milk and eggs and tea")
+	s.Equal("field-note", s.focus())
+	s.Contains(s.page(), `value="milk and eggs and tea"`)
+	s.Contains(s.page(), "Export Ready is waiting.")
+}
+
+func (s *ProgramSuite) TestAnExportWaitsForAPersonWhoOnlyScrolled() {
+	s.mountWith(arrivalsSource, nil)
+	s.hit("act-home-Export", Event{})
+	s.rec.Advance(200)
+	s.rec.Act()
+	s.rec.Advance(3000)
+	s.Contains(s.page(), "Export Ready is waiting.")
+}
+
+func (s *ProgramSuite) TestAnExportComesToAPersonWhoStayed() {
+	s.mountWith(arrivalsSource, nil)
+	s.hit("act-home-Export", Event{})
+	s.rec.active = ""
+	s.rec.Advance(1500)
+	s.NotContains(s.page(), "aria-modal")
+	s.Empty(s.focus(), "it is shown before it takes anything")
+	s.rec.Advance(500)
+	s.Contains(s.page(), `aria-modal="true"`)
+	s.Equal("cancel", s.focus())
+}
+
+func (s *ProgramSuite) TestAnAnswerToAPressOpensAtOnce() {
+	s.mount(strings.Replace(arrivalsSource, "after(1500", "after(900", 1))
+	s.hit("act-home-Export", Event{})
+	s.rec.Advance(900)
+	s.Contains(s.page(), `aria-modal="true"`)
+	s.Equal("cancel", s.focus())
+}
+
+func (s *ProgramSuite) TestAnUrgentSheetShowsAtOnceAndTakesNoKey() {
+	s.arrive("lost")
+	s.jot("milk and eggs")
+	page := s.page()
+	s.Contains(page, `role="alertdialog" aria-label="Connection Lost" aria-describedby="sheet-about"`)
+	s.Contains(page, `role="alert"><h2 class="title">Connection Lost</h2>`)
+	s.NotContains(page, "inert")
+	s.Equal("field-note", s.focus())
+	s.Contains(page, `value="milk and eggs"`)
+
+	s.hit("act-sheet-Sign In", Event{})
+	s.False(s.press(KeyPress{Key: "Enter", Typing: true, Area: "sheet"}))
+	s.press(KeyPress{Key: "Escape"})
+	s.Contains(s.page(), "Connection Lost", "nothing on its way answers it")
+}
+
+func (s *ProgramSuite) TestAnUrgentSheetTakesTheFocusOnceAPersonStops() {
+	s.arrive("lost")
+	s.jot("milk and eggs")
+	s.rec.Advance(1000)
+	s.Equal("cancel", s.focus())
+	s.Contains(s.page(), `aria-modal="true"`)
+	s.NotContains(s.page(), `role="alert"`)
+
+	s.hit("cancel", Event{})
+	s.Equal("field-note", s.focus(), "it goes back where they were")
+	s.Contains(s.page(), `value="milk and eggs"`)
+}
+
+func (s *ProgramSuite) TestFocusLeavesAButtonThatWentByItself() {
+	s.arrive("gone")
+	s.rec.active = "act-top-Stop Timer"
+	s.rec.Advance(1000)
+	s.Equal("field-note", s.focus())
 }
 
 func (s *ProgramSuite) TestFocusEndsBesideAButtonThatWent() {

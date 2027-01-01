@@ -219,9 +219,11 @@ type Guide struct {
 }
 
 // Status is the line at the foot. News says it holds something a person has
-// not seen, so it is shown where there is little room.
+// not seen, so it is shown where there is little room. Opens opens the Sheet
+// that waits, which Says names.
 type Status struct {
 	Says    string
+	Opens   *Action
 	Waiting string
 	Review  *Action
 	Undo    *Action
@@ -253,10 +255,15 @@ type Sheet struct {
 	Holds    string
 	Progress *Progress
 	Problem  string
-	Cancel   *Action
-	Back     *Action
-	Answers  []Action
-	Answer   *Action
+	// Urgent is an alert, which a screen reader says at once.
+	Urgent bool
+	// Coming is shown, takes no press or key, and leaves the focus and the
+	// page under it alone.
+	Coming  bool
+	Cancel  *Action
+	Back    *Action
+	Answers []Action
+	Answer  *Action
 }
 
 // Waiting is one change not applied yet. Problem is why it could not be, and

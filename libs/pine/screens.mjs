@@ -9,7 +9,8 @@
 // and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
 // A screen with focus has the keyboard focus on that id once its steps are
-// done, or on one of them where "|" parts several.
+// done, or on one of them where "|" parts several. One with holds has that text
+// in the field it names.
 // A screen with loading is measured before its program starts: waits never
 // finishes the download, and fails breaks it.
 // An error or warning in the console fails a screen, unless it holds one of the
@@ -187,6 +188,19 @@ const hand = ({ send, logged, held }, address, found) => {
         if (again) return again;
         continue;
       }
+      if (ids === "wait") {
+        await sleep(Number(typed));
+        continue;
+      }
+      // keys are typed one by one at a person's pace, wherever the focus is.
+      if (ids === "keys") {
+        for (const text of typed) {
+          await send("Input.dispatchKeyEvent", { type: "keyDown", key: text, text });
+          await send("Input.dispatchKeyEvent", { type: "keyUp", key: text });
+          await sleep(90);
+        }
+        continue;
+      }
       if (ids.startsWith("Enter ")) {
         const to = ids.slice("Enter ".length);
         const there = async () => (await run(`${JSON.stringify(to.split("|"))}.includes(document.activeElement?.id)`)).value;
@@ -318,6 +332,10 @@ const main = async () => {
         const taken = await picture();
         if (taken.failed) return found.push(`${where}: no picture could be taken: ${taken.failed}`);
         writeFileSync(join(pictures, `${screen.name} at ${size.width} ${scheme}.png`), Buffer.from(taken.data, "base64"));
+      }
+      for (const [id, text] of Object.entries(screen.holds ?? {})) {
+        const now = await run(`document.getElementById(${JSON.stringify(id)})?.value`);
+        if (now.value !== text) note({ where, rule: "holds", says: `${id} holds "${now.value ?? now.failed}", not "${text}"` });
       }
       await walk();
       if (screen.focus) {

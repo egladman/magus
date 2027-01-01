@@ -92,6 +92,11 @@ type Event struct {
 // computer wakes with it in front.
 const Front = "front"
 
+// Acted is the ID to send each time a person presses a key, points or scrolls,
+// whether or not that uses anything. pine brings them a Sheet only once they
+// have stopped.
+const Acted = "acted"
+
 // ErrRefused is under every error Refuse returns.
 var ErrRefused = errors.New("not drawn")
 

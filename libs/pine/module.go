@@ -163,7 +163,10 @@ type painter interface {
 	paint(v vm.Value, over sign, focus, others []string) ([]binding, error)
 	// listen starts hearing a person, once the first view is up. front hears
 	// each time they come back or leave.
-	listen(front func(front bool))
+	// acted hears each time they do anything at all.
+	listen(front func(front bool), acted func())
+	// on is the id of what has the keyboard focus, or "".
+	on() string
 	// opening shows that there is no view yet, and failed that there will be
 	// none.
 	opening() error
@@ -252,6 +255,10 @@ type app struct {
 	// focus is where the focus goes once the next view is on the page. others
 	// is for when none of those can take it and nothing has it.
 	focus, others []string
+	// touched is when the person last did anything, and -1 before that. from is
+	// what led to the step being answered, or to the last one.
+	touched int
+	from    origin
 	// shown hears that the first view is on the page, and is nil after that.
 	shown func(err error)
 }
@@ -313,6 +320,16 @@ type delivery struct {
 	recalled bool
 	// redraw says there is no message, only something new to show.
 	redraw bool
+	// used says a person did this themself, and from is what led to it.
+	used bool
+	from origin
+}
+
+// origin is when a person asked for something. The zero value is for what
+// nobody asked for, such as a tick of a clock.
+type origin struct {
+	person bool
+	at     int
 }
 
 // fail keeps err for the message to carry, in words a person can read.
@@ -389,8 +406,16 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 		lasts:     map[string]*lasting{},
 		listening: map[string]bool{},
 		cancel:    cancel,
+		touched:   -1,
 	}
-	shown, err := to.open(func(d delivery) { a.deliver(ctx, d) }, standing{commands: commands(args[6]), dark: args[7].AsBool()})
+	acted := func() { a.touched = dev.Clock.Now() }
+	shown, err := to.open(func(d delivery) {
+		if d.used {
+			acted()
+			d.from = origin{person: true, at: a.touched}
+		}
+		a.deliver(ctx, d)
+	}, standing{commands: commands(args[6]), dark: args[7].AsBool()})
 	if err != nil {
 		cancel()
 		return fmt.Errorf("pine: %w", err)
@@ -419,7 +444,7 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 			return
 		}
 		a.hear(hiddenEvent, "")
-	})
+	}, acted)
 	first, err := s.CallValue(ctx, args[1], nil)
 	if err != nil {
 		cancel()
@@ -429,6 +454,8 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 	// that holds it.
 	held := s.Pin(first)
 	defer held.Release()
+	// Whoever opened the app asked for what it does first.
+	a.from = origin{person: true, at: dev.Clock.Now()}
 	for _, work := range first.ListItems() {
 		if err := a.start(ctx, work); err != nil {
 			a.painter.failed()
@@ -613,6 +640,7 @@ func (a *app) last(ctx context.Context, work vm.Value) (*lasting, error) {
 		}
 		a.listen(ctx, life, reply)
 	case "speak":
+		reply.from = a.from
 		words := f["detail"].AsString()
 		a.begin(func() {
 			err := a.speak(life, words)
@@ -629,6 +657,7 @@ func (a *app) last(ctx context.Context, work vm.Value) (*lasting, error) {
 	case "front":
 		begun.front = &reply
 	case "start":
+		reply.from = a.from
 		begun.end = func() {
 			cancel()
 			if _, err := a.sess.CallValue(a.limited(ctx), a.stopper, []vm.Value{work}); err != nil {
@@ -729,7 +758,9 @@ func (a *app) listen(ctx, life context.Context, reply delivery) {
 				post(func() { a.sign(ctx, signs[h]) })
 			}, func(phrase device.Phrase) {
 				post(func() {
+					a.touched = a.dev.Clock.Now()
 					said := reply
+					said.from = origin{person: true, at: a.touched}
 					said.event.Value, said.phrase = phrase.Words, phrase
 					a.deliver(ctx, said)
 				})
@@ -839,6 +870,11 @@ func (a *app) answer(ctx context.Context, d delivery) error {
 	if sure, known := d.phrase.Sure(); known {
 		confidence = vm.FloatValue(sure)
 	}
+	a.from = d.from
+	by := -1
+	if d.from.person {
+		by = d.from.at
+	}
 	_, east := d.time.Zone()
 	returned, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
 		msg,
@@ -864,6 +900,9 @@ func (a *app) answer(ctx context.Context, d delivery) error {
 		vm.BoolValue(d.recalled),
 		confidence,
 		vm.BoolValue(d.never),
+		vm.IntValue(int64(by)),
+		vm.IntValue(int64(a.touched)),
+		vm.StringValue(a.painter.on()),
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)
@@ -887,7 +926,7 @@ func (a *app) start(ctx context.Context, work vm.Value) error {
 	if !ok {
 		return errors.New("pine: update returned a value that is not Work")
 	}
-	reply := delivery{msg: f["then"], with: f["with"], work: named(f)}
+	reply := delivery{msg: f["then"], with: f["with"], work: named(f), from: a.from}
 	switch kind {
 	case "send":
 		return a.send(ctx, work, f, reply)
@@ -919,7 +958,11 @@ func (a *app) start(ctx context.Context, work vm.Value) error {
 		})
 	case "open":
 		atMost := int(f["atMost"].AsInt())
-		a.await(ctx, work, func() (delivery, error) { return a.open(ctx, atMost, reply), nil })
+		a.await(ctx, work, func() (delivery, error) {
+			picked := a.open(ctx, atMost, reply)
+			picked.from = origin{person: true, at: a.dev.Clock.Now()}
+			return picked, nil
+		})
 	case "recall":
 		name := f["name"].AsString()
 		reply.recalled = true
@@ -1118,7 +1161,7 @@ func (a *app) send(ctx context.Context, work vm.Value, f map[string]vm.Value, re
 		return err
 	}
 	a.await(ctx, work, func() (delivery, error) {
-		resp, err := a.transfer(ctx, req, delivery{msg: f["progress"], with: reply.with})
+		resp, err := a.transfer(ctx, req, delivery{msg: f["progress"], with: reply.with, from: reply.from})
 		if err != nil {
 			reply.fail(err)
 			return reply, nil

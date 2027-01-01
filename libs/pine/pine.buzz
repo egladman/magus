@@ -521,6 +521,10 @@ export object Sheet {
     backs: any = null,
     progress: Progress? = null,
     problem: str = "",
+    // urgent is for what is lost unless it is answered now, such as work, a
+    // connection or someone's safety. It may interrupt. Any other sheet nobody
+    // asked for waits until the person opens it.
+    urgent: bool = false,
 }
 
 // Period is the stretch of time a Screen shows, such as a month. moves arrives
@@ -864,7 +868,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, pickedLine, movedLine, found, saved }
+enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, settled, opens, pickedLine, movedLine, found, saved }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -950,6 +954,18 @@ object Held {
     sure: Action? = null,
     // asked is the button a sheet came from.
     asked: str = "",
+    // later is true while the program's sheet waits for a person to open it.
+    // coming is while it is shown and takes no answer yet, and timing while
+    // pine waits to see whether the person has stopped.
+    later: bool = false,
+    coming: bool = false,
+    timing: bool = false,
+    // touched is when a person last did anything, and on what has the focus.
+    touched: int = -1,
+    on: str = "",
+    // behind is what a person typed on the page under a sheet that came by
+    // itself.
+    behind: {str: str}? = null,
     // beside is what was nearest to the last button pressed outside a sheet.
     beside: [str] = [],
     // within is the button in one sheet that another came from.
@@ -1902,19 +1918,27 @@ fun tops(held: Held, s: Screen) > [draw\DrawAction] {
 
 fun toStatus(held: Held, s: Screen) > draw\DrawStatus {
     final count = waiting(s).len();
+    final later = if (held.later) "{s.sheet!.title} is waiting." else "";
     // A stage with a picture or cards has a strip for these.
     final news = if (pictures(s.stage)) "" else if (s.problem != "") s.problem else s.said;
+    final said = if (held.said != "") held.said else news;
     return draw\DrawStatus{
-        says = if (held.said != "") held.said else if (news != "") news else if (count > 0) "" else if (s.status == "" and (s.waiting?.count ?? 0) > 0) s.waiting!.says else s.status,
+        says = if (later != "") (if (said == "") later else "{said} {later}") else if (said != "") said else if (count > 0) "" else if (s.status == "" and (s.waiting?.count ?? 0) > 0) s.waiting!.says else s.status,
+        opens = if (later != "") own(held, id: "waiting-open", label: "Open", did: Did.opens, spoken: "Open {s.sheet!.title}") else null,
         waiting = if (count > 0) "{plural(count, word: "change")} not applied" else "",
         review = if (count > 0) own(held, id: "review", label: "Review…", did: Did.review) else null,
         undo = if (held.undo != null or held.dropped != null) own(held, id: "undo", label: "Undo", did: Did.undone) else null,
-        news = count > 0 or held.said != "" or news != "",
+        news = count > 0 or said != "" or later != "",
     };
 }
 
+// filledIn is what a person has put in the fields of a sheet, or of the page.
+fun filledIn(held: Held, within: str) > {str: str} {
+    return if (within == "sheet") held.answers else held.behind ?? held.answers;
+}
+
 fun toChoice(held: Held, b: Block, within: str) > draw\DrawChoice {
-    final now = held.answers[b.id] ?? b.value;
+    final now = filledIn(held, within: within)[b.id] ?? b.value;
     final many = b.kind == Kind.several;
     final options = mut [<draw\DrawOption>];
     foreach (o in b.options) {
@@ -2000,7 +2024,7 @@ fun asked(held: Held, blocks: [Block], within: str) > [draw\DrawBlock] {
             .shots -> draw\DrawBlock{ shots = toShots(held, s: b.shots!) },
             .choice, .several -> draw\DrawBlock{ choice = toChoice(held, b: b, within: within) },
             .reading -> line(held, b: b, within: within),
-            else -> draw\DrawBlock{ field = toField(held, b: b, now: Shown{ value = b.value }, typed: held.answers[b.id], within: within) },
+            else -> draw\DrawBlock{ field = toField(held, b: b, now: Shown{ value = b.value }, typed: filledIn(held, within: within)[b.id], within: within) },
         });
     }
     return all;
@@ -2063,6 +2087,8 @@ fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
         holds = holds(held, s: s),
         progress = toProgress(s.progress),
         problem = s.problem,
+        urgent = s.urgent,
+        coming = held.coming and held.sure == null,
         cancel = if (s.cancels == null) null else own(held, id: "cancel", label: "Cancel", did: Did.cancelled),
         back = if (s.backs == null) null else own(held, id: "sheet-back", label: "Back", did: Did.backed),
         answers = answers,
@@ -2070,13 +2096,16 @@ fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
     };
 }
 
-// asking is the sheet on screen: the program's, or this module's own before
-// something that cannot be undone.
+// facing is the program's sheet, once a person can answer it.
+fun facing(held: Held) > Sheet? { return if (held.later or held.coming) null else held.screen.sheet; }
+
+// asking is the sheet a person can answer: the program's, or this module's own
+// before something that cannot be undone.
 fun asking(held: Held) > Sheet? {
     if (held.sure -> a) {
         return Sheet{ title = "{a.label}?", about = "This cannot be undone.", answer = Action{ label = a.label, does = a.does, tone = Tone.destructive }, cancels = 0 };
     }
-    return held.screen.sheet;
+    return facing(held);
 }
 
 fun renaming(d: Detail) > Block? {
@@ -2458,7 +2487,8 @@ fun toScreen(held: Held) > draw\DrawScreen {
     var broken = if (held.broken != "") held.broken else refuse(s);
     if (broken == "") { broken = refuseMessages(held); }
     if (broken != "") { return draw\DrawScreen{ broken = broken, leave = leave }; }
-    final over = asking(held);
+    final coming = held.coming and held.sure == null;
+    final over = if (coming) held.screen.sheet else asking(held);
     final places = toPlaces(held, s: s);
     final period = if (s.period -> p) draw\DrawPeriod{
         name = p.name,
@@ -2469,10 +2499,14 @@ fun toScreen(held: Held) > draw\DrawScreen {
     final guide = if (guiding(s) -> g) toGuide(held, g: g) else null;
     final home = if (guide == null and s.home != null) toHome(held, h: s.home!) else null;
     final stage = if (s.stage -> g) toStage(held, g: g) else null;
+    // Nothing in a sheet that is still coming can be used.
+    final outside = held.uses;
+    if (coming) { held.uses = held.uses.cloneMutable(); }
     final sheet = if (over -> asks) toSheet(held, s: asks) else null;
-    final review = if (sheet == null and held.reviewing) toReview(held, s: s) else null;
+    if (coming) { held.uses = outside; }
+    final review = if ((sheet == null or coming) and held.reviewing) toReview(held, s: s) else null;
     var enter = "";
-    if (sheet != null) { enter = sheet!.answer?.id ?? ""; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; } else if (stage?.ask -> a) { if (a.answers.len() == 1) { enter = a.answers[0].id; } } else if (stage?.stack?.open -> c) { enter = entered(c); }
+    if (sheet != null and !coming) { enter = sheet!.answer?.id ?? ""; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; } else if (stage?.ask -> a) { if (a.answers.len() == 1) { enter = a.answers[0].id; } } else if (stage?.stack?.open -> c) { enter = entered(c); }
     final shown = draw\DrawScreen{
         title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
         tally = if ((s.waiting?.count ?? 0) > 0) "{s.waiting!.count} waiting" else "",
@@ -2541,10 +2575,12 @@ fun selectRows(held: Held, tell: Tell, ids: [str], page: Event) > [Work] {
 // focus into the sheet it opened.
 fun perform(held: Held, tell: Tell, a: Action, button: str, event: Event) > [Work] {
     final was = held.screen;
-    final before = held.screen.sheet != null;
+    final before = facing(held) != null;
     held.undo = null;
     held.dropped = null;
     final sent = tell.send(a.does, event: carry(event, with: a.with, rows: a.rows ?? event.rows, fields: event.fields, ticked: event.ticked, files: event.files));
+    // A button that asks the question that waits is another way to open it.
+    if (a.asks) { held.later = false; }
     if (was.home != null and homeAsks(held.screen).len() == 0) { held.answers = {}; }
     if (a.tone == Tone.destructive) {
         held.undo = a.undo;
@@ -2553,12 +2589,12 @@ fun perform(held: Held, tell: Tell, a: Action, button: str, event: Event) > [Wor
         held.selecting = false;
         return joined(focus([if (a.undo != null) "undo" else "", "row-{held.cursor}", "select"]), rest: sent);
     }
-    if (held.screen.sheet != null and !before) {
+    if (facing(held) != null and !before) {
         if (!a.asks and held.screen.sheet!.cancels != null) { held.broken = "{a.label} opened a sheet and does not say that it asks."; }
         held.asked = button;
         return opened(held, sent: sent);
     }
-    if (before and (held.screen.sheet == null or !sameSheet(was.sheet!, b: held.screen.sheet!))) {
+    if (before and (facing(held) == null or !sameSheet(was.sheet!, b: held.screen.sheet!))) {
         held.within = button;
         return turned(held, was: was.sheet, sent: sent);
     }
@@ -2662,10 +2698,50 @@ fun opened(held: Held, sent: [Work], first: str = "") > [Work] {
     return joined(focus(ids), rest: sent);
 }
 
+// Moment is what led to a step. by is when a person asked for it, or -1 when
+// nobody did. pressed is true in the step that answers them.
+object Moment {
+    at: int,
+    by: int,
+    pressed: bool,
+}
+
+// SETTLES is how long a person has to do nothing before a sheet that came by
+// itself takes the focus and an answer. Within PROMPT a sheet answers a press.
+final SETTLES = 500;
+final PROMPT = 1000;
+
+// meet decides what becomes of a sheet the program has just set. One a person
+// asked for opens. A late one comes if they have done nothing since, an urgent
+// one always, and the rest wait.
+fun meet(held: Held, before: Screen, now: Moment) > void {
+    final s = held.screen.sheet;
+    final same = s != null and before.sheet != null and sameSheet(before.sheet!, b: s!);
+    if (same and !(held.later and s!.urgent)) { return; }
+    final open = before.sheet != null and !held.later and !held.coming;
+    held.later = false;
+    held.coming = false;
+    if (s == null or open) { return; }
+    final asked = now.by >= 0 and held.touched <= now.by and !held.telling;
+    if ((now.pressed and !held.telling) or (asked and now.at - now.by <= PROMPT)) { return; }
+    held.coming = asked or s!.urgent;
+    held.later = !held.coming;
+}
+
+// brought opens a sheet that nobody pressed for, and gives the focus back to
+// button after it.
+fun brought(held: Held, button: str) > [Work] {
+    held.later = false;
+    held.coming = false;
+    held.asked = button;
+    if (held.behind == null and (guiding(held.screen) != null or homeAsks(held.screen).len() > 0)) { held.behind = held.answers; }
+    return opened(held, sent: []);
+}
+
 // turned follows a sheet that came, went or gave way to another. was is the
 // one on screen before. first is where the focus was in the one that came back.
 fun turned(held: Held, was: Sheet?, sent: [Work], first: str = "") > [Work] {
-    final now = held.screen.sheet;
+    final now = facing(held);
     if (now != null and (was == null or !sameSheet(was!, b: now!))) { return opened(held, sent: sent, first: first); }
     if (now == null and was != null) { return closed(held, sent: sent); }
     return sent;
@@ -2962,7 +3038,12 @@ fun near(held: Held, id: str) > [str] {
 // landed gives every move of the focus somewhere to end: beside what was
 // pressed, or on the screen's title.
 fun landed(held: Held, work: [Work]) > [Work] {
-    return work.map(fun (_: int, w: Work) > Work {
+    var all = work;
+    if (held.coming and !held.timing) {
+        held.timing = true;
+        all = joined(after(SETTLES, then: Wire{ did = Did.settled }), rest: work);
+    }
+    return all.map(fun (_: int, w: Work) > Work {
         if (w.kind != WorkKind.focus) { return w; }
         final others = held.beside.cloneMutable();
         others.append("title");
@@ -3151,7 +3232,8 @@ fun with(all: {str: str}, id: str, value: str) > {str: str} {
 
 fun closed(held: Held, sent: [Work]) > [Work] {
     if (asking(held) != null) { return sent; }
-    held.answers = {};
+    held.answers = if (guiding(held.screen) != null or homeAsks(held.screen).len() > 0) held.behind ?? {<str: str>} else {<str: str>};
+    held.behind = null;
     return joined(home(held, first: held.asked), rest: sent);
 }
 
@@ -3230,8 +3312,8 @@ fun back(held: Held) > [Work] {
 // STAYS is what a person does without leaving the fields they are editing.
 // IN_A_CARD leave the open card and its text as they are, and NOTICED are not
 // presses at all.
-final IN_A_CARD = [Did.found, Did.saved, Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
-final NOTICED = [Did.entered, Did.exited, Did.hidden, Did.closing, Did.found, Did.saved];
+final IN_A_CARD = [Did.settled, Did.found, Did.saved, Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
+final NOTICED = [Did.settled, Did.entered, Did.exited, Did.hidden, Did.closing, Did.found, Did.saved];
 
 // adopt draws the card the program opened. It waits while a person types in
 // another, or has text there that keeps has not had.
@@ -3300,7 +3382,7 @@ fun fill(held: Held, wire: Wire, value: str) > void {
     }
 }
 
-final STAYS = [Did.found, Did.saved, Did.movedLine, Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
+final STAYS = [Did.settled, Did.found, Did.saved, Did.movedLine, Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
 
 // answer keeps an unfinished round of edits when a person goes elsewhere.
 fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
@@ -3324,7 +3406,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
                 held.asked = wire.id;
                 return [focus(["cancel"])];
             }
-            return perform(held, tell: tell, a: a, button: wire.id, event: gave(held, blocks: if (held.screen.sheet == null) homeAsks(held.screen) else [], rows: rows, step: 0, page: page));
+            return perform(held, tell: tell, a: a, button: wire.id, event: gave(held, blocks: if (facing(held) == null) homeAsks(held.screen) else [], rows: rows, step: 0, page: page));
         },
         .took -> { return if (page.pictures.len() == 0) [] else snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots) > any => all.takes, page: page); },
         .untook -> { return snapped(held, tell: tell, shot: wire.id, does: fun (all: Shots) > any => all.removes, page: page); },
@@ -3421,6 +3503,13 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
         .unheard, .hidden, .closing -> {},
+        .settled -> {
+            held.timing = false;
+            if (!held.coming or held.sure != null or page.at - held.touched < SETTLES) { return []; }
+            held.beside = near(held, id: held.on);
+            return brought(held, button: held.on);
+        },
+        .opens -> { return brought(held, button: wire.id); },
         .found -> { return found(held, tell: tell, who: wire.id, page: page); },
         .saved -> {
             held.saving = false;
@@ -3700,7 +3789,12 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             recalled: bool,
             sure: double?,
             never: bool,
+            by: int,
+            touched: int,
+            on: str,
         ) > [Work] {
+            held.touched = touched;
+            held.on = on;
             final early = held.opening > 0;
             if (early and recalled) { held.opening = held.opening - 1; }
             final files = mut [<File>];
@@ -3724,6 +3818,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                     if (held.node != null) { held.seen = false; return sends; }
                     final waited = held.wants;
                     see(held, drawn: view(model));
+                    if (!early) { meet(held, before: before, now: Moment{ at = at, by = by, pressed = msg as? draw\DrawEvent != null }); }
                     if (!held.keeping and !held.telling and msg as? draw\DrawEvent == null and msg as? Wire == null) { noticed(held, before: before); }
                     if (held.wants != "" and held.wants != waited) {
                         held.heard = "{cardIn(held.screen.stage?.stack, id: held.wants)?.name ?? ""} is waiting.";
@@ -3761,7 +3856,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 held.broken = "The page sent {msg}, which is not one of this app's messages.";
                 return [];
             }
-            final was = held.screen.sheet;
+            final was = facing(held);
             final sends = turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
             return landed(held, work: rest(held, tell: tell, sends: sends, page: event, last: false));
         },

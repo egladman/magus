@@ -39,6 +39,12 @@ type DOM[E Element[E]] interface {
 	// ListenFront calls fn each time a person comes back to the page after it
 	// was out of sight.
 	ListenFront(fn func(front bool))
+	// ListenActs calls fn each time a person presses a key, points or scrolls,
+	// whether or not anything on the page answers.
+	ListenActs(fn func())
+	// Active is the id of the element in root that has the keyboard focus. It
+	// is "" when none has, or when the one that has it cannot be used.
+	Active(root E) string
 	// Focus moves the keyboard focus to the first element named in ids that
 	// can take it. When none can, focus stays put, or goes to the first of
 	// others that can take it if nothing in root has it.

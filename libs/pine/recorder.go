@@ -26,6 +26,8 @@ type Recorder struct {
 	keys      map[*recorded]func(KeyPress) bool
 	page      map[string][]func(detail string)
 	fronts    []func(front bool)
+	acts      []func()
+	active    string
 	announced []Announcement
 	focused   []string
 	others    []string
@@ -242,6 +244,7 @@ func (r *Recorder) PressKey(rootID string, press KeyPress) (bool, error) {
 	if fn == nil {
 		return false, fmt.Errorf("pine: nothing listens for keys on %q", rootID)
 	}
+	r.Act()
 	return fn(press), nil
 }
 
@@ -316,6 +319,9 @@ func (r *Recorder) Dispatch(rootID, selector, event string, ev Event) error {
 		if key, has := at.attr("data-on-" + event); has && fn != nil {
 			for _, f := range ev.Files {
 				r.files[f.ID] = true
+			}
+			if id, named := target.attr("id"); named {
+				r.active = id
 			}
 			fn(key, ev)
 			return nil
@@ -407,7 +413,43 @@ func (r *Recorder) Announce(name, detail string) {
 	}
 }
 
-func (r *Recorder) Focus(_ *recorded, ids, others []string) { r.focused, r.others = ids, others }
+// Focus gives the focus to the first of ids on the page, or else of others. A
+// recorder has no layout, so it takes an element that is hidden or covered.
+func (r *Recorder) Focus(root *recorded, ids, others []string) {
+	r.focused, r.others = ids, others
+	if r.take(root, ids) || r.Active(root) != "" {
+		return
+	}
+	r.take(root, others)
+}
+
+func (r *Recorder) take(root *recorded, ids []string) bool {
+	for _, id := range ids {
+		if root.byID(id) != nil {
+			r.active = id
+			return true
+		}
+	}
+	return false
+}
+
+// Active is where the last Dispatch or Focus left the focus, while that is
+// still on the page.
+func (r *Recorder) Active(root *recorded) string {
+	if r.active == "" || root.byID(r.active) == nil {
+		return ""
+	}
+	return r.active
+}
+
+func (r *Recorder) ListenActs(fn func()) { r.acts = append(r.acts, fn) }
+
+// Act is a person who presses a key, points or scrolls where nothing answers.
+func (r *Recorder) Act() {
+	for _, fn := range r.acts {
+		fn()
+	}
+}
 
 // FocusedElse returns where the last focus effect goes when none of Focused
 // can take it and what had the focus is gone.

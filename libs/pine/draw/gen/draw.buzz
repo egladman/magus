@@ -435,6 +435,7 @@ export object DrawAsk {
 
 export object DrawStatus {
     says: str = "",
+    opens: DrawAction? = null,
     waiting: str = "",
     review: DrawAction? = null,
     undo: DrawAction? = null,
@@ -452,6 +453,8 @@ export object DrawSheet {
     holds: str = "",
     progress: DrawProgress? = null,
     problem: str = "",
+    urgent: bool = false,
+    coming: bool = false,
     cancel: DrawAction? = null,
     back: DrawAction? = null,
     answers: [DrawAction] = [],

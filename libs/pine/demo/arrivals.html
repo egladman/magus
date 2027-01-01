@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?show=lost has the timer bring an urgent sheet. ?show=gone only takes its own
+// button away, and ?show=more puts another in front of it.
+for (const [name, value] of new URLSearchParams(location.search)) document.getElementById("app").dataset[name] = value;
+</script>
+<script type="text/buzz" src="arrivals.buzz"></script>
+</body>
+</html>

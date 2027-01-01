@@ -178,7 +178,28 @@ scan keeps its white, because a camera has to read it.
 
 A press never loses the keyboard focus. It goes where pine says, such as into a
 sheet or back to the button that opened it. When that button has gone, it goes to
-what was beside it, or to the screen's title.
+what was beside it, or to the screen's title. The same holds when a control goes
+by itself, such as a button a timer took away. A control that only moved keeps
+the focus.
+
+A program never asks for the focus. It sets `sheet`, and pine decides from what
+is going on:
+
+- A sheet that answers a press, within a second of it, opens at once.
+- One that a person started and that ends later, such as an export, comes to them
+  if they have done nothing since. pine shows it, and half a second later it
+  takes the focus.
+- One with `urgent: true` is shown at once, even while a person types. Their keys
+  still go where they were typing, and nothing in the sheet can be pressed. It takes
+  the focus once they have done nothing for half a second. Use it only when work, a
+  connection or someone's safety is lost without an answer.
+- Any other waits. The line at the foot says "Time for a Break is waiting." with an
+  Open button, and a screen reader says the same. It never opens by itself.
+
+An event from a script, an agent or a Go host is something nobody asked for, so a
+sheet it leads to waits too. A phrase a person says is their own act, as a press is.
+In a Go test, `Recorder.Act` is a person who scrolls or presses a key, and
+`Recorder.Advance` lets time pass. [arrivals.buzz](demo/arrivals.buzz) shows each.
 
 Every Place has a `symbol`, drawn beside its name. One without is refused.
 
