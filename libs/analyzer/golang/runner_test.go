@@ -105,6 +105,31 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestCatalog(t *testing.T) {
+	req := fixture(t)
+	req.Catalog = true
+	t.Chdir(req.Root)
+	var in, out bytes.Buffer
+	if err := json.NewEncoder(&in).Encode(req); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(t.Context(), &in, &out); err != nil {
+		t.Fatal(err)
+	}
+	var got []rule
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []rule{
+		{"internalalias", "reject exported type aliases that expose internal packages"},
+		{"testpair", "check that every test file pairs with a source file of the same name"},
+		{"testpairing", "check where a test file lives and how it is named"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("catalog: %+v, want %+v", got, want)
+	}
+}
+
 func TestProjectInsideModule(t *testing.T) {
 	req := fixture(t)
 	req.Project = "child/lib"
