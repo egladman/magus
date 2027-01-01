@@ -5,7 +5,8 @@
 //
 // Set CHROME to a Chrome or Chromium that is not in a usual place, and
 // PINE_ONLY to words from screen names to measure just those. Set PINE_HTML to
-// a folder to write each screen's HTML there, to compare with another build's.
+// a folder to write each screen's HTML there, to compare with another build's,
+// and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -153,7 +154,8 @@ const hand = (send, address, found) => {
   };
 
   const light = (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
-  return { run, open, walk, judge, light };
+  const picture = () => send("Page.captureScreenshot", { format: "png" });
+  return { run, open, walk, judge, light, picture };
 };
 
 const main = async () => {
@@ -164,6 +166,8 @@ const main = async () => {
   const wanted = (name) => !only || only.some((part) => name.includes(part));
   const keep = process.env.PINE_HTML;
   if (keep) mkdirSync(keep, { recursive: true });
+  const pictures = process.env.PINE_PICTURES;
+  if (pictures) mkdirSync(pictures, { recursive: true });
   const { screens } = await import(pathToFileURL(resolve(list)));
   const server = await serve(resolve(pages));
   const browsers = await Promise.all(Array.from({ length: BROWSERS }, () => connect(chrome)));
@@ -177,7 +181,7 @@ const main = async () => {
       const line = `${says} [${rule}]`;
       seen.set(line, [...(seen.get(line) ?? []), where]);
     };
-    const look = (screen, size, text) => async ({ run, open, walk, judge, light }) => {
+    const look = (screen, size, text) => async ({ run, open, walk, judge, light, picture }) => {
       const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
       const failed = await open(screen, size, text);
       if (failed) return found.push(`${where}: ${failed}`);
@@ -190,6 +194,12 @@ const main = async () => {
         const html = await run(HTML);
         if (html.failed) return found.push(`${where}: its HTML could not be read: ${html.failed}`);
         writeFileSync(join(keep, `${screen.name} at ${size.width}.html`), html.value);
+      }
+      for (const scheme of pictures && text === 1 ? ["light", "dark"] : []) {
+        await light(scheme);
+        const taken = await picture();
+        if (taken.failed) return found.push(`${where}: no picture could be taken: ${taken.failed}`);
+        writeFileSync(join(pictures, `${screen.name} at ${size.width} ${scheme}.png`), Buffer.from(taken.data, "base64"));
       }
       await walk();
       for (const scheme of ["light", "dark"]) {
