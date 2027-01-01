@@ -1,6 +1,6 @@
 import "pine";
 
-enum Msg { pick, stage, apply, ann, nora, leave, take, mine, ask, stop, toss }
+enum Msg { pick, stage, apply, ann, nora, leave, take, mine, ask, stop, toss, saved, old }
 
 object Model {
     who: str? = null,
@@ -9,6 +9,13 @@ object Model {
     asking: bool = false,
     tosses: int = 0,
     picked: [str] = ["a"],
+    // old is the price an app's own server had waiting, and heard what saves said.
+    old: str,
+    heard: [str] = [],
+}
+
+fun older(price: str) > [pine\Change] {
+    return if (price == "") [] else [pine\Change{ row = "a", name = "A dozen", field = "price", kind = pine\Kind.number, was = "4", now = price }];
 }
 
 fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
@@ -16,7 +23,13 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
         .pick -> { model.picked = event.rows; },
         .stage -> { model.staged = event.staged; },
         .apply -> { model.price = event.staged[0].now; model.staged = []; },
-        .ann -> { model.who = "Ann"; model.staged = []; },
+        .ann -> { model.who = "Ann"; model.staged = older(model.old); },
+        .old -> { model.staged = older(event.value); },
+        .saved -> {
+            final prices = mut [<str>];
+            foreach (c in event.staged) { prices.append(c.now); }
+            model.heard = model.heard + [if (event.error -> e) "not saved, {e.message}" else "saved [{prices.join(" ")}]"];
+        },
         .nora -> { model.who = "Nora"; model.staged = []; },
         .leave -> { model.who = null; model.staged = []; },
         // The last person's changes stay, which pine refuses.
@@ -39,13 +52,14 @@ fun view(model: Model) > pine\Screen {
     return pine\Screen{
         title = "Eggs", labels = { "name": "Name", "price": "Price" },
         edits = if (model.who -> who) pine\Edits{
-            who = who, staged = model.staged, stages = Msg.stage, applies = Msg.apply,
+            who = who, staged = model.staged, stages = Msg.stage, applies = Msg.apply, saves = Msg.saved,
             value = fun (_: str, field: str) > str? => if (field == "price") model.price else null,
         } else null,
         sheet = if (model.asking) pine\Sheet{
             title = "Toss One?", problem = if (model.tosses == 1) "Pick an egg first." else "", cancels = Msg.stop,
             answer = pine\Action{ label = "Toss", does = Msg.toss, tone = pine\Tone.destructive },
         } else null,
+        hosted = [pine\hosted("old", msg: Msg.old)],
         list = pine\List{
             headings = pine\Headings{ name = "name" },
             parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "A dozen" }] }],
@@ -53,7 +67,7 @@ fun view(model: Model) > pine\Screen {
             selects = Msg.pick,
             detail = pine\Detail{
                 name = "A dozen",
-                groups = [pine\Group{ heading = "", blocks = [pine\field("price", value: model.price)] }],
+                groups = [pine\Group{ heading = "", blocks = [pine\field("price", value: model.price)], note = "Heard: {model.heard.join(", ")}." }],
                 actions = [
                     pine\action("Ann", does: Msg.ann),
                     pine\action("Nora", does: Msg.nora),
@@ -67,4 +81,4 @@ fun view(model: Model) > pine\Screen {
     };
 }
 
-fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+fun main() > void { pine\run(mut Model{ old = pine\given("old") ?? "" }, messages: Msg, update: update, view: view); }

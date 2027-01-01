@@ -259,6 +259,10 @@ export object Edits {
     staged: [Change],
     stages: any,
     applies: any,
+    // saves arrives once pine has read the device and every change in
+    // Event.staged is saved there, or with an error. It comes again each time
+    // staged is set.
+    saves: any = null,
     // value answers what a row holds now, or null where it cannot change.
     value: fun (row: str, field: str) > str?,
     // goes says what else a change reaches, such as a live listing.
@@ -875,6 +879,12 @@ object Came {
 }
 
 // Held is what the page knows and the program does not.
+// Clash is two changes to one field, of which mine stays.
+object Clash {
+    mine: Change,
+    other: Change,
+}
+
 object Held {
     messages: any,
     commands: [Command] = [],
@@ -904,6 +914,20 @@ object Held {
     // answers.
     saved: {str: str} = {},
     saving: bool = false,
+    // had is saved before the last write, and failed what that write was to
+    // leave there when it did not.
+    had: {str: str} = {},
+    failed: {str: str}? = null,
+    // read says if the device's changes are known, and is null until it answers.
+    read: bool? = null,
+    // handed is each change the program put in staged itself before read.
+    handed: {str: str} = {},
+    // clashes are those it replaced with another for the same field.
+    clashes: [Clash] = [],
+    // told is what saves last said was saved, and trouble an error it has not.
+    told: [Change]? = null,
+    trouble: Event? = null,
+    telling: bool = false,
     dropped: [Change]? = null,
     trail: [Came] = [],
     selecting: bool = false,
@@ -2798,37 +2822,143 @@ fun saving(held: Held, last: bool) > [Work] {
             held.editing = false;
             held.dropped = null;
         }
+        final handed = mut {<str: str>};
+        foreach (c in waiting(held.screen)) {
+            final name = slot(who, row: c.row, field: c.field);
+            final text = written(c);
+            if (held.saved[name] != text and (held.failed == null or held.failed![name] != text)) { handed[name] = c.now; }
+        }
+        held.handed = handed;
+        held.read = null;
+        held.failed = null;
+        held.told = null;
+        held.trouble = null;
         held.whose = who;
         held.away = false;
         held.saved = {};
         work.append(Work{ kind = WorkKind.gather, name = shelf(who), then = Wire{ did = Did.found, id = who } });
     }
-    if (held.saving and !last) { return work; }
+    if ((held.saving or held.read == null) and !last) { return work; }
     final want = mut {<str: str>};
     final texts = mut {<str: str>};
     foreach (c in folded(held)) {
         final name = slot(who, row: c.row, field: c.field);
+        // The device may hold a newer one.
+        if (held.read != true and held.handed[name] == c.now) { continue; }
         final text = written(c);
         want[name] = text;
         if (held.saved[name] != text) { texts[name] = text; }
     }
     foreach (name, _ in held.saved) { if (want[name] == null) { texts[name] = ""; } }
-    if (texts.size() == 0) { return work; }
+    if (texts.size() == 0) {
+        held.failed = null;
+        return work;
+    }
+    if (!last and held.failed != null and alike(held.failed!, b: want)) { return work; }
+    held.failed = null;
+    held.had = held.saved;
     held.saved = want;
     held.saving = true;
-    work.append(Work{ kind = WorkKind.keep, texts = texts, then = Wire{ did = Did.saved } });
+    work.append(Work{ kind = WorkKind.keep, texts = texts, then = Wire{ did = Did.saved, id = who } });
     return work;
 }
 
+fun alike(a: {str: str}, b: {str: str}) > bool {
+    if (a.size() != b.size()) { return false; }
+    foreach (name, text in a) { if (b[name] != text) { return false; } }
+    return true;
+}
+
+// unsaved takes back what a failed write was to leave on the device. It is
+// tried again when a change is made.
+fun unsaved(held: Held, who: str, page: Event) > void {
+    if (held.whose != who or held.read == null) { return; }
+    held.failed = held.saved;
+    held.saved = held.had;
+    held.trouble = page;
+}
+
+// noticed finds what the program itself put in staged. A person's change to
+// the same field is not replaced by it.
+fun noticed(held: Held, before: Screen) > void {
+    final after = held.screen;
+    if (before.edits == null or after.edits == null or before.edits!.who != after.edits!.who) { return; }
+    if (before.edits!.staged != after.edits!.staged) { held.told = null; }
+    final had = waiting(before);
+    final here = folded(held);
+    final clashes = held.clashes.cloneMutable();
+    foreach (c in waiting(after)) {
+        final name = slot(after.edits!.who, row: c.row, field: c.field);
+        final at = findStaged(had, row: c.row, field: c.field);
+        if (at < 0) {
+            if (held.read != true) { held.handed = with(held.handed, id: name, value: c.now); }
+            final typed = findStaged(here, row: c.row, field: c.field);
+            if (typed >= 0 and here[typed].now != c.now) { clashes.append(Clash{ mine = here[typed], other = c }); }
+            continue;
+        }
+        if (had[at].now == c.now) { continue; }
+        if (held.read != true and held.handed[name] == had[at].now) { held.handed = with(held.handed, id: name, value: c.now); } else { clashes.append(Clash{ mine = had[at], other = c }); }
+    }
+    held.clashes = clashes;
+}
+
+// stays tells a person which of two changes to a field was left out.
+fun stays(s: Screen, both: Clash) > str {
+    final said = fun (c: Change) > str => if (c.nowShown != "") c.nowShown else c.now;
+    return "Kept your change to {called(s, id: both.mine.field)} of {both.mine.name}, to {said(both.mine)}. An older one, to {said(both.other)}, was left out.";
+}
+
+// rest ends every step. It puts back a change the program replaced and has the
+// device keep what waits. saves hears once it does.
+fun rest(held: Held, tell: Tell, sends: [Work], page: Event, last: bool) > [Work] {
+    var all = sends;
+    final clashes = held.clashes;
+    held.clashes = [];
+    if (clashes.len() > 0 and held.broken == "" and held.screen.edits != null) {
+        final next = waiting(held.screen).cloneMutable();
+        final says = mut [<str>];
+        foreach (k in clashes) {
+            says.append(stays(held.screen, both: k));
+            final at = findStaged(next, row: k.other.row, field: k.other.field);
+            // What a person is typing takes its place when they are done.
+            if (at >= 0 and held.typed[k.mine.field] == null) { next[at] = k.mine; }
+        }
+        all = both(all, second: stage(held, tell: tell, next: next, page: page));
+        held.said = says.join(" ");
+    }
+    all = both(all, second: saving(held, last: last));
+    final e = held.screen.edits;
+    if (last or e == null or held.away or held.broken != "" or held.node != null) { return all; }
+    final trouble = held.trouble;
+    held.trouble = null;
+    if (e!.saves == null) { return all; }
+    if (trouble == null) {
+        if (held.read != true or held.saving or held.failed != null or (held.told != null and same(held.told!, b: e!.staged))) { return all; }
+        // While a person types over one, the device has what is typed instead.
+        foreach (c in e!.staged) { if (held.saved[slot(e!.who, row: c.row, field: c.field)] != written(c)) { return all; } }
+        held.told = e!.staged;
+    }
+    held.telling = true;
+    final sent = tell.send(e!.saves, event: Event{ staged = e!.staged, error = trouble?.error, never = trouble?.never ?? false, at = page.at, time = page.time });
+    held.telling = false;
+    return both(both(all, second: sent), second: saving(held, last: false));
+}
+
 // found hands the program the changes the device had, to wait as they did.
-// One the record already holds is done, and one made here since is newer.
+// One the record already holds is done, and one a person made since is newer.
+// One the program handed over is older.
 fun found(held: Held, tell: Tell, who: str, page: Event) > [Work] {
     if (held.away or held.whose != who) { return []; }
     final got = page.text();
     if (got.error -> err) {
         held.said = sentence(err.message);
+        if (held.read == null) {
+            held.read = false;
+            held.trouble = page;
+        }
         return [];
     }
+    held.read = true;
     final here = folded(held);
     final next = waiting(held.screen).cloneMutable();
     final saved = held.saved.cloneMutable();
@@ -2847,11 +2977,19 @@ fun found(held: Held, tell: Tell, who: str, page: Event) > [Work] {
         }
         final name = slot(who, row: c!.row, field: c!.field);
         if (saved[name] == null) { saved[name] = text; }
-        if (findStaged(here, row: c!.row, field: c!.field) >= 0 or held.screen.edits!.value(c!.row, field: c!.field) == c!.now) { continue; }
+        if (held.screen.edits!.value(c!.row, field: c!.field) == c!.now) { continue; }
+        final at = findStaged(here, row: c!.row, field: c!.field);
+        if (at >= 0) {
+            if (held.handed[name] != here[at].now or here[at].now == c!.now) { continue; }
+            odd.append(stays(held.screen, both: Clash{ mine = c!, other = here[at] }));
+            next[findStaged(next, row: c!.row, field: c!.field)] = c!;
+            continue;
+        }
         next.append(c!);
         back = back + 1;
     }
     held.saved = saved;
+    held.handed = {};
     final sent = stage(held, tell: tell, next: next, page: page);
     if (odd.len() > 0) { held.said = odd.join(" "); } else if (back > 0) { held.said = "Brought back {plural(back, word: "change")} you had not applied."; }
     return sent;
@@ -3223,7 +3361,10 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         .found -> { return found(held, tell: tell, who: wire.id, page: page); },
         .saved -> {
             held.saving = false;
-            if (page.text().error -> err) { held.said = sentence(err.message); }
+            if (page.text().error -> err) {
+                held.said = sentence(err.message);
+                unsaved(held, who: wire.id, page: page);
+            }
         },
         .entered -> { if (wire.row == held.card) { held.inField = wire.id; } },
         .exited -> {
@@ -3296,6 +3437,7 @@ fun senders(s: Screen) > [Sender] {
         }
     }
     if (s.edits -> e) {
+        maybe("Saving the changes", msg: e.saves);
         all.append(Sender{ by = "Changing a field", msg = e.stages });
         all.append(Sender{ by = "Apply", msg = e.applies });
     }
@@ -3514,6 +3656,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                     if (held.node != null) { held.seen = false; return sends; }
                     final waited = held.wants;
                     see(held, drawn: view(model));
+                    if (!held.keeping and !held.telling and msg as? draw\DrawEvent == null and msg as? Wire == null) { noticed(held, before: before); }
                     if (held.wants != "" and held.wants != waited) {
                         held.heard = "{cardIn(held.screen.stage?.stack, id: held.wants)?.name ?? ""} is waiting.";
                         held.heardAt = at;
@@ -3533,7 +3676,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                         held.heard = changed(was, now: held.screen.stage);
                         held.heardAt = at;
                     }
-                    return both(sends, second: saving(held, last: false));
+                    return rest(held, tell: tell, sends: sends, page: event, last: false);
                 }
                 return [];
             }
@@ -3543,7 +3686,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             }
             if (msg as? Wire -> wire) {
                 final sends = answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event);
-                return both(sends, second: saving(held, last: wire.did == Did.closing));
+                return rest(held, tell: tell, sends: sends, page: event, last: wire.did == Did.closing);
             }
             if (!known(held, msg: msg)) {
                 held.broken = "The page sent {msg}, which is not one of this app's messages.";
@@ -3551,7 +3694,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             }
             final was = held.screen.sheet;
             final sends = turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
-            return both(sends, second: saving(held, last: false));
+            return rest(held, tell: tell, sends: sends, page: event, last: false);
         },
         run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {
             work.runner!.run(fun (got: result\Result::<str>) > void {

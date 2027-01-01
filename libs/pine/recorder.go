@@ -35,6 +35,7 @@ type Recorder struct {
 	files     map[int]bool
 	kept      map[string]string
 	full      error
+	unread    error
 	picking   chan opened
 	holds     []context.Context
 	title     string
@@ -422,8 +423,13 @@ func (r *Recorder) Keep(name, text string) { r.kept[name] = text }
 // Kept returns what the device keeps under name, or "".
 func (r *Recorder) Kept(name string) string { return r.kept[name] }
 
-// Fill makes every later write fail with cause, as a full device would.
+// Fill makes every later write fail with cause, as a full device would. With a
+// nil cause there is room again.
 func (r *Recorder) Fill(cause error) { r.full = cause }
+
+// Lock makes every later ReadAll fail with cause, as a browser that blocks
+// what it keeps would.
+func (r *Recorder) Lock(cause error) { r.unread = cause }
 
 func (r *Recorder) Read(_ context.Context, name string) (string, error) { return r.kept[name], nil }
 
@@ -443,6 +449,9 @@ func (r *Recorder) Write(_ context.Context, texts map[string]string) error {
 
 // ReadAll is the kept text whose name starts with prefix.
 func (r *Recorder) ReadAll(_ context.Context, prefix string) ([]string, error) {
+	if r.unread != nil {
+		return nil, r.unread
+	}
 	var texts []string
 	for _, name := range slices.Sorted(maps.Keys(r.kept)) {
 		if strings.HasPrefix(name, prefix) {

@@ -1945,19 +1945,129 @@ func (s *ProgramSuite) TestTheTimeHasADate() {
 	}
 }
 
-func (s *ProgramSuite) TestAnAppHandsOverChangesItKeptItself() {
-	s.mount(strings.Replace(peopleSource, `.ann -> { model.who = "Ann"; model.staged = []; },`, `.ann -> {
-		model.who = "Ann";
-		model.staged = if (model.tosses > 0) [] else [pine\Change{ row = "a", name = "A dozen", field = "price", kind = pine\Kind.number, was = "4", now = "6" }];
-		model.tosses = 1;
-	},`, 1))
+// signIn opens people.buzz again on the same device and signs Ann in. old is
+// the price her app's server had waiting.
+func (s *ProgramSuite) signIn(old string) {
+	before := s.rec
+	s.SetupTest()
+	s.rec.full, s.rec.unread = before.full, before.unread
+	for name, text := range before.kept {
+		s.rec.Keep(name, text)
+	}
+	s.mountWith(peopleSource, map[string]string{"old": old})
 	s.hit("act--Ann", Event{})
-	s.Contains(s.page(), "1 change not applied")
-	s.Len(s.rec.kept, 1)
-	s.hit("act--Leave", Event{})
-	s.hit("act--Ann", Event{})
+}
+
+// price has Ann change the price.
+func (s *ProgramSuite) price(now string) {
+	s.hit("change", Event{})
+	s.change("field-price", now)
+	s.hit("keep", Event{})
+}
+
+// heard is what saves has told the app so far.
+func (s *ProgramSuite) heard() string {
+	_, after, found := strings.Cut(s.rec.HTML("app"), "Heard: ")
+	s.Require().True(found)
+	says, _, _ := strings.Cut(after, ".<")
+	return says
+}
+
+// device is the one change it has.
+func (s *ProgramSuite) device() string {
+	s.Require().Len(s.rec.kept, 1)
+	for _, text := range s.rec.kept {
+		return text
+	}
+	return ""
+}
+
+const keptNewer = "Kept your change to Price of A dozen, to 5. An older one, to 6, was left out."
+
+func (s *ProgramSuite) TestAnAppHearsWhenItsChangesAreSaved() {
+	s.signIn("6")
+	s.Equal("saved [6]", s.heard())
+	s.Contains(s.device(), `"now":"6"`)
+	s.signIn("")
 	s.Contains(s.page(), "Brought back 1 change you had not applied.", "the device has it from then on")
+
+	s.SetupTest()
+	s.signIn("")
+	s.Equal("saved []", s.heard(), "the device was read and had nothing")
+	s.Require().NoError(s.rec.DispatchPage("old", "6"))
+	s.Equal("saved [], saved [6]", s.heard())
+	s.Require().NoError(s.rec.DispatchPage("old", "6"))
+	s.Equal("saved [], saved [6], saved [6]", s.heard(), "one handed over twice is answered twice")
 	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestAnAppHearsThatItsChangesAreNotSaved() {
+	s.rec.Fill(&device.Failure{Says: "the disk is full"})
+	s.signIn("6")
+	s.Equal("not saved, the disk is full", s.heard())
+	s.Empty(s.rec.kept)
+	s.hit("row-a", Event{})
+	s.Equal("not saved, the disk is full", s.heard(), "nothing is different, so it is not tried again")
+
+	s.rec.Fill(nil)
+	s.price("7")
+	s.Equal("not saved, the disk is full, saved [7]", s.heard())
+	s.Contains(s.device(), `"now":"7"`)
+}
+
+func (s *ProgramSuite) TestADeviceThatCannotBeReadKeepsWhatItHas() {
+	s.signIn("")
+	s.price("5")
+	s.rec.Lock(&device.Failure{Says: "this browser blocks it"})
+	s.signIn("6")
+	s.Equal("not saved, this browser blocks it", s.heard())
+	s.Contains(s.page(), "1 change not applied")
+	s.Contains(s.device(), `"now":"5"`, "the newer one is still there")
+}
+
+func (s *ProgramSuite) TestTheDevicesChangeWinsWhenItIsReadLast() {
+	s.signIn("")
+	s.price("5")
+	s.signIn("6")
+	s.Contains(s.page(), keptNewer)
+	s.Contains(s.page(), "1 change not applied")
+	s.Equal("saved [5]", s.heard())
+	s.Contains(s.device(), `"now":"5"`)
+}
+
+func (s *ProgramSuite) TestTheDevicesChangeWinsWhenItIsReadFirst() {
+	s.signIn("")
+	s.price("5")
+	s.signIn("")
+	s.Equal("saved [5]", s.heard())
+	s.Require().NoError(s.rec.DispatchPage("old", "6"))
+	s.Contains(s.page(), keptNewer)
+	s.Equal("saved [5], saved [5]", s.heard())
+	s.Contains(s.device(), `"now":"5"`)
+}
+
+func (s *ProgramSuite) TestWhatAPersonIsTypingWins() {
+	s.signIn("")
+	s.hit("change", Event{})
+	s.change("field-price", "5")
+	s.Require().NoError(s.rec.DispatchPage("old", "6"))
+	s.Contains(s.page(), keptNewer)
+	s.Equal("saved []", s.heard(), "the 6 is not on the device while the 5 is")
+	s.hit("keep", Event{})
+	s.Equal("saved [], saved [5]", s.heard())
+	s.Contains(s.device(), `"now":"5"`)
+}
+
+func (s *ProgramSuite) TestACrashBeforeTheServerForgetsLosesNothing() {
+	s.signIn("6")
+	s.signIn("6")
+	s.Contains(s.page(), "1 change not applied")
+	s.NotContains(s.page(), "left out", "both are the same change")
+	s.Equal("saved [6]", s.heard(), "the app can have its server forget it now")
+	s.price("5")
+	s.signIn("6")
+	s.Contains(s.page(), keptNewer)
+	s.Contains(s.device(), `"now":"5"`)
 }
 
 func (s *ProgramSuite) TestNamesOfPinesOwnAreRefused() {

@@ -208,8 +208,16 @@ is gone. Applying, undoing or discarding a change forgets it.
 `Edits.who` is the person signed in, or `""` where nobody signs in. Each person
 gets only their own changes back. Leave `edits` null until `who` and the records
 are known, and empty `staged` when `who` changes. Two windows keep each other's
-changes, and the last one typed wins where both changed one value. The
-gallery starts with changes waiting at `?selected=G5ZK&staged=two`, with a value
+changes, and the last one typed wins where both changed one value.
+
+An app that kept changes itself hands them over by putting them in `staged`.
+`Edits.saves` arrives once pine has read the device and everything in
+`Event.staged` is saved there. Only then may the app forget its own copies. With
+`event.error` they are not saved, so it keeps them. `saves` comes again each time
+`staged` is set. Where the device or the person already has a change to the same
+value, that one stays, and pine says which was left out.
+
+The gallery starts with changes waiting at `?selected=G5ZK&staged=two`, with a value
 that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 
 `./magus run screens libs/pine` measures every gallery screen in Chrome. Set
