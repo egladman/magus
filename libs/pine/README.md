@@ -172,7 +172,8 @@ pine follows the device, light or dark. An app used beside a bed or a film says
 so once, with `room: pine\Room.dark` on `run`. It is then dark whatever the
 device says, with soft, warm words and nothing filled with light. An app picks
 no color. Its page needs `<meta name="color-scheme" content="dark">` in the head,
-or it is white until the program starts, and the console says that. A code to
+or it is white until the program starts, and the console says that. The loading
+screen follows that line too, with dim words and a dim tree. A code to
 scan keeps its white, because a camera has to read it.
 
 Every Place has a `symbol`, drawn beside its name. One without is refused.

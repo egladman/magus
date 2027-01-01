@@ -84,6 +84,7 @@ globalThis.pineBuild = (json) => {
 (() => {
   const here = document.currentScript.src;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The dark room's colors are those of views.css, which arrives with the runtime.
   const STYLE = `
 :host{all:initial;position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;justify-items:center;overflow:hidden;background:Canvas;color:CanvasText;font:1rem/1.5 system-ui,sans-serif;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none}
 div{position:relative;width:0;height:430px;transform-origin:50% 0}
@@ -95,7 +96,12 @@ i{position:absolute;left:-40px;width:80px;height:48px;transform-origin:50% 0;cli
 .next{animation:a 1.3s ease-in-out infinite alternate}
 @keyframes a{0%{transform:translateX(-120px)}to{transform:translateX(120px)}}
 p{margin:0;max-width:18rem}
-button{font:inherit;padding:.5rem 1.25rem;margin-top:1rem}`;
+button{font:inherit;padding:.5rem 1.25rem;margin-top:1rem}
+:host([data-room=dark]){background:#12100e;color:#cdbfac}
+:host([data-room=dark]) i{background:linear-gradient(90deg,#35432a 50%,#232c1c 0)}
+:host([data-room=dark]) .mine{background:linear-gradient(90deg,#4d3a22 50%,#352817 0)}
+:host([data-room=dark]) .trunk{background:#30281f}
+:host([data-room=dark]) button{background:#231e19;color:inherit;border:1px solid #4a4036;border-radius:5px}`;
   const tiers = []; // newest first, each {el, x}
   let host, stage, trunk, next, status, hint, top;
   let loaded = 0, grown = 0, started = false;
@@ -171,6 +177,7 @@ button{font:inherit;padding:.5rem 1.25rem;margin-top:1rem}`;
     const scheme = getComputedStyle(document.documentElement).colorScheme;
     const said = document.querySelector("meta[name=color-scheme]")?.content ?? "light dark";
     host.style.colorScheme = scheme === "normal" ? said : scheme;
+    if (said === "dark") host.dataset.room = "dark";
     const root = host.attachShadow({ mode: "open" });
     make(root, "style", { textContent: STYLE });
     stage = make(root, "div", { ariaHidden: "true" });
@@ -201,6 +208,7 @@ button{font:inherit;padding:.5rem 1.25rem;margin-top:1rem}`;
     settle();
     status.textContent = "This page did not load. Check your connection and try again.";
     hint.remove();
+    host.dataset.failed = "";
     make(host.shadowRoot, "button", { textContent: "Try again", onclick: () => location.reload() });
   };
   const early = setTimeout(show, 400);

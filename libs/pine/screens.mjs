@@ -8,6 +8,8 @@
 // a folder to write each screen's HTML there, to compare with another build's,
 // and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
+// A screen with loading is measured before its program starts: waits never
+// finishes the download, and fails breaks it.
 // An error or warning in the console fails a screen, unless it holds one of the
 // texts in logs. Each of those has to come.
 import { spawn } from "node:child_process";
@@ -93,8 +95,14 @@ const connect = async (chrome) => {
   let last = 0;
   const waiting = new Map();
   const logged = [];
+  const held = { fails: false };
   socket.onmessage = (m) => {
     const reply = JSON.parse(m.data);
+    // One left unanswered is a download that never ends.
+    if (reply.method === "Fetch.requestPaused") {
+      if (held.fails) send("Fetch.failRequest", { requestId: reply.params.requestId, errorReason: "ConnectionFailed" });
+      return;
+    }
     if (reply.method) {
       const says = complaint(reply);
       if (says) logged.push(says);
@@ -109,7 +117,7 @@ const connect = async (chrome) => {
   });
   for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
   await send("Page.addScriptToEvaluateOnNewDocument", { source: MICROPHONE });
-  return { send, close, logged };
+  return { send, close, logged, held };
 };
 
 // complaint is what an event from Chrome puts in the console as an error or a
@@ -128,7 +136,7 @@ const complaint = ({ method, params }) => {
 };
 
 // hand opens and measures screens in one browser.
-const hand = ({ send, logged }, address, found) => {
+const hand = ({ send, logged, held }, address, found) => {
   const run = async (expression) => {
     const got = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (got.failed || got.exceptionDetails) return { failed: got.failed ?? got.exceptionDetails.exception?.description };
@@ -151,7 +159,11 @@ const hand = ({ send, logged }, address, found) => {
     const cleared = await send("Storage.clearDataForOrigin", { origin: address, storageTypes: "indexeddb" });
     if (cleared.failed) return cleared.failed;
     logged.length = 0;
-    const first = await visit(screen.path);
+    held.fails = screen.loading === "fails";
+    await send(screen.loading ? "Fetch.enable" : "Fetch.disable", screen.loading ? { patterns: [{ urlPattern: "*/pine.wasm" }] } : {});
+    // Its tree grows and its next piece swings only for a person who allows motion.
+    if (screen.loading) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+    const first = await visit(screen.path, { waits: "pine-loading", fails: "pine-loading[data-failed]" }[screen.loading]);
     if (first) return first;
     if (screen.zone) {
       const arrived = await send("Emulation.setTimezoneOverride", { timezoneId: screen.zone });
@@ -187,14 +199,14 @@ const hand = ({ send, logged }, address, found) => {
   };
 
   // visit opens a page and answers why it drew nothing, or "".
-  const visit = async (path) => {
+  const visit = async (path, drawn = ".app, [role=alert]") => {
     await send("Page.navigate", { url: "about:blank" });
     await send("Page.navigate", { url: `${address}/${path}` });
-    const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(".app, [role=alert]") ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
+    const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(${JSON.stringify(drawn)}) ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
     for (let i = 0; i < 3; i++) {
-      const drawn = await run(ready);
-      if (drawn.value) break;
-      if (i === 2) return `never drew: ${drawn.failed ?? "no app after 15 seconds"}`;
+      const up = await run(ready);
+      if (up.value) break;
+      if (i === 2) return `never drew: ${up.failed ?? "no app after 15 seconds"}`;
       await sleep(200);
     }
     return "";

@@ -10,6 +10,7 @@ class Element {
   constructor(tag) {
     this.tag = tag;
     this.style = {};
+    this.dataset = {};
     this.children = [];
   }
   appendChild(child) {
@@ -101,6 +102,7 @@ const open = ({ still = false, response, scheme, more = {} } = {}) => {
       return reached;
     },
     press: (more) => ["pointerdown", "pointerup", "mousedown", "mouseup", "click"].map((type) => page.send(type, more)),
+    get room() { return body.children.find((c) => c.tag === "pine-loading").dataset.room; },
     get scheme() { return body.children.find((c) => c.tag === "pine-loading").style.colorScheme; },
     get game() { return body.children.find((c) => c.tag === "pine-loading")?.shadowRoot; },
     get said() { return page.game?.children.find((c) => c.role === "status")?.textContent; },
@@ -306,6 +308,7 @@ test("a page for a dark room is dark while it loads", () => {
   for (const page of [usual, dark]) page.advance(500);
   assert.equal(usual.scheme, "light dark");
   assert.equal(dark.scheme, "dark");
+  assert.deepEqual([usual.room, dark.room], [undefined, "dark"]);
 });
 
 test("a slow load says so", () => {

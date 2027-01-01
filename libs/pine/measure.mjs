@@ -305,6 +305,26 @@ export const measure = ({ touch }) => {
     const [hi, lo] = [bright(over(colour(css), under)), bright(under)].sort((a, b) => b - a);
     return (hi + 0.05) / (lo + 0.05);
   };
+
+  // While a page loads there is only the loading screen, which keeps to its room
+  const loading = document.querySelector("pine-loading");
+  if (loading) {
+    const dark = document.querySelector("meta[name=color-scheme]")?.content === "dark";
+    const under = colour(getComputedStyle(loading).backgroundColor);
+    for (const el of [loading, ...all(":not(style)", loading.shadowRoot)]) {
+      const style = getComputedStyle(el);
+      const words = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data.trim()).join("");
+      const fills = [style.backgroundColor, ...(style.backgroundImage.match(/rgba?\([^)]*\)/g) ?? [])].map(colour).filter((c) => c.a > 0);
+      if (dark && fills.some((c) => bright(c) > 0.06)) say("room", `the loading screen's ${el.className || el.localName} is filled with light`);
+      if (!words) continue;
+      const ink = bright(colour(style.color));
+      const [hi, lo] = [ink, bright(el === loading ? under : fills[0] ?? under)].sort((a, b) => b - a);
+      if (dark && ink > 0.62) say("room", `"${words}" is too bright while it loads`);
+      if ((hi + 0.05) / (lo + 0.05) < 4.5) say("contrast", `"${words}" has a contrast of ${((hi + 0.05) / (lo + 0.05)).toFixed(2)} while it loads; at least 4.5`);
+    }
+    return found;
+  }
+
   const texts = [];
   const nodes = document.createTreeWalker(document.querySelector(".app")?.parentElement ?? document.body, NodeFilter.SHOW_TEXT);
   while (nodes.nextNode()) {
@@ -597,6 +617,9 @@ export const breaks = [
   { rule: "room", on: "a player in a dark room", css: ":root { color-scheme: light !important; }" },
   { rule: "room", on: "a player in a dark room", js: `document.querySelector("meta[name=theme-color]").remove()` },
   { rule: "room", on: "a player in a dark room", css: ":root { scrollbar-color: auto !important; }" },
+  { rule: "room", on: "loading in a dark room", css: "pine-loading { color: #fff !important; }" },
+  { rule: "room", on: "loading in a dark room", js: `document.querySelector("pine-loading").shadowRoot.querySelector("i").style.background = "linear-gradient(#2f9e6e, #1b6b4a)"` },
+  { rule: "contrast", on: "loading in a dark room", css: "pine-loading { color: #4a4036 !important; }" },
   { rule: "focus", on: "a sheet from another", js: `document.activeElement.blur()` },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "overlap", on: "ticking several", phone: true, css: ".option { flex-wrap: nowrap; } .option .label { flex: 1; }" },
