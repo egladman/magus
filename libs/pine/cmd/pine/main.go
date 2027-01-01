@@ -23,7 +23,7 @@ var offered = []string{"std", "math", "buffer", "errors", "serializecore", "seri
 // inline or by src. The program's own main mounts it with the pine module.
 func main() {
 	if err := run(context.Background()); err != nil {
-		report(err)
+		pine.ShowFailure(err)
 	}
 	// pine.js takes its loading screen away when it hears this.
 	js.Global().Get("document").Call("dispatchEvent", js.Global().Get("Event").New("pine:started"))
@@ -99,16 +99,6 @@ func scriptText(script js.Value) (string, error) {
 		return pine.FetchText(src.String())
 	}
 	return script.Get("textContent").String(), nil
-}
-
-// report shows a start-up failure on the page and in the console.
-func report(err error) {
-	js.Global().Get("console").Call("error", err.Error())
-	doc := js.Global().Get("document")
-	alert := doc.Call("createElement", "p")
-	alert.Call("setAttribute", "role", "alert")
-	alert.Set("textContent", err.Error())
-	doc.Get("body").Call("prepend", alert)
 }
 
 // consoleWriter sends std\print to the browser console.

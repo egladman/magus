@@ -436,6 +436,10 @@ export const measure = ({ touch }) => {
     else if (answer.disabled === (typed.value.trim().toLowerCase() === word)) say("holds", `${title(answer)} ${answer.disabled ? "cannot" : "can"} be pressed with "${typed.value}" typed`);
   }
 
+  // What a browser threw is for the console
+  const raw = document.body.innerText.match(/\b([A-Z]\w*(Error|Exception)|\[object \w+\])/);
+  if (raw) say("raw", `the page shows ${raw[0]}, which means nothing to a person`);
+
   // An empty box is empty
   for (const el of all("input, textarea")) if (el.placeholder === "None") say("none", `${title(el)} shows None as if it were typed`);
 
@@ -502,6 +506,7 @@ export const breaks = [
   { rule: "destroys", on: "a word typed", css: ".b.bad { background: var(--fill); }" },
   { rule: "holds", on: "a word to type", js: `document.querySelector(".sheet .bad").disabled = false` },
   { rule: "holds", on: "a word to type", css: ".holds { display: none; }" },
+  { rule: "raw", on: "a screen that may go dark", js: `document.querySelector("h1").textContent = "NotAllowedError"` },
   { rule: "none", on: "a word to type", js: `document.querySelector(".sheet input").placeholder = "None"` },
   { rule: "ear", on: "the microphone is on under a sheet", css: ".ear { z-index: 1; } .veil { inset: 0; }" },
   { rule: "ear", on: "the microphone is on", css: ".app { margin-top: 0; }" },

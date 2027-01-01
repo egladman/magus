@@ -225,13 +225,24 @@ type delivery struct {
 	// loaded and total say how far a file has got.
 	loaded, total int
 	response      *device.Response
-	failure       string
+	// failure is for a person, and raw what the platform said about it.
+	failure string
+	raw     error
 	// at and time are when the page got the event, before any wait in the
 	// queue.
 	at   int
 	time time.Time
 	// redraw says there is no message, only something new to show.
 	redraw bool
+}
+
+// fail keeps err for the message to carry, in words a person can read.
+func (d *delivery) fail(err error) {
+	var told *device.Failure
+	if !errors.As(err, &told) {
+		told = &device.Failure{Says: "something on this device did not work", Raw: err}
+	}
+	d.failure, d.raw = told.Says, told.Raw
 }
 
 // failed is why the work has no good answer, or "".
@@ -374,6 +385,9 @@ func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 // being answered waits its turn, so update never re-enters. An update that
 // raised may have changed half the model, so its result is not drawn.
 func (a *app[E]) deliver(ctx context.Context, d delivery) {
+	if d.raw != nil {
+		a.dom.Report(fmt.Errorf("pine: %s: %s: %w", d.work, d.failure, d.raw))
+	}
 	if d.msg.IsNull() {
 		if why := d.failed(); why != "" {
 			a.dom.Report(fmt.Errorf("pine: %s failed and has no then: %s", d.work, why))
@@ -483,7 +497,7 @@ func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 				if err == nil || life.Err() != nil {
 					return
 				}
-				reply.failure = err.Error()
+				reply.fail(err)
 				a.deliver(ctx, reply)
 			})
 		})
@@ -503,7 +517,7 @@ func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 					return
 				}
 				if err != nil {
-					reply.failure = err.Error()
+					reply.fail(err)
 				}
 				a.deliver(ctx, reply)
 			})
@@ -576,7 +590,7 @@ func (a *app[E]) listen(ctx, life context.Context, reply delivery) {
 		post(func() {
 			a.sign(ctx, "")
 			if err != nil {
-				reply.failure = err.Error()
+				reply.fail(err)
 				a.deliver(ctx, reply)
 			}
 		})
@@ -740,7 +754,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 		text := f["detail"].AsString()
 		a.await(ctx, work, func() (delivery, error) {
 			if err := a.copy(ctx, text); err != nil {
-				reply.failure = err.Error()
+				reply.fail(err)
 			}
 			return reply, nil
 		})
@@ -752,7 +766,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 		a.await(ctx, work, func() (delivery, error) {
 			text, err := a.recall(ctx, name)
 			if err != nil {
-				reply.failure = err.Error()
+				reply.fail(err)
 			}
 			reply.event.Value = text
 			return reply, nil
@@ -761,7 +775,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 		name, text := f["name"].AsString(), f["detail"].AsString()
 		a.await(ctx, work, func() (delivery, error) {
 			if err := a.keep(ctx, name, text); err != nil {
-				reply.failure = err.Error()
+				reply.fail(err)
 			}
 			return reply, nil
 		})
@@ -820,7 +834,7 @@ func (a *app[E]) begin(work func()) {
 // picked none.
 func (a *app[E]) open(ctx context.Context, atMost int, reply delivery) delivery {
 	if a.dev.Files == nil {
-		reply.failure = a.dev.Missing("opening a file").Error()
+		reply.fail(a.dev.Missing("opening a file"))
 		return reply
 	}
 	got, err := a.dev.Files.Open(ctx, atMost)
@@ -829,7 +843,7 @@ func (a *app[E]) open(ctx context.Context, atMost int, reply delivery) delivery 
 		return reply
 	}
 	if err != nil {
-		reply.failure = err.Error()
+		reply.fail(err)
 	}
 	if got.File.Name != "" {
 		reply.event.Files = []device.File{got.File}
@@ -925,7 +939,7 @@ func (a *app[E]) send(ctx context.Context, work vm.Value, f map[string]vm.Value,
 	a.await(ctx, work, func() (delivery, error) {
 		resp, err := a.transfer(ctx, req, delivery{msg: f["progress"], with: reply.with})
 		if err != nil {
-			reply.failure = err.Error()
+			reply.fail(err)
 			return reply, nil
 		}
 		reply.response = &resp
@@ -971,7 +985,7 @@ func request(f map[string]vm.Value) (device.Request, error) {
 func (a *app[E]) preview(ctx context.Context, id int, reply delivery) {
 	address, err := a.dom.PreviewURL(id)
 	if err != nil {
-		reply.failure = err.Error()
+		reply.fail(err)
 	}
 	reply.event.Value = address
 	a.deliver(ctx, reply)

@@ -374,7 +374,7 @@ func (s *ProgramSuite) TestAServersOwnErrorIsRead() {
 func (s *ProgramSuite) TestWorkThatFailsUnheardInANodeIsReported() {
 	s.mount(strings.Replace(loaderSource, "then: Msg.saved", "then: null", 1))
 	s.True(s.press(KeyPress{Key: "Enter"}))
-	s.Require().NoError(s.rec.Fail(1, errors.New("no network")))
+	s.Require().NoError(s.rec.Fail(1, &device.Failure{Says: "no network"}))
 	s.Require().Len(s.rec.Errors(), 1)
 	s.EqualError(s.rec.Errors()[0], "pine: PATCH /v1/items/1 failed and has no then: no network")
 
@@ -527,7 +527,7 @@ func (s *ProgramSuite) TestLoaderAnErrorStatusIsDoneNotFailed() {
 func (s *ProgramSuite) TestLoaderNoResponseIsFailed() {
 	s.mount(loaderSource)
 
-	s.Require().NoError(s.rec.Fail(0, errors.New("the request could not reach the server")))
+	s.Require().NoError(s.rec.Fail(0, &device.Failure{Says: "the request could not reach the server"}))
 
 	s.Contains(s.rec.HTML("app"), `<p role="status">Offline: the request could not reach the server</p>`)
 }
@@ -583,6 +583,27 @@ func (s *ProgramSuite) TestLoaderInputKeydownCarriesTheKey() {
 	s.Require().NoError(s.rec.Dispatch("app", "input[0]", "keydown", Event{Key: "Escape"}))
 
 	s.Contains(s.rec.HTML("app"), `value="coat"`)
+}
+
+func (s *ProgramSuite) TestWhatAPlatformThrewIsReportedAndNeverShown() {
+	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
+	s.hit("act-stage-Ask", Event{})
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Require().NoError(s.rec.Deafen(&device.Failure{Says: "the microphone was refused", Raw: errors.New("NotAllowedError")}))
+	s.Contains(s.rec.HTML("app"), "the microphone was refused")
+	s.NotContains(s.rec.HTML("app"), "NotAllowedError")
+	s.Require().Len(s.rec.Errors(), 1)
+	s.ErrorContains(s.rec.Errors()[0], "the microphone was refused: NotAllowedError")
+}
+
+func (s *ProgramSuite) TestAnErrorInNoWordsForAPersonIsShownAsOneThatIs() {
+	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
+	s.hit("act-stage-Ask", Event{})
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Require().NoError(s.rec.Deafen(errors.New("DOMException")))
+	s.Contains(s.rec.HTML("app"), "something on this device did not work")
+	s.NotContains(s.rec.HTML("app"), "DOMException")
+	s.Require().Len(s.rec.Errors(), 1)
 }
 
 func (s *ProgramSuite) TestEveryKindOfEventTellsTheTime() {
@@ -956,7 +977,7 @@ func (s *ProgramSuite) TestLastingWorkThatFailedStartsAgainOnReturn() {
 
 func (s *ProgramSuite) TestWorkNobodyAskedAboutSaysWhyItFailed() {
 	s.mount(lastingSource)
-	s.rec.Fill(errors.New("the disk is full"))
+	s.rec.Fill(&device.Failure{Says: "the disk is full"})
 	s.hit("act-stage-Keep", Event{})
 	s.Contains(s.rec.HTML("app"), "The disk is full.")
 	s.hit("act-stage-Copy", Event{})
@@ -1036,7 +1057,7 @@ func (s *ProgramSuite) TestARefusedMicrophoneAnswersOnceAndTakesTheSignAway() {
 	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
 	s.hit("act-stage-Ask", Event{})
 	s.Require().NoError(s.rec.EndSpeech(nil))
-	s.Require().NoError(s.rec.Deafen(errors.New("the microphone was refused")))
+	s.Require().NoError(s.rec.Deafen(&device.Failure{Says: "the microphone was refused"}))
 	s.Contains(s.rec.HTML("app"), "asked; the microphone was refused")
 	s.Error(s.rec.Deafen(nil))
 	s.Empty(s.rec.Signed())
@@ -1044,7 +1065,7 @@ func (s *ProgramSuite) TestARefusedMicrophoneAnswersOnceAndTakesTheSignAway() {
 
 func (s *ProgramSuite) TestAVoiceThatFailsSaysWhy() {
 	s.mountVoice()
-	s.Require().NoError(s.rec.EndSpeech(errors.New("no voice")))
+	s.Require().NoError(s.rec.EndSpeech(&device.Failure{Says: "no voice"}))
 	s.Contains(s.rec.HTML("app"), ">no voice<")
 	s.Empty(s.rec.Signed())
 }

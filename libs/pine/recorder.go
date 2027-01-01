@@ -194,7 +194,8 @@ func (r *Recorder) Respond(index int, resp device.Response) error {
 }
 
 // Fail ends request index with cause, as a network that got no response
-// would. It fails when that request has no answer pending.
+// would. A person reads cause only when it is a *device.Failure. Fail itself
+// fails when that request has no answer pending.
 func (r *Recorder) Fail(index int, cause error) error {
 	return r.answer(index, answer{err: cause})
 }
@@ -517,8 +518,9 @@ func (r *Recorder) Say(phrase string) error {
 	return nil
 }
 
-// Deafen ends listening with cause, as a refused microphone would. It fails
-// when nothing listens.
+// Deafen ends listening with cause, as a refused microphone would. A person
+// reads cause only when it is a *device.Failure. Deafen itself fails when
+// nothing listens.
 func (r *Recorder) Deafen(cause error) error {
 	h := r.hearing
 	if h == nil || h.ctx.Err() != nil {

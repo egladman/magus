@@ -8,9 +8,21 @@ import (
 	"time"
 )
 
+// Failure is an error a person can read. Says tells them what it means for
+// them. Raw is what the platform said, or nil, and is never shown.
+type Failure struct {
+	Says string
+	Raw  error
+}
+
+func (f *Failure) Error() string { return f.Says }
+
+func (f *Failure) Unwrap() error { return f.Raw }
+
 // Device is what one platform can do for an app besides draw it. A nil
 // ability is one the platform lacks. Every call waits for its answer and ends
-// early when its ctx does, so make it away from the thread that draws.
+// early when its ctx does, so make it away from the thread that draws. An error
+// that is not a *Failure reaches a person only as words that fit any.
 type Device struct {
 	// Platform names the platform in an error, as in "Linux".
 	Platform   string
@@ -26,7 +38,7 @@ type Device struct {
 
 // Missing is the error for an ability d lacks, such as "the clipboard".
 func (d Device) Missing(ability string) error {
-	return fmt.Errorf("%s is not available on %s", ability, d.Platform)
+	return &Failure{Says: fmt.Sprintf("%s is not available on %s", ability, d.Platform)}
 }
 
 // Net sends requests to the server the app came from.
@@ -126,7 +138,7 @@ func (f File) Fits(atMost int) error {
 	if f.Size <= atMost {
 		return nil
 	}
-	return fmt.Errorf("%s is larger than %s", f.Name, size(atMost))
+	return &Failure{Says: fmt.Sprintf("%s is larger than %s", f.Name, size(atMost))}
 }
 
 // size is a count of bytes as a person says it.

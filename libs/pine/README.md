@@ -91,6 +91,11 @@ runs. `pine\open(atMost: 1000000, then: Msg.opened)` lets a person pick a file.
 `event.text()` is then what the file says and `event.file` its name. Work with no
 `then` needs no answer, and pine tells the person itself when it fails.
 
+`event.error` is always words a person can read. What the browser itself said goes
+to the console. A Go host's own device answers with a `*device.Failure`, whose
+`Says` is for the person and `Raw` for the console. Any other error is shown
+as "something on this device did not work".
+
 A Screen lists the outside events it answers in `hosted`. A script on the
 page sends one with `document.dispatchEvent(new CustomEvent(name, { detail }))`.
 A Go host sends one with `App.Deliver`, which it gets from `WithMounted`.

@@ -55,6 +55,26 @@ func (b *browser) Phase(name string, took time.Duration) {
 	perf.Call("measure", "pine:"+name, opts)
 }
 
+// ShowFailure puts why the program could not start at the top of the page. The
+// console also gets what the browser itself said.
+func ShowFailure(err error) {
+	console := js.Global().Get("console")
+	console.Call("error", err.Error())
+	if raw := errors.Unwrap(err); raw != nil {
+		console.Call("error", raw.Error())
+	}
+	doc := js.Global().Get("document")
+	alert := doc.Call("createElement", "p")
+	alert.Call("setAttribute", "role", "alert")
+	alert.Set("textContent", err.Error())
+	doc.Get("body").Call("prepend", alert)
+}
+
+// thrown is what a browser threw, as an error.
+func thrown(what js.Value) error {
+	return errors.New(js.Global().Get("String").Invoke(what).String())
+}
+
 // FetchText waits for url's body. Call it only from main's goroutine: a
 // wait inside an event callback would stop the page's event loop.
 func FetchText(url string) (string, error) {
@@ -64,7 +84,7 @@ func FetchText(url string) (string, error) {
 	}
 	done := make(chan answer, 1)
 	failed := js.FuncOf(func(_ js.Value, args []js.Value) any {
-		done <- answer{err: fmt.Errorf("fetch %s: %s", url, args[0].Call("toString").String())}
+		done <- answer{err: &device.Failure{Says: url + " could not be loaded; check the connection", Raw: thrown(args[0])}}
 		return nil
 	})
 	defer failed.Release()
@@ -322,7 +342,7 @@ func (b *browser) event(e js.Value) Event {
 
 func (b *browser) file(id int) (js.Value, error) {
 	if id < 0 || id >= len(b.files) {
-		return js.Undefined(), fmt.Errorf("no file %d was picked", id)
+		return js.Undefined(), &device.Failure{Says: "that file is gone; pick it again", Raw: fmt.Errorf("no file %d was picked", id)}
 	}
 	return b.files[id], nil
 }
@@ -345,10 +365,12 @@ func (b *browser) Focus(root browserElement, ids []string) {
 func (b *browser) Copy(_ context.Context, text string) error {
 	clipboard := js.Global().Get("navigator").Get("clipboard")
 	if !clipboard.Truthy() {
-		return errors.New("this page may not use the clipboard")
+		return &device.Failure{Says: "this page may not use the clipboard"}
 	}
-	_, err := settled(clipboard.Call("writeText", text))
-	return err
+	if _, err := settled(clipboard.Call("writeText", text)); err != nil {
+		return &device.Failure{Says: "nothing was copied, because this browser did not allow it", Raw: err}
+	}
+	return nil
 }
 
 // settled waits for a promise and answers what it holds.
@@ -362,7 +384,7 @@ func settled(promise js.Value) (js.Value, error) {
 	})
 	defer done.Release()
 	failed := js.FuncOf(func(_ js.Value, args []js.Value) any {
-		ended <- errors.New(args[0].Call("toString").String())
+		ended <- thrown(args[0])
 		return nil
 	})
 	defer failed.Release()
@@ -399,7 +421,7 @@ func (h *heard) release() {
 // no picker and says nothing.
 func (b *browser) Open(ctx context.Context, atMost int) (device.Opened, error) {
 	if now := js.Global().Get("navigator").Get("userActivation"); now.Truthy() && !now.Get("isActive").Bool() {
-		return device.Opened{}, errors.New("a browser lets a person pick a file only right after a press")
+		return device.Opened{}, &device.Failure{Says: "a browser lets a person pick a file only right after a press"}
 	}
 	input := b.doc.Call("createElement", "input")
 	input.Set("type", "file")
@@ -427,7 +449,7 @@ func (b *browser) Open(ctx context.Context, atMost int) (device.Opened, error) {
 	}
 	text, err := settled(from.Call("text"))
 	if err != nil {
-		return opened, err
+		return opened, &device.Failure{Says: opened.File.Name + " could not be read", Raw: err}
 	}
 	opened.Text = text.String()
 	return opened, nil
@@ -468,8 +490,11 @@ func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text stri
 	// syscall/js panics with whatever a browser throws, as it does where a
 	// person turned storage off.
 	defer func() {
-		if thrown := recover(); thrown != nil {
-			err = fmt.Errorf("this browser keeps nothing here: %v", thrown)
+		if cause := recover(); cause != nil {
+			err = fmt.Errorf("%v", cause)
+		}
+		if err != nil {
+			err = &device.Failure{Says: unkept(mode, err), Raw: err}
 		}
 	}()
 	var funcs heard
@@ -499,10 +524,21 @@ func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text stri
 	return "", nil
 }
 
+// unkept tells a person what it means that reading or writing kept text failed.
+func unkept(mode string, err error) string {
+	switch {
+	case mode == "readonly":
+		return "what was kept on this device could not be read"
+	case strings.HasPrefix(err.Error(), "QuotaExceededError"):
+		return "this device is full, so this was not kept"
+	}
+	return "this was not kept on this device, so it is gone once the page closes"
+}
+
 // refusal is why a database refused from.
 func refusal(from js.Value) error {
 	if cause := from.Get("error"); cause.Truthy() {
-		return errors.New(cause.Get("message").String())
+		return thrown(cause)
 	}
 	return errors.New("this browser did not say why it keeps nothing")
 }
@@ -512,7 +548,7 @@ func refusal(from js.Value) error {
 func (b *browser) Hold(ctx context.Context) error {
 	lock := js.Global().Get("navigator").Get("wakeLock")
 	if !lock.Truthy() {
-		return errors.New("this browser lets the screen go off")
+		return &device.Failure{Says: "this browser cannot keep the screen on, so it may go dark"}
 	}
 	for {
 		if !b.seen(ctx) {
@@ -523,7 +559,7 @@ func (b *browser) Hold(ctx context.Context) error {
 			if b.hidden() {
 				continue
 			}
-			return fmt.Errorf("this browser lets the screen go off: %w", err)
+			return &device.Failure{Says: "this device will not keep the screen on, so it may go dark", Raw: err}
 		}
 		if !takenBack(ctx, held) {
 			return nil
@@ -591,14 +627,14 @@ func (b *browser) language() (tag, name string) {
 	return tag, js.Global().Get("Intl").Get("DisplayNames").New([]any{"en"}, kind).Call("of", base).String()
 }
 
-var errAway = errors.New("this browser cannot turn speech into words without sending the sound away")
+var errAway = &device.Failure{Says: "this browser cannot turn speech into words without sending the sound away"}
 
 // Hear uses only recognition the browser promises to do on the device.
 func (b *browser) Hear(ctx context.Context, now func(device.Hearing), heard func(phrase string)) (err error) {
 	// syscall/js panics with whatever a browser throws.
 	defer func() {
-		if thrown := recover(); thrown != nil {
-			err = fmt.Errorf("this browser cannot listen: %v", thrown)
+		if cause := recover(); cause != nil {
+			err = &device.Failure{Says: "this browser cannot listen", Raw: fmt.Errorf("%v", cause)}
 		}
 	}()
 	if !b.takeVoice(ctx) {
@@ -638,20 +674,20 @@ func installed(maker js.Value, tag, name string) error {
 	which := map[string]any{"langs": []any{tag}, "processLocally": true}
 	has, err := settled(maker.Call("available", which))
 	if err != nil {
-		return fmt.Errorf("this browser cannot listen: %w", err)
+		return &device.Failure{Says: "this browser cannot listen", Raw: err}
 	}
 	switch has.String() {
 	case "available":
 		return nil
 	case "unavailable":
-		return fmt.Errorf("this browser cannot turn %s into words without sending the sound away", name)
+		return &device.Failure{Says: fmt.Sprintf("this browser cannot turn %s into words without sending the sound away", name)}
 	}
 	done, err := settled(maker.Call("install", which))
 	if err != nil && strings.HasPrefix(err.Error(), "NotAllowedError") {
-		return fmt.Errorf("this browser has to download %s first; press something on the page and try again", name)
+		return &device.Failure{Says: fmt.Sprintf("this browser has to download %s first; press something on the page and try again", name), Raw: err}
 	}
 	if err != nil || !done.Bool() {
-		return fmt.Errorf("this browser could not download %s for listening", name)
+		return &device.Failure{Says: fmt.Sprintf("this browser could not download %s for listening", name), Raw: err}
 	}
 	return nil
 }
@@ -705,25 +741,25 @@ func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now 
 	}
 	says, known := deafness[code]
 	if !known {
-		says = "this browser stopped listening: " + code
+		says = "this browser stopped listening"
 	}
 	if says == "" {
 		return nil
 	}
-	return errors.New(says)
+	return &device.Failure{Says: says, Raw: errors.New(code)}
 }
 
 // Speak uses only a voice the browser says is on the device.
 func (b *browser) Speak(ctx context.Context, words string) (err error) {
 	// syscall/js panics with whatever a browser throws.
 	defer func() {
-		if thrown := recover(); thrown != nil {
-			err = fmt.Errorf("this browser cannot speak: %v", thrown)
+		if cause := recover(); cause != nil {
+			err = &device.Failure{Says: "this browser cannot speak", Raw: fmt.Errorf("%v", cause)}
 		}
 	}()
 	mouth := js.Global().Get("speechSynthesis")
 	if !mouth.Truthy() {
-		return errors.New("this browser cannot speak")
+		return &device.Failure{Says: "this browser cannot speak"}
 	}
 	if !b.takeVoice(ctx) {
 		return nil
@@ -735,7 +771,7 @@ func (b *browser) Speak(ctx context.Context, words string) (err error) {
 		return nil
 	}
 	if !voice.Truthy() {
-		return fmt.Errorf("this browser cannot speak %s without sending the words away", name)
+		return &device.Failure{Says: fmt.Sprintf("this browser cannot speak %s without sending the words away", name)}
 	}
 	said := js.Global().Get("SpeechSynthesisUtterance").New(words)
 	said.Set("voice", voice)
@@ -752,9 +788,9 @@ func (b *browser) Speak(ctx context.Context, words string) (err error) {
 		case "":
 			return nil
 		case "not-allowed":
-			return errors.New("this browser speaks only after something on the page is pressed")
+			return &device.Failure{Says: "this browser speaks only after something on the page is pressed", Raw: errors.New(code)}
 		}
-		return fmt.Errorf("this browser stopped speaking: %s", code)
+		return &device.Failure{Says: "this browser stopped speaking", Raw: errors.New(code)}
 	case <-ctx.Done():
 		mouth.Call("cancel")
 		select {
@@ -885,8 +921,8 @@ func (b *browser) Send(ctx context.Context, req device.Request, progress func(lo
 		})
 	}
 	listen(xhr, "load", func(js.Value) { ended <- nil })
-	listen(xhr, "error", func(js.Value) { ended <- fmt.Errorf("the %s could not reach the server", what) })
-	listen(xhr, "abort", func(js.Value) { ended <- fmt.Errorf("the %s was cancelled", what) })
+	listen(xhr, "error", func(js.Value) { ended <- &device.Failure{Says: fmt.Sprintf("the %s could not reach the server", what)} })
+	listen(xhr, "abort", func(js.Value) { ended <- &device.Failure{Says: fmt.Sprintf("the %s was cancelled", what)} })
 	xhr.Call("send", body)
 	select {
 	case err := <-ended:
