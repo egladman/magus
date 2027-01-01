@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/egladman/magus/internal/server"
+	"github.com/egladman/magus/internal/workspace/lock"
 	"github.com/egladman/magus/libs/clikit/output"
+	codecjson "github.com/egladman/magus/libs/codec/json"
+	"github.com/egladman/magus/types"
 	"github.com/egladman/magus/types/daemon"
 )
 
@@ -63,4 +68,36 @@ func TestWriteStatusStructuredFormats(t *testing.T) {
 		require.NoError(t, writeStatus(&buf, r, output.Options{Format: outputText}, 0, true))
 		assert.Equal(t, "no broker · no server\n", buf.String())
 	})
+}
+
+// TestStatusListsLocksUnderABrokenMagusfile: status reads the locks without evaluating a
+// magusfile, so one that does not parse hides nothing.
+func TestStatusListsLocksUnderABrokenMagusfile(t *testing.T) {
+	brokerEnv(t)
+	t.Setenv("MAGUS_BROKER", "off")
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte("export fun ("), 0o600))
+	hold, err := lock.Acquire(t.Context(), []*types.Project{{Path: "web"}}, lock.Options{
+		CacheDir:    filepath.Join(root, ".magus"),
+		Root:        root,
+		Output:      io.Discard,
+		CommandLine: []string{"magus", "run", "build", "web"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(hold.Release)
+
+	cmd := exec.Command(magusBin(t), "-s", "server", "status", "-o", "json")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	require.NoError(t, err)
+	var got daemon.Snapshot
+	require.NoError(t, codecjson.Unmarshal(out, &got))
+	want := lock.Held(filepath.Join(root, ".magus"), root)
+	require.Len(t, want, 1)
+	wantJSON, err := codecjson.Marshal(want)
+	require.NoError(t, err)
+	gotJSON, err := codecjson.Marshal(got.Locks)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(wantJSON), string(gotJSON))
 }
