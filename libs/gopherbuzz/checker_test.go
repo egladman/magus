@@ -1901,14 +1901,14 @@ func TestCheckPrelude_NamespaceRebuiltWhenItsTypeArrives(t *testing.T) {
 	require.NoError(t, err)
 
 	p := (*checkPrelude)(nil).sync(nil, nil)
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil)
+	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil, nil)
 	before := p.ns["host"]
 	require.NotNil(t, before)
 	assert.IsType(t, &types.NamedType{}, before.typ.Fields["make"].(*types.FuncType).Ret)
 
 	p = p.sync(late.Stmts, nil)
 	assert.Nil(t, p.ns["host"])
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil)
+	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil, nil)
 	assert.Same(t, p.types["Late"], p.ns["host"].typ.Fields["make"].(*types.FuncType).Ret)
 }
 

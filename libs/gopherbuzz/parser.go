@@ -80,6 +80,8 @@ type parser struct {
 	// tree to walk for that usage. nil until the first import statement, so a
 	// program with no imports pays nothing.
 	importUsage map[string]*importBinding
+	// findings are the mistakes the parser can read past, in source order.
+	findings []syntaxFinding
 }
 
 func newParser(sc *token.Scanner, tokens []token.Token) *parser {
@@ -275,7 +277,11 @@ func parseModed(c *ParseCache, sc *token.Scanner, src string, strict bool) (*ast
 	}
 	p := newParser(sc, toks)
 	p.strict = strict
-	return p.parseProgram()
+	prog, err := p.parseProgram()
+	if err = p.failure(err); err != nil {
+		return nil, err
+	}
+	return prog, nil
 }
 
 // unusedImportDiag is one unreferenced top-level import found while parsing (see
@@ -294,19 +300,19 @@ type unusedImportDiag struct {
 // every caller outside this package. Used only by Session.checkShared, which already
 // treats parsing as the expensive, non-hot-path step (checkShared's own doc comment:
 // resolving imports executes code and reads files from disk).
-func parseModedTracked(c *ParseCache, sc *token.Scanner, src string, strict bool) (*ast.Program, []unusedImportDiag, error) {
+func parseModedTracked(c *ParseCache, sc *token.Scanner, src string, strict bool) (*ast.Program, []unusedImportDiag, []syntaxFinding, error) {
 	toks, err := c.tokenize(sc, src)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	p := newParser(sc, toks)
 	p.strict = strict
 	prog, err := p.parseProgram()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, p.failure(err)
 	}
 	if len(p.importUsage) == 0 {
-		return prog, nil, nil
+		return prog, nil, p.findings, nil
 	}
 	warnings := make([]unusedImportDiag, 0, len(p.importUsage))
 	for _, b := range p.importUsage {
@@ -321,7 +327,7 @@ func parseModedTracked(c *ParseCache, sc *token.Scanner, src string, strict bool
 		}
 		return warnings[i].Col < warnings[j].Col
 	})
-	return prog, warnings, nil
+	return prog, warnings, p.findings, nil
 }
 
 func (p *parser) peek() token.Token {
@@ -367,22 +373,22 @@ func (p *parser) eatIdent() (token.Token, error) {
 }
 
 // reservedIdents are words upstream Buzz reserves as keywords. gopherbuzz lexes
-// them as identifiers (it does not use all of them as keywords), but for strict
-// parity it must reject them as BINDING names — var/final/fun/param/object/field/
-// enum/case/namespace/loop-var. They remain usable in non-binding positions
-// (member access, map keys, type names) exactly as upstream allows.
+// them as identifiers, but for strict parity it must reject them as BINDING names —
+// var/final/fun/param/object/field/enum/case/namespace/loop-var. They remain usable
+// in non-binding positions (member access, map keys, type names) exactly as upstream
+// allows. Each maps to the name its diagnostic offers.
 //
 // `test` is the one deliberate omission: it is a contextual soft keyword here (see
 // parseStmt) because every magus target set defines `export fun test(...)`, the
 // canonical test target. Reserving it would break the magus CLI's core target
 // model, so test stays usable as a binding name — the single justified place
 // gopherbuzz is intentionally a superset of upstream.
-var reservedIdents = map[string]bool{
-	"out": true, "from": true, "match": true, "pat": true,
-	"fib": true, "rg": true, "obj": true, "ud": true, "zdef": true,
-	"typeof": true, "type": true, "protocol": true, "static": true,
-	"extern": true, "double": true, "any": true, "Function": true,
-	"int": true, "str": true, "bool": true, "void": true,
+var reservedIdents = map[string]string{
+	"out": "output", "from": "source", "match": "found", "pat": "pattern",
+	"fib": "fiber", "rg": "range", "obj": "item", "ud": "userdata", "zdef": "ffi",
+	"typeof": "typeName", "type": "kind", "protocol": "scheme", "static": "fixed",
+	"extern": "external", "double": "amount", "any": "value", "Function": "Callback",
+	"int": "number", "str": "text", "bool": "flag", "void": "nothing",
 }
 
 // IsReservedIdent reports whether name is a word upstream Buzz reserves, so it
@@ -391,20 +397,29 @@ var reservedIdents = map[string]bool{
 // parse, and the generator has to reach for a free identifier (@"type") instead.
 // Exported so there is one list rather than a copy that silently drifts from the
 // parser's.
-func IsReservedIdent(name string) bool { return reservedIdents[name] }
+func IsReservedIdent(name string) bool { return reservedIdents[name] != "" }
 
 // eatBindingIdent consumes an identifier used as a binding name and rejects any
 // upstream-reserved word (strict parity with upstream Buzz).
 func (p *parser) eatBindingIdent() (token.Token, error) {
+	t := p.peek()
+	if t.Kind.IsKeyword() {
+		return t, reservedName(t, p.peekAt(1)).typeError
+	}
 	t, err := p.eatIdent()
 	if err != nil {
 		return t, err
 	}
 	// A free identifier (@"...") carries its spelling in quotes precisely so a
 	// reserved word can be used as a name, so the rule does not apply to it.
-	if !t.At && reservedIdents[t.Val] {
-		return t, fmt.Errorf("buzz: line %d:%d: %q is a reserved word and cannot be used as a name", t.Line, t.Col, t.Val)
+	if t.At || reservedIdents[t.Val] == "" {
+		return t, nil
 	}
+	found := reservedName(t, p.peek())
+	if p.peek().Kind == token.Ident {
+		return t, found.typeError
+	}
+	p.findings = append(p.findings, found)
 	return t, nil
 }
 
@@ -439,9 +454,7 @@ func (p *parser) parseProgram() (*ast.Program, error) {
 		}
 		if s != nil {
 			if p.strict {
-				if err := checkTopLevelStmt(s); err != nil {
-					return nil, err
-				}
+				p.checkTopLevelStmt(s)
 			}
 			prog.Stmts = append(prog.Stmts, s)
 		}
@@ -489,9 +502,9 @@ func (p *parser) applyPendingExports(prog *ast.Program) error {
 // checkTopLevelStmt enforces the strict-mode rule that a program's top level
 // holds only declarations, imports, and expression statements — matching upstream
 // Buzz, which requires control flow to live inside a function (run-script invokes
-// main). Returns an error for any control-flow / return / throw / bare-block
-// statement at script scope.
-func checkTopLevelStmt(s ast.Node) error {
+// main). Notes any control-flow / return / throw / bare-block statement at script
+// scope.
+func (p *parser) checkTopLevelStmt(s ast.Node) {
 	var kind string
 	switch n := s.(type) {
 	case *ast.IfStmt:
@@ -518,10 +531,13 @@ func checkTopLevelStmt(s ast.Node) error {
 		kind = "block"
 	default:
 		_ = n
-		return nil
+		return
 	}
 	pos := ast.NodePos(s)
-	return fmt.Errorf("buzz: line %d:%d: %s statement is not allowed at the top level; move it into a function (strict mode)", pos.Line, pos.Col, kind)
+	p.findings = append(p.findings, syntaxFinding{typeError: typeError{
+		Line: pos.Line, Col: pos.Col, Code: TopLevelStatement,
+		Msg: fmt.Sprintf("%s statement is not allowed at the top level: move it into `fun main() > void { ... }`, which runs by itself", kind),
+	}})
 }
 
 func (p *parser) parseStmt() (ast.Node, error) {
@@ -708,7 +724,7 @@ func (p *parser) parseStmt() (ast.Node, error) {
 	case token.Enum:
 		return p.parseEnumDecl()
 	case token.Fun:
-		if p.peekAt(1).Kind == token.Ident {
+		if next := p.peekAt(1).Kind; next == token.Ident || next.IsKeyword() {
 			return p.parseFunDecl()
 		}
 		return p.parseExprOrAssign()
@@ -2837,8 +2853,7 @@ func (p *parser) parseArgList(statementForm bool) ([]ast.Node, []string, error) 
 		// applies.
 		if p.strict && !statementForm && len(args) > 0 && name == "" {
 			if _, isIdent := arg.(*ast.IdentExpr); !isIdent {
-				pos := ast.NodePos(arg)
-				return nil, nil, fmt.Errorf("buzz: line %d:%d: argument %d must be labeled (name: value) (strict mode)", pos.Line, pos.Col, len(args)+1)
+				p.findings = append(p.findings, unlabeledArg(arg, len(args)+1))
 			}
 		}
 		args = append(args, arg)
@@ -2993,7 +3008,7 @@ func (p *parser) buildInterp(t token.Token) (ast.Node, error) {
 		}
 		// Sub-parse the interpolation expression in the same mode as the enclosing
 		// parser so strictness is consistent across the program.
-		hole, used, err := p.parseInterpPart(part)
+		hole, used, err := p.parseInterpPart(part, multiline)
 		if err != nil {
 			// The block itself parsed, so printing it as text would hide the refusal.
 			if multiline && !errors.Is(err, errBlockInHole) {
@@ -3030,7 +3045,7 @@ var errBlockInHole = errors.New("block expressions are not allowed inside string
 // parseInterpPart parses one interpolation as a single expression, so a leading `if`
 // is the inline form. It returns the import bindings used rather than marking them:
 // a backtick brace run that falls back to text marks nothing.
-func (p *parser) parseInterpPart(part token.StringPart) (ast.Node, []string, error) {
+func (p *parser) parseInterpPart(part token.StringPart, multiline bool) (ast.Node, []string, error) {
 	toks, err := (*ParseCache)(nil).tokenize(p.scanner, part.Text)
 	if err != nil {
 		return nil, nil, err
@@ -3052,6 +3067,13 @@ func (p *parser) parseInterpPart(part token.StringPart) (ast.Node, []string, err
 	}
 	if t := sub.peek(); t.Kind != token.EOF {
 		return nil, nil, fmt.Errorf("buzz: line %d:%d: expected '}' after interpolated expression, got %s", t.Line, t.Col, t.Kind)
+	}
+	if len(sub.findings) > 0 {
+		// A backtick brace run that breaks a rule is text, as one that does not parse is.
+		if multiline {
+			return nil, nil, sub.findings[0].typeError
+		}
+		p.findings = append(p.findings, sub.findings...)
 	}
 	var used []string
 	for name, b := range sub.importUsage {

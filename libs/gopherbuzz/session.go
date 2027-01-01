@@ -1692,7 +1692,7 @@ func claimChunk(o *vmpackage.Owner, c *vmpackage.Chunk) {
 // a line not typed yet.
 func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Program, typeErrs []typeError, warnings []typeError, parseErr error) {
 	parseStart := time.Now()
-	prog, unused, err := parseModedTracked(s.parseCache, s.scanner, code, !s.embedded)
+	prog, unused, findings, err := parseModedTracked(s.parseCache, s.scanner, code, !s.embedded)
 	if obs := s.compileObserver; obs != nil {
 		obs.Phase(PhaseParse, time.Since(parseStart), err)
 	}
@@ -1708,7 +1708,7 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	// resolved, which unused-import warnings need (see importUsageIsReliable below).
 	outcomes, err := s.loadFileImports(ctx, prog)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, joinFindings(findings, err)
 	}
 	if !s.repl {
 		for _, u := range unused {
@@ -1756,14 +1756,17 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	}
 	if sibling := s.siblingStatements(prog); len(sibling) > 0 {
 		if errs := prependSibling(prog, sibling); len(errs) > 0 {
-			return prog, errs, warnings, nil
+			return prog, mergeFindings(findings, errs), warnings, nil
 		}
 	}
 	checkStart := time.Now()
 	s.syncHostTypes()
 	s.checkPrelude = s.checkPrelude.sync(s.importedTypes, s.declHomes)
-	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.declHomes, s.ownHome(prog, code), s.importedTypeExports)
+	unlabeled := unlabeledArgs(findings)
+	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.declHomes, s.ownHome(prog, code), unlabeled, s.importedTypeExports)
 	s.adviseImports(errs)
+	nameFindings(findings, unlabeled)
+	errs = mergeFindings(findings, errs)
 	warnings = append(warnings, checkWarnings...)
 	if obs := s.compileObserver; obs != nil {
 		var firstErr error
@@ -1847,7 +1850,7 @@ func failedModule(err error) *moduleError {
 // parseDiagnostic locates err, a failure before type-checking, in the file it
 // happened in: the innermost module whose import failed, else the checked source.
 func parseDiagnostic(err error) Diagnostic {
-	if d, ok := DiagnosticFromError(err); ok && d.File != "" {
+	if d, ok := DiagnosticFromError(err); ok && (d.File != "" || d.Code != "") {
 		return d
 	}
 	line, col, msg := splitBuzzPos(err.Error())
@@ -1933,14 +1936,14 @@ func (s *Session) Diagnostics(code string) []Diagnostic {
 	// against the session's own lifetime like the rest of the no-ctx API.
 	_, errs, warnings, parseErr := s.checkShared(s.ctx, code)
 	if parseErr != nil {
-		return []Diagnostic{parseDiagnostic(parseErr)}
+		return syntaxDiagnostics(parseErr)
 	}
 	out := make([]Diagnostic, 0, len(errs)+len(warnings))
 	for _, e := range errs {
-		out = append(out, Diagnostic{Line: e.Line, Col: e.Col, Code: e.Code, Msg: e.Msg, Severity: e.Severity})
+		out = append(out, e.diagnostic())
 	}
 	for _, w := range warnings {
-		out = append(out, Diagnostic{Line: w.Line, Col: w.Col, Code: w.Code, Msg: w.Msg, Severity: w.Severity})
+		out = append(out, w.diagnostic())
 	}
 	return out
 }
@@ -1955,7 +1958,7 @@ func DiagnosticFromError(err error) (d Diagnostic, ok bool) {
 	}
 	var te typeError
 	if errors.As(err, &te) {
-		return Diagnostic{Line: te.Line, Col: te.Col, Code: te.Code, Msg: te.Msg, Severity: te.Severity}, true
+		return te.diagnostic(), true
 	}
 	if err == nil {
 		return Diagnostic{}, false

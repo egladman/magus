@@ -37,6 +37,46 @@ func TestSession_Diagnostics_MultipleTypeErrors(t *testing.T) {
 	assert.Contains(t, got[1].Msg, "missingTwo")
 }
 
+func TestSession_Diagnostics_SyntaxRulesReportTogether(t *testing.T) {
+	got := NewSession(context.Background()).Diagnostics(`fun area(width: int, height: int) > int { return width * height; }
+final out = area(2, 3);
+if (true) { _ = 1; }
+final bad: int = "s";`)
+	require.Len(t, got, 4, "a rule the parser can read past does not hide the next mistake")
+	assert.Equal(t, Diagnostic{Line: 2, Col: 7, Code: ReservedName, Msg: "\"out\" is a reserved word and cannot be used as a name: rename it, for example `output`"}, got[0])
+	assert.Equal(t, Diagnostic{Line: 2, Col: 21, Code: UnlabeledArgument, Msg: "argument 2 must be labeled: write `height:` before it"}, got[1])
+	assert.Equal(t, TopLevelStatement, got[2].Code)
+	assert.Contains(t, got[2].Msg, "fun main() > void")
+	assert.Equal(t, TypeMismatch, got[3].Code)
+}
+
+func TestSession_Diagnostics_LabelNamesTheParameter(t *testing.T) {
+	message := func(src string) string {
+		t.Helper()
+		got := NewSession(context.Background()).Diagnostics(src)
+		require.Len(t, got, 1)
+		require.Equal(t, UnlabeledArgument, got[0].Code)
+		return got[0].Msg
+	}
+	assert.Contains(t, message(`_ = "abc".sub(0, 2);`), "`len:`")
+	assert.Contains(t, message(`object P { fun at(x: int, y: int) > int { return x + y; } }
+_ = P{}.at(1, 2);`), "`y:`")
+	assert.Contains(t, message(`fun call(f: any) > any { return f(1, 2); }`), "`name: value`", "an untyped callee has no names to offer")
+}
+
+func TestSession_Diagnostics_ReservedNameOffersTheFix(t *testing.T) {
+	message := func(src string) string {
+		t.Helper()
+		got := NewSession(context.Background()).Diagnostics(src)
+		require.Len(t, got, 1)
+		require.Equal(t, ReservedName, got[0].Code)
+		return got[0].Msg
+	}
+	assert.Contains(t, message(`fun do() > void {}`), `"do" is a reserved word`)
+	assert.Contains(t, message(`fun f(str name) > void {}`), "`name: str`", "a C-order parameter needs its words swapped, not renamed")
+	assert.Contains(t, message(`enum Size { type }`), "`kind`")
+}
+
 func TestDiagnosticOf(t *testing.T) {
 	exec := func(code string) error {
 		t.Helper()

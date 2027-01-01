@@ -12,8 +12,8 @@ import (
 // TEXT already differs from upstream buzz (only interpreter BEHAVIOR must match), so the codes render
 // INLINE in the error string.
 //
-// Ranges: 1000 = type-check errors (checker.go), 2000 = session/runtime errors (imports,
-// fibers), 3000 = warnings (parser.go).
+// Ranges: 1000 = type-check errors, 2000 = session errors,
+// 3000 = warnings, 4000 = syntax.
 
 // bzzDocsBase is where BZZ code docs live: inside gopherbuzz's OWN source tree, kept separate from
 // magus's docs/codes.
@@ -52,6 +52,11 @@ const (
 	LoopAccumulation diagnostics.Code = "BZZ3002" // a list, map or prefixed str rebuilt from itself in a loop
 	RedundantUnwrap  diagnostics.Code = "BZZ3003" // a force-unwrap ! on an operand that is not optional
 	DiscardedValue   diagnostics.Code = "BZZ3004" // an expression statement whose non-void value is unused
+
+	// Syntax rules (parser.go).
+	UnlabeledArgument diagnostics.Code = "BZZ4001" // a call argument after the first written without its parameter name
+	ReservedName      diagnostics.Code = "BZZ4002" // a reserved word used as the name of a binding
+	TopLevelStatement diagnostics.Code = "BZZ4003" // a control-flow statement outside any function
 )
 
 // allBZZCodes enumerates every BZZ code, in ascending order. Kept in sync with the const block above by
@@ -61,6 +66,7 @@ var allBZZCodes = []diagnostics.Code{
 	RedundantImportAlias, UnimportedNamespace, ImmutableWrite,
 	UnresolvedImport, FiberMisuse, FFIDisabled,
 	UnusedImport, LoopAccumulation, RedundantUnwrap, DiscardedValue,
+	UnlabeledArgument, ReservedName, TopLevelStatement,
 }
 
 // Codes returns every BZZ code in ascending order, for a host registering the catalog's

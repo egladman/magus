@@ -590,6 +590,9 @@ type checker struct {
 	// means those two hold everything. A check writes to it only to memoize a
 	// namespace type (see namespaceType).
 	base *checkPrelude
+	// unlabeled maps each argument the parser wanted a label on to its parameter's
+	// name, once the call that holds it is inferred.
+	unlabeled map[ast.Node]string
 	// typeRefs, when non-nil, records each type name resolveType looks up: what a
 	// cached namespace type depends on.
 	typeRefs map[string]bool
@@ -765,7 +768,7 @@ func (c *checker) baseEntry(name string) (scopeEntry, bool) {
 // the missing `export` instead of a bare "undefined". embedded mirrors
 // Session.embedded (see checker.embedded).
 func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.Node, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, private map[string]bool, embedded bool) (errs []typeError, warnings []typeError) {
-	return checkWithPrelude(prog, extraGlobals, (*checkPrelude)(nil).sync(imported, nil), moduleFuncs, moduleTypes, moduleVars, nil, private, embedded, nil, nil, nil, nil, nil, nil)
+	return checkWithPrelude(prog, extraGlobals, (*checkPrelude)(nil).sync(imported, nil), moduleFuncs, moduleTypes, moduleVars, nil, private, embedded, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // checkWithPrelude is checkWithGlobals with the builtins and imported types
@@ -779,7 +782,7 @@ func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.N
 //	measured: BenchmarkSessionImportedTypes -43% B/op, -77% allocs/op (benchstat, n=10).
 //	trade-off: a global resolves through two map layers (scopes[0], then base), and
 //	a type a check rewrites must be copied out of base first (ownBaseObject).
-func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, homes map[*ast.ObjectDecl]*declHome, own *declHome, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
+func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, homes map[*ast.ObjectDecl]*declHome, own *declHome, unlabeled map[ast.Node]string, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
 	if own == nil {
 		own = programHome(prog, "")
 	}
@@ -799,6 +802,7 @@ func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPr
 		embedded:         embedded,
 		valueImports:     valueImports,
 		base:             prelude,
+		unlabeled:        unlabeled,
 	}
 	return c.checkProgram(prog, extraGlobals, typeExports)
 }
@@ -2981,6 +2985,7 @@ func (c *checker) inferCall(v *ast.CallExpr) types.Type {
 		// Dynamic callee (any-typed value, host function): labels cannot be
 		// resolved, so arguments pass in written order. Upstream-style call
 		// sites write them in declaration order, which makes this correct.
+		c.nameUnlabeled(v, nil)
 		v.ArgNames = nil
 		// A plain NAME whose type is known and is not a function can never be called.
 		//
@@ -3280,6 +3285,7 @@ func (c *checker) bindTypeArgToName(v *ast.CallExpr, ft *types.FuncType) {
 // Positional arguments fill the first slots. Report unknown labels,
 // duplicate assignments and missing arguments here.
 func (c *checker) resolveNamedArgs(v *ast.CallExpr, ft *types.FuncType) {
+	c.nameUnlabeled(v, ft)
 	c.bindTypeArgToName(v, ft)
 	// A call with no labels still needs this pass when the callee declares
 	// defaults: `hey("John")` fills three slots the caller never wrote.
