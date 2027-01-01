@@ -68,25 +68,32 @@ func (l *layout) of(v vm.Value, names ...string) ([]int, bool) {
 // "<event> <path>", path being its node's position from the root. The
 // node's element carries data-on-<event>=<path> for Listen to report.
 type snapshotter[E Element[E]] struct {
-	nodeAt, attrAt, handlerAt layout
-	handlers                  map[string]vm.Value
-	path                      []byte
+	nodeAt, attrAt, handlerAt, pageAt layout
+	handlers                          map[string]message
+	// keys is what the keyboard does on a Page.
+	keys []binding
+	read reader
+	path []byte
 }
 
 var errNotNode = errors.New("pine: view returned a value that is not a Node")
 
 // tree copies the Node tree under v, collecting its handlers.
-func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]vm.Value, error) {
-	s.handlers = map[string]vm.Value{}
+func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]message, error) {
+	s.handlers = map[string]message{}
+	s.keys = nil
 	s.path = append(s.path[:0], '0')
 	n, err := s.node(v)
 	return n, s.handlers, err
 }
 
 func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
-	at, ok := s.nodeAt.of(v, "kind", "tag", "content", "attrs", "handlers", "children")
+	at, ok := s.nodeAt.of(v, "kind", "tag", "content", "attrs", "handlers", "children", "page")
 	if !ok {
 		return nil, errNotNode
+	}
+	if page, _ := v.ObjectFieldAt(at[6]); !page.IsNull() {
+		return s.page(page)
 	}
 	kindValue, _ := v.ObjectFieldAt(at[0])
 	_, kind, ok := kindValue.EnumCase()
@@ -126,7 +133,7 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 		}
 		msg, _ := h.ObjectFieldAt(hat[1])
 		path := string(s.path)
-		s.handlers[fmt.Sprintf("%s %s", event, path)] = msg
+		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg}
 		n.set("data-on-"+event, path)
 	}
 	children, _ := v.ObjectFieldAt(at[5])

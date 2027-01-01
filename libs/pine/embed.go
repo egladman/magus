@@ -51,14 +51,5 @@ const DrawPath = "draw/gen/draw"
 //go:embed draw/gen/draw.buzz
 var Draw string
 
-// WebPath is the import spelling: `import "web"`, bare as PortraitPath is.
-const WebPath = "web"
-
-// Web is the Buzz source of the web module, which turns what Draw declares
-// into a page.
-//
-//go:embed web.buzz
-var Web string
-
 //go:embed views.css
 var look string

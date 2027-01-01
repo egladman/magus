@@ -126,6 +126,22 @@ func (s *ProgramSuite) TestMountFailsAsAValueWithoutItsRoot() {
 	s.Require().ErrorContains(s.run(counterSource), `the page has no element with id "app"`)
 }
 
+func (s *ProgramSuite) TestAPageNamesWhatItCannotRead() {
+	s.rec.AddRoot("app", nil)
+	err := s.run(`import "pine";
+object Odd {}
+fun main(args: [str]) > void {
+    _ = pine\mount::<int, str>("app", program: pine\Program::<int, str>{
+        init = fun (flags: {str: str}) > int => 0,
+        update = fun (model: int, msg: str, event: pine\Event) > [pine\Effect::<str>] => [],
+        view = fun (model: int) > pine\Node::<str> => pine\Node::<str>{
+            page = pine\Page::<str>{ screen = Odd{}, used = fun (id: str, value: str, on: bool) > str => id },
+        },
+    });
+}`)
+	s.ErrorContains(err, "reading the screen: has no broken")
+}
+
 func (s *ProgramSuite) TestDispatchRefusesAnElementNothingHandles() {
 	s.mount(counterSource)
 

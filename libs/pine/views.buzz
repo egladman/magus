@@ -9,7 +9,6 @@ import "portrait";
 import "result";
 import "scan";
 import "std";
-import "web";
 
 // Symbol is a picture pine draws beside a place or an action.
 export enum<str> Symbol { none = "", add = "add", home = "home", tray = "tray", tag = "tag", box = "box", done = "done", grid = "grid", people = "people", cart = "cart", crate = "crate", coin = "coin", share = "share", plug = "plug", barcode = "barcode", phone = "phone", help = "help" }
@@ -512,8 +511,7 @@ object Held {
     scans: str = "",
     code: str = "",
     broken: str = "",
-    // drawn is what is on screen, and uses is what each id on it does.
-    drawn: draw\DrawScreen = draw\DrawScreen{},
+    // uses is what each id on screen does.
     uses: mut {str: Wire},
 }
 
@@ -2221,12 +2219,13 @@ export fun run::<M, G>(program: Program::<M, G>) > result\Result::<bool> {
             return mut Held{ model = model, screen = plain(program.view(model)), uses = mut {<str: Wire>} };
         },
         start = fun (held: Held) > [pine\Effect::<any>] => effects(program.start(held.model)),
-        view = fun (held: Held) > pine\Node::<any> {
-            held.drawn = toScreen(held);
-            return web\screen(held.drawn);
+        view = fun (held: Held) > pine\Node::<any> => pine\Node::<any>{
+            page = pine\Page::<any>{
+                screen = toScreen(held),
+                used = fun (id: str, value: str, on: bool) > any => draw\DrawEvent{ id = id, value = value, on = on },
+            },
         },
         hosted = fun (held: Held) > [pine\Hosted::<any>] => hosts(program.hosted(held.model)),
-        keys = fun (held: Held) > [pine\Key::<any>] => web\keys(held.drawn),
         update = fun (held: Held, msg: any, event: pine\Event) > [pine\Effect::<any>] {
             final tell = Tell{
                 send = fun (sent: any, about: Event) > [pine\Effect::<any>] {
@@ -2238,7 +2237,7 @@ export fun run::<M, G>(program: Program::<M, G>) > result\Result::<bool> {
                 },
             };
             // An id that has left the screen does nothing.
-            if (msg as? draw\DrawEvent -> used) { return if (held.uses[used.id] -> wire) answer(held, tell: tell, wire: wire, used: web\heard(used, page: event), page: event) else []; }
+            if (msg as? draw\DrawEvent -> used) { return if (held.uses[used.id] -> wire) answer(held, tell: tell, wire: wire, used: used, page: event) else []; }
             if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event); }
             final was = held.screen.sheet;
             return turned(held, was: was, sent: tell.send(msg, event: Event{ page = event }));

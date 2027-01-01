@@ -120,13 +120,7 @@ func Module[E Element[E]](dom DOM[E], dev device.Device, opts ...Option) buzz.Mo
 			s.SetModuleDecls(PortraitPath, Portrait)
 			s.SetModuleDecls(ScanPath, Scan)
 			s.SetModuleDecls(DrawPath, Draw)
-			s.SetModuleDecls(WebPath, Web)
 			s.SetModuleDecls(ViewsPath, Views)
-			s.SetPrivateNatives(WebPath, map[string]vm.Value{
-				"Look": vm.DirectValue("pine.Look", func(context.Context, []vm.Value) (vm.Value, error) {
-					return vm.StringValue(look), nil
-				}),
-			})
 			s.SetPrivateNatives(ModulePath, map[string]vm.Value{
 				"PineMount": vm.DirectValue("pine.PineMount", func(ctx context.Context, args []vm.Value) (vm.Value, error) {
 					return mount(ctx, s, dom, dev, set, args)
@@ -151,7 +145,7 @@ type app[E Element[E]] struct {
 	runner   vm.Value
 	tree     *node[E]
 	snap     snapshotter[E]
-	handlers map[string]vm.Value
+	handlers map[string]message
 	keys     []binding
 	hosted   []binding
 	// hear answers a hosted event for the life of the page.
@@ -174,7 +168,7 @@ type app[E Element[E]] struct {
 // binding is one Key or Hosted value the program lists.
 type binding struct {
 	name   string
-	msg    vm.Value
+	msg    message
 	typing bool
 	// command wants Meta or Control held. area, when set, is the only
 	// data-keys value a press may come from.
@@ -197,6 +191,9 @@ func (b binding) matches(p KeyPress) bool {
 // delivery is one message on its way to update, with the event it carries.
 type delivery struct {
 	msg vm.Value
+	// made says msg is a function that makes the message, for the element id.
+	made bool
+	id   string
 	// hold keeps msg while the delivery waits: an earlier answer's calls would
 	// otherwise leave nothing naming it.
 	hold  *vm.Pin
@@ -239,7 +236,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 	a.hear = func(name, value string) bool {
 		for _, h := range a.hosted {
 			if h.name == name {
-				a.deliver(ctx, delivery{msg: h.msg, event: Event{Value: value}})
+				a.deliver(ctx, delivery{msg: h.msg.value, event: Event{Value: value}})
 				return true
 			}
 		}
@@ -267,7 +264,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 				if event == "change" {
 					a.touched = key
 				}
-				a.deliver(ctx, delivery{msg: msg, event: ev})
+				a.deliver(ctx, delivery{msg: msg.value, made: msg.made, id: msg.id, event: ev})
 			}
 		})
 	}
@@ -296,7 +293,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 	for _, b := range a.keys {
 		if b.matches(p) {
-			a.deliver(ctx, delivery{msg: b.msg, event: Event{Key: p.Key, Shift: p.Shift, Command: p.Command}})
+			a.deliver(ctx, delivery{msg: b.msg.value, made: b.msg.made, id: b.msg.id, event: Event{Key: p.Key, Shift: p.Shift, Command: p.Command}})
 			return true
 		}
 	}
@@ -366,8 +363,14 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	}
 	start := time.Now()
 	defer func() { a.timed("update", start) }()
+	msg, err := a.message(ctx, d)
+	if err != nil {
+		return err
+	}
+	sent := a.sess.Pin(msg)
+	defer sent.Release()
 	effects, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
-		d.msg,
+		msg,
 		vm.StringValue(d.event.Value),
 		vm.StringValue(d.event.Key),
 		vm.BoolValue(d.event.Checked),
@@ -680,7 +683,7 @@ func (a *app[E]) bind(ctx context.Context) error {
 	for _, p := range a.bound {
 		p.Release()
 	}
-	a.keys, a.hosted, a.bound = keys, hosted, []*vm.Pin{keysHeld, hostedHeld}
+	a.keys, a.hosted, a.bound = append(a.snap.keys, keys...), hosted, []*vm.Pin{keysHeld, hostedHeld}
 	for _, h := range hosted {
 		if a.listening[h.name] {
 			continue
@@ -705,7 +708,7 @@ func (a *app[E]) bindings(ctx context.Context, name string, list vm.Value) ([]bi
 		if !f["name"].IsString() {
 			return nil, nil, fmt.Errorf("pine: %s returned a value that names no event", name)
 		}
-		b := binding{name: f["name"].AsString(), msg: f["msg"], typing: f["typing"].IsBool() && f["typing"].AsBool()}
+		b := binding{name: f["name"].AsString(), msg: message{value: f["msg"]}, typing: f["typing"].IsBool() && f["typing"].AsBool()}
 		b.command = f["command"].IsBool() && f["command"].AsBool()
 		if f["area"].IsString() {
 			b.area = f["area"].AsString()

@@ -57,6 +57,8 @@ export object Hosted::<G> {
 }
 
 export object Node::<G> {
+    // page stands for a whole page. The rest is unread when it is set.
+    page: Page::<G>? = null,
     kind: NodeKind = NodeKind.element,
     tag: str = "",
     // content is a text node's text.
@@ -64,6 +66,13 @@ export object Node::<G> {
     attrs: [Attr] = [],
     handlers: [Handler::<G>] = [],
     children: [Node::<G>] = [],
+}
+
+// Page is a page the host draws from screen, a value of package draw's Screen.
+// used makes the message for what a person used on it.
+export object Page::<G> {
+    screen: any,
+    used: fun (id: str, value: str, on: bool) > G,
 }
 
 // File is a file the person picked. Only the host can read its bytes: pass
