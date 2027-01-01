@@ -24,6 +24,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; text-align: start; cursor: default; user-select: none; touch-action: manipulation; }
 button:active { filter: brightness(.86); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A name takes the focus only to be read out, so it is not drawn as a control. */
+:is(h1, h2, h3)[tabindex="-1"]:focus-visible { outline: none; }
 h1, h2, h3 { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 h3 { font-size: inherit; }
 p { overflow-wrap: anywhere; }
@@ -57,7 +59,8 @@ p { overflow-wrap: anywhere; }
 .ic.help { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9.500 9.500c0-3.500 5-3.300 5-.3 0 2-2.500 2-2.500 4.300M12 16.800h.01'/%3E%3C/svg%3E"); }
 .ic.camera { --draw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'/%3E%3C/svg%3E"); }
 
-.b { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--hit); min-width: var(--hit); padding: var(--s1) calc(var(--hit) * .36); border: 1px solid var(--rim); border-radius: var(--corner); background: var(--button); font-weight: 500; text-align: center; }
+.b { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--hit); min-width: var(--hit); padding: var(--s1) calc(var(--hit) * .36); border: 1px solid var(--rim); border-radius: var(--corner); background: var(--button); font-weight: 500; text-align: center; overflow-wrap: break-word; }
+.b > .label { min-width: 0; }
 .b.sq { padding: 0; }
 .b.main { background: var(--fill); border-color: transparent; color: #fff; font-weight: 600; }
 .b.bad { color: var(--bad); }
@@ -69,7 +72,6 @@ p { overflow-wrap: anywhere; }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
 .lone h1 { flex: 1 1 auto; }
 .top h1:has(+ .tally) { flex: 1 1 auto; }
-.top .b { white-space: nowrap; }
 :is(#select, #all) + .b, .top h1 + .b:not(#select, #all) { margin-inline-start: auto; }
 .period { display: inline-flex; align-items: center; gap: var(--s3); max-width: 100%; }
 .period span[role] { flex: 0 1 8.5em; min-width: 0; text-align: center; font-weight: 500; }
@@ -78,6 +80,8 @@ p { overflow-wrap: anywhere; }
 .list { grid-area: list; overflow: auto; container-type: inline-size; padding: 0 var(--s3) var(--s3); }
 .status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-height: 1.9rem; padding: var(--s2) var(--s5); background: var(--side); color: var(--soft); font-size: var(--small); }
 .status:has(button) { padding-block: var(--s3); }
+/* With nothing to say it is still there for a screen reader, and takes no room. */
+.status:not(:has(> :not(:empty))) { min-height: 0; padding: 0; }
 .status b { color: var(--ink); }
 .status .b { margin-inline-start: auto; color: var(--ink); font-size: var(--text); }
 .undo { min-height: var(--hit); min-width: var(--hit); color: var(--accent); font-weight: 600; }
@@ -217,10 +221,9 @@ p { overflow-wrap: anywhere; }
 
 /* Lines share their group's columns, so buttons under one another are all as wide as the longest. The label and the
    value grow together until each has what it needs, so a short one leaves its room to the other. */
-.group { display: grid; grid-template-columns: minmax(min-content, max-content) minmax(min-content, auto) min-content; column-gap: var(--s3); }
+.group { display: grid; grid-template-columns: minmax(min-content, max-content) minmax(min-content, auto) fit-content(50%); column-gap: var(--s3); }
 .group > :not(.line), .group > .long > :is(.of, .is) { contain: inline-size; }
 .group .of { min-width: 6.5rem; }
-.group .line > :is(.b, .undo) { white-space: nowrap; }
 .group > * { grid-column: 1 / -1; }
 .group h3 { margin-bottom: var(--s1); }
 .line { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; column-gap: var(--s3); align-items: center; min-height: var(--hit); }
@@ -383,7 +386,6 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 /* Large text in a narrow window: a label goes above its value, the steps run down the page, and two places fit beside More. */
 @media (width < 20em) {
   .taken:not(:has(.slot)) { grid-template-columns: minmax(0, 1fr); }
-  .group .line > :is(.b, .undo) { white-space: normal; }
   .line.told > :is(.is, .b) { grid-column: 1 / -1; }
   .places:not(.all) .place:nth-of-type(n + 4):not(.more) { display: none; }
   .option { flex-wrap: wrap; }
@@ -460,12 +462,12 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .tell.due { color: var(--due); }
 .tell summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; cursor: default; }
 .tell [open] summary { position: absolute; inset: 0 0 auto; z-index: 1; display: block; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); background: var(--back); }
-.cards { display: grid; align-content: start; gap: var(--s3); overflow: auto; padding: var(--s1) var(--s1) var(--s3); }
+.cards { display: grid; grid-auto-rows: max-content; align-content: start; gap: var(--s3); overflow: auto; padding: var(--s1) var(--s1) var(--s3); }
 .scanned { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--corner); background: var(--box); }
 .scanned h2 { font-size: var(--head); }
 .scanned > :empty { display: none; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
-.closed { text-align: start; overflow-wrap: anywhere; }
+.closed { border: 1px solid var(--line); text-align: start; overflow-wrap: anywhere; }
 .tally { margin-inline-start: auto; color: var(--soft); white-space: nowrap; }
 @media (min-width: 37.5em) and (min-height: 30em) {
   .scene { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(16rem, 24rem); gap: var(--s5); }

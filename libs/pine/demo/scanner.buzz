@@ -2,7 +2,7 @@
 // it sends a scan, since a demo has nothing to point a camera at.
 import "pine";
 
-enum Msg { saw, opened, typed, saved, byHand, closed, added, took, next, done }
+enum Msg { saw, opened, typed, saved, byHand, closed, added, took, next, done, selling }
 
 object Found {
     code: str,
@@ -25,6 +25,7 @@ object Model {
     typing: bool = false,
     refused: bool = false,
     long: bool = false,
+    many: bool = false,
     said: str = "",
     problem: str = "",
     waiting: int = 0,
@@ -71,6 +72,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
             model.typing = false;
             see(model, code: event.fields["code"] ?? "");
         },
+        .selling -> { model.said = "No marketplace is connected here."; },
         .took, .next -> { model.said = "Kept a picture."; },
         .done -> {
             model.found = [];
@@ -97,6 +99,7 @@ fun view(model: Model) > pine\Screen {
     foreach (f in model.found) { cards.append(card(f, long: model.long)); }
     return pine\Screen{
         title = if (model.pile) "Through a Pile" else "In a Store",
+        actions = if (model.many) [pine\action("Add Marketplace", does: Msg.selling, asks: true, symbol: pine\Symbol.add)] else [<pine\Action>],
         labels = { "ask": "Asking", "code": "Barcode" },
         said = model.said,
         problem = model.problem,
@@ -129,9 +132,16 @@ fun main() > void {
         pile = pine\given("pile") != null,
         refused = pine\given("refused") != null,
         long = pine\given("words") == "long",
+        many = pine\given("many") != null,
         waiting = if (pine\given("waiting") == null) 0 else 3,
         problem = pine\given("problem") ?? "",
     };
     foreach (code in (pine\given("found") ?? "").split(",")) { if (code != "") { see(model, code: code); } }
+    if (model.many) {
+        final all = mut [<Found>];
+        foreach (f in model.found) { all.append(f); }
+        foreach (i in 1..9) { all.append(Found{ code = "BOWL{i}", name = "Hand-painted stoneware serving bowl number {i}. Leaves $6.59, before packaging", tag = "12" }); }
+        model.found = all;
+    }
     pine\run(model, messages: Msg, update: update, view: view);
 }

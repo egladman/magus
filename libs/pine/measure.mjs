@@ -381,6 +381,31 @@ export const measure = ({ touch }) => {
     if (parseFloat(root.fontSize) < 24 && name && (name.top < 0 || name.top > innerHeight * 0.75)) say("scene", `the open card starts ${px(name.top)} down a window of ${innerHeight}, out of view`);
   }
 
+  // However many cards wait, each keeps all its words and an edge of its own
+  for (const stack of all(".cards").filter(shown)) {
+    const cards = [...stack.children];
+    for (const [i, one] of cards.entries()) {
+      const words = Math.max(0, ...inked(one).map((r) => r.bottom)) - one.getBoundingClientRect().bottom;
+      if (one.scrollHeight > one.clientHeight + 1 || words > 0.5) say("cards", `${title(one)} is taller than its card`);
+      if (one.matches(".closed") && parseFloat(getComputedStyle(one).borderTopWidth) < 1) say("cards", `nothing shows where ${title(one)} begins`);
+      const room = i + 1 < cards.length ? cards[i + 1].getBoundingClientRect().top - one.getBoundingClientRect().bottom : NEAR;
+      if (room < NEAR - 0.5) say("cards", `${title(one)} is ${px(room)} from the card under it; at least ${NEAR}`);
+    }
+  }
+
+  // The foot takes room only for words
+  for (const foot of all(".status")) {
+    if (!foot.innerText.trim() && foot.offsetHeight > 0) say("foot", `the status line says nothing and is ${foot.offsetHeight} high`);
+  }
+
+  // A name that takes the focus to be read out is not a control, so it has no ring
+  const before = document.activeElement;
+  for (const name of all(":is(h1, h2, h3)[tabindex='-1']").filter(shown)) {
+    name.focus({ preventScroll: true, focusVisible: true });
+    if (getComputedStyle(name).outlineStyle !== "none") say("ring", `${title(name)} cannot be pressed and is drawn with a focus ring`);
+  }
+  before?.focus({ preventScroll: true });
+
   const page = document.documentElement;
   if (page.scrollHeight > page.clientHeight + 1) say("cut", `the page is ${page.scrollHeight} high in a window of ${page.clientHeight}, so all of it scrolls`);
 
@@ -420,6 +445,12 @@ export const breaks = [
   { rule: "scene", on: "scanned cards", phone: true, css: ".tell { min-height: 0; }" },
   { rule: "scene", on: "scanned cards", phone: true, css: ".scene canvas { max-height: none; height: 90dvh; }" },
   { rule: "scene", on: "scanned cards", phone: true, css: ".scene { grid-template-rows: 90dvh auto; }" },
+  { rule: "cards", on: "many scanned cards", phone: true, css: ".cards { grid-auto-rows: 2rem; }" },
+  { rule: "cards", on: "many scanned cards", phone: true, css: ".cards { gap: 2px; }" },
+  { rule: "cards", on: "many scanned cards", css: ".closed { border: 0; }" },
+  { rule: "foot", on: "many scanned cards", css: ".status { min-height: 1.9rem !important; }" },
+  { rule: "ring", on: "many scanned cards", css: "h2:focus-visible { outline: 2px solid !important; }" },
+  { rule: "cut", on: "many scanned cards", phone: true, css: ".top .b { white-space: nowrap; width: 5rem; }" },
   { rule: "equal", on: "a sleep timer", phone: true, css: ".equals { display: flex; flex-wrap: wrap; }" },
   { rule: "equal", on: "a sleep timer", css: ".equals .b:last-child { background: var(--fill); }" },
   { rule: "equal", on: "a sleep timer", css: ".sheet { gap: 0; } .sheet .answers { padding-top: 8px; }" },

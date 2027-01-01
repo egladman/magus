@@ -20,6 +20,7 @@ export const screens = [
   { name: "a scanner with nothing yet", path: "scanner.html" },
   { name: "scanned cards", path: "scanner.html?found=B4HW,M3XD,G5ZK&waiting=yes" },
   { name: "a card that waits for typing", path: "scanner.html?found=M3XD,G5ZK&late=K7Q2", steps: ["field-G5ZK-ask=70"] },
+  { name: "many scanned cards", path: "scanner.html?many=yes&found=M3XD,G5ZK" },
   { name: "a pile with trouble", path: "scanner.html?pile=yes&found=M3XD,G5ZK&problem=No room is left on this phone." },
   { name: "a scanner with no camera", path: "scanner.html?refused=yes&found=M3XD" },
   { name: "scanned cards with long words", path: "scanner.html?words=long&waiting=yes&found=M3XD,G5ZK&problem=No room is left on this phone, so the last three pictures were not kept. Delete something and take them again." },
