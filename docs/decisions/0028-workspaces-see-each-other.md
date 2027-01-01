@@ -541,15 +541,25 @@ lint .: 1 finding gone: editor/save.go:42 [errmsg from magus]
 One place in the guard answers which workspace owns a call. A commit, a push, a pull
 request and a file write all ask it, so no rule works out the answer for itself.
 
-| Action                                                                                          | Owner                                                                                                                                             |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a commit, or any other version-control command that changes state                               | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md)) |
-| a push                                                                                          | the same: the checkout pushed from, never the remote                                                                                              |
-| a pull request                                                                                  | the same: the checkout the call runs in                                                                                                           |
-| a file write, including a here-document the guard reads                                         | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                           |
-| any other program                                                                               | the session's workspace, as today                                                                                                                 |
-| a read, a spawn, a stop                                                                         | the session's workspace                                                                                                                           |
-| a call only running the line can place, one after `cd ~/x` included, and a file in no workspace | the session's workspace, as today                                                                                                                 |
+| Action                                                                     | Owner                                                                                                                                             |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a commit, or any other version-control command that changes state          | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md)) |
+| a push                                                                     | the same: the checkout pushed from, never the remote                                                                                              |
+| a pull request                                                             | the same: the checkout the call runs in                                                                                                           |
+| a file write, including a here-document the guard reads                    | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                           |
+| any other program                                                          | the session's workspace, as today                                                                                                                 |
+| a read, a spawn, a stop                                                    | the session's workspace                                                                                                                           |
+| a shell write: a redirect, `cp`, `mv`, `rm` or `sed -i`                    | the session's workspace, wherever the file is, listed or not                                                                                      |
+| a commit, push or pull request only running the line can place             | nobody: it is refused (`change-unplaced`)                                                                                                         |
+| any other call only running the line can place, and a file in no workspace | the session's workspace, as today                                                                                                                 |
+
+`~/x` and `$HOME/x` are placed at the person's home directory, unless the line sets `HOME`. A
+directory in another variable, a `~user`, a `cd` inside a conditional and a git call moved by
+`--git-dir` or `GIT_DIR` are not placed.
+
+**A shell write is a gap.** A redirect, `cp` or `rm` can change a repository the person has not
+listed, and only the session's rules are asked. None of that repository's code runs, and
+committing the change is still refused. Closing it needs every destination on a line placed.
 
 `--repo`, `GH_REPO` or a URL that names a repository the checkout is not a clone of is refused
 (`pull-request-checkout`), with the way out: run it from a checkout of that repository. So
@@ -562,19 +572,34 @@ handed only the calls that land in its workspace; the text of the line stays who
 
 #### Who judges
 
-| Rules                                                                                                                                                     | Judge a call that lands in another workspace                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| the compiled rules about what a change does to its repository: staging, conflicts, generated and instruction files, authoring, stashes, worktrees, pushes | yes, at the owner's settings; the stricter of them where one line has several owners |
-| every other compiled rule: leases, jobs, workers, spawns, grants, consent, hook wiring, output pipes                                                      | yes, at the session's settings                                                       |
-| `magus\guard.shell` rules                                                                                                                                 | both workspaces': they only add                                                      |
-| the person's own `user.guard_policy`                                                                                                                      | yes, as today                                                                        |
-| the session workspace's `magus\guard.session` rule                                                                                                        | yes                                                                                  |
-| the session workspace's `magus\guard.command` and `magus\guard.write`                                                                                     | no: they are that workspace's house style                                            |
-| the owner's `magus\guard.command` and `magus\guard.write`                                                                                                 | yes                                                                                  |
+| Rules                                                                                                                                 | Judge a call that lands in another workspace                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| the compiled rules of house style, listed below                                                                                       | yes, at the owner's settings; the stricter of them where one line has several owners |
+| every other compiled rule: leases, jobs, workers, spawns, grants, consent, hook wiring, output pipes, lost work, what agents are told | yes, at the session's settings                                                       |
+| `magus\guard.shell` rules                                                                                                             | both workspaces': they only add                                                      |
+| the person's own `user.guard_policy`                                                                                                  | yes, as today                                                                        |
+| the session workspace's `magus\guard.session` rule                                                                                    | yes                                                                                  |
+| the session workspace's `magus\guard.command` and `magus\guard.write`                                                                 | no: they are that workspace's house style                                            |
+| the owner's `magus\guard.command` and `magus\guard.write`                                                                             | yes                                                                                  |
 
 The owner's settings decide, and the session's safety rules and lease limits are the one
 exception. An owner with no policy has no settings, so the session's stay.
-`ownerSettled` in `internal/guard/owner.go` lists the rules in the first row.
+An owner cannot loosen a rule that protects the person, work not yet committed, or what
+agents are told. `ownerSettled` in `internal/guard/owner.go` lists the rules an owner decides.
+
+| Rule                                                         | Whose setting | Why                                                               |
+| ------------------------------------------------------------ | ------------- | ----------------------------------------------------------------- |
+| `compat-marker`                                              | owner         | which labels its kept code carries                                |
+| `conflict-commit`                                            | owner         | what its commits may hold                                         |
+| `generated-write`, `regen-source`                            | owner         | how its generated files are made                                  |
+| `new-file`, `new-source-dir`                                 | owner         | how its tree is laid out and named                                |
+| `push-gate`, `push-unverified`                               | owner         | what checks its pushes need                                       |
+| `stage-all`, `stage-classify`                                | owner         | what goes into its commits                                        |
+| `whole-tree`, `shared-stash`, `worktree-remove`              | session       | they stop the loss of work, another session's too                 |
+| `merge-side-checkout`, `conflict-rewrite`, `revert-classify` | session       | they stop the loss of work in a merge or a regenerated file       |
+| `instruction-write`, `installed-skill`, `skill-source`       | session       | they guard what agents are told                                   |
+| `notes-author`, `deviation-author`                           | session       | only a person writes a note or approves a break                   |
+| `agent-authoring`, `heredoc-write`                           | session       | they route a write to the rules that grade it, a lease's included |
 
 #### A rule that follows the session
 
@@ -633,6 +658,10 @@ checks pass, in this order:
   that does not load. Only a released magus gets the message with both versions.
 - The contract check applies only to a checkout of magus, as it does today. No other
   workspace has a contract, so for them the version floor is the whole check.
+
+- **No other read runs the owner's code first.** Some rules open a workspace to read what it
+  declares, and opening one runs its Buzz. Every such open passes the same listing and
+  version checks, in `Dependencies.inspect`.
 
 #### Consent: the person lists the workspace first
 
@@ -731,7 +760,8 @@ costs a second load, and what its rules then do is not measured.
 | `gradeWorkspaceCommand`, `gradeWorkspaceWrite`                                        | ask the session rule, then the rule of each owner                                                                                                                                                                                                     |
 | `Dependencies.RulesOf`                                                                | reads the owner's own config, not the session's; checks consent, `required_version` and contract before it evaluates Buzz; serves commits, pushes and writes too                                                                                      |
 | `ward.CheckRequiredVersion`, `ForeignJudgeDeps`                                       | unchanged; `RulesOf` calls them                                                                                                                                                                                                                       |
-| `placeMovedCall`, `writeWorkspace`                                                    | folded into the owner lookup                                                                                                                                                                                                                          |
+| `placeMovedCall`, `writeWorkspace`                                                    | `placeMovedCall` stops at the session's repository; `writeWorkspace` is unchanged                                                                                                                                                                     |
+| `change-unplaced`                                                                     | added as a compiled rule a workspace may set                                                                                                                                                                                                          |
 | `namesRepository`                                                                     | compares every remote of a checkout, and only decides `pull-request-checkout`                                                                                                                                                                         |
 | `magus\guard.session`                                                                 | added                                                                                                                                                                                                                                                 |
 | `consent-is-a-persons`                                                                | added as a compiled rule; `denyMagusStateWrite` stays for a lease's writes to the state and cache directories                                                                                                                                         |

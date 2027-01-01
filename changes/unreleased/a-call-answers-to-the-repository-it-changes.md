@@ -8,3 +8,6 @@
   by that repository's rules.** List it under `user.knowledge_workspaces` first. An unlisted
   one with a magusfile, one that does not load, or one your magus version does not meet
   refuses the call.
+- **Breaking: a commit, push or pull request whose directory only running the line reveals
+  is refused.** Spell the directory as a literal path. `~/` and `$HOME/` are read. A
+  workspace sets it as `change-unplaced`.

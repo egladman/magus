@@ -36,6 +36,7 @@ Rules for written text, such as pull request descriptions and docs, are the
 | [cache-dir-write](cache-dir-write.md)                       | a write into this checkout's magus cache dir, which magus alone owns                                 |
 | [capture-filter](capture-filter.md)                         | a filter over a run capture or log, which cuts the failure block apart                               |
 | [chained-run](chained-run.md)                               | magus runs sequenced with `&&` or `;`, which a pipe of the same stages runs ordered and fail-fast    |
+| [change-unplaced](change-unplaced.md)                       | a commit, push or pull request whose directory is known only by running the line                     |
 | [check-timeout](check-timeout.md)                           | a bound worker's magus run whose timeout is shorter than the target's last real run allows for       |
 | [checkpoint-state](checkpoint-state.md)                     | a command reaching for a tree's identity, which a revision alone cannot give                         |
 | [claimed-declaration](claimed-declaration.md)               | a leased edit landing in a declaration another live job claims (`run.go#executeStages`)              |
