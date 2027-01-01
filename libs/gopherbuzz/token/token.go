@@ -135,52 +135,6 @@ func (k Kind) String() string {
 		return "float literal"
 	case Pat:
 		return "pattern literal"
-	case Import:
-		return "'import'"
-	case Export:
-		return "'export'"
-	case Final:
-		return "'final'"
-	case Mut:
-		return "'mut'"
-	case Var:
-		return "'var'"
-	case Fun:
-		return "'fun'"
-	case Return:
-		return "'return'"
-	case True:
-		return "'true'"
-	case False:
-		return "'false'"
-	case Null:
-		return "'null'"
-	case Void:
-		return "'void'"
-	case If:
-		return "'if'"
-	case Else:
-		return "'else'"
-	case While:
-		return "'while'"
-	case For:
-		return "'for'"
-	case Foreach:
-		return "'foreach'"
-	case In:
-		return "'in'"
-	case Break:
-		return "'break'"
-	case Continue:
-		return "'continue'"
-	case And:
-		return "'and'"
-	case Or:
-		return "'or'"
-	case Object:
-		return "'object'"
-	case Enum:
-		return "'enum'"
 	case LParen:
 		return "'('"
 	case RParen:
@@ -203,6 +157,28 @@ func (k Kind) String() string {
 		return "'.'"
 	case Assign:
 		return "'='"
+	case Question:
+		return "'?'"
+	case Coalesce:
+		return "'??'"
+	case Bang:
+		return "'!'"
+	case Plus:
+		return "'+'"
+	case Minus:
+		return "'-'"
+	case Star:
+		return "'*'"
+	case Slash:
+		return "'/'"
+	case Percent:
+		return "'%'"
+	case ErrArrow:
+		return "'!>'"
+	case YieldArrow:
+		return "'*>'"
+	case Backslash:
+		return "'\\'"
 	case FatArrow:
 		return "'=>'"
 	case Arrow:
@@ -256,9 +232,25 @@ func (k Kind) String() string {
 	case EOF:
 		return "EOF"
 	default:
+		if word := k.Word(); word != "" {
+			return fmt.Sprintf("'%s'", word)
+		}
 		return fmt.Sprintf("token(%d)", int(k))
 	}
 }
+
+// Word is the spelling of a keyword kind, and "" for any other kind.
+func (k Kind) Word() string {
+	for word, kind := range keywords {
+		if kind == k {
+			return word
+		}
+	}
+	return ""
+}
+
+// IsKeyword reports whether k is a keyword's kind.
+func (k Kind) IsKeyword() bool { return k.Word() != "" }
 
 var keywords = map[string]Kind{
 	"import":    Import,

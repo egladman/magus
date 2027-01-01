@@ -588,7 +588,7 @@ func TestKindStringExhaustive(t *testing.T) {
 	for k := Ident; k <= EOF; k++ {
 		name := k.String()
 		require.NotEmptyf(t, name, "Kind(%d) has no String name", int(k))
-		require.NotContainsf(t, name, "Kind(", "Kind(%d) fell through to a raw integer rendering: %q", int(k), name)
+		require.NotContainsf(t, name, "token(", "Kind(%d) fell through to a raw integer rendering: %q", int(k), name)
 	}
 }
 
@@ -604,6 +604,7 @@ func TestKeywordsRoundTrip(t *testing.T) {
 		require.NoErrorf(t, err, "Tokenize(%q)", w)
 		require.NotEmptyf(t, toks, "Tokenize(%q) produced no tokens", w)
 		require.NotEqualf(t, Ident, toks[0].Kind, "keyword %q tokenized as a plain identifier", w)
+		require.Equal(t, w, toks[0].Kind.Word())
 	}
 	require.False(t, IsKeyword("definitelyNotAKeyword"))
 }
