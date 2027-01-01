@@ -1,14 +1,12 @@
 package guard
 
 import (
-	"fmt"
 	"path"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/egladman/magus/internal/config"
-	"github.com/egladman/magus/internal/hint"
 )
 
 // A retired or misspelled MAGUS_* variable is misconfiguration: the setting the caller
@@ -112,10 +110,4 @@ func envOperandNames(words []string) []string {
 		}
 	}
 	return names
-}
-
-// denyMisconfiguredMagusEnv leads with the fix: the variable does nothing, so the
-// correction is to drop or rename it.
-func denyMisconfiguredMagusEnv(msg string) string {
-	return fmt.Sprintf("[MGS1046] %s\n`%s` lists every MAGUS_* variable beside its flag.", msg, hint.ConfigView.With("-h"))
 }

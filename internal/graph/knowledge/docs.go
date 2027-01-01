@@ -245,7 +245,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 		}
 
 		for _, name := range spellNames {
-			if strings.Contains(content, fmt.Sprintf("`%s`", name)) {
+			if strings.Contains(content, fmt.Sprintf("%#q", name)) {
 				s.Edges = append(s.Edges, inferredEdge(dID, spellID(name), types.RelationDocuments, rel, 0.5))
 			}
 		}
@@ -273,7 +273,7 @@ func assembleDocsIn(w *TreeWalk, spells []types.Spell, projects []types.TargetGr
 			if docPath == rel {
 				continue
 			}
-			if strings.Contains(content, fmt.Sprintf("`%s`", cmd)) {
+			if strings.Contains(content, fmt.Sprintf("%#q", cmd)) {
 				s.Edges = append(s.Edges, inferredEdge(dID, docID(docPath), types.RelationReferences, rel, 0.6))
 			}
 		}

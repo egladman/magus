@@ -314,7 +314,7 @@ func configMCPConnectorCreate(args []string) error {
 	slog.Info("The token was printed above (stdout). Send it as a header:\n  Authorization: Bearer <token>", attr.Notice(""))
 	// The two scopes reach disjoint endpoints, so naming the wrong one here would send
 	// the reader to an endpoint that will reject the token they just minted.
-	slog.Info(fmt.Sprintf("This token reaches /mcp only. It is REJECTED by the console; mint a console\ncredential with `%s`.", hint.ConfigConsoleTokenCreate.String()), attr.Notice(""))
+	slog.Info(fmt.Sprintf("This token reaches /mcp only. It is REJECTED by the console; mint a console\ncredential with %#q.", hint.ConfigConsoleTokenCreate.String()), attr.Notice(""))
 	return nil
 }
 
@@ -353,7 +353,7 @@ func tokenList(cmd string, args []string) error {
 		return emitRecord(opts, rec, names)
 	}
 	if len(toks) == 0 {
-		slog.Info(fmt.Sprintf("no stored tokens; mint one with `%s` or `%s`", hint.ConfigConsoleTokenCreate.String(), hint.ConfigMCPConnectorCreate.String()), attr.Notice(""))
+		slog.Info(fmt.Sprintf("no stored tokens; mint one with %#q or %#q", hint.ConfigConsoleTokenCreate.String(), hint.ConfigMCPConnectorCreate.String()), attr.Notice(""))
 		return nil
 	}
 	return tokenTable(toks)

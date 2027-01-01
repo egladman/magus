@@ -746,7 +746,7 @@ func diffUsage(w io.Writer) {
 	termkit.Prose(w, termkit.SystemProbe,
 		"The order is: declared outputs last, then the widest reach first - how many files reference the most-referenced symbol the file changed.",
 		"Reach needs a symbol index; without one there is no ranking key at all, and diff says so at the top and falls back to path order rather than implying a ranking.",
-		fmt.Sprintf("Build the index with `%s`.", hint.GraphBuild.String()))
+		fmt.Sprintf("Build the index with %#q.", hint.GraphBuild.String()))
 	fmt.Fprintln(w, "")
 	termkit.Prose(w, termkit.SystemProbe,
 		"Below the files the report prints the reading order of the hunks: a definition before its uses, an interface before its implementations, code before its tests,",
@@ -799,7 +799,7 @@ func diffUsage(w io.Writer) {
 		"The viewer opens on its hunk. Printed, it is the conversation oldest first, the hunk,",
 		"and what the change there reaches: callers, who it is public to, coverage, conformance and notes.")
 	termkit.ProseItem(w, termkit.SystemProbe, "  --baseline    ",
-		fmt.Sprintf("a `%s` of the base, which adds what each changed symbol did to the API", hint.GraphExport.With("--symbols", "-o", "json")),
+		fmt.Sprintf("a %#q of the base, which adds what each changed symbol did to the API", hint.GraphExport.With("--symbols", "-o", "json")),
 		"and the smallest semver bump that proves. Signatures are compared as the indexer rendered them,",
 		"so the base must come from the same indexers this tree is indexed with.")
 	termkit.ProseItem(w, termkit.SystemProbe, "  --conformance-min-cohort ",

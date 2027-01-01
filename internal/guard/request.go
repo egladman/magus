@@ -237,20 +237,20 @@ func buzzAuthoringCommand(m buzzMeasures, at location) string {
 	for _, w := range m.writes {
 		switch {
 		case w.Computed:
-			return authoringDenial(types.AuthoringPathComputed, fmt.Sprintf("`%s` in this Buzz program writes to a path computed at run time, which the guard cannot place", w.Call), remedyLiteral, remedySplice, remedyTarget, remedyTemp)
+			return authoringDenial(types.AuthoringPathComputed, fmt.Sprintf("%#q in this Buzz program writes to a path computed at run time, which the guard cannot place", w.Call), remedyLiteral, remedySplice, remedyTarget, remedyTemp)
 		case !outsideAnyWorkspace(w.Path, at):
-			return authoringDenial(types.AuthoringWriteUnspliced, fmt.Sprintf("`%s` in this Buzz program writes %s, a workspace file, outside splice", w.Call, w.Path), remedySplice, remedyTarget, remedyTemp)
+			return authoringDenial(types.AuthoringWriteUnspliced, fmt.Sprintf("%#q in this Buzz program writes %s, a workspace file, outside splice", w.Call, w.Path), remedySplice, remedyTarget, remedyTemp)
 		}
 	}
 	for _, s := range m.spawns {
-		started := fmt.Sprintf("`%s` in this Buzz program starts `%s`, which", s.Call, s.Line)
+		started := fmt.Sprintf("%#q in this Buzz program starts %#q, which", s.Call, s.Line)
 		switch {
 		case s.Computed:
-			return authoringDenial(types.AuthoringArgvComputed, fmt.Sprintf("`%s` in this Buzz program starts a command whose argv is computed at run time, which the guard cannot read", s.Call), remedyLiteralArgv, remedySplice, remedyTarget, remedyTemp)
+			return authoringDenial(types.AuthoringArgvComputed, fmt.Sprintf("%#q in this Buzz program starts a command whose argv is computed at run time, which the guard cannot read", s.Call), remedyLiteralArgv, remedySplice, remedyTarget, remedyTemp)
 		case writesInWorkspace(s.Writes, at):
 			return authoringDenial(types.AuthoringWriteUnspliced, fmt.Sprintf("%s writes %s, a workspace file, outside splice", started, firstInWorkspace(s.Writes, at)), remedySplice, remedyTarget, remedyTemp)
 		case len(s.Unplaced) != 0:
-			return unplacedDenial(fmt.Sprintf("`%s` in this Buzz program starts `%s`, which", s.Call, s.Line), s.Unplaced[0])
+			return unplacedDenial(fmt.Sprintf("%#q in this Buzz program starts %#q, which", s.Call, s.Line), s.Unplaced[0])
 		case s.Unclassified:
 			return authoringDenial(types.AuthoringSpawnUnclassified, started+" runs a program whose workspace writes the guard cannot classify", remedySplice, remedyTarget, remedyTemp)
 		}
@@ -428,7 +428,7 @@ func unexpandedMagusArg(command string, d Dialect, classified func(hint.Invocati
 func unexpandedDenial(a unexpandedArg) string {
 	name := shellVarRe.FindStringSubmatch(a.word)[1]
 	call := strings.TrimSpace("magus " + a.verb)
-	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("this command passes %s to `%s`, and $%s is expanded only by the shell, so the guard cannot read it", a.word, call, name), literalRemedy(a.word))
+	return authoringDenial(types.AuthoringPathUnexpanded, fmt.Sprintf("this command passes %s to %#q, and $%s is expanded only by the shell, so the guard cannot read it", a.word, call, name), literalRemedy(a.word))
 }
 
 // shownWord is an unplaced word as the agent typed it: placeableWord's unresolved marker

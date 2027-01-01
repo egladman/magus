@@ -234,7 +234,7 @@ func noticeBroker(ctx context.Context, pid int) {
 			slog.String("log", server.BrokerLogPath()),
 			slog.Int("idle_exit_s", int(broker.DefaultIdleExit/time.Second)))
 	}
-	slog.LogAttrs(ctx, slog.LevelInfo, fmt.Sprintf("started a broker (pid %d) to hold this host's capacity; it opens no network listener and exits after %s holding nothing (`%s` lists it)",
+	slog.LogAttrs(ctx, slog.LevelInfo, fmt.Sprintf("started a broker (pid %d) to hold this host's capacity; it opens no network listener and exits after %s holding nothing (%#q lists it)",
 		pid, server.IdleText(broker.DefaultIdleExit), hint.BrokerStatus), attrs...)
 }
 

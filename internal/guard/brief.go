@@ -80,7 +80,7 @@ func judgeBriefCommand(ctx context.Context, deps Dependencies, brief briefInput)
 		}
 		first, _, _ := strings.Cut(v.Deny, "\n")
 		return ShellVerdict{
-			Deny: fmt.Sprintf("this brief teaches `%s`, a command the guard denies [%s]; fix the brief.", elideCommand(cmd), v.RuleName()),
+			Deny: fmt.Sprintf("this brief teaches %#q, a command the guard denies [%s]; fix the brief.", elideCommand(cmd), v.RuleName()),
 			Why: fmt.Sprintf(`The guard's verdict on it: %s
 A worker runs a brief's commands as written, so every worker it reaches is refused, or learns a way around the refusal. A line that names it to forbid it ("never ...") is not graded.`, first),
 			Rule: denyRule{Name: denyRuleBriefCommand, Arg: v.RuleName()},
@@ -112,7 +112,7 @@ func judgeBriefPlainCommands(brief briefInput) ShellVerdict {
 	for _, cmd := range briefCommands(brief.text) {
 		if compoundCommand(cmd) {
 			return ShellVerdict{
-				Deny: fmt.Sprintf("this brief teaches `%s`, which a worker in its own worktree is refused as too complex: split it into plain commands.", elideCommand(cmd)),
+				Deny: fmt.Sprintf("this brief teaches %#q, which a worker in its own worktree is refused as too complex: split it into plain commands.", elideCommand(cmd)),
 				Why:  why,
 				Rule: denyRule{Name: denyRuleBriefPlainCommands},
 			}
@@ -253,7 +253,7 @@ A leased worker is refused it whoever asks.`, pairs[0].reason)
 			why += "\n" + note
 		}
 		return ShellVerdict{
-			Deny: fmt.Sprintf("this brief tells job %s's worker to run `%s`, which needs approval [%s]: fix the brief.\nThe line: %q",
+			Deny: fmt.Sprintf("this brief tells job %s's worker to run %#q, which needs approval [%s]: fix the brief.\nThe line: %q",
 				row.ID, pairs[0].ref(), denyRuleNeedsApproval, elideCommand(strings.TrimSpace(r.line))),
 			Why:  why,
 			Rule: denyRule{Name: denyRuleBriefCommand, Arg: string(denyRuleNeedsApproval)},
@@ -349,21 +349,21 @@ func briefOffCheckDeny(row job.Job, off briefRun, v runVerdict) string {
 	line, target := off.line, off.run.target
 	switch {
 	case v.unchecked != nil:
-		return fmt.Sprintf("this brief tells job %s's worker to run `%s`, which could not be judged against its write paths: %s [%s].\nThe line: %q",
+		return fmt.Sprintf("this brief tells job %s's worker to run %#q, which could not be judged against its write paths: %s [%s].\nThe line: %q",
 			row.ID, target, uncheckedCause(v.unchecked), denyRuleWorkerCheckOnly, elideCommand(strings.TrimSpace(line)))
 	case v.op:
-		return fmt.Sprintf("this brief tells job %s's worker to run `%s`, a spell op under the rw charm whose writes nothing declares [%s]; fix the brief.\nThe line: %q",
+		return fmt.Sprintf("this brief tells job %s's worker to run %#q, a spell op under the rw charm whose writes nothing declares [%s]; fix the brief.\nThe line: %q",
 			row.ID, target, denyRuleWorkerCheckOnly, elideCommand(strings.TrimSpace(line)))
 	case len(v.outside) > 0:
-		return fmt.Sprintf("this brief tells job %s's worker to run `%s`, which rewrites files outside its write paths [%s]; fix the brief.\nThe line: %q",
+		return fmt.Sprintf("this brief tells job %s's worker to run %#q, which rewrites files outside its write paths [%s]; fix the brief.\nThe line: %q",
 			row.ID, target, denyRuleWorkerCheckOnly, elideCommand(strings.TrimSpace(line)))
 	}
 	checks := rowChecks(row)
 	names := make([]string, len(checks))
 	for i, c := range checks {
-		names[i] = fmt.Sprintf("`%s`", jobstore.CheckCommand(c))
+		names[i] = fmt.Sprintf("%#q", jobstore.CheckCommand(c))
 	}
-	return fmt.Sprintf("this brief tells job %s's worker to run `%s`, not its check %s [%s]; fix the brief.\nThe line: %q\n"+
+	return fmt.Sprintf("this brief tells job %s's worker to run %#q, not its check %s [%s]; fix the brief.\nThe line: %q\n"+
 		"A worker runs only its row's check and the targets that regenerate its write paths; the checkout's integrator, a subagent spawned `<parent>/integrate <job>`, runs the rest serially, in its own tree, after it integrates the units. A line that names it to forbid it (\"never run ...\") is not graded.",
 		row.ID, target, strings.Join(names, " or "), denyRuleWorkerCheckOnly, elideCommand(strings.TrimSpace(line)))
 }
@@ -419,11 +419,11 @@ func briefOffCheckWhy(row job.Job, v runVerdict, defaults []string) string {
 	case v.unchecked != nil:
 		return fmt.Sprintf("%v.\nWithout the workspace's declarations nothing says which project the run selects or what it writes, and the worker would be refused it for the same reason.", v.unchecked)
 	case v.op:
-		return fmt.Sprintf("A spell op run on its own declares nothing it writes, so job %s's write paths cannot hold it.\nTeach `%s` instead.", row.ID, v.opNext(defaults))
+		return fmt.Sprintf("A spell op run on its own declares nothing it writes, so job %s's write paths cannot hold it.\nTeach %#q instead.", row.ID, v.opNext(defaults))
 	case len(v.outside) > 0:
-		return fmt.Sprintf("Under the rw charm `%s` writes `%s`, which job %s's write paths (%s) do not cover.\n"+
-			"Narrow the brief's command to `%s`, which reports the same drift without writing it, or widen the row's write paths to cover those globs.",
-			v.run.target, strings.Join(v.outside, "`, `"), row.ID, strings.Join(row.Paths.Write, ", "), v.run.readOnly(defaults))
+		return fmt.Sprintf("Under the rw charm %#q writes %s, which job %s's write paths (%s) do not cover.\n"+
+			"Narrow the brief's command to %#q, which reports the same drift without writing it, or widen the row's write paths to cover those globs.",
+			v.run.target, backquotedList(v.outside), row.ID, strings.Join(row.Paths.Write, ", "), v.run.readOnly(defaults))
 	}
 	return ""
 }

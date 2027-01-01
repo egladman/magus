@@ -106,7 +106,7 @@ func storeRecovery(ctx context.Context, lease, revision, store string) denial {
 		why = fmt.Sprintf("the hook hands the call to %s, that checkout's ./magus, only while a live row pins it", bin)
 	}
 	return denial{
-		Say: fmt.Sprintf("Job %s records no checkout and this magus cannot load its authority %.12s; end it with `%s`, or its forker gives it one with `%s`.",
+		Say: fmt.Sprintf("Job %s records no checkout and this magus cannot load its authority %.12s; end it with %#q, or its forker gives it one with %#q.",
 			lease, revision, exit, fork),
 		Why: fmt.Sprintf("A leased call whose row records no checkout is judged in the checkout its job store names for it, and %s. See docs/conventions.md#recovering-a-checkout-binary.", why),
 	}
@@ -180,13 +180,13 @@ func (e HookEnv) leaseStoreCheckout(ctx context.Context, call HookCall, input st
 func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool) string {
 	if moved {
 		if argv, ok := intoArgv(ctx, root, row); ok {
-			return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract from that checkout's own tree, changes and all, with `%s`", shellLine(argv))
+			return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract from that checkout's own tree, changes and all, with %#q", shellLine(argv))
 		}
 	}
 	target := cmp.Or(rowCheckout(row), root)
 	hook := config.CheckoutHookAt(target)
 	if hook == "" {
-		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the session that forked it installs with `%s`",
+		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the session that forked it installs with %#q",
 			config.ReleaseCommand(config.RequiredVersionAt(target)))
 	}
 	line := jobs.CheckoutBootstrap(hook, target)
@@ -194,8 +194,8 @@ func placementFix(ctx context.Context, root string, row jobtypes.Job, moved bool
 		line = shellWord(exe) + strings.TrimPrefix(line, "./magus")
 	}
 	if moved {
-		return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract with the checkout.bootstrap script, `%s`; "+
+		return fmt.Sprintf("the session that forked it builds a ./magus matching its moved contract with the checkout.bootstrap script, %#q; "+
 			"no script serves %s, so this falls back to that script, which may refuse a checkout holding changes", line, intoSituation)
 	}
-	return fmt.Sprintf("the session that forked it places a matching ./magus with the checkout.bootstrap script, `%s`", line)
+	return fmt.Sprintf("the session that forked it places a matching ./magus with the checkout.bootstrap script, %#q", line)
 }

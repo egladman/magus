@@ -27,7 +27,7 @@ func RenameBlindSpots(id, language string, cov knowledge.Coverage) []types.Refus
 	answer := knowledge.Answer(id, true, cov.Narrow(language))
 	blind := make([]types.Refusal, 0, len(answer.Gaps)+len(answer.StaleIndexDetails))
 	for _, gap := range answer.Gaps {
-		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; build it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
+		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; build it with %#q", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
 	}
 	for _, stale := range answer.StaleIndexDetails {
 		index := "index"
@@ -39,7 +39,7 @@ func RenameBlindSpots(id, language string, cov knowledge.Coverage) []types.Refus
 		} else {
 			index += " was built"
 		}
-		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s changed after its %s; refresh with `%s`", stale.Project, index, hint.GraphBuild)})
+		blind = append(blind, types.Refusal{Reason: fmt.Sprintf("project %s changed after its %s; refresh with %#q", stale.Project, index, hint.GraphBuild)})
 	}
 	return blind
 }

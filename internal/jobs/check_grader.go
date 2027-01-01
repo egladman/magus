@@ -159,8 +159,13 @@ func deniedCheckProblems(ctx context.Context, store *Store, row job.Job) types.J
 			return ps
 		}
 		if verdict.NotGraded != "" {
-			p := ungradedCheckProblem(row.ID, which, check, verdict.NotGraded)
-			p.Field = postconditionCheckField(row, postcondition)
+			p := types.JobProblem{
+				Code:  types.JobUngraded,
+				Field: postconditionCheckField(row, postcondition),
+				Message: fmt.Sprintf("%s's %s %#q could not be graded against the guard: %s,"+
+					" so nothing says its worker may run it", row.ID, which, CheckCommand(check), strings.Join(strings.Fields(verdict.NotGraded), " ")),
+				Hint: fmt.Sprintf("a magus older than this tree cannot judge it, so fork with one built at this checkout's HEAD or later; if that one refuses too, %#q names what it cannot load", hint.Doctor),
+			}
 			if verdict.NotGraded == noGraderReason {
 				p.Hint = "open the job store with a Location that names its Grader, as magus's own doors do"
 			}
@@ -183,16 +188,6 @@ func unreadableCheckProblem(err error) types.JobProblem {
 		Hint: "write the check as {target, project, args, no_default_charms} or {script, args, test}"}
 }
 
-// ungradedCheckProblem words a check of row id the guard reached no verdict on, quoting why.
-func ungradedCheckProblem(id, which string, check types.LeaseCheck, why string) types.JobProblem {
-	return types.JobProblem{
-		Code: types.JobUngraded,
-		Message: fmt.Sprintf("%s's %s `%s` could not be graded against the guard: %s,"+
-			" so nothing says its worker may run it", id, which, CheckCommand(check), strings.Join(strings.Fields(why), " ")),
-		Hint: fmt.Sprintf("a magus older than this tree cannot judge it, so fork with one built at this checkout's HEAD or later; if that one refuses too, `%s` names what it cannot load", hint.Doctor),
-	}
-}
-
 // replacementCheckFix is what a denied check of row becomes.
 // The compiling check grades only Go, so another row gets its own kind.
 func replacementCheckFix(row job.Job) string {
@@ -213,7 +208,7 @@ func replacementCheckFix(row job.Job) string {
 	}
 	compiling := CompilingCheck()
 	recommended := fmt.Sprintf("%s %s", compiling.Target, compiling.Project)
-	return fmt.Sprintf("declare a target that compiles without building the binary, such as `%s`,"+
+	return fmt.Sprintf("declare a target that compiles without building the binary, such as %#q,"+
 		" with `magus job fork %s --check '%s'`", recommended, row.ID, recommended)
 }
 
@@ -226,7 +221,7 @@ func deniedCheckProblem(row job.Job, which string, check types.LeaseCheck, verdi
 	if verdict.Rule == needsApprovalRule {
 		return types.JobProblem{
 			Code: types.JobCheckUnrunnable,
-			Message: fmt.Sprintf("%s's %s `%s` is a target that needs approval (%s): %s,"+
+			Message: fmt.Sprintf("%s's %s %#q is a target that needs approval (%s): %s,"+
 				" and a worker is refused it whoever asks, so it can never verify the job",
 				id, which, CheckCommand(check), needsApprovalRule, reason),
 			Hint: fmt.Sprintf("declare a check its worker may run in its place, with `magus job fork %s --check '<target> <project>'`", id),
@@ -238,7 +233,7 @@ func deniedCheckProblem(row job.Job, which string, check types.LeaseCheck, verdi
 	}
 	return types.JobProblem{
 		Code: types.JobCheckUnrunnable,
-		Message: fmt.Sprintf("%s's %s `%s` would be denied to its worker by the guard%s: %s,"+
+		Message: fmt.Sprintf("%s's %s %#q would be denied to its worker by the guard%s: %s,"+
 			" and the holder runs the check under its lease, so a denied one can never verify the job",
 			id, which, CheckCommand(check), rule, reason),
 		Hint: replacementCheckFix(row),

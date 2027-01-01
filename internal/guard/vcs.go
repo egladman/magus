@@ -403,8 +403,8 @@ func definesAlias(key string) bool {
 // the expansion out loses nothing.
 func denyInlineAlias(prog, key string) ShellVerdict {
 	return ShellVerdict{
-		Deny: fmt.Sprintf("`%s` defines an inline alias that hides which %s command runs; spell that command out.", key, prog),
-		Why:  fmt.Sprintf("`%s` on this line can define what a %[2]s word runs, so no %[2]s rule can read which command it is: one that discards work or pushes would pass unjudged.", key, prog),
+		Deny: fmt.Sprintf("%#q defines an inline alias that hides which %s command runs; spell that command out.", key, prog),
+		Why:  fmt.Sprintf("%#q on this line can define what a %[2]s word runs, so no %[2]s rule can read which command it is: one that discards work or pushes would pass unjudged.", key, prog),
 		Rule: denyRule{Name: denyRuleInlineAlias, Arg: key},
 	}
 }

@@ -366,7 +366,7 @@ func pruneBeforeFork(ctx context.Context, store *jobs.Store, written jobs.Writte
 	}
 	pruned, err := store.Prune(ctx, jobs.PruneOptions{DryRun: globalCfg.DryRun})
 	if err != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork; `%s` names each",
+		slog.InfoContext(ctx, fmt.Sprintf("the jobs nobody is working were not ended before this fork; %#q names each",
 			hint.JobPrune.With("--dry-run")), attr.Error(err), attr.Notice("note"))
 		return
 	}
@@ -453,7 +453,7 @@ func lsJobs(root string, args []string) error {
 	joined.Unmerged = unmergedReport(ctx, resolveRootOrEmpty(root), joined.Jobs, jobtypes.NewAttempts(joined.Attempts), opts.Format)
 	if !all {
 		joined.List, _ = jobs.WithoutEnded(joined.List)
-		slog.InfoContext(ctx, fmt.Sprintf("ended jobs were not read, nor the work they left unmerged; `%s` reads them", hint.LsJobs.With("--all")),
+		slog.InfoContext(ctx, fmt.Sprintf("ended jobs were not read, nor the work they left unmerged; %#q reads them", hint.LsJobs.With("--all")),
 			attr.Notice("jobs-ended"))
 	}
 	// Nothing names a caller with no lease and no login, so none of the changes is theirs
@@ -1270,8 +1270,12 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("magus job exec: %w", err)
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	var waitErr error // read only once exited is closed
+	exited := make(chan struct{})
+	go func() {
+		waitErr = cmd.Wait()
+		close(exited)
+	}()
 
 	h := broker.Hold{
 		Lease: lease, Spawner: caller.Spawner, PGID: cmd.Process.Pid, Command: strings.Join(command, " "),
@@ -1283,13 +1287,13 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 	timer := time.NewTimer(time.Until(h.Deadline))
 	defer timer.Stop()
 	select {
-	case err := <-exited:
+	case <-exited:
 		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
-			return err
+		if !errors.As(waitErr, &exit) {
+			return waitErr
 		}
 		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			jobs.NoteEnded(ctx, root, lease, fmt.Sprintf("the command `%s` was stopped by %s", h.Command, cache.SignalName(status.Signal())))
+			jobs.NoteEnded(ctx, root, lease, fmt.Sprintf("the command %#q was stopped by %s", h.Command, cache.SignalName(status.Signal())))
 		}
 		// A command a signal ended has no status of its own; it failed.
 		return types.ExitError{Code: max(exit.ExitCode(), 1)}
@@ -1304,7 +1308,7 @@ func jobExecCommand(ctx context.Context, root string, pos []string, timeout time
 	case <-timer.C:
 		stopGroup(h.PGID, exited)
 		jobs.NoteEnded(ctx, root, lease, broker.EndedMessage(h, h.DeadlineReason()))
-		slog.ErrorContext(ctx, fmt.Sprintf("`%s` ran past its %s timeout, so its process group was stopped", h.Command, timeout),
+		slog.ErrorContext(ctx, fmt.Sprintf("%#q ran past its %s timeout, so its process group was stopped", h.Command, timeout),
 			attr.Notice(""), attr.Component("magus job exec"))
 		return types.ExitError{Code: 124}
 	}
@@ -1336,7 +1340,7 @@ func holdWithBroker(ctx context.Context, h broker.Hold) func() {
 
 // stopGroup asks group pgid to stop, kills it if its leader has not exited within
 // jobExecGrace, and returns once the leader has.
-func stopGroup(pgid int, exited <-chan error) {
+func stopGroup(pgid int, exited <-chan struct{}) {
 	_ = broker.SignalGroup(pgid, false)
 	select {
 	case <-exited:
@@ -2386,7 +2390,7 @@ func checkoutReadsRow(root string) error {
 func adoptedPinnable(ctx context.Context, store *jobs.Store, row jobtypes.Job, wt jobtypes.Worktree) bool {
 	refusal := store.AdoptedPinRefusal(ctx, row, wt, readsTree)
 	if refusal != nil {
-		slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s. After a rebuild there, the root pins it with `%s`", row.ID, wt.Binary, jobs.PinCommand(row.ID)),
+		slog.InfoContext(ctx, fmt.Sprintf("%s records no pin for %s. After a rebuild there, the root pins it with %#q", row.ID, wt.Binary, jobs.PinCommand(row.ID)),
 			attr.Error(refusal), attr.Notice("note"))
 	}
 	return refusal == nil

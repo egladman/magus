@@ -109,7 +109,7 @@ func collectReview(rev difftypes.Diff, required func(string) bool, reasons []str
 // under them. That is additive; it is not a reason to drop the only telling of it here.
 func reviewLines(r *reviewSummary) []string {
 	if r == nil {
-		return []string{fmt.Sprintf("REVIEW: read receipts unavailable; step a file through in `%s` to earn one", hint.Diff.String())}
+		return []string{fmt.Sprintf("REVIEW: read receipts unavailable; step a file through in %#q to earn one", hint.Diff.String())}
 	}
 	// Silence, not a reassurance. "Everything here has been read" would be a claim the
 	// reader can produce by stamping rather than by reading, which is the sentence this

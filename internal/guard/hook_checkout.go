@@ -194,7 +194,7 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 	held := fmt.Sprintf("it was built at %.12s, which the authority of job %s does not hold", stamp.Commit, strings.Join(behind, ", job "))
 	if _, err := gitNames(ctx, checkout, "merge-base", "--is-ancestor", stamp.Commit, "HEAD"); err != nil {
 		if line := ownBootstrapLine(checkout); line != "" {
-			return fmt.Sprintf("%s, nor does the checkout's HEAD; rebuild it at HEAD with `%s`", held, line)
+			return fmt.Sprintf("%s, nor does the checkout's HEAD; rebuild it at HEAD with %#q", held, line)
 		}
 		return held + ", nor does the checkout's HEAD"
 	}
@@ -205,7 +205,7 @@ func heldRefusal(ctx context.Context, own, session string, self types.MagusBuild
 	}
 	argv := slices.Concat([]string{filepath.Join(session, "magus"), "--root", checkout, "job", "advance"}, behind)
 	if line, ok := quoteArgv(argv); ok {
-		return fmt.Sprintf("%s; once the root has read the commits since, `%s` moves it to the checkout's HEAD", held, line)
+		return fmt.Sprintf("%s; once the root has read the commits since, %#q moves it to the checkout's HEAD", held, line)
 	}
 	return held
 }

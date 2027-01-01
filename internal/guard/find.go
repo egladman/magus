@@ -172,7 +172,7 @@ func fileAnswer(ids, found []string, idRe string) (args, answer []string, ok boo
 func listingTranslation(args, answer []string, call string) translation {
 	return translation{
 		args:   args,
-		why:    fmt.Sprintf("The graph holds a file node for each of the %s this %s prints, checked name for name, and `%s` lists what any one defines and who depends on it.", countNoun(len(answer), "file"), call, hint.Explain.With("file:<path>")),
+		why:    fmt.Sprintf("The graph holds a file node for each of the %s this %s prints, checked name for name, and %#q lists what any one defines and who depends on it.", countNoun(len(answer), "file"), call, hint.Explain.With("file:<path>")),
 		answer: answer,
 		proven: true,
 	}
@@ -813,7 +813,7 @@ func dirListing(deps Dependencies, root string, rels []string) (translation, boo
 	}
 	return translation{
 		args:   []string{"query", fmt.Sprintf("'id=~^(?:file|dir):%s[^/]+$'", expr), "-o", "name"},
-		why:    fmt.Sprintf("The graph holds a node for each of the %s this listing prints, checked name for name, and `%s` lists what any one defines and who depends on it.", countNoun(len(answer), "name"), hint.Explain.With("file:<path>")),
+		why:    fmt.Sprintf("The graph holds a node for each of the %s this listing prints, checked name for name, and %#q lists what any one defines and who depends on it.", countNoun(len(answer), "name"), hint.Explain.With("file:<path>")),
 		answer: answer,
 		proven: true,
 	}, true

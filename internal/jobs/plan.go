@@ -182,7 +182,7 @@ func (a Applied) SetAside() string {
 	if len(runs) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("the runs %s's holder filed for %s answer an earlier spec than generation %d, so wait sets them aside: its holder runs again those the row still declares and files them with `%s`",
+	return fmt.Sprintf("the runs %s's holder filed for %s answer an earlier spec than generation %d, so wait sets them aside: its holder runs again those the row still declares and files them with %#q",
 		a.Next.ID, strings.Join(runs, ", "), a.Next.Generation, hint.JobExit.With(a.Next.ID, "--stdin"))
 }
 
@@ -259,7 +259,7 @@ func ApplyIfUnchanged(ctx context.Context, store *Store, records []job.Declarati
 		}
 		if rec.State != "" {
 			invalid("state", fmt.Sprintf("the record for %s carries state %q, which is status: apply writes the spec and never moves a job", rec.ID, rec.State),
-				fmt.Sprintf("drop state; a holder moves its own job with `%s` and `%s`", hint.JobExec.With(rec.ID), hint.JobExit.With(rec.ID)))
+				fmt.Sprintf("drop state; a holder moves its own job with %#q and %#q", hint.JobExec.With(rec.ID), hint.JobExit.With(rec.ID)))
 		}
 		i := slices.IndexFunc(rows, func(r job.Job) bool { return r.ID == rec.ID })
 		var prev job.Job
@@ -277,10 +277,10 @@ func ApplyIfUnchanged(ctx context.Context, store *Store, records []job.Declarati
 		switch {
 		case rec.Enter != "":
 			invalid("enter", fmt.Sprintf("the record for %s enters %s, which declares nothing to apply", rec.ID, rec.Enter),
-				fmt.Sprintf("feed it to `%s`, which records an entry", hint.JobFork.With("--stdin")))
+				fmt.Sprintf("feed it to %#q, which records an entry", hint.JobFork.With("--stdin")))
 		case ended && !redeclares:
 			invalid("id", fmt.Sprintf("%s already ended %s, and apply changes a live job or widens an ended one", rec.ID, prev.State),
-				fmt.Sprintf("widen its paths.write to hand it back to its holder, or fork a new job with `%s`", hint.JobFork.With("--stdin")))
+				fmt.Sprintf("widen its paths.write to hand it back to its holder, or fork a new job with %#q", hint.JobFork.With("--stdin")))
 		}
 		if rec.Enter != "" || ended && !redeclares {
 			problems = append(problems, prefixed(rec.ID, ps)...)
@@ -313,7 +313,7 @@ func ApplyIfUnchanged(ctx context.Context, store *Store, records []job.Declarati
 		// dropping the last path would free the job rather than stop it.
 		if i >= 0 && len(prev.Paths.Write) > 0 && len(next.Paths.Write) == 0 && !next.ReadOnly {
 			invalid("paths.write", fmt.Sprintf("the record drops every write path %s holds, which leaves it bounded by nothing", rec.ID),
-				fmt.Sprintf("keep a write path, or end the job with `%s`", hint.JobExit.With(rec.ID)))
+				fmt.Sprintf("keep a write path, or end the job with %#q", hint.JobExit.With(rec.ID)))
 		}
 		if i >= 0 {
 			ps = append(ps, droppedPostconditionProblems(prev, next)...)
@@ -375,7 +375,7 @@ func droppedPostconditionProblems(prev, next job.Job) types.JobProblems {
 		ps = append(ps, types.JobProblem{
 			Code: types.JobRecordInvalid, Field: "postconditions", Subject: g.ID,
 			Message: fmt.Sprintf("the record releases a write path of %s and drops its postcondition %q", prev.ID, g.ID),
-			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with `%s`", g.ID, hint.JobWritePaths.With(prev.ID, "--remove", "<path>")),
+			Hint:    fmt.Sprintf("keep the postcondition %q, or release the path alone with %#q", g.ID, hint.JobWritePaths.With(prev.ID, "--remove", "<path>")),
 		})
 	}
 	return ps
@@ -393,10 +393,10 @@ func boundCheckout(row job.Job) string {
 func differentCheckout(rec job.Declaration, bound string) (message, fix string) {
 	if bound == "" {
 		return fmt.Sprintf("the record for %s names checkout %s, and no checkout is bound to that job, which only a fork makes", rec.ID, rec.Checkout),
-			fmt.Sprintf("drop checkout, or feed this record to `%s`", hint.JobFork.With("--stdin"))
+			fmt.Sprintf("drop checkout, or feed this record to %#q", hint.JobFork.With("--stdin"))
 	}
 	return fmt.Sprintf("the record for %s names checkout %s, and that job is bound to %s", rec.ID, rec.Checkout, bound),
-		fmt.Sprintf("drop checkout, or fork a new job for %s with `%s`", rec.Checkout, hint.JobFork.With("--stdin"))
+		fmt.Sprintf("drop checkout, or fork a new job for %s with %#q", rec.Checkout, hint.JobFork.With("--stdin"))
 }
 
 // widensWritePaths reports whether rec names a write path prev's do not reach. A file
@@ -503,15 +503,15 @@ func frozenSignature(name string, hasReader, read bool, fact SymbolFact) (string
 	switch {
 	case !hasReader:
 		return "", fmt.Sprintf("expects a signature of %q and declares none, and this door reads no symbol graph to record one:"+
-			" declare the signature, or fork with `%s`", name, hint.JobFork.With("--stdin"))
+			" declare the signature, or fork with %#q", name, hint.JobFork.With("--stdin"))
 	case !read:
-		return "", fmt.Sprintf("expects a signature of %q and declares none, and the symbol graph could not be read to record one: `%s` builds it",
+		return "", fmt.Sprintf("expects a signature of %q and declares none, and the symbol graph could not be read to record one: %#q builds it",
 			name, hint.GraphBuild)
 	case !fact.Defined():
 		return "", fmt.Sprintf("expects a signature of %q and declares none, and the symbol index does not define %q:"+
-			" write the stub, run `%s`, and fork again", name, name, hint.GraphBuild)
+			" write the stub, run %#q, and fork again", name, name, hint.GraphBuild)
 	case len(fact.SameNameDefinitions) > 1:
-		return "", fmt.Sprintf("expects a signature of %q, which the graph resolves to %d definitions (%s): name one by the symbol id `%s` prints",
+		return "", fmt.Sprintf("expects a signature of %q, which the graph resolves to %d definitions (%s): name one by the symbol id %#q prints",
 			name, len(fact.SameNameDefinitions), strings.Join(fact.SameNameDefinitions, ", "), hint.Refs.With(name))
 	case fact.Signature == "":
 		return "", fmt.Sprintf("expects a signature of %q and declares none, and the symbol index holds none for it to record: declare it", name)
@@ -683,7 +683,7 @@ func targetClaims(ctx context.Context, store *Store, asked, held []string) (deri
 		// The bare identifier would also name the key path when the two are spelled alike.
 		bound := fmt.Sprintf("%s#fun %s", file, strings.TrimSpace(ident))
 		derived = append(derived, bound)
-		notices = append(notices, fmt.Sprintf("added the claim `%s` beside `%s#%s`: a target's settings and the function it runs change together", bound, file, key))
+		notices = append(notices, fmt.Sprintf("added the claim %#q beside `%s#%s`: a target's settings and the function it runs change together", bound, file, key))
 	}
 	return derived, notices, nil
 }
@@ -750,7 +750,7 @@ func PlaceDerivedClaims(ctx context.Context, store *Store, derived []string) ([]
 		case 1:
 			kept = append(kept, claim)
 		case 0:
-			refused = append(refused, fmt.Sprintf("%q names no declaration of %s, so the symbol index is behind the tree; `%s` brings it current",
+			refused = append(refused, fmt.Sprintf("%q names no declaration of %s, so the symbol index is behind the tree; %#q brings it current",
 				claim, file, hint.GraphBuild))
 		default:
 			refused = append(refused, ambiguousClaim(file, word, matched, all))
@@ -833,7 +833,7 @@ func FiledShape(ctx context.Context, store *Store, id string) string {
 			return resultShape(rows[i])
 		}
 	}
-	return fmt.Sprintf("`%s` prints the schema", hint.JobExit.With("--schema"))
+	return fmt.Sprintf("%#q prints the schema", hint.JobExit.With("--schema"))
 }
 
 // RenderPostconditionCommands writes the exact command of each of row's check postconditions,
@@ -950,7 +950,7 @@ func RenderGates(out io.Writer, status job.Status) {
 		case gate.Owed != "" && len(gate.Violations) == 0:
 			mark, detail = "owed", fmt.Sprintf(" (%s)", gate.Owed)
 		case gate.Scope != "":
-			detail = fmt.Sprintf(", a run scoped with `%s`", gate.Scope)
+			detail = fmt.Sprintf(", a run scoped with %#q", gate.Scope)
 		}
 		fmt.Fprintf(out, "  [%s] %s%s\n", mark, gate.ID, detail)
 		for _, why := range gate.Violations {

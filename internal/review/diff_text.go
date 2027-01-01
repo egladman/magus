@@ -310,7 +310,7 @@ func FileFacts(f diff.File) []string {
 			case diff.ChangeAdded:
 				facts = append(facts, "ADDED "+s.Qualified)
 			case diff.ChangeSignature:
-				facts = append(facts, fmt.Sprintf("SIGNATURE %s: `%s` -> `%s`", s.Qualified, s.BaseSignature, s.Signature))
+				facts = append(facts, fmt.Sprintf("SIGNATURE %s: %#q -> %#q", s.Qualified, s.BaseSignature, s.Signature))
 			}
 		}
 	}
@@ -393,7 +393,7 @@ func HintSinceLastReview(ctx context.Context, rev diff.Diff, src Source) {
 		return
 	}
 	interactive.Hint(ctx, fmt.Sprintf(
-		"you last reviewed %d of these %d files at %s: `%s` shows only what changed since",
+		"you last reviewed %d of these %d files at %s: %#q shows only what changed since",
 		covered, len(rev.Files), short(at.Revision), hint.Diff.With("--rev", fmt.Sprintf("%s...%s", at.Revision, src.Head))))
 }
 

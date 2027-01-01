@@ -275,7 +275,7 @@ func (b *Builder) Bytes() []byte { return b.buf.Bytes() }
 func (b *Builder) WriteTo(w io.Writer) (int64, error) { return b.buf.WriteTo(w) }
 
 // Code renders s as inline code.
-func Code(s string) string { return fmt.Sprintf("`%s`", s) }
+func Code(s string) string { return fmt.Sprintf("%#q", s) }
 
 // Codes renders labels as comma-separated inline code (a table cell of
 // anchors), or "" when there are none.

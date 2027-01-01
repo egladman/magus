@@ -60,7 +60,7 @@ func (f *StepFailure) Error() string {
 	if f.Ref == "" {
 		return msg
 	}
-	return fmt.Sprintf("%s, read it with `%s`", msg, hint.QueryOutput.With(f.Ref))
+	return fmt.Sprintf("%s, read it with %#q", msg, hint.QueryOutput.With(f.Ref))
 }
 
 // failedSteps is a sink over a run's journal that keeps the first failed

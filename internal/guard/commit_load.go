@@ -46,7 +46,7 @@ func continueVerb(command string, d Dialect) string {
 	}
 	for _, c := range cmds {
 		if oc, ok := operationCommand(c); ok && oc.Step == types.OperationContinue {
-			return fmt.Sprintf("`%s`", strings.Join(oc.Argv, " "))
+			return fmt.Sprintf("%#q", strings.Join(oc.Argv, " "))
 		}
 	}
 	return ""
@@ -91,4 +91,4 @@ func commitsHere(call judgedCall, at location) bool {
 
 const unloadableCommitWhy = `The working tree's magusfile does not load:
   %s
-A commit carries that failure into the approved sources. Then no side of the guard policy loads, and every write waits for a binary that loads the tree. Splice still writes the files the load reads. If the error names a member this build does not provide, regenerate with ` + "`%s`" + `, then rebuild ./magus.`
+A commit carries that failure into the approved sources. Then no side of the guard policy loads, and every write waits for a binary that loads the tree. Splice still writes the files the load reads. If the error names a member this build does not provide, regenerate with %#q, then rebuild ./magus.`

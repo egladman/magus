@@ -398,7 +398,7 @@ func (affixCheck) run(x *namingIndex) []finding {
 			out = append(out, finding{
 				subject: subj.id,
 				score:   dominance * affinity(mine, want, a.trailing),
-				message: fmt.Sprintf("`%s`: %d of %d %s shaped `%s` that say %s are named `%s`",
+				message: fmt.Sprintf("%#q: %d of %d %s shaped %#q that say %s are named %#q",
 					subj.label, len(carriers), cohort, plural(subj.shape.Kind), cmp.Or(subj.shape.Key, subj.shape.Kind),
 					strings.Join(said, " or "), pattern),
 				details: details,
@@ -499,9 +499,9 @@ func (collisionCheck) run(x *namingIndex) []finding {
 				declares = true
 				continue
 			}
-			hit := fmt.Sprintf("%s `%s`", n.Kind, n.Label)
+			hit := fmt.Sprintf("%s %#q", n.Kind, n.Label)
 			if n.Kind == types.KindTarget {
-				hit = fmt.Sprintf("%s `%s`", n.Kind, strings.TrimPrefix(n.ID, types.KindTarget+":"))
+				hit = fmt.Sprintf("%s %#q", n.Kind, strings.TrimPrefix(n.ID, types.KindTarget+":"))
 			}
 			if !slices.Contains(hits, hit) {
 				hits = append(hits, hit)
@@ -518,7 +518,7 @@ func (collisionCheck) run(x *namingIndex) []finding {
 		out = append(out, finding{
 			subject: subj.id,
 			score:   1,
-			message: fmt.Sprintf("`%s` is also the name of %s in this workspace",
+			message: fmt.Sprintf("%#q is also the name of %s in this workspace",
 				subj.label, strings.Join(capList(hits, conformanceExamples), ", ")),
 			details: hits,
 		})

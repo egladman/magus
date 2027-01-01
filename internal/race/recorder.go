@@ -3,9 +3,11 @@ package race
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/egladman/magus/internal/log/attr"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -82,8 +84,9 @@ func (r *recorder) drain(ctx context.Context) {
 				})
 				r.mu.Unlock()
 			}
-		case <-r.watcher.Errors:
-			// Non-fatal; silently drop.
+		case err := <-r.watcher.Errors:
+			// A missed event only narrows what the race report can see.
+			slog.DebugContext(ctx, "the race recorder's file watcher reported an error", attr.Error(err))
 		case <-ctx.Done():
 			return
 		}

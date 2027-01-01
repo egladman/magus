@@ -77,7 +77,7 @@ func NewTargetCacheLastRun(project, target string, rec RecordedRun, lookupErr er
 	switch {
 	case errors.Is(lookupErr, fs.ErrNotExist):
 		return TargetCacheLastRun{Explanation: fmt.Sprintf(
-			"nothing recorded for this target here, so there is nothing to compare against: run `%s` once and this section will name what moved.",
+			"nothing recorded for this target here, so there is nothing to compare against: run %#q once and this section will name what moved.",
 			hint.Run.With(target, project))}
 	case lookupErr != nil:
 		return TargetCacheLastRun{Explanation: fmt.Sprintf(
@@ -100,13 +100,13 @@ func NewTargetCacheLastRun(project, target string, rec RecordedRun, lookupErr er
 	}
 	if lr.WouldReplay {
 		lr.Explanation = fmt.Sprintf(
-			"a run now HITS: an OLDER entry here is already stored under the live key, so a run replays %s and never reaches %s. An edit and a revert leave the cache exactly this way. Next: `%s` reads the entry that would replay.",
+			"a run now HITS: an OLDER entry here is already stored under the live key, so a run replays %s and never reaches %s. An edit and a revert leave the cache exactly this way. Next: %#q reads the entry that would replay.",
 			lr.ReplaysRef, lr.Ref, hint.QueryOutput.With(lr.ReplaysRef))
 		return lr
 	}
 	if rec.KeyInputs == nil {
 		lr.Explanation = fmt.Sprintf(
-			"a run now MISSES, but that entry predates key-input persistence, so no input can be named: run `%s` once to record them, then ask again.",
+			"a run now MISSES, but that entry predates key-input persistence, so no input can be named: run %#q once to record them, then ask again.",
 			hint.Run.With(target, project))
 		return lr
 	}
@@ -120,7 +120,7 @@ func NewTargetCacheLastRun(project, target string, rec RecordedRun, lookupErr er
 	// claiming nothing changed while the ref plainly moved.
 	if lr.Differences == 0 {
 		lr.Explanation = fmt.Sprintf(
-			"a run now MISSES, but no single input differs: the keys disagree on the ORDER or repetition of inputs, which this comparison collapses. Next: `%s` to read the key line by line.",
+			"a run now MISSES, but no single input differs: the keys disagree on the ORDER or repetition of inputs, which this comparison collapses. Next: %#q to read the key line by line.",
 			hint.DescribeTarget.With(target, project, "--cache", "--inputs"))
 		return lr
 	}
@@ -129,7 +129,7 @@ func NewTargetCacheLastRun(project, target string, rec RecordedRun, lookupErr er
 		noun = "input"
 	}
 	lr.Explanation = fmt.Sprintf(
-		"a run now MISSES: the cache key is a hash of these inputs and %d %s moved since. Next: `%s` to see every line.",
+		"a run now MISSES: the cache key is a hash of these inputs and %d %s moved since. Next: %#q to see every line.",
 		lr.Differences, noun, hint.DescribeTarget.With(target, project, "--cache", "--inputs"))
 	return lr
 }

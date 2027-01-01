@@ -106,8 +106,8 @@ func checkBoundLease(ctx context.Context, loc jobs.Location, wired ...string) ch
 			Status:  check.Fail,
 			Message: fmt.Sprintf("this checkout's marker binds lease %q while the environment claims %q", id, claimed),
 			Details: []string{
-				fmt.Sprintf("the guard wrote the marker when a caller whose host names no session ran `%s` here, so magus grades every write under %s and ignores the claim: a record of where the work is beats an assertion a shell can rewrite", hint.JobExec.String(), id),
-				fmt.Sprintf("unset %s, or take the lease you mean here with `%s`", recorder.EnvBaggage, hint.JobExec.With(claimed)),
+				fmt.Sprintf("the guard wrote the marker when a caller whose host names no session ran %#q here, so magus grades every write under %s and ignores the claim: a record of where the work is beats an assertion a shell can rewrite", hint.JobExec.String(), id),
+				fmt.Sprintf("unset %s, or take the lease you mean here with %#q", recorder.EnvBaggage, hint.JobExec.With(claimed)),
 			},
 		}
 	}
