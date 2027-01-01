@@ -209,8 +209,8 @@ type Status struct {
 	News    bool
 }
 
-// Sheet is over the rest of the screen, which is then out of reach. It has one
-// Answer, which is filled, or Answers that are equal and never are.
+// Sheet is over the rest of the screen, which is then out of reach. Answer is
+// its filled one. Answers stand beside it, or are equal where it is nil.
 type Sheet struct {
 	Title    string `draw:"needed"`
 	About    string

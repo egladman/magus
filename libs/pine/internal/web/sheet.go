@@ -234,10 +234,13 @@ func sheet(s draw.Sheet) *Node {
 			Attr{"id", "sheet-text"}, Attr{"tabindex", "0"}, Attr{"role", "region"}, Attr{"aria-label", s.Title}))
 	}
 	drawn = append(drawn, node("div", "blocks", asked(s.Blocks), Attr{"data-keys", "sheet"}), problem(s.Problem))
-	if len(s.Answers) > 0 {
+	last := append(maybe(s.Cancel), maybe(s.Back)...)
+	if s.Answer == nil {
 		drawn = append(drawn, node("div", "equals", acted(s.Answers)))
+	} else {
+		last = append(append(last, acted(s.Answers)...), act(*s.Answer))
 	}
-	drawn = append(drawn, node("div", "answers", append(append(maybe(s.Cancel), maybe(s.Back)...), maybe(s.Answer)...)))
+	drawn = append(drawn, node("div", "answers", last))
 	wide := s.Text != ""
 	for _, b := range s.Blocks {
 		wide = wide || b.Pairing != nil
