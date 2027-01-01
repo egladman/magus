@@ -31,6 +31,9 @@ func TestSuspendedValueReadsOnlyTheSuspendSignal(t *testing.T) {
 func TestObjectProbesAnswerNothingForAPlainValue(t *testing.T) {
 	assert.False(t, IntValue(1).HasNativePayload())
 	assert.Nil(t, IntValue(1).ObjectFieldNames())
+	assert.False(t, IntValue(1).IsMutableObject())
+	assert.False(t, heapValue(tagObject, &objectInst{}).IsMutableObject())
+	assert.True(t, heapValue(tagObject, &objectInst{Mut: true}).IsMutableObject())
 }
 
 func TestValueConstructorsAndPredicates(t *testing.T) {
