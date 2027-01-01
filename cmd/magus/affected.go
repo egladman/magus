@@ -433,7 +433,7 @@ type affectedOperandError struct {
 }
 
 func (e *affectedOperandError) Error() string {
-	return fmt.Sprintf("magus affected %s takes no projects (given %s): it runs every project the diff reaches, and `%s` picks the projects",
+	return fmt.Sprintf("magus affected %s takes no projects (given %s): it runs every project the diff reaches, and %#q picks the projects",
 		e.Target, strings.Join(e.Operands, " "), hint.Run.With(e.Target, "<projects>"))
 }
 

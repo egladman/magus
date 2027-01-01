@@ -113,7 +113,7 @@ func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtype
 	}
 	if deps.LoadFailure != nil {
 		why := fmt.Sprintf("the workspace's rules did not load: %s", deps.LoadFailure)
-		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it; the checkout's own binary may load the rules this one cannot: %s", jobs.CheckCommand(check), why),
+		slog.WarnContext(ctx, fmt.Sprintf("check %#q was not graded, so nothing says its worker may run it; the checkout's own binary may load the rules this one cannot: %s", jobs.CheckCommand(check), why),
 			attr.Unchecked())
 		return jobs.CheckVerdict{Deferred: why}
 	}
@@ -142,7 +142,7 @@ func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtype
 	deferLapse := func(v verdict.Judgment) jobs.CheckVerdict {
 		first, _, _ := strings.Cut(strings.TrimSpace(v.Reason), "\n")
 		why := fmt.Sprintf("the guard ran out of time grading it: %s", first)
-		slog.WarnContext(ctx, fmt.Sprintf("check `%s` was not graded, so nothing says its worker may run it: %s", jobs.CheckCommand(check), why), attr.Unchecked())
+		slog.WarnContext(ctx, fmt.Sprintf("check %#q was not graded, so nothing says its worker may run it: %s", jobs.CheckCommand(check), why), attr.Unchecked())
 		return jobs.CheckVerdict{Deferred: why}
 	}
 	declared, lapsed := judge(row, check)
@@ -165,7 +165,7 @@ func gradeCheck(ctx context.Context, deps Dependencies, root string, row jobtype
 	}
 	if baselineVerdict.Decision == verdict.Deny {
 		first, _, _ := strings.Cut(strings.TrimSpace(baselineVerdict.Reason), "\n")
-		return jobs.CheckVerdict{NotGraded: fmt.Sprintf("the guard denies this worker `%s` as well, so the deny describes the binary or the workspace and not the check: %s", jobs.CheckCommand(compiling), first)}
+		return jobs.CheckVerdict{NotGraded: fmt.Sprintf("the guard denies this worker %#q as well, so the deny describes the binary or the workspace and not the check: %s", jobs.CheckCommand(compiling), first)}
 	}
 	return jobs.CheckVerdict{Denied: true, Rule: declared.Rule, Reason: declared.Reason}
 }

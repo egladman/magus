@@ -31,7 +31,7 @@ func commandPush(ctx context.Context, deps Dependencies, in commandRuleInput, at
 	if inner, ok := substitutedPublish(in); ok {
 		return &types.CommandPush{
 			Tool: filepath.Base(inner.Name), OpensPullRequest: isPRCreate(inner),
-			Unknown: fmt.Sprintf("`%s` runs inside a command substitution, whose words magus does not place before the line runs", publishSpelling(inner)),
+			Unknown: fmt.Sprintf("%#q runs inside a command substitution, whose words magus does not place before the line runs", publishSpelling(inner)),
 		}
 	}
 	pushes := publishingCalls(in, cmp.Or(at.dir, at.workspace))
@@ -61,10 +61,10 @@ func readPush(ctx context.Context, deps Dependencies, found foundPush) *types.Co
 	site, located := placedPush(found.call)
 	switch {
 	case !located || site.dir == "":
-		push.Unknown = fmt.Sprintf("where `%s` runs is known only by running the line, so the revision it publishes cannot be read first", publishSpelling(found.call.inv))
+		push.Unknown = fmt.Sprintf("where %#q runs is known only by running the line, so the revision it publishes cannot be read first", publishSpelling(found.call.inv))
 	case found.moved != "":
 		push.Dir = site.dir
-		push.Unknown = fmt.Sprintf("this line runs `%s` before it pushes, so the revision it publishes exists only once the line runs", found.moved)
+		push.Unknown = fmt.Sprintf("this line runs %#q before it pushes, so the revision it publishes exists only once the line runs", found.moved)
 	default:
 		push.Dir = site.dir
 		resolvePush(ctx, deps, push, found)
@@ -150,7 +150,7 @@ func publishingCalls(in commandRuleInput, start string) []foundPush {
 func manyPushes(pushes []foundPush) string {
 	names := make([]string, len(pushes))
 	for i, p := range pushes {
-		names[i] = fmt.Sprintf("`%s`", publishSpelling(p.call.inv))
+		names[i] = fmt.Sprintf("%#q", publishSpelling(p.call.inv))
 	}
 	return fmt.Sprintf("this line publishes %d times (%s) and they do not name one commit in one checkout, so no one revision is what it publishes", len(pushes), strings.Join(names, ", "))
 }
@@ -160,7 +160,7 @@ func manyPushes(pushes []foundPush) string {
 func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush, found foundPush) {
 	call := found.call
 	if hasUnreadWord(call) {
-		push.Unknown = fmt.Sprintf("`%s` has a word that is not literal, so what it publishes is known only when the line runs", publishSpelling(call.inv))
+		push.Unknown = fmt.Sprintf("%#q has a word that is not literal, so what it publishes is known only when the line runs", publishSpelling(call.inv))
 		return
 	}
 	source, unknown := pushSource(call.inv)
@@ -184,16 +184,16 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 		case named && fullID:
 			push.Dir = checkout
 		case gone && fullID:
-			push.Unknown = fmt.Sprintf("`%s` is gone, and the session stands in no git checkout to name `%s` in; %s", line, source, pushElsewhere(push.Tool, ""))
+			push.Unknown = fmt.Sprintf("%#q is gone, and the session stands in no git checkout to name %#q in; %s", line, source, pushElsewhere(push.Tool, ""))
 			return
 		case gone:
-			push.Unknown = fmt.Sprintf("`%s` is gone, and what `%s` names can differ per checkout; %s", line, cmp.Or(source, "HEAD"), pushElsewhere(push.Tool, checkout))
+			push.Unknown = fmt.Sprintf("%#q is gone, and what %#q names can differ per checkout; %s", line, cmp.Or(source, "HEAD"), pushElsewhere(push.Tool, checkout))
 			return
 		}
 	}
 	res, err := vcs.Resolve(ctx, push.Dir, "", deps.VCS)
 	if err != nil || res.VCS == nil {
-		push.Unknown = fmt.Sprintf("no version control answers in `%s`: %s", push.Dir, cmp.Or(errorMessage(err), "version control is disabled"))
+		push.Unknown = fmt.Sprintf("no version control answers in %#q: %s", push.Dir, cmp.Or(errorMessage(err), "version control is disabled"))
 		return
 	}
 	if source != "" && isPRCreate(call.inv) && !found.pushedBefore {
@@ -205,11 +205,11 @@ func resolvePush(ctx context.Context, deps Dependencies, push *types.CommandPush
 	commit, err := res.VCS.FindCommit(ctx, push.Dir, source)
 	switch {
 	case err != nil && source == "":
-		push.Unknown = fmt.Sprintf("the current revision of `%s` is unread: %v", push.Dir, err)
+		push.Unknown = fmt.Sprintf("the current revision of %#q is unread: %v", push.Dir, err)
 	case err != nil && gone:
-		push.Unknown = fmt.Sprintf("`%s` is gone, and `%s` names no commit of the repository `%s` belongs to: %v; %s", line, source, checkout, err, pushElsewhere(push.Tool, ""))
+		push.Unknown = fmt.Sprintf("%#q is gone, and %#q names no commit of the repository %#q belongs to: %v; %s", line, source, checkout, err, pushElsewhere(push.Tool, ""))
 	case err != nil:
-		push.Unknown = fmt.Sprintf("`%s` names no commit in `%s`: %v", source, push.Dir, err)
+		push.Unknown = fmt.Sprintf("%#q names no commit in %#q: %v", source, push.Dir, err)
 	default:
 		push.Revision = commit.ID
 	}
@@ -234,7 +234,7 @@ func repositoryCheckout(ctx context.Context, deps Dependencies) (string, bool) {
 func pushElsewhere(tool, checkout string) string {
 	checkout = cmp.Or(checkout, "<checkout>")
 	if tool != "git" {
-		return fmt.Sprintf("publish from `%s`", checkout)
+		return fmt.Sprintf("publish from %#q", checkout)
 	}
 	return fmt.Sprintf("name the commit by its full id from a standing checkout: `git -C %s push <remote> <sha>:refs/heads/<branch>`", checkout)
 }
@@ -566,7 +566,7 @@ func pushSource(c hint.Invocation) (source, unknown string) {
 	case "jj":
 		return jjSource(args)
 	}
-	return "", fmt.Sprintf("`%s` is not a push whose revision magus reads", c.Name)
+	return "", fmt.Sprintf("%#q is not a push whose revision magus reads", c.Name)
 }
 
 func gitSource(args []string) (source, unknown string) {
@@ -593,11 +593,11 @@ func gitSource(args []string) (source, unknown string) {
 	src, _, _ := strings.Cut(spec, ":")
 	switch {
 	case spec == ":":
-		return "", fmt.Sprintf("the refspec `%s` pushes every branch that matches one on the remote, so it publishes more than one revision", ops[1])
+		return "", fmt.Sprintf("the refspec %#q pushes every branch that matches one on the remote, so it publishes more than one revision", ops[1])
 	case src == "HEAD" || src == "@":
 		return "", ""
 	case strings.ContainsAny(src, "*?["):
-		return "", fmt.Sprintf("the refspec `%s` is a pattern that publishes more than one revision", ops[1])
+		return "", fmt.Sprintf("the refspec %#q is a pattern that publishes more than one revision", ops[1])
 	}
 	return src, ""
 }
@@ -651,7 +651,7 @@ func ghSource(args []string) (source, unknown string) {
 // oneCommit is value as the one commit it names, or why it may name several or none.
 func oneCommit(value, what string) (source, unknown string) {
 	if value == "" || strings.ContainsAny(value, "|&~,()+ ") || strings.Contains(value, "..") || strings.Contains(value, "::") {
-		return "", fmt.Sprintf("%s `%s` is empty or a range, not one commit", what, value)
+		return "", fmt.Sprintf("%s %#q is empty or a range, not one commit", what, value)
 	}
 	return value, ""
 }

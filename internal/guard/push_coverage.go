@@ -441,7 +441,7 @@ func (l pushLapse) reason(commit string) string {
 	cut := lapseWording{pushReadWording(l.cut), "finish"}.clause(l.budget)
 	return fmt.Sprintf("Not judged: magus did not finish judging pushing %s: %s. "+
 		"Nothing ran, and this is no verdict on the push. "+
-		"Finish the same judgment off the hook, bounded at %s, then push again: `%s`.\n",
+		"Finish the same judgment off the hook, bounded at %s, then push again: %#q.\n",
 		what, cut, dryRunBudget, dryRunShell("'<the push line>'"))
 }
 

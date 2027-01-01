@@ -431,8 +431,8 @@ func TestRetrospectiveScriptsShipToConsumer(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	require.NoError(t, err)
 	for _, name := range []string{"trace", "tests", "denials", "replay"} {
-		rel := "script/" + name + ".buzz"
-		assert.Contains(t, string(body), "("+rel+")")
+		rel := path.Join("script", name+".buzz")
+		assert.Contains(t, string(body), fmt.Sprintf("(%s)", rel))
 		installed, err := os.ReadFile(filepath.Join(dir, rel))
 		require.NoError(t, err)
 		assert.Contains(t, string(installed), "skill-content: "+catalog.SkillDigest(skill))

@@ -1475,7 +1475,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			case verdict.Ask:
 				judgment.Decision, judgment.Context, judgment.Reason = verdict.Ask, "", reason
 				if !req.RendersAsk {
-					judgment.Decision, judgment.Reason = verdict.Deny, askUnrenderedDeny(fmt.Sprintf("running `%s`", elideCommand(input)))
+					judgment.Decision, judgment.Reason = verdict.Deny, askUnrenderedDeny(fmt.Sprintf("running %#q", elideCommand(input)))
 					whys[judgment.Reason] = fmt.Sprintf("%s\n%s", reason, askUnrendered)
 				}
 				judgment.Rule = string(denyRuleNeedsApproval)
@@ -1781,7 +1781,7 @@ func denyUnreadCommand(line string, d Dialect) string {
 		return ""
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: spell the command plainly; the shell computes `%s` before it runs.", word),
+		Say: fmt.Sprintf("magus workspace: spell the command plainly; the shell computes %#q before it runs.", word),
 		Why: "Every rule reads the program and its subcommand as written, so a word the shell rewrites first runs a command no rule judged. Quotes that change nothing and expansions in arguments are fine.",
 	}.full()
 }

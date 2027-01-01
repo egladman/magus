@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egladman/magus"
 	"github.com/egladman/magus/broker"
 	"github.com/egladman/magus/cmd/magus/gen/flags"
 	"github.com/egladman/magus/internal/guard"
@@ -17,6 +18,7 @@ import (
 	"github.com/egladman/magus/internal/proc"
 	"github.com/egladman/magus/internal/server"
 	"github.com/egladman/magus/internal/workspace"
+	"github.com/egladman/magus/internal/workspace/lock"
 	"github.com/egladman/magus/libs/clikit/output"
 	"github.com/egladman/magus/libs/safetyscissors/budget"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -207,6 +209,7 @@ func writeStatus(w io.Writer, r daemon.Snapshot, opts output.Options, animFrame 
 }
 
 func buildStatusSnapshot(ctx context.Context, socket string, symbols bool) daemon.Snapshot {
+	locks, pipeWaits := loadLocks()
 	snapshot := daemon.Snapshot{
 		Telemetry: server.BuildTelemetryStatus(globalCfg.Telemetry),
 		Cache:     server.BuildCacheStatus(globalCfg.Cache),
@@ -218,8 +221,8 @@ func buildStatusSnapshot(ctx context.Context, socket string, symbols bool) daemo
 		// whichever process is mutating a project, which is usually a plain `magus run`
 		// with no server involved at all. Populated before any proc-socket early return
 		// for the same reason.
-		Locks:     loadHeldLocks(ctx),
-		PipeWaits: loadPipeWaits(ctx),
+		Locks:     locks,
+		PipeWaits: pipeWaits,
 		// MCP endpoint health is probed independently of the proc socket below: the
 		// endpoint an agent host connects to can be down while the proc server is up, or
 		// vice versa, so it is set before any early return on a proc-socket error.
@@ -263,27 +266,19 @@ func loadSymbolIndexStatus(ctx context.Context) []types.SymbolIndexStatus {
 	return m.SymbolIndexStatus(ctx)
 }
 
-// loadHeldLocks reads the workspace's held locks. Like the symbol-index probe above
-// it is workspace-local and server-independent: a lock is taken by whichever process
-// mutates a project, which is usually a plain `magus run` with no server at all.
-func loadHeldLocks(ctx context.Context) []daemon.Lock {
-	// No Close here, for the same reason as the probe above: nothing closes the
-	// singleton.
-	m, err := loadMagus(ctx, "")
+// loadLocks reads the workspace's held locks and pipe waits; outside a workspace there are
+// none. It must not open the workspace: hosts poll status, and that evaluates every
+// magusfile.
+func loadLocks() ([]daemon.Lock, []daemon.PipeWait) {
+	root, err := workspace.FindRoot("")
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return m.HeldLocks()
-}
-
-// loadPipeWaits reads the runs waiting on a magus upstream of them in a pipe, from the
-// same workspace lock directory as loadHeldLocks.
-func loadPipeWaits(ctx context.Context) []daemon.PipeWait {
-	m, err := loadMagus(ctx, "")
+	cacheDir, err := magus.ResolveCacheDir(root, workspace.WithLoadedConfig(globalCfg))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return m.PipeWaits()
+	return lock.Held(cacheDir, root), lock.PipeWaits(cacheDir, root)
 }
 
 // queryWork asks the broker what runs against it and who owns each piece.

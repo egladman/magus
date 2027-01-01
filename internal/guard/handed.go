@@ -92,7 +92,7 @@ func readHandedReply(ctx context.Context, deps Dependencies, req Request, dir, r
 			b.Decision, b.Rule = v.Decision, v.Rule
 			if v.Decision == verdict.Deny && !agentOnlyRule(v.Rule) {
 				first, _, _ := strings.Cut(v.Reason, "\n")
-				b.denied = fmt.Sprintf("this reply hands the person `%s`, a command the guard denies [%s]: %s\nA person's command reaches no hook, so fix the command before handing it over.",
+				b.denied = fmt.Sprintf("this reply hands the person %#q, a command the guard denies [%s]: %s\nA person's command reaches no hook, so fix the command before handing it over.",
 					elideCommand(cmd), v.Rule, first)
 			}
 		}
@@ -151,7 +151,7 @@ func replyBlocksRefusal(ctx context.Context, deps Dependencies, root string, h h
 	}
 	next := "`magus buzz <script> [-- args]`, one Buzz script holding every step"
 	if served := servedScripts(ctx, root, denyRuleReplyBlocks, cmds); len(served) > 0 {
-		next = fmt.Sprintf("`%s`, this workspace's script to %s", served[0].Run, served[0].Why)
+		next = fmt.Sprintf("%#q, this workspace's script to %s", served[0].Run, served[0].Why)
 	}
 	graded := deps.grade(ShellVerdict{
 		Deny: fmt.Sprintf("%s.\nHand the person one command: %s.%s", counted, next, joined),
@@ -178,7 +178,7 @@ func handedShellScript(text string) string {
 			lang = detectScriptLang(run.path, body)
 		}
 		if lang == scriptShell {
-			return fmt.Sprintf("`%s`, a shell script to run", elideCommand(text))
+			return fmt.Sprintf("%#q, a shell script to run", elideCommand(text))
 		}
 	}
 	return ""

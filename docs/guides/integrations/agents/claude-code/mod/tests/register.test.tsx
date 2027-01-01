@@ -62,6 +62,14 @@ type Opts = {
   // No models file: magus agent harness install has not run.
   noModels?: boolean
   run?: (argv: readonly string[]) => { exitCode: number; stdout: string } | undefined
+  // Holds a command that never answers until its timeout, when the call rejects.
+  hang?: (argv: readonly string[], timeoutMs: number) => Promise<void> | undefined
+  // Answers a command later, with a result decided when it was asked.
+  late?: (argv: readonly string[]) => Promise<ReturnType<typeof ok>> | undefined
+  // Whether the magus pane is on screen; it is unless a test says otherwise.
+  isPaneOpen?: () => boolean
+  // Every command the mod starts, in order.
+  started?: string[]
 }
 
 const ok = (exitCode: number, stdout: string) => ({
@@ -87,7 +95,9 @@ function engine(on: On, opts: Opts = {}): Seen {
   on('env.get', ($, e) => ({ value: opts.env?.[e.name] }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'magus', title: 'magus', isFocused: true }] as never }))
+  on('ui.panes', () => ({
+    value: (opts.isPaneOpen?.() === false ? [] : [{ id: 'magus', title: 'magus', isFocused: true }]) as never,
+  }))
   on('ui.status', ($, e) => {
     seen.statuses.push(e.text)
     return { value: undefined }
@@ -122,7 +132,15 @@ function engine(on: On, opts: Opts = {}): Seen {
     if (opts.serverUp && e.path === `${SOCK}.token`) return { value: `${TOKEN}\n` }
     return { deny: `no such file: ${e.path}` } as never
   })
-  on('process.run', ($, e) => {
+  on('process.run', async ($, e) => {
+    opts.started?.push(e.argv.join(' '))
+    const held = opts.hang?.(e.argv, e.init?.timeoutMs ?? 30_000)
+    if (held) {
+      await held
+      return { deny: 'still running' } as never
+    }
+    const later = opts.late?.(e.argv)
+    if (later) return await later
     const custom = opts.run?.(e.argv)
     if (custom) return ok(custom.exitCode, custom.stdout)
     const cmd = e.argv.join(' ')
@@ -704,6 +722,158 @@ test('the build budget fills the Budget tab and stays out of the status line and
   ).toBeDefined()
   expect(await pane.find({ type: 'Text', text: 'Refused on this machine' })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: /held by fix-cache pid 21068/ })).toBeDefined()
+})
+
+const HOUR_IN_POLLS = 240
+
+test('an idle hour with no server starts no program after the first look', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, { workspace: true, isPaneOpen: () => false, started })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  for (let i = 0; i < HOUR_IN_POLLS; i++) await clock.advance(15_000)
+  await clock.settle()
+  expect(started).toEqual([`${ROOT}/magus -s server status -o json`])
+})
+
+test('an hour with the pane open and no server asks once, not at every poll', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, { workspace: true, started })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.advance(MIN)
+  started.length = 0
+  await $.command.run(RUN_MAGUS)
+  for (let i = 0; i < HOUR_IN_POLLS; i++) await clock.advance(15_000)
+  await clock.settle()
+  expect(started).toEqual([`${ROOT}/magus -s server status -o json`])
+})
+
+const isStatus = (command: string) => command.endsWith('server status -o json')
+
+test('a turn asks again only after a magus command ended', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, { workspace: true, isPaneOpen: () => false, started })
+  on('tool.call', () => ({ result: { stdout: '', stderr: '' }, text: '' }) as never)
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.advance(MIN)
+  started.length = 0
+
+  await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+  await $.turn.complete(main(usage({})))
+  await clock.advance(1)
+  expect(started).toEqual([])
+
+  await $.tool.call({ tool: 'Bash', command: './magus server start' } as never)
+  await $.turn.complete(main(usage({})))
+  await clock.advance(MIN)
+  expect(started.filter(isStatus)).toHaveLength(1)
+})
+
+test('a turn long after the last look asks again, for a server changed elsewhere', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, { workspace: true, isPaneOpen: () => false, started })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.advance(5 * MIN)
+  started.length = 0
+  await $.turn.complete(main(usage({})))
+  await $.turn.complete(main(usage({})))
+  await clock.advance(MIN)
+  expect(started.filter(isStatus)).toHaveLength(1)
+})
+
+test('an answer asked for before a magus command ended is asked for again', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  let isUp = false
+  const answer = () =>
+    ok(isUp ? 0 : 1, JSON.stringify(isUp ? { server: { pid: 1 }, pool: { socket: `unix://${SOCK}` } } : {}))
+  const seen = engine(on, {
+    workspace: true,
+    // Each status answers a second late, with what was true when it was asked.
+    late: argv => {
+      if (!isStatus(argv.join(' '))) return undefined
+      const now = answer()
+      return clock.sleep(1_000).then(() => now)
+    },
+  })
+  on('tool.call', () => ({ result: { stdout: '', stderr: '' }, text: '' }) as never)
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.advance(500)
+  isUp = true
+  await $.tool.call({ tool: 'Bash', command: './magus server start' } as never)
+  await $.turn.complete(main(usage({})))
+  await clock.advance(MIN)
+  await clock.settle()
+  expect(seen.statuses.at(-1) ?? '').not.toMatch(/server down/)
+})
+
+test('opening the pane shares one status between the health check and the jobs', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, { workspace: true, serverUp: true, started })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.advance(MIN)
+  started.length = 0
+  await $.command.run(RUN_MAGUS)
+  await clock.advance(MIN)
+  expect(started.filter(isStatus)).toHaveLength(1)
+  const pane = await $.ui.mount(PANE)
+  expect(await pane.find({ type: 'Button', key: 'sel-css-reorg' })).toBeDefined()
+})
+
+test('a status that timed out is not started again until its pause is over', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  const started: string[] = []
+  engine(on, {
+    workspace: true,
+    started,
+    hang: (argv, timeoutMs) => (isStatus(argv.join(' ')) ? clock.sleep(timeoutMs) : undefined),
+  })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  // The engine stops the command at ten minutes.
+  for (let i = 0; i < 11; i++) await clock.advance(55_000)
+  await $.command.run(RUN_MAGUS)
+  await clock.advance(1)
+  expect(started.filter(isStatus)).toHaveLength(1)
+  await clock.advance(MIN)
+  await $.command.run(RUN_MAGUS)
+  await clock.advance(1)
+  expect(started.filter(isStatus)).toHaveLength(2)
+})
+
+test('a server status that never answers is waited for, not started again', async ($, on) => {
+  const clock = mock.clock(on)
+  await clock.set(T0)
+  // The engine gives up on each child at its timeout, and none of them exits.
+  let started = 0
+  engine(on, {
+    workspace: true,
+    serverUp: true,
+    hang: (argv, timeoutMs) => {
+      if (!argv.join(' ').endsWith('server status -o json')) return undefined
+      started++
+      return clock.sleep(timeoutMs)
+    },
+  })
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  for (let i = 0; i < 20; i++) await clock.advance(15_000)
+  await clock.settle()
+  expect(started).toBe(1)
+
+  const pane = await $.ui.mount(PANE)
+  await pane.press({ key: 'tab-budget' })
+  await clock.advance(10_000)
+  await clock.settle()
+  expect(await pane.find({ type: 'Text', text: /server status -o json has not answered/ })).toBeDefined()
 })
 
 test('MGS3009 in a magus run output raises no band: the broker JSON is the source', async ($, on) => {

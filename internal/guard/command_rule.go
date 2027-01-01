@@ -134,7 +134,7 @@ func gatedVerb(command string, d Dialect) string {
 		case isPRCreate(c):
 			return "`gh pr create`"
 		case isPush(c):
-			return fmt.Sprintf("`%s`", vcsMutation(c))
+			return fmt.Sprintf("%#q", vcsMutation(c))
 		case filepath.Base(c.Name) == "gh" && len(c.Args) > 1 && c.Args[0] == "pr" && c.Args[1] == "merge":
 			return "`gh pr merge`"
 		case isMagusInvocation(c):

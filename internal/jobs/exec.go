@@ -318,7 +318,7 @@ func execRefusal(row *job.Job, here string, facts execFacts) error {
 	// and it is still the forker's to hand out, not a holder's to keep.
 	if row.State == job.StateRunning && row.CheckoutRoot != "" && row.CheckoutRoot != here {
 		return heldError{fmt.Sprintf("job: %s is held in %s (%s, updated %s ago), and wait grades the checkout that holds it,"+
-			" its holder gives it up with `%s`, and whoever forked it then hands it out again with `%s`",
+			" its holder gives it up with %#q, and whoever forked it then hands it out again with %#q",
 			row.ID, row.CheckoutRoot, row.State, updatedAgo(*row), hint.JobExit.With(row.ID), hint.JobApply)}
 	}
 	return nil

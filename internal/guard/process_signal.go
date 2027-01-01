@@ -130,7 +130,7 @@ func processSignalDenial(ctx context.Context, cmds []hint.Invocation) ShellVerdi
 	if err != nil {
 		v := processSignalVerdict
 		if !errors.Is(err, broker.ErrUnavailable) {
-			v.Why += fmt.Sprintf(" magus could not read the process groups its broker recorded for jobs, so it cannot say whether `%s` would stop one: %v.", hint.JobStop.With("<job>"), err)
+			v.Why += fmt.Sprintf(" magus could not read the process groups its broker recorded for jobs, so it cannot say whether %#q would stop one: %v.", hint.JobStop.With("<job>"), err)
 		}
 		return v
 	}
@@ -151,7 +151,7 @@ func processSignalDenial(ctx context.Context, cmds []hint.Invocation) ShellVerdi
 	}
 	slices.Sort(leases)
 	v := processSignalVerdict
-	v.Deny = fmt.Sprintf("that process is in a group the broker recorded for job %s; a PID does not prove it is still that group, and `%s` does.",
+	v.Deny = fmt.Sprintf("that process is in a group the broker recorded for job %s; a PID does not prove it is still that group, and %#q does.",
 		strings.Join(leases, ", "), hint.JobStop.With(leases[0]))
 	next := make([]types.NextStep, 0, len(leases))
 	for _, lease := range leases {

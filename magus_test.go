@@ -1807,3 +1807,15 @@ func (s *EvalChoicesSuite) TestWithCacheBackendStillConflictsWithAMagusfileBacke
 		WithCacheBackend(backend))
 	s.Require().ErrorContains(err, `the magusfile wires magus.cache.remote("fake-cache")`)
 }
+
+// TestOpenStopsWhenCanceled: a host that gives up on a read cancels the context once. The
+// load must then end early, and blame no magusfile.
+func TestOpenStopsWhenCanceled(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "magusfile.buzz"), []byte("final x = 1;\n"), 0o600))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Open(ctx, root, WithSpawnRule(tier.Ceiling))
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotContains(t, err.Error(), "magusfile")
+}

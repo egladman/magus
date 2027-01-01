@@ -196,7 +196,7 @@ func checkQuerySearch(ctx context.Context, qf *cliflags.QueryFlags, pos []string
 	}
 	if qf.Open || qf.Print || qf.Attempts || qf.Identity || qf.Publish {
 		// These apply only to `query output <ref>`: stop, never ignore them.
-		slog.ErrorContext(ctx, fmt.Sprintf("--open/--print/--attempts/--identity/--publish apply only to `%s <ref>`. To open the knowledge graph in a browser, use `%s`.", hint.QueryOutput, hint.GraphExport.With("--open")), attr.Notice("magus query"))
+		slog.ErrorContext(ctx, fmt.Sprintf("--open/--print/--attempts/--identity/--publish apply only to `%s <ref>`. To open the knowledge graph in a browser, use %#q.", hint.QueryOutput, hint.GraphExport.With("--open")), attr.Notice("magus query"))
 		return exit.Reported(exit.Usage)
 	}
 	if len(pos) == 0 && qf.Kind == "" {
@@ -651,7 +651,7 @@ func refreshIndexesNow(ctx context.Context, root, verb string) bool {
 	_ = os.Unsetenv(detachedRefreshEnv)
 	ctx, cancel := context.WithTimeout(ctx, magus.SymbolRefreshBudget)
 	defer cancel()
-	retry := fmt.Sprintf("`%s` retries", hint.GraphBuild)
+	retry := fmt.Sprintf("%#q retries", hint.GraphBuild)
 	failed := func(err error) bool {
 		slog.ErrorContext(ctx, "could not refresh the symbol indexes; "+retry, attr.Notice(verb), attr.Error(err))
 		return detached
@@ -709,19 +709,19 @@ func refreshInBackground(ctx context.Context, root string, ans types.KnowledgeAn
 	if err != nil {
 		return nil
 	}
-	fix := fmt.Sprintf("ask again once it lands, or wait for it: `%s`", wait)
+	fix := fmt.Sprintf("ask again once it lands, or wait for it: %#q", wait)
 	if holder, running := maintenance.RunningGraphBuild(dir); running {
 		return &types.KnowledgeIndexCause{Why: fmt.Sprintf("this answer comes from the index as it stands, while pid %d refreshes it", holder.PID), Hint: fix}
 	}
 	if failed := magus.RecentSymbolRefreshFailures(filepath.Dir(dir), time.Now()); len(failed) > 0 {
 		why := "its last refresh failed: " + strings.Join(failed, "; ")
 		slog.ErrorContext(ctx, why, attr.Notice("magus"))
-		return &types.KnowledgeIndexCause{Why: why, Hint: fmt.Sprintf("`%s`", hint.GraphBuild)}
+		return &types.KnowledgeIndexCause{Why: why, Hint: fmt.Sprintf("%#q", hint.GraphBuild)}
 	}
 	holder, running, err := maintenance.RunningMachineGraphBuild()
 	if err != nil {
 		slog.ErrorContext(ctx, "could not start a background refresh", attr.Notice("magus"), attr.Error(err))
-		return &types.KnowledgeIndexCause{Why: "this answer comes from the index as it stands, and a background refresh would not start: " + err.Error(), Hint: fmt.Sprintf("`%s`", hint.GraphBuild)}
+		return &types.KnowledgeIndexCause{Why: "this answer comes from the index as it stands, and a background refresh would not start: " + err.Error(), Hint: fmt.Sprintf("%#q", hint.GraphBuild)}
 	}
 	if running {
 		return &types.KnowledgeIndexCause{Why: fmt.Sprintf("this answer comes from the index as it stands, and this read started no refresh: a machine runs one at a time, and %s is running", holder), Hint: fix}
@@ -730,7 +730,7 @@ func refreshInBackground(ctx context.Context, root string, ans types.KnowledgeAn
 	switch {
 	case err != nil:
 		slog.ErrorContext(ctx, "could not start a background refresh", attr.Notice("magus"), attr.Error(err))
-		return &types.KnowledgeIndexCause{Why: "this answer comes from the index as it stands, and a background refresh would not start: " + err.Error(), Hint: fmt.Sprintf("`%s`", hint.GraphBuild)}
+		return &types.KnowledgeIndexCause{Why: "this answer comes from the index as it stands, and a background refresh would not start: " + err.Error(), Hint: fmt.Sprintf("%#q", hint.GraphBuild)}
 	case !started:
 		return nil
 	}
@@ -1102,7 +1102,7 @@ func queryOutputRef(ctx context.Context, root, ref string, o outputRefOpts) erro
 	// looked at what a run PRODUCED is one step from wanting to run it. Only worth
 	// saying when the descriptor records a target to reproduce.
 	if desc.Target != "" {
-		interactive.Hint(ctx, fmt.Sprintf("reproduce this invocation here with `%s`", hint.X.With(ref)))
+		interactive.Hint(ctx, fmt.Sprintf("reproduce this invocation here with %#q", hint.X.With(ref)))
 	}
 	err = writePage(ctx, data, o.limit) // default: verbatim bytes, pipe-clean
 	if err == nil && desc.Failed && desc.ErrMsg != "" {

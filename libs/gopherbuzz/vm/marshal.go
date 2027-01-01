@@ -12,9 +12,8 @@ import (
 // blob of any other. Bump it whenever an older reader would misread a newer
 // blob: an opcode, constant kind or AST field added, renumbered or reordered.
 //
-// v24 adds an object declaration's conformance list, each protocol qualified
-// by its module, and marks a protocol test with IsProtocolBit.
-const BytecodeVersion uint16 = 24
+// v25 adds the name that either form of if binds its condition's value to.
+const BytecodeVersion uint16 = 25
 
 var (
 	// bcMagic prefixes the bytecode (.bo) blob; bdbMagic the debug-info (.bdb)
@@ -518,6 +517,7 @@ func (e *enc) node(n ast.Node) error {
 	case *ast.IfStmt:
 		e.u8(nodeIfStmt)
 		e.pos(p)
+		e.string(v.BindName)
 		if err := e.node(v.Cond); err != nil {
 			return err
 		}
@@ -659,6 +659,7 @@ func (e *enc) node(n ast.Node) error {
 	case *ast.IfExpr:
 		e.u8(nodeIfExpr)
 		e.pos(p)
+		e.string(v.BindName)
 		if err := e.node(v.Cond); err != nil {
 			return err
 		}
@@ -1529,6 +1530,10 @@ func (d *dec) node() (ast.Node, error) {
 		}
 		return &ast.ExprStmt{Pos: p, Expr: expr}, nil
 	case nodeIfStmt:
+		bindName, err := d.string()
+		if err != nil {
+			return nil, err
+		}
 		cond, err := d.node()
 		if err != nil {
 			return nil, err
@@ -1545,7 +1550,7 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ast.IfStmt{Pos: p, Cond: cond, Then: blockThen, Else: els}, nil
+		return &ast.IfStmt{Pos: p, Cond: cond, Then: blockThen, Else: els, BindName: bindName}, nil
 	case nodeWhileStmt:
 		label, err := d.string()
 		if err != nil {
@@ -1800,6 +1805,10 @@ func (d *dec) node() (ast.Node, error) {
 		}
 		return &ast.BlockExpr{Pos: p, Body: blockBody}, nil
 	case nodeIfExpr:
+		bindName, err := d.string()
+		if err != nil {
+			return nil, err
+		}
 		cond, err := d.node()
 		if err != nil {
 			return nil, err
@@ -1812,7 +1821,7 @@ func (d *dec) node() (ast.Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ast.IfExpr{Pos: p, Cond: cond, Then: then, Else: els}, nil
+		return &ast.IfExpr{Pos: p, Cond: cond, Then: then, Else: els, BindName: bindName}, nil
 	case nodeThrowStmt:
 		val, err := d.node()
 		if err != nil {

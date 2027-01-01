@@ -54,7 +54,7 @@ func evidenceGapLines(gap recorder.ConsultGap) []string {
 	}
 	return []string{
 		"EVIDENCE: no agent activity recorded in this checkout, so what the authors consulted is unknown",
-		fmt.Sprintf("      This record is per checkout, and wiring it is `%s`.", hint.AgentInstall.String()),
+		fmt.Sprintf("      This record is per checkout, and wiring it is %#q.", hint.AgentInstall.String()),
 	}
 }
 

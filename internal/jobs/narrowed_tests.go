@@ -121,7 +121,7 @@ func narrowedCheckProblem(root, named string, check types.LeaseCheck, writePaths
 	}
 	return types.JobProblem{
 		Code: types.JobCheckUnrunnable,
-		Message: fmt.Sprintf("%s `%s` leaves out tests defined in the packages of its write paths,"+
+		Message: fmt.Sprintf("%s %#q leaves out tests defined in the packages of its write paths,"+
 			" so a break they would catch passes unchecked: %s", named, CheckCommand(check), strings.Join(packages, " and ")),
 		Hint: strings.Join(fixes, " and "),
 	}, true
@@ -146,7 +146,7 @@ func summarizeTests(names []string) string {
 // widenRunFix is the advice for tests -run leaves out.
 func widenRunFix(runArg string, notRun []string) string {
 	if covering := fmt.Sprintf("%s|%s", runArg, exactTestPattern(notRun)); len(covering) <= maxPastedPattern {
-		return fmt.Sprintf("widen -run to `%s` or drop -run", covering)
+		return fmt.Sprintf("widen -run to %#q or drop -run", covering)
 	}
 	return "drop -run, since the tests it leaves out are too many for one pattern"
 }
@@ -154,7 +154,7 @@ func widenRunFix(runArg string, notRun []string) string {
 // narrowSkipFix is widenRunFix for the tests -skip drops.
 func narrowSkipFix(skipArg string, skipped []string) string {
 	if exact := exactTestPattern(skipped); len(skipArg)+len(exact) <= maxPastedPattern {
-		return fmt.Sprintf("narrow -skip %q so it matches none of `%s` or drop -skip", skipArg, exact)
+		return fmt.Sprintf("narrow -skip %q so it matches none of %#q or drop -skip", skipArg, exact)
 	}
 	return "drop -skip, since the tests it drops are too many for one pattern"
 }

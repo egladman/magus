@@ -521,9 +521,9 @@ func refuseNeedsApprovalInGate(projects []*types.Project, lookup func(path strin
 				return types.ErrSkipChain
 			}
 			seen[v.Key()] = true
-			what := fmt.Sprintf("`%s` in project %q reaches needs_approval target %s:%s", gate, p.Path, v.Project.Path, v.Target)
+			what := fmt.Sprintf("%#q in project %q reaches needs_approval target %s:%s", gate, p.Path, v.Project.Path, v.Target)
 			if v.Depth == 0 {
-				what = fmt.Sprintf("project %q declares its `%s` needs_approval", p.Path, gate)
+				what = fmt.Sprintf("project %q declares its %#q needs_approval", p.Path, gate)
 			}
 			errs = append(errs, fmt.Errorf(
 				"magus: %s, so no agent could pass the gate a push needs: take it out of the gate and run `%s` as its own CI step",
@@ -736,6 +736,9 @@ func preloadMagusfiles(ctx context.Context, m *Magus) (map[string][]string, inte
 	ctx = readlog.With(ctx, m.loadReads)
 	var errs []error
 	for _, p := range m.All() {
+		if err := ctx.Err(); err != nil {
+			return nil, interp.Choices{}, err
+		}
 		srcs, err := interp.FindAll(p.Dir)
 		if err != nil {
 			if errors.Is(err, interp.ErrNoMagusfile) {

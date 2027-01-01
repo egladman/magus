@@ -240,7 +240,7 @@ func repositoryMismatch(callDir, dir, name string) string {
 	if name == "git" {
 		inspect = fmt.Sprintf("git -C %s rev-parse --git-common-dir", dir)
 	}
-	return fmt.Sprintf("%s runs against another repository than this session's, whose job store magus does not read (`%s`)", name, inspect)
+	return fmt.Sprintf("%s runs against another repository than this session's, whose job store magus does not read (%#q)", name, inspect)
 }
 
 // judgeRemovalSite judges the removal or unlock of the one worktree s names.
@@ -269,7 +269,7 @@ func judgeRemovalSite(ctx context.Context, deps Dependencies, at location, callD
 		if co.Locked && !s.unlock {
 			r.failed = append(r.failed, lockHeld(co))
 		}
-		r.failed = append(r.failed, fmt.Sprintf("the job store cannot be read, so who works in it is unknown (`%s`): %s", hint.LsJobs.String(), err.Error()))
+		r.failed = append(r.failed, fmt.Sprintf("the job store cannot be read, so who works in it is unknown (%#q): %s", hint.LsJobs.String(), err.Error()))
 		return r
 	}
 	scan := scanCheckoutJobs(deps, rows, tries, co)
@@ -298,9 +298,9 @@ func removableCheckout(ctx context.Context, deps Dependencies, callDir string, s
 	i := slices.IndexFunc(all, func(co types.RegisteredCheckout) bool { return samePath(co.Root, s.target) })
 	switch {
 	case i < 0:
-		return res, co, fmt.Sprintf("it is not a worktree of this repository (`%s`)", listCheckouts(s.vcs))
+		return res, co, fmt.Sprintf("it is not a worktree of this repository (%#q)", listCheckouts(s.vcs))
 	case all[i].Primary:
-		return res, co, fmt.Sprintf("it is the main worktree, which holds the repository itself (`%s`)", listCheckouts(s.vcs))
+		return res, co, fmt.Sprintf("it is the main worktree, which holds the repository itself (%#q)", listCheckouts(s.vcs))
 	}
 	co = all[i]
 	if within(callDir, co.Root) || within(s.dir, co.Root) {
@@ -322,7 +322,7 @@ func unreadableRegistry(name string, err error) string {
 	if name == "git" {
 		list += " --porcelain"
 	}
-	return fmt.Sprintf("the registered worktrees cannot be read (`%s`): %s", list, err.Error())
+	return fmt.Sprintf("the registered worktrees cannot be read (%#q): %s", list, err.Error())
 }
 
 // checkoutStateFailures are the conditions co fails by its directory: gone,
@@ -333,7 +333,7 @@ func checkoutStateFailures(ctx context.Context, drv types.VCSDriver, name string
 		if name == "jj" {
 			clearWith = "jj workspace forget"
 		}
-		return []string{fmt.Sprintf("its directory is gone, so there is nothing to remove; `%s` clears the record", clearWith)}
+		return []string{fmt.Sprintf("its directory is gone, so there is nothing to remove; %#q clears the record", clearWith)}
 	}
 	status := fmt.Sprintf("git -C %s status", co.Root)
 	if name != "git" {
@@ -342,9 +342,9 @@ func checkoutStateFailures(ctx context.Context, drv types.VCSDriver, name string
 	dirty, err := drv.DirtyFiles(ctx, co.Root, nil)
 	switch {
 	case err != nil:
-		return []string{fmt.Sprintf("its status cannot be read (`%s`): %s", status, err.Error())}
+		return []string{fmt.Sprintf("its status cannot be read (%#q): %s", status, err.Error())}
 	case len(dirty) > 0:
-		return []string{fmt.Sprintf("it has %d modified, staged or untracked path(s), first %s (`%s`)", len(dirty), dirty[0], status)}
+		return []string{fmt.Sprintf("it has %d modified, staged or untracked path(s), first %s (%#q)", len(dirty), dirty[0], status)}
 	}
 	return nil
 }
@@ -361,7 +361,7 @@ func scanCheckoutJobs(deps Dependencies, rows []job.Job, tries job.Attempts, co 
 	var scan checkoutJobScan
 	for _, row := range rows {
 		if row.Worktree.Standing() && samePath(row.Worktree.Root, co.Root) && !mayWorkIn(deps, rows, row) {
-			scan.failed = append(scan.failed, fmt.Sprintf("job %s's fork made it, and only that job's holder or the session that forked it removes it (`%s`)",
+			scan.failed = append(scan.failed, fmt.Sprintf("job %s's fork made it, and only that job's holder or the session that forked it removes it (%#q)",
 				row.ID, hint.DescribeJob.With(row.ID)))
 		}
 		if !samePath(row.CheckoutRoot, co.Root) {
@@ -372,7 +372,7 @@ func scanCheckoutJobs(deps Dependencies, rows []job.Job, tries job.Attempts, co 
 			// No result was filed: only the tree can lose work.
 			scan.unfiled = row.ID
 		case row.State.Live():
-			scan.failed = append(scan.failed, fmt.Sprintf("job %s (%s) was taken in it (`%s`)", row.ID, row.State, hint.DescribeJob.With(row.ID)))
+			scan.failed = append(scan.failed, fmt.Sprintf("job %s (%s) was taken in it (%#q)", row.ID, row.State, hint.DescribeJob.With(row.ID)))
 			if row.State == job.StateExited {
 				scan.exited = row.ID
 			}
@@ -728,7 +728,7 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 	ids, err := drv.UnpublishedRevisions(ctx, dir, head, bases...)
 	switch {
 	case err != nil:
-		return []string{fmt.Sprintf("which of its commits are published cannot be read (`%s`): %s", inspect, err.Error())}
+		return []string{fmt.Sprintf("which of its commits are published cannot be read (%#q): %s", inspect, err.Error())}
 	case len(ids) == 0:
 		return nil
 	}
@@ -745,7 +745,7 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 	reach, err := vcs.Reached(ctx, drv, callDir, mine, head)
 	switch {
 	case err != nil && !errors.Is(err, types.ErrVCSUnsupported):
-		return []string{fmt.Sprintf("%s, and whether your checkout's %s holds their changes cannot be read (`%s`): %s", commits, shown, inspect, err.Error())}
+		return []string{fmt.Sprintf("%s, and whether your checkout's %s holds their changes cannot be read (%#q): %s", commits, shown, inspect, err.Error())}
 	case reach.Held:
 		return nil
 	}
@@ -753,7 +753,7 @@ func unreached(ctx context.Context, drv types.VCSDriver, dir, callDir, head, bas
 	if drv.Name() != "git" {
 		diff = fmt.Sprintf("%s diff --from %.12s --to @ %s", drv.Name(), head, reach.Differ[0])
 	}
-	why := fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's %s, first %s (`%s`; `%s`)",
+	why := fmt.Sprintf("%s, and %d path(s) they changed read differently in your checkout's %s, first %s (%#q; %#q)",
 		commits, len(reach.Differ), shown, reach.Differ[0], inspect, diff)
 	if err != nil {
 		why += "; whether merging them would change anything was not checked: " + err.Error()

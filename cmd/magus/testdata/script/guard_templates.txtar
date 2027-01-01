@@ -856,8 +856,8 @@ stdout 'standing rules: CLAUDE.md; re-read it'
 
 # A flag this template does not declare is reported, and the brief still arrives.
 stdin $WORK/session-start.json
-exec magus buzz -s $__MAGUS_TEMPLATES/magus-rehydrate.buzz -- --agent-name testscript
-stderr 'magus-rehydrate.buzz: unsupported argument "--agent-name"'
+exec magus buzz -s $__MAGUS_TEMPLATES/magus-rehydrate.buzz -- --no-such-flag testscript
+stderr 'magus-rehydrate.buzz: unsupported argument "--no-such-flag"'
 stdout 'magus brief: '
 cd $WORK
 env HOME=/no-home

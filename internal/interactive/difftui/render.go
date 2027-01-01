@@ -38,7 +38,7 @@ const (
 // file is the most dangerous one. Same wording `magus diff` prints, same reason.
 var unrankedBanner = []string{
 	"UNRANKED: no symbol index, so there is no consequence to rank by.",
-	fmt.Sprintf("This is path order, not a ranking. `%s` gives it one.", hint.GraphBuild.String()),
+	fmt.Sprintf("This is path order, not a ranking. %#q gives it one.", hint.GraphBuild.String()),
 }
 
 // Chrome is how many rows a frame spends on things that are not changeset rows, so a caller
