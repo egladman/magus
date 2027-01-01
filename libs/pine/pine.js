@@ -13,6 +13,72 @@ globalThis.pineBuild = (json) => {
   return build();
 };
 
+// Stands in front of every way a script has to the microphone, so pine can show
+// that it is on. It goes by which sound tracks are live, never by what a script
+// says, and the microphone waits for the sign.
+(() => {
+  const live = new Set();
+  const tells = [];
+  let asking = 0, said = "", watch, ready;
+  const shows = new Promise((done) => { ready = done; });
+  const say = () => {
+    const now = live.size ? "on" : asking ? "asking" : "";
+    if (now === said) return;
+    said = now;
+    for (const tell of tells) tell(said);
+  };
+  // No event tells of a track that its own script stopped.
+  const look = () => {
+    for (const track of live) if (track.readyState === "ended") live.delete(track);
+    if (!live.size) watch = clearInterval(watch);
+    say();
+  };
+  const keep = (tracks) => {
+    for (const track of tracks) live.add(track);
+    watch ??= setInterval(look, 200);
+    look();
+  };
+  const wrap = (on, name, make) => {
+    const was = on?.[name];
+    if (was) Object.defineProperty(on, name, { value: make(was), writable: false, configurable: false });
+  };
+  wrap(globalThis.MediaDevices?.prototype, "getUserMedia", (was) => async function (wants) {
+    if (!wants?.audio) return was.call(this, wants);
+    await shows;
+    asking++;
+    say();
+    try {
+      await new Promise((drawn) => setTimeout(drawn));
+      const stream = await was.call(this, wants);
+      keep(stream.getAudioTracks());
+      return stream;
+    } finally {
+      asking--;
+      say();
+    }
+  });
+  for (const name of ["getUserMedia", "webkitGetUserMedia", "mozGetUserMedia"]) {
+    wrap(globalThis.Navigator?.prototype, name, () => (wants, got, failed) => { navigator.mediaDevices.getUserMedia(wants).then(got, failed); });
+  }
+  wrap(globalThis.MediaStreamTrack?.prototype, "clone", (was) => function () {
+    const copy = was.call(this);
+    if (live.has(this)) keep([copy]);
+    return copy;
+  });
+  wrap(globalThis.MediaStream?.prototype, "clone", (was) => function () {
+    const copy = was.call(this);
+    if (this.getAudioTracks().some((track) => live.has(track))) keep(copy.getAudioTracks());
+    return copy;
+  });
+  Object.defineProperty(globalThis, "pineMicrophone", { value: (tell) => {
+    tells.push(tell);
+    ready();
+    shows.then(() => tell(said));
+  } });
+  const first = document.querySelector("script");
+  if (first && first !== document.currentScript) console.error("pine: a script comes before pine.js, and could turn on the microphone with no sign: put pine.js first");
+})();
+
 // Loads a pine page's runtime. While that takes, a tree gains a tier for each
 // fifth downloaded, and a tap drops one more on it. A page cannot change this.
 (() => {

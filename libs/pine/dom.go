@@ -44,6 +44,10 @@ type DOM[E Element[E]] interface {
 	// Sign puts words before the page's title, in place of the last ones. ""
 	// takes them away.
 	Sign(words string)
+	// ListenMicrophone calls fn when a script on the page starts asking for the
+	// microphone, has it, and has let go of all of it. Calling this is what lets
+	// scripts have it at all, so the sign has to be ready.
+	ListenMicrophone(fn func(on, asking bool))
 	// Dim makes the page, and the browser's own bars, fit for a dark room. It
 	// is called once, before anything is drawn.
 	Dim()

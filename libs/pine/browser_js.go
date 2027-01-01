@@ -978,6 +978,19 @@ func (b *browser) Report(err error) {
 	js.Global().Get("console").Call("error", err.Error())
 }
 
+func (b *browser) ListenMicrophone(fn func(on, asking bool)) {
+	watch := js.Global().Get("pineMicrophone")
+	// A host that loads no pine.js has nothing that watches.
+	if !watch.Truthy() {
+		return
+	}
+	watch.Invoke(js.FuncOf(func(_ js.Value, args []js.Value) any {
+		use := args[0].String()
+		b.Post(func() { fn(use == "on", use == "asking") })
+		return nil
+	}))
+}
+
 // dimBar is the --back of a dark room in views.css. A browser takes no variable
 // for the color of its bars.
 const dimBar = "#12100e"

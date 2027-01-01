@@ -58,9 +58,9 @@ func onPage[E Element[E]](dom DOM[E]) showing {
 	}
 }
 
-func (p *page[E]) paint(v vm.Value, sign string, focus []string) ([]binding, error) {
+func (p *page[E]) paint(v vm.Value, over sign, focus []string) ([]binding, error) {
 	start := time.Now()
-	p.snap.sign = sign
+	p.snap.sign = over
 	next, handlers, err := p.snap.tree(v)
 	if err != nil {
 		return nil, err
@@ -154,7 +154,7 @@ func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
 	if err != nil {
 		return nil, err
 	}
-	screen.Microphone = s.sign
+	s.sign.on(&screen)
 	drawn, err := web.Screen(screen, look)
 	if err != nil {
 		return nil, err

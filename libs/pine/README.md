@@ -89,6 +89,15 @@ nobody knows. Chrome never says for speech it hears on the device, so an app tha
 needs a sure answer has to ask another way there. In a Go test, `Recorder.Say` is the person and
 `Recorder.EndSpeech` ends the voice.
 
+An app's own script may use the microphone too, through `getUserMedia`. pine sees
+that by itself, and says "Microphone On" in the same place until every sound
+track has ended, copies included. The script tells pine nothing. `hears` on the
+Screen is why, in 40 letters or fewer, such as `"to hear you move"`, and is shown under
+the sign. In a Go test, `Recorder.UseMicrophone` is the script.
+`pine.js` has to be the first script on the page. A script that sets out to
+hide can: pine sees no microphone opened from a frame inside the page, moved to a
+worker, or used by a script's own speech recognition.
+
 `pine\keep("note", text: text)` keeps text on the device, and
 `pine\recall("note", then: Msg.recalled)` reads it the next time the program
 runs. An app that recalls in `first` has no view to draw until that is answered:

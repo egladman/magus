@@ -1400,6 +1400,43 @@ fun view(model: Model) > pine\Screen {
 }
 fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }`
 
+func (s *ProgramSuite) TestAScriptsMicrophoneHasASign() {
+	s.mount(strings.Replace(sheetsSource, `title = "Log",`, `title = "Log", hears = "to hear you move",`, 1))
+	s.NotContains(s.rec.HTML("app"), "to hear you move", "the microphone is off")
+	s.rec.UseMicrophone(false, true)
+	s.Equal("Microphone Starting", s.rec.Signed())
+	s.rec.UseMicrophone(true, false)
+	s.Equal("Microphone On", s.rec.Signed())
+	s.Contains(s.rec.HTML("app"), `role="status">Microphone On<span class="because">to hear you move</span></p>`)
+	s.rec.UseMicrophone(false, false)
+	s.Empty(s.rec.Signed())
+	s.NotContains(s.rec.HTML("app"), "to hear you move")
+}
+
+func (s *ProgramSuite) TestAMicrophoneThatIsOnIsSaidFirst() {
+	s.mountVoice()
+	s.rec.UseMicrophone(true, false)
+	s.Equal("Microphone On", s.rec.Signed())
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Equal("Listening", s.rec.Signed())
+	s.rec.UseMicrophone(false, true)
+	s.Equal("Listening", s.rec.Signed())
+}
+
+func (s *ProgramSuite) TestABrokenScreenStillSaysTheMicrophoneIsOn() {
+	s.mount(strings.Replace(sheetsSource, `title = "Delete it?",`, `title = "Delete it?", lines = [pine\Line{ id = "a", text = "A" }],`, 1))
+	s.rec.UseMicrophone(true, false)
+	s.hit("act-stage-Open", Event{})
+	s.hit("act-sheet-Kept-Delete", Event{})
+	s.Contains(s.rec.HTML("app"), `role="alert"`)
+	s.Contains(s.rec.HTML("app"), "Microphone On")
+}
+
+func (s *ProgramSuite) TestTheReasonForTheMicrophoneFitsItsSign() {
+	s.mount(strings.Replace(sheetsSource, `title = "Log",`, `title = "Log", hears = "to hear how loud the room is and whether you move",`, 1))
+	s.Contains(s.rec.HTML("app"), "The sign has room for 40.")
+}
+
 func (s *ProgramSuite) TestAPageKnowsItsRoom() {
 	s.mount(sheetsSource)
 	s.False(s.rec.Dimmed())

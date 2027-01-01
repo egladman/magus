@@ -43,6 +43,7 @@ export object DrawScreen {
     opening: bool = false,
     focus: [str] = [],
     microphone: str = "",
+    hears: str = "",
     title: str = "",
     tally: str = "",
     places: DrawPlaces? = null,

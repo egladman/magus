@@ -568,6 +568,9 @@ export object Screen {
     hosted: [Hosted] = [],
     // during is the work that goes on for as long as it is listed.
     during: [Work] = [],
+    // hears is why a script of the app's own uses the microphone, such as "to
+    // hear you move". pine sees when it is on, and shows this with its sign.
+    hears: str = "",
 }
 
 // File is a file a person picked. Only pine can read its bytes: pass it to
@@ -2214,6 +2217,8 @@ fun refuseHome(s: Screen, h: Home) > str {
 }
 
 // refuse answers which rule a Screen breaks, or "".
+final MOST_HEARS = 40;
+
 fun refuse(s: Screen) > str {
     final acts = mut [<Action>];
     foreach (a in s.actions) { acts.append(a); }
@@ -2221,6 +2226,7 @@ fun refuse(s: Screen) > str {
     if (s.waiting -> w) { if (w.count < 0 or w.says == "") { return "What waits on {s.title} has a count of {w.count} and says \"{w.says}\". Give it a count from 0 and say where it waits."; } }
     final shows = (if (s.list == null) 0 else 1) + (if (s.home == null) 0 else 1) + (if (s.stage == null) 0 else 1);
     if (shows != 1) { return "The Screen {s.title} shows one of a list, a home and a stage, and it has {shows} of them."; }
+    if (s.hears.len() > MOST_HEARS) { return "Why {s.title} uses the microphone is \"{s.hears}\", which is {s.hears.len()} letters. The sign has room for {MOST_HEARS}."; }
     final lasts = refuseDuring(s);
     if (lasts != "") { return lasts; }
     if (s.stage -> g) {
@@ -2470,6 +2476,7 @@ fun toScreen(held: Held) > draw\DrawScreen {
         enter = enter,
         leave = leave,
         open = held.open,
+        hears = s.hears,
         can = usable(held),
     };
     return if (held.broken == "") shown else toScreen(held);

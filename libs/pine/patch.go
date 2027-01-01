@@ -94,7 +94,7 @@ type snapshotter[E Element[E]] struct {
 	read         reader
 	path         []byte
 	// sign is what the page says over everything about the microphone.
-	sign string
+	sign sign
 }
 
 var errNotNode = errors.New("pine: view returned a value that is not a Screen or a Node")

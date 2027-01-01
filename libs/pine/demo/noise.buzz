@@ -1,0 +1,36 @@
+// noise.buzz is an app whose own script uses the microphone. pine sees that by
+// itself, and the program says only why.
+import "pine";
+
+enum Msg { heard, setup, closed }
+
+object Model {
+    lines: [str] = [],
+    asking: bool = false,
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .heard -> { model.lines = model.lines + [event.value]; },
+        .setup -> { model.asking = true; },
+        .closed -> { model.asking = false; },
+    }
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Nightcap",
+        stage = pine\Stage{
+            says = "Playing",
+            note = model.lines.join("; "),
+            controls = [pine\action("Setup", does: Msg.setup, asks: true)],
+        },
+        sheet = if (model.asking) pine\Sheet{ title = "Setup", text = "It stops when you are asleep.", answer = pine\action("Done", does: Msg.closed) } else null,
+        hosted = [pine\hosted("heard", msg: Msg.heard)],
+        hears = "to hear the room and how you move in bed",
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{}, messages: Msg, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
+}

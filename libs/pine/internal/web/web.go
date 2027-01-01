@@ -12,7 +12,11 @@ import (
 // neither Broken nor has Places, since the page is built around them.
 func Screen(s draw.Screen, look string) (*Node, error) {
 	if s.Broken != "" {
-		return &Node{Tag: "p", Attrs: []Attr{{"role", "alert"}}, Children: []*Node{text(s.Broken)}}, nil
+		broken := &Node{Tag: "p", Attrs: []Attr{{"role", "alert"}}, Children: []*Node{text(s.Broken)}}
+		if s.Microphone == "" {
+			return broken, nil
+		}
+		return node("div", "", []*Node{node("p", "", []*Node{text(s.Microphone)}), broken}), nil
 	}
 	if s.Places == nil {
 		return nil, errors.New("drawing a screen that has no places")
@@ -50,11 +54,18 @@ func Screen(s draw.Screen, look string) (*Node, error) {
 	}
 	// It comes last, so that nothing before it moves when it goes.
 	if s.Microphone != "" {
-		parts = append(parts, node("p", "ear", []*Node{text(s.Microphone)}, Attr{"role", "status"}))
+		says := []*Node{text(s.Microphone)}
+		if s.Hears != "" {
+			says = append(says, words("span", "because", s.Hears))
+		}
+		parts = append(parts, node("p", "ear", says, Attr{"role", "status"}))
 	}
 	class := "screen"
 	if s.Microphone != "" {
 		class += " hearing"
+	}
+	if s.Microphone != "" && s.Hears != "" {
+		class += " reasoned"
 	}
 	if s.Status.News {
 		class += " telling"

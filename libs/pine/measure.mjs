@@ -410,10 +410,10 @@ export const measure = ({ touch }) => {
   for (const ear of all(".ear")) {
     const box = ear.getBoundingClientRect();
     const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    if (over !== ear || box.top < 0 || box.width < innerWidth - 1) say("ear", "the microphone is on, and its sign is covered or out of view");
+    if (!ear.contains(over) || box.top < 0 || box.width < innerWidth - 1) say("ear", "the microphone is on, and its sign is covered or out of view");
     if (ear.scrollWidth > ear.clientWidth || ear.scrollHeight > ear.clientHeight + 1) say("ear", "the microphone's sign is cut");
     for (const el of all(".app, .sheet")) if (el.getBoundingClientRect().top < box.bottom - 0.5) say("ear", `the microphone's sign covers ${paneName(el)}`);
-    if (!document.title.startsWith(`${ear.textContent}: `)) say("ear", `the title is ${document.title}, and another tab would not show that the microphone is on`);
+    if (!document.title.startsWith(`${ear.firstChild.textContent}: `)) say("ear", `the title is ${document.title}, and another tab would not show that the microphone is on`);
   }
 
   // In a dark room nothing is filled with light but a code to scan, which a camera has to read,
@@ -536,6 +536,7 @@ export const breaks = [
   { rule: "none", on: "a word to type", js: `document.querySelector(".sheet input").placeholder = "None"` },
   { rule: "ear", on: "the microphone is on under a sheet", css: ".ear { z-index: 1; } .veil { inset: 0; }" },
   { rule: "ear", on: "the microphone is on", css: ".app { margin-top: 0; }" },
+  { rule: "ear", on: "a script's microphone with its reason", css: ".hearing.reasoned { --ear: 1rem; }" },
   { rule: "ear", on: "the microphone is on", js: `Object.defineProperty(document, "title", { get: () => "Questions", set() {} })` },
   { rule: "foot", on: "many scanned cards", css: ".status { min-height: 1.9rem !important; }" },
   { rule: "ring", on: "many scanned cards", css: "h2:focus-visible { outline: 2px solid !important; }" },

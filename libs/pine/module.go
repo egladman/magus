@@ -158,9 +158,9 @@ type standing struct {
 // It is a page or a window. Only Post may be called from any goroutine.
 type painter interface {
 	Page
-	// paint shows v, with sign over it, and returns the outside events v
+	// paint shows v, with over on top, and returns the outside events v
 	// answers. The keyboard focus moves to the first of focus that can take it.
-	paint(v vm.Value, sign string, focus []string) ([]binding, error)
+	paint(v vm.Value, over sign, focus []string) ([]binding, error)
 	// listen starts hearing a person, once the first view is up. front hears
 	// each time they come back or leave.
 	listen(front func(front bool))
@@ -172,6 +172,7 @@ type painter interface {
 	under() any
 	Post(fn func())
 	Sign(words string)
+	ListenMicrophone(fn func(on, asking bool))
 	PreviewURL(fileID int) (string, error)
 	Report(err error)
 	Close()
@@ -227,8 +228,11 @@ type app struct {
 	runner  vm.Value
 	stopper vm.Value
 	// signed is what is said over everything about the microphone.
-	signed string
-	hosted []binding
+	signed sign
+	// own is what pine's listening says, and script what a script on the page
+	// that uses the microphone makes pine say.
+	own, script string
+	hosted      []binding
 	// painted is true once a view is up, and closed once the program ended.
 	painted, closed bool
 	// cancel ends the work still on its way.
@@ -650,13 +654,57 @@ func (a *app) last(ctx context.Context, work vm.Value) (*lasting, error) {
 // signs is what the page says while the microphone is in use.
 var signs = map[device.Hearing]string{device.Preparing: "Getting Ready to Listen", device.Listening: "Listening"}
 
-// sign shows words over everything and in the title, or nothing for "".
+// What the sign says while a script on the page has the microphone, and while
+// it asks for it.
+const (
+	microphoneOn     = "Microphone On"
+	microphoneStarts = "Microphone Starting"
+)
+
+// sign is what is said over everything about the microphone. script is true
+// when a script of the app uses it, which the app then gives the reason for.
+type sign struct {
+	words  string
+	script bool
+}
+
+// on puts s over screen.
+func (s sign) on(screen *draw.Screen) {
+	screen.Microphone = s.words
+	if !s.script {
+		screen.Hears = ""
+	}
+}
+
+// sign says what pine's own listening does, or nothing for "".
 func (a *app) sign(ctx context.Context, words string) {
-	if a.closed || a.signed == words {
+	a.own = words
+	a.resign(ctx)
+}
+
+// scripted says what a script on the page does with the microphone.
+func (a *app) scripted(ctx context.Context, on, asking bool) {
+	a.script = ""
+	if on {
+		a.script = microphoneOn
+	} else if asking {
+		a.script = microphoneStarts
+	}
+	a.resign(ctx)
+}
+
+// resign shows the sign over everything and in the title. A microphone that is
+// on is said before one that is about to be.
+func (a *app) resign(ctx context.Context) {
+	now := sign{words: a.own, script: a.script != ""}
+	if a.script == microphoneOn && a.own != signs[device.Listening] || a.own == "" {
+		now.words = a.script
+	}
+	if a.closed || a.signed == now {
 		return
 	}
-	a.signed = words
-	a.painter.Sign(words)
+	a.signed = now
+	a.painter.Sign(now.words)
 	a.queue = append(a.queue, delivery{redraw: true})
 	if !a.draining {
 		a.drain(ctx)
@@ -1154,6 +1202,9 @@ func (a *app) draw(ctx context.Context) error {
 		return err
 	}
 	a.focus = nil
+	if !a.painted {
+		a.painter.ListenMicrophone(func(on, asking bool) { a.scripted(ctx, on, asking) })
+	}
 	a.painted, a.hosted = true, hosted
 	if a.view != nil {
 		a.view.Release()

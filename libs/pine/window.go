@@ -125,7 +125,7 @@ func (w *window) failed() {
 	}
 }
 
-func (w *window) paint(v vm.Value, sign string, focus []string) ([]binding, error) {
+func (w *window) paint(v vm.Value, over sign, focus []string) ([]binding, error) {
 	f := fields(v)
 	if _, ok := f["screen"]; !ok {
 		return nil, errors.New("pine: a window shows a Screen, and this view is elements for a page")
@@ -138,7 +138,7 @@ func (w *window) paint(v vm.Value, sign string, focus []string) ([]binding, erro
 	if err != nil {
 		return nil, err
 	}
-	screen.Microphone = sign
+	over.on(&screen)
 	for _, id := range focus {
 		if id != "" {
 			screen.Focus = append(screen.Focus, id)
@@ -203,6 +203,9 @@ func (w *window) fetch(ctx context.Context, source string) ([]byte, error) {
 	}
 	return w.made.Fetch(ctx, source)
 }
+
+// ListenMicrophone does nothing, since a window runs no script.
+func (w *window) ListenMicrophone(func(on, asking bool)) {}
 
 // Sign does nothing, since the screen says it in Microphone.
 func (w *window) Sign(string) {}

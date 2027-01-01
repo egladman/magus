@@ -40,6 +40,23 @@ const CHROMES = [
 const HTML = `[document.body.outerHTML.replaceAll("><", ">\\n<"),
   ...[...document.querySelectorAll("input, textarea, select")].map((at) => JSON.stringify([at.id, at.type === "file" ? "" : at.value, at.checked ?? null, at.disabled]))].join("\\n")`;
 
+// MICROPHONE stands in for the device before any script of a page runs, so no
+// check hears the room. Its tracks are the browser's own, from a call nobody
+// joins, and takeBack has the browser end them.
+const MICROPHONE = `if (globalThis.MediaDevices) {
+  const camera = MediaDevices.prototype.getUserMedia;
+  const calls = [];
+  MediaDevices.prototype.getUserMedia = async function (wants) {
+    if (!wants?.audio) return camera.call(this, wants);
+    if (!document.querySelector(".ear") || !document.title.startsWith("Microphone ")) console.error("the microphone was asked for before its sign was up");
+    if (wants.audio.deviceId) throw new DOMException("no such microphone", "NotFoundError");
+    const call = new RTCPeerConnection();
+    calls.push(call);
+    return new MediaStream([call.addTransceiver("audio").receiver.track]);
+  };
+  globalThis.takeBack = () => { for (const call of calls.splice(0)) call.close(); };
+}`;
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const serve = (root) => new Promise((done) => {
@@ -91,6 +108,7 @@ const connect = async (chrome) => {
     socket.send(JSON.stringify({ id: last, method, params }));
   });
   for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: MICROPHONE });
   return { send, close, logged };
 };
 

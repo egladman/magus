@@ -40,6 +40,7 @@ type Recorder struct {
 	holds     []context.Context
 	title     string
 	dim       bool
+	mics      []func(on, asking bool)
 	hearing   *hearing
 	speaking  *speaking
 	spoken    []string
@@ -507,6 +508,17 @@ func (r *Recorder) Hold(ctx context.Context) error {
 }
 
 func (r *Recorder) Sign(words string) { r.title = words }
+
+// ListenMicrophone keeps fn for UseMicrophone.
+func (r *Recorder) ListenMicrophone(fn func(on, asking bool)) { r.mics = append(r.mics, fn) }
+
+// UseMicrophone is a script on the page that asks for the microphone, has it,
+// or, with neither, has let go of it.
+func (r *Recorder) UseMicrophone(on, asking bool) {
+	for _, fn := range r.mics {
+		fn(on, asking)
+	}
+}
 
 // Dim records that the page is for a dark room.
 func (r *Recorder) Dim() { r.dim = true }

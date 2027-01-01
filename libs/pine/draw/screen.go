@@ -15,22 +15,25 @@ type Screen struct {
 	// Microphone is what the sign over everything says, and is empty while it
 	// is off. Only pine sets it.
 	Microphone string
-	Title      string
-	Tally      string
-	Places     *Places
-	Actions    []Action
-	Period     *Period
-	List       *List
-	Detail     *Detail
-	Home       *Home
-	Guide      *Guide
-	Stage      *Stage
-	Status     Status
-	Sheet      *Sheet
-	Review     *Review
-	Enter      string
-	Leave      string
-	Open       bool
+	// Hears is why, in the app's own words, such as "to hear you move". It is
+	// shown with Microphone, and is set only beside it.
+	Hears   string
+	Title   string
+	Tally   string
+	Places  *Places
+	Actions []Action
+	Period  *Period
+	List    *List
+	Detail  *Detail
+	Home    *Home
+	Guide   *Guide
+	Stage   *Stage
+	Status  Status
+	Sheet   *Sheet
+	Review  *Review
+	Enter   string
+	Leave   string
+	Open    bool
 	// Can is the ID of each Command that can be used now.
 	Can []string
 }
