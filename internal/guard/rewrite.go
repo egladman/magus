@@ -508,7 +508,7 @@ func receiverBefore(s string, dot int) string {
 // reader routes around.
 func interpreterRewriteDenial(rel string) string {
 	return fmt.Sprintf("a script rewrites %s, a file this tree carries; use your editor tool on it.\n"+
-		"Your editor tool reads the file first and reports what it changed. Whole-tree mechanical edit? `%s` gives column-precise sites.\n"+
+		"Your editor tool reads the file first and reports what it changed. Whole-tree mechanical edit? %#q gives column-precise sites.\n"+
 		"Scratch paths and scripts that CREATE a file are untouched.", rel, hint.Refs.With("<symbol>", "--occurrences"))
 }
 

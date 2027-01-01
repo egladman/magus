@@ -96,7 +96,7 @@ func fileEvent(ctx context.Context, root string, ev types.Event) (held bool) {
 	// A wrapper's hook runs this command, but so can anyone, so it never counts as a hook.
 	_, held, err := jobs.FileAttention(ctx, resolveRootOrEmpty(root), ev, localOrigin(ctx), version, jobPlace)
 	if err != nil {
-		log.Warn(fmt.Sprintf("the attention request was not recorded, so `%s` will not list it", hint.SessionAttention.String()),
+		log.Warn(fmt.Sprintf("the attention request was not recorded, so %#q will not list it", hint.SessionAttention.String()),
 			attr.Error(err))
 	}
 	return held

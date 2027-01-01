@@ -29,10 +29,10 @@ func rewriteDenial(v runVerdict, me job.Job, defaults []string) denial {
 		does += fmt.Sprintf("; no narrower run is offered: %v", v.unnarrowed)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` rewrites %s outside lease %s's write paths; run `%s`.", r.target, outsideShown(v.outside), me.ID, next),
-		Why: fmt.Sprintf("Under the rw charm `%s` writes `%s`, which lease %s's write paths (%s) do not cover.\n"+
-			"`%s` %s. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
-			r.target, strings.Join(v.outside, "`, `"), me.ID, writePathsShown(me), next, does),
+		Say: fmt.Sprintf("magus workspace: %#q rewrites %s outside lease %s's write paths; run %#q.", r.target, outsideShown(v.outside), me.ID, next),
+		Why: fmt.Sprintf("Under the rw charm %#q writes %s, which lease %s's write paths (%s) do not cover.\n"+
+			"%#q %s. The checkout's integrator, "+integratorIs+", rewrites the rest after it integrates the units; name the files in your result's unresolved risks if the unit needs them.",
+			r.target, backquotedList(v.outside), me.ID, writePathsShown(me), next, does),
 	}
 }
 
@@ -40,9 +40,18 @@ func rewriteDenial(v runVerdict, me job.Job, defaults []string) denial {
 // rest, which the refusal's Why lists.
 func outsideShown(globs []string) string {
 	if len(globs) <= writePathsShownMax {
-		return fmt.Sprintf("`%s`", strings.Join(globs, "`, `"))
+		return backquotedList(globs)
 	}
-	return fmt.Sprintf("`%s` and %d more", strings.Join(globs[:writePathsShownMax], "`, `"), len(globs)-writePathsShownMax)
+	return fmt.Sprintf("%s and %d more", backquotedList(globs[:writePathsShownMax]), len(globs)-writePathsShownMax)
+}
+
+// backquotedList joins items with commas, each in its own backquotes.
+func backquotedList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = fmt.Sprintf("%#q", s)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // writePathsShown lists row's write paths, the first writePathsShownMax of
@@ -82,11 +91,11 @@ func denyLeaseCheckout(ctx context.Context, deps Dependencies, actingLease, comm
 		if there := cmp.Or(c.root, envelope); there == "" || samePath(there, root) || scratchWorkspace(there, root) {
 			continue
 		}
-		say := fmt.Sprintf("magus workspace: `%s` runs outside lease %s's checkout %s; ", elideCommand(command), me.ID, root)
+		say := fmt.Sprintf("magus workspace: %#q runs outside lease %s's checkout %s; ", elideCommand(command), me.ID, root)
 		if _, err := os.Stat(filepath.Join(root, "magus")); err != nil {
 			say += fmt.Sprintf("run it there, which has no ./magus yet (%v): build or place one first.", err)
 		} else {
-			say += fmt.Sprintf("run it there: `%s`.", strings.Join(slices.Concat([]string{"cd", root, "&&", "./magus"}, withoutRelocation(c.inv.Args)), " "))
+			say += fmt.Sprintf("run it there: %#q.", strings.Join(slices.Concat([]string{"cd", root, "&&", "./magus"}, withoutRelocation(c.inv.Args)), " "))
 		}
 		return denial{
 			Say: say,

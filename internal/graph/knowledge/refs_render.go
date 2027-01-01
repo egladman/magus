@@ -185,7 +185,7 @@ func EmitOccurrences(ctx context.Context, env RefsEnv, opts output.Options, refs
 		// occurrences at all. This is the format a script reads, so the difference has to
 		// live in the exit status, which is the only channel it has left.
 		if out.VerifiedCount < out.OccurrenceCount {
-			slog.ErrorContext(ctx, fmt.Sprintf("%d of %d site(s) did not verify and were not listed; refresh with `%s`",
+			slog.ErrorContext(ctx, fmt.Sprintf("%d of %d site(s) did not verify and were not listed; refresh with %#q",
 				out.OccurrenceCount-out.VerifiedCount, out.OccurrenceCount, hint.GraphBuild), attr.Notice("magus refs"))
 			return exit.Reported(exit.Failure)
 		}
@@ -299,7 +299,7 @@ func EmitDefinitions(ctx context.Context, env RefsEnv, opts output.Options, out 
 			return err
 		}
 		if stale > 0 {
-			slog.ErrorContext(ctx, fmt.Sprintf("%d definition(s) changed since indexing; refresh with `%s`", stale, hint.GraphBuild), attr.Notice("magus refs"))
+			slog.ErrorContext(ctx, fmt.Sprintf("%d definition(s) changed since indexing; refresh with %#q", stale, hint.GraphBuild), attr.Notice("magus refs"))
 		}
 		return settle(env.Notices)
 	case output.Name:
@@ -313,7 +313,7 @@ func EmitDefinitions(ctx context.Context, env RefsEnv, opts output.Options, out 
 			return err
 		}
 		if stale > 0 {
-			slog.ErrorContext(ctx, fmt.Sprintf("%d definition(s) changed since indexing and were not listed; refresh with `%s`", stale, hint.GraphBuild), attr.Notice("magus refs"))
+			slog.ErrorContext(ctx, fmt.Sprintf("%d definition(s) changed since indexing and were not listed; refresh with %#q", stale, hint.GraphBuild), attr.Notice("magus refs"))
 		}
 		return staleErr()
 	case output.Text:

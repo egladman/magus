@@ -134,7 +134,7 @@ func glueProblem(root string, a HarnessRuntimeAsset) string {
 }
 
 func glueFinding(format string, args ...any) string {
-	return fmt.Sprintf("%s; run `%s`", fmt.Sprintf(format, args...), glueRemedy)
+	return fmt.Sprintf("%s; run %#q", fmt.Sprintf(format, args...), glueRemedy)
 }
 
 // glueProblems is every finding over d's glue assets, in the order d declares them.

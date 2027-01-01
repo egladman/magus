@@ -107,7 +107,7 @@ func (r *runner) installRemedy(ctx context.Context) string {
 	if res.VCS == nil || res.Source == types.VCSSourceDefault {
 		return "no VCS resolved for this workspace (nothing claims it and none is named), so there is no backend to install them for"
 	}
-	return fmt.Sprintf("install them with `%s`", hint.Init.With("--vcs", res.Name))
+	return fmt.Sprintf("install them with %#q", hint.Init.With("--vcs", res.Name))
 }
 
 // driverExecutable pulls the program out of a registered driver command, unwrapping the
@@ -147,7 +147,7 @@ func (r *runner) checkOwedRegeneration(ctx context.Context) check.Check {
 		details = append(details, detail)
 	}
 	details = append(details,
-		fmt.Sprintf("settle them with `%s`, which runs them, stages the result and clears the record", hint.VCSResolve.String()),
+		fmt.Sprintf("settle them with %#q, which runs them, stages the result and clears the record", hint.VCSResolve.String()),
 		"record: "+path)
 	return check.Check{
 		Name:    name,

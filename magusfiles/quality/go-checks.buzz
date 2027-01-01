@@ -44,6 +44,11 @@ export fun driver(run: fun (project: str, files: [str], passes: {str: {str: any}
         if (project == "." or project == "libs/train" or project == "libs/embed") {
             env["GOEXPERIMENT"] = "jsonv2";
         }
+        if (project == ".") {
+            // Every file in internal/agent/harness carries this tag, and a package
+            // whose files are all excluded fails the whole load.
+            env["GOFLAGS"] = "-tags=e2e";
+        }
         if (project == "libs/train") {
             env["CGO_ENABLED"] = "1";
         }

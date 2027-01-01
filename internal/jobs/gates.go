@@ -191,7 +191,7 @@ func undecidedOwners(projects []*types.Project, v types.ChainVisit, written []st
 			continue
 		}
 		if slices.ContainsFunc(sources, func(g types.Glob) bool { return g.Match(file) }) {
-			out = appendUnique(out, fmt.Sprintf("whether project %q runs `%s`: it binds spells it carries unresolved, so `%s %s` gates its files",
+			out = appendUnique(out, fmt.Sprintf("whether project %q runs %#q: it binds spells it carries unresolved, so `%s %s` gates its files",
 				owner.Path, v.Target, v.Target, v.Project.Path))
 		}
 	}

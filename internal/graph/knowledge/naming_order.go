@@ -43,14 +43,14 @@ func (orderCheck) run(x *namingIndex) []finding {
 					continue
 				}
 				bestFor = len(reversed)
-				details := []string{fmt.Sprintf("`%s` first: %s", b, strings.Join(labels(reversed), ", "))}
+				details := []string{fmt.Sprintf("%#q first: %s", b, strings.Join(labels(reversed), ", "))}
 				if len(same) > 0 {
-					details = append(details, fmt.Sprintf("`%s` first: %s", a, strings.Join(labels(same), ", ")))
+					details = append(details, fmt.Sprintf("%#q first: %s", a, strings.Join(labels(same), ", ")))
 				}
 				best = &finding{
 					subject: subj.id,
 					score:   share,
-					message: fmt.Sprintf("`%s` takes `%s` before `%s`; %d of %d functions in its scope that take both take `%s` first",
+					message: fmt.Sprintf("%#q takes %#q before %#q; %d of %d functions in its scope that take both take %#q first",
 						subj.label, a, b, len(reversed), len(same)+len(reversed), b),
 					details: details,
 				}

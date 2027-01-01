@@ -2742,6 +2742,29 @@ fun f(x: E?) > str {
 }`)
 }
 
+func TestCheck_InlineIfBindingIsNotNull(t *testing.T) {
+	checkOK(t, `fun f(x: int?) > int { return if (x -> v) v else 0; }`)
+	checkOK(t, `fun f(x: any) > int { return if (x as v: int) v else 0; }`)
+	checkOK(t, `fun f(v: int?) > int { return if (v -> v) v else 0; }`)
+}
+
+func TestCheck_InlineIfBindingKeepsTheNullReturnCheck(t *testing.T) {
+	checkError(t, `fun f(x: int?) > int { return if (x -> v) v else null; }`, "return value is null")
+	checkError(t, `fun f(x: any) > int { return if (x as v: int) v else null; }`, "return value is null")
+	checkError(t, `fun f(x: int?, y: int?) > int { return if (x -> _v) y else 0; }`, `"y" is optional`)
+	checkError(t, `fun f(v: int?) > int { return if (v -> v) v else v; }`, `"v" is optional`)
+}
+
+func TestCheck_InlineIfBindingHasTheConditionsType(t *testing.T) {
+	checkError(t, `fun f(x: int?) > str { return if (x -> v) v else 0; }`, "got int, want str")
+	checkError(t, `fun f(x: any) > str { return if (x as v: int) v else 0; }`, "got int, want str")
+}
+
+func TestCheck_InlineIfBindingIsOutOfScopeInElse(t *testing.T) {
+	checkError(t, `fun f(x: int?) > int { return if (x -> v) v else v; }`, "undefined: v")
+	checkError(t, `fun f(x: int?, b: bool) > int { return if (x -> v) v else if (b) v else 0; }`, "undefined: v")
+}
+
 const matchModuleSource = "namespace px;\n\nexport enum<str> Kind {\n    exited = \"exited\",\n    signaled = \"signaled\",\n}\n\nexport object Err {\n    kind: Kind,\n    code: int = 0,\n}\n"
 
 func matchModuleSession(t *testing.T) *Session {

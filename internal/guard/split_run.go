@@ -114,8 +114,8 @@ func singleMagusRunInvocation(cmds []hint.Invocation) (verb, raw string, project
 // the reader chose to keep going and is owed the runnable answer first.
 func splitRunAdvice(cmdA, cmdB, combined string) advice {
 	return advice{
-		Say: fmt.Sprintf("magus workspace: `%s` runs both in one invocation, with one workspace load and one scheduler.", combined),
-		Why: fmt.Sprintf("`%s` and `%s` run the same target on separate projects. One invocation runs them in parallel "+
+		Say: fmt.Sprintf("magus workspace: %#q runs both in one invocation, with one workspace load and one scheduler.", combined),
+		Why: fmt.Sprintf("%#q and %#q run the same target on separate projects. One invocation runs them in parallel "+
 			"where the graph allows and in order when one project reads another's outputs.", cmdA, cmdB),
 	}
 }

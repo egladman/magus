@@ -796,6 +796,74 @@ func (s *parseDepthSuite) TestBacktickBraceRunStaysLiteral() {
 	s.Equal("a {b c} d", text.String())
 }
 
+func (s *parseDepthSuite) interpolated(decls, str string) string {
+	sess := newSession(context.Background())
+	s.Require().NoError(sess.Exec(context.Background(), decls+"\nfinal text = "+str+";"))
+	return sess.GetGlobal("text").AsString()
+}
+
+func (s *parseDepthSuite) TestHoleOpeningWithAnIf() {
+	str := `"a {if (n == 0) "zero" else "some"} b"`
+	s.Equal("a zero b", s.interpolated("final n = 0;", str))
+	s.Equal("a some b", s.interpolated("final n = 2;", str))
+}
+
+func (s *parseDepthSuite) TestHoleOpeningWithAnElseIfChain() {
+	str := `"{if (n == 0) "zero" else if (n == 1) "one" else "many"}"`
+	s.Equal("one", s.interpolated("final n = 1;", str))
+	s.Equal("many", s.interpolated("final n = 2;", str))
+}
+
+func (s *parseDepthSuite) TestHoleOpeningWithABindingIf() {
+	str := `"a {if (n -> v) v + 1 else 0} b"`
+	s.Equal("a 3 b", s.interpolated("final n: int? = 2;", str))
+	s.Equal("a 0 b", s.interpolated("final n: int? = null;", str))
+	cast := `"a {if (n as v: int) v + 1 else 0} b"`
+	s.Equal("a 3 b", s.interpolated("final n: any = 2;", cast))
+	s.Equal("a 0 b", s.interpolated(`final n: any = "two";`, cast))
+}
+
+func (s *parseDepthSuite) TestInlineIfBindingNeedsAName() {
+	_, err := Parse(declared(`if (x -> 1) 1 else 0`))
+	s.ErrorContains(err, "expected identifier")
+	_, err = Parse(declared(`if (x as [int]: int) 1 else 0`))
+	s.ErrorContains(err, "expected an identifier before ':'")
+}
+
+func (s *parseDepthSuite) TestHoleOpeningWithAMatch() {
+	str := `"{match (n) { 1 -> "one", else -> "many" }}"`
+	s.Equal("one", s.interpolated("final n = 1;", str))
+	s.Equal("many", s.interpolated("final n = 2;", str))
+}
+
+func (s *parseDepthSuite) TestBacktickHoleOpeningWithAnIf() {
+	s.Equal("a zero b", s.interpolated("final n = 0;", "`a {if (n == 0) \"zero\" else \"some\"} b`"))
+	s.Equal("a {if (n == 0) { b }} c", s.interpolated("final n = 0;", "`a {if (n == 0) { b }} c`"))
+}
+
+func (s *parseDepthSuite) TestHoleHoldsOneExpression() {
+	_, err := Parse(declared(`"{1 2}"`))
+	s.ErrorContains(err, "expected '}' after interpolated expression, got integer literal")
+	_, err = Parse(declared(`"{1; 2}"`))
+	s.ErrorContains(err, "expected '}' after interpolated expression, got ';'")
+	_, err = Parse(declared(`"{if (true) 1 else 2 3}"`))
+	s.ErrorContains(err, "expected '}' after interpolated expression, got integer literal")
+	_, err = Parse(declared(`"{final x = 1}"`))
+	s.ErrorContains(err, "bad interpolation")
+}
+
+func (s *parseDepthSuite) TestHoleRefusesABlockExpression() {
+	const refusal = "block expressions are not allowed inside string interpolation"
+	_, err := Parse(declared(`"{from { out 1; }}"`))
+	s.ErrorContains(err, refusal)
+	_, err = Parse(declared(`"{1 + from { out 1; }}"`))
+	s.ErrorContains(err, refusal)
+	_, err = Parse(declared("`{from { out 1; }}`"))
+	s.ErrorContains(err, refusal, "a backtick string must not print the block as text")
+	_, err = Parse(declared(`from { out "{1}"; }`))
+	s.NoError(err)
+}
+
 func nested(open, leaf, closing string, depth int) string {
 	return strings.Repeat(open, depth) + leaf + strings.Repeat(closing, depth)
 }

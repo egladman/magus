@@ -74,7 +74,7 @@ func keychainNotice(command string, d Dialect, session, lease string) string {
 			g := parseGit(c.Args)
 			c = hint.Invocation{Name: c.Name, Args: append([]string{g.sub}, g.rest...)}
 		}
-		shown = appendNew(shown, fmt.Sprintf("`%s`", keychainShown(c)))
+		shown = appendNew(shown, fmt.Sprintf("%#q", keychainShown(c)))
 		dialogs = appendNew(dialogs, child.dialog)
 		reads = appendNew(reads, child.reads)
 	}

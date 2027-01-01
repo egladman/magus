@@ -57,7 +57,7 @@ func (w *workspace) records(t *testing.T) []record {
 	var out []record
 	for i := len(events) - 1; i >= 0; i-- {
 		e := events[i]
-		if e.Host != w.host || e.Time.UnixMilli() < w.ready || (e.Kind != journal.CallKindAgentCommand && e.Kind != journal.CallKindAgentSpawn) {
+		if e.Harness != w.host || e.Time.UnixMilli() < w.ready || (e.Kind != journal.CallKindAgentCommand && e.Kind != journal.CallKindAgentSpawn) {
 			continue
 		}
 		out = append(out, record{Call: e, Request: readBlob[hookRequest](t, w, e.Request.Ref), Response: readBlob[hookResponse](t, w, e.Response.Ref)})

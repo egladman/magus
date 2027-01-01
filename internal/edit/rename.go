@@ -63,14 +63,14 @@ func RenameSites(files []types.SymbolOccurrenceFile, from, to string) ([]Site, [
 	for _, f := range files {
 		if f.Stale {
 			refused = append(refused, types.Refusal{Path: f.File, Reason: fmt.Sprintf(
-				"changed after it was indexed, so it may hold sites the index never saw; refresh with `%s`", hint.GraphBuild)})
+				"changed after it was indexed, so it may hold sites the index never saw; refresh with %#q", hint.GraphBuild)})
 			continue
 		}
 		for _, occ := range f.Occurrences {
 			at := types.Refusal{Path: f.File, Line: occ.Line, Column: occ.Column}
 			switch {
 			case occ.Status != types.SymbolOccurrenceVerified:
-				at.Reason = fmt.Sprintf("the site is %s, not verified; refresh with `%s`", occ.Status, hint.GraphBuild)
+				at.Reason = fmt.Sprintf("the site is %s, not verified; refresh with %#q", occ.Status, hint.GraphBuild)
 			case occ.Text != from:
 				at.Reason = fmt.Sprintf("the site spells the symbol %q, which renaming %q does not rewrite; edit it by hand", occ.Text, from)
 			}

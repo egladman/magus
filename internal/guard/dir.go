@@ -30,8 +30,8 @@ var fixtureDirs = []string{"testdata", "fixtures", "__snapshots__"}
 func adviseNewSourceDir(root, path string) advice {
 	if dir := newSourceDir(root, path); dir != "" {
 		return advice{
-			Say: fmt.Sprintf("magus workspace: this write creates a NEW DIRECTORY, `%s`; load the magus-architecture-review skill to check that it has to exist.", dir),
-			Why: fmt.Sprintf("`%s` holds nothing yet, so this write creates whatever your language calls an importable unit (package, module, crate).\nIs there an existing directory whose stated purpose already covers this, and would folding it there serve callers better than a new import? A boundary that exists for one helper with two callers is one nobody asked for, and it is far cheaper to not create than to remove later.\nThe skill answers this from the workspace's own dependency and churn data rather than from taste.", dir),
+			Say: fmt.Sprintf("magus workspace: this write creates a NEW DIRECTORY, %#q; load the magus-architecture-review skill to check that it has to exist.", dir),
+			Why: fmt.Sprintf("%#q holds nothing yet, so this write creates whatever your language calls an importable unit (package, module, crate).\nIs there an existing directory whose stated purpose already covers this, and would folding it there serve callers better than a new import? A boundary that exists for one helper with two callers is one nobody asked for, and it is far cheaper to not create than to remove later.\nThe skill answers this from the workspace's own dependency and churn data rather than from taste.", dir),
 		}
 	}
 	return advice{}

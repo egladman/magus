@@ -41,7 +41,7 @@ func denyCacheClear(line string, d Dialect) string {
 		}
 		for _, c := range peelWrappers(literalWords(call.Args), d) {
 			if clearsCache(c) && reason == "" {
-				reason = fmt.Sprintf("magus guard denied `%s %s`: a raw clear throws away what a build wants next. Run `%s`, which trims each cache a spell gives a budget and says what it did and what it leaves for you.",
+				reason = fmt.Sprintf("magus guard denied `%s %s`: a raw clear throws away what a build wants next. Run %#q, which trims each cache a spell gives a budget and says what it did and what it leaves for you.",
 					c.Name, strings.Join(c.Args, " "), types.ReclaimDiskCommand)
 			}
 		}

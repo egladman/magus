@@ -14,8 +14,6 @@ const healthy: Probe = {
   hasLocalBinary: true,
   pathBinary: '/usr/local/bin/magus',
   binary: { path: '/w/magus', version: 'v1-g94d434ac0', commit: '94d434ac0e0a' },
-  head: '94d434ac0e0a',
-  behind: null,
   server: { isRunning: true, version: 'v1-g94d434ac0', mcpState: 'serving', mcpNote: '' },
 }
 
@@ -39,7 +37,7 @@ describe('assess', () => {
       binary: { ...must(healthy.binary), commit: '6eadd1057da4' },
     })
     expect(borrowed).toEqual([])
-    expect(assess({ ...healthy, binary: { ...must(healthy.binary), commit: '6eadd1057da4' }, behind: 1 })).toEqual([])
+    expect(assess({ ...healthy, binary: { ...must(healthy.binary), commit: '6eadd1057da4' } })).toEqual([])
   })
 
   test('another workspace on a PATH binary is fine', async () => {

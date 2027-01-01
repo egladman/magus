@@ -151,7 +151,7 @@ func ExpandCallers(ctx context.Context, root, name string, env CallersEnv) ([]jo
 	}
 	var unreadable []types.Refusal
 	for _, gap := range knowledge.NarrowGaps(read.Unreadable, language) {
-		unreadable = append(unreadable, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with `%s`", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
+		unreadable = append(unreadable, types.Refusal{Reason: fmt.Sprintf("project %s: symbol index %s; rebuild it with %#q", gap.Project.Path, gap.Describe(), hint.GraphBuild)})
 	}
 	if len(unreadable) > 0 {
 		return nil, callersRefusal(name, unreadable)

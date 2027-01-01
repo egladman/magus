@@ -355,7 +355,7 @@ func translateSearches(deps Dependencies, dir string, cmds []hint.Invocation) (S
 		if tr.routes != nil {
 			js := searchJudgment{routes: tr.routes}
 			for _, r := range tr.routes {
-				js.classified = append(js.classified, fmt.Sprintf("`%s` is a diagnostic code with a graph node", strings.TrimPrefix(r.name, types.KindDiagnostic+":")))
+				js.classified = append(js.classified, fmt.Sprintf("%#q is a diagnostic code with a graph node", strings.TrimPrefix(r.name, types.KindDiagnostic+":")))
 			}
 			if v := symbolSearchVerdict(deps, dir, asSearch(c), js, pipedInto(cmds[i+1:])); walk.settles(deps, v) {
 				return v, true
@@ -568,7 +568,7 @@ func translateDiagnostics(deps Dependencies, dir string, sc searchCall) (transla
 	return translation{
 		args: []string{"query", "kind=" + types.KindDiagnostic, fmt.Sprintf("'id=~%s'", idRe), "-o", "name"},
 		why: fmt.Sprintf("The pattern can match nothing but a diagnostic code, and it matches %s (%s). "+
-			"The graph holds a node for every registered code, and `%s` gives each one's page and the docs that cite it.",
+			"The graph holds a node for every registered code, and %#q gives each one's page and the docs that cite it.",
 			countNoun(len(matched), "registered code"), sample(matched), hint.Explain.With("diagnostic:<code>")),
 		answer: ids,
 	}, true
@@ -780,7 +780,7 @@ func translateHeadings(deps Dependencies, dir string, sc searchCall) (translatio
 	}
 	return translation{
 		args: []string{"query", "kind=" + types.KindDocSection, fmt.Sprintf("'id=~%s'", idRe), "-o", "name"},
-		why: fmt.Sprintf("The pattern selects every Markdown heading and nothing else here: %s across %s, one per section node the graph holds for them. `%s` gives a section's text and links.",
+		why: fmt.Sprintf("The pattern selects every Markdown heading and nothing else here: %s across %s, one per section node the graph holds for them. %#q gives a section's text and links.",
 			countNoun(total, "heading line"), countNoun(len(want), "file"), hint.Explain.With("docsection:<file>#<anchor>")),
 		answer: sections,
 	}, true
@@ -985,7 +985,7 @@ func translateDeclarations(deps Dependencies, dir string, c hint.Invocation, sc 
 	return translation{
 		args: []string{"explain", fmt.Sprintf("%s:%s", types.KindFile, rel)},
 		why: fmt.Sprintf("Every line the pattern selects declares a symbol, and the index holds each of the %s. "+
-			"The file node lists everything the file defines, and `%s` prints any one body.",
+			"The file node lists everything the file defines, and %#q prints any one body.",
 			countNoun(len(names), "name"), hint.Refs.With("<name>", "--source")),
 		answer: names,
 	}, true

@@ -171,7 +171,7 @@ func denyClaimedDeclaration(me, owner jobtypes.Job, rel, claim, declaration stri
 		Say: fmt.Sprintf("magus workspace: this edit changes %s in %s, a declaration lease %s claims; "+leaseActorClause(fmt.Sprintf("re-partition the plan, or release %s#%s once lease %s has finished with it", rel, claim, owner.ID)),
 			declaration, rel, owner.ID),
 		Why: fmt.Sprintf("You claim %s in %s. Lease %s (%s) claims it as %s#%s and is %s right now, and you are lease %s. Two agents editing one declaration is the collision a claim exists to prevent; this guard is where it gets read.\n"+
-			"Lease %s was last updated %s ago. If nobody holds it any more, `%s` releases its paths; magus never ends a row on its own.\n"+
+			"Lease %s was last updated %s ago. If nobody holds it any more, %#q releases its paths; magus never ends a row on its own.\n"+
 			leaseActorWhy,
 			strings.Join(mine, ", "), rel, owner.ID, criteriaLine(owner), rel, claim, owner.State, me.ID,
 			owner.ID, time.Since(time.Unix(owner.Updated, 0)).Round(time.Second), hint.JobExit.With(owner.ID)),

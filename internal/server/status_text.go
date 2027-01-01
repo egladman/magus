@@ -297,7 +297,7 @@ func PrintWorkByOwner(w io.Writer, r broker.WorkReport, now time.Time) {
 // DeadSeatText says that a seat is held by a dead group and what frees it.
 func DeadSeatText(seat broker.Seat) string {
 	return fmt.Sprintf("job %s's seat in tree %s is held by a dead group: its run (pid %d) and every group it recorded have ended, "+
-		"while the connection holding the seat is still open; `%s` frees it", seat.Job, seat.Tree, seat.PID, hint.JobStop.With(seat.Job))
+		"while the connection holding the seat is still open; %#q frees it", seat.Job, seat.Tree, seat.PID, hint.JobStop.With(seat.Job))
 }
 
 // seatGroupsText is each recorded group of a seat, and whether it still runs.

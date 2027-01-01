@@ -7,7 +7,9 @@
 // nobody remembers to bump leaves every client pinned to the shell it first cached. The value here
 // is only what an unstamped source tree carries.
 const BUILD_ID = "unstamped";
-const CACHE = "magus-console-" + BUILD_ID;
+// Every app on the origin shares its caches, so this worker reads and deletes only its own.
+const CACHE_PREFIX = "magus-console-";
+const CACHE = CACHE_PREFIX + BUILD_ID;
 const BASE = new URL("./", self.location).pathname;
 
 const PRECACHE = [
@@ -38,9 +40,12 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
+
+// The docs worker's scope contains the console, so both workers can hold the same URL.
+const lookup = (req) => caches.match(req, { cacheName: CACHE });
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
@@ -56,14 +61,14 @@ self.addEventListener("fetch", (e) => {
       fetch(req).then((res) => {
         if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
         return res;
-      }).catch(() => caches.match(req)),
+      }).catch(() => lookup(req)),
     );
     return;
   }
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    lookup(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(BASE + "index.html"))),
+    }).catch(() => lookup(BASE + "index.html"))),
   );
 });

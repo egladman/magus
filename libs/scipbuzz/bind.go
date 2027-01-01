@@ -660,7 +660,12 @@ func (w *walker) visit(n ast.Node) {
 		w.block(n.Body)
 	case *ast.IfExpr:
 		w.visit(n.Cond)
+		w.push()
+		if n.BindName != "" {
+			w.bindLocal(w.ifBinding(n.Pos, n.BindName), n.BindName, scip.SymbolInformation_Variable)
+		}
 		w.visit(n.Then)
+		w.pop()
 		w.visit(n.Else)
 	case *ast.YieldExpr:
 		w.visit(n.Value)
@@ -964,7 +969,7 @@ func (w *walker) ifStmt(n *ast.IfStmt) {
 	w.visit(n.Cond)
 	w.push()
 	if n.BindName != "" {
-		w.bindLocal(w.ifBinding(n), n.BindName, scip.SymbolInformation_Variable)
+		w.bindLocal(w.ifBinding(n.Pos, n.BindName), n.BindName, scip.SymbolInformation_Variable)
 	}
 	if n.Then != nil {
 		for _, st := range n.Then.Stmts {
@@ -977,8 +982,8 @@ func (w *walker) ifStmt(n *ast.IfStmt) {
 
 // ifBinding returns the index of the name an `if (x -> name)` or
 // `if (x as name: T)` binds.
-func (w *walker) ifBinding(n *ast.IfStmt) int {
-	i, ok := w.at(n.Pos, "if")
+func (w *walker) ifBinding(pos ast.Pos, name string) int {
+	i, ok := w.at(pos, "if")
 	if !ok || w.s.kind(i+1) != token.LParen {
 		return -1
 	}
@@ -986,11 +991,11 @@ func (w *walker) ifBinding(n *ast.IfStmt) int {
 	if !ok {
 		return -1
 	}
-	if w.s.kind(end-2) == token.Arrow && w.s.isIdent(end-1, n.BindName) {
+	if w.s.kind(end-2) == token.Arrow && w.s.isIdent(end-1, name) {
 		return end - 1
 	}
 	for j := end - 1; j > i; j-- {
-		if w.s.kind(j) == token.As && w.s.isIdent(j+1, n.BindName) && w.s.kind(j+2) == token.Colon {
+		if w.s.kind(j) == token.As && w.s.isIdent(j+1, name) && w.s.kind(j+2) == token.Colon {
 			return j + 1
 		}
 	}

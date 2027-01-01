@@ -74,7 +74,7 @@ func adviseGeneratedWrite(ctx context.Context, deps Dependencies, path string) a
 	return advice{
 		Say: fmt.Sprintf("magus workspace: %s is a DECLARED OUTPUT of project %s: edit the SOURCE instead, then %s.", f.Path, owner, regenerateAdvice(f, owner)),
 		Why: fmt.Sprintf("magus read the target's declared globs, so the next run overwrites whatever you write there. Commit the regenerated file with your source change.\n"+
-			"`%s` classifies any path. Load the magus-vcs-hygiene skill if not already loaded.", hint.DescribeFile.With("<path>")),
+			"%#q classifies any path. Load the magus-vcs-hygiene skill if not already loaded.", hint.DescribeFile.With("<path>")),
 	}
 }
 
@@ -104,7 +104,7 @@ func regenerateAdvice(f types.FileEntry, owner string) string {
 		}
 	}
 	if len(producers) == 0 {
-		return fmt.Sprintf("run the target that produces it: `%s` lists what this workspace defines", hint.DescribeTargets.String())
+		return fmt.Sprintf("run the target that produces it: %#q lists what this workspace defines", hint.DescribeTargets.String())
 	}
 	slices.SortFunc(producers, func(a, b types.FileClaim) int {
 		if n := strings.Compare(a.Project, b.Project); n != 0 {
@@ -116,7 +116,7 @@ func regenerateAdvice(f types.FileEntry, owner string) string {
 	if producer == "" {
 		producer = owner
 	}
-	return fmt.Sprintf("run `%s`", hint.Run.With(producers[0].Target, producer))
+	return fmt.Sprintf("run %#q", hint.Run.With(producers[0].Target, producer))
 }
 
 // workspaceDeclaresNotes reports whether THIS repository's own magus.yaml declares a shared
@@ -187,7 +187,7 @@ func denyNotesWrite(ctx context.Context, deps Dependencies, writePath string) st
 		Say: fmt.Sprintf("magus workspace: %s is in the NOTES store, and only a person writes there; ask them to run `%s %s`.",
 			path, hint.NotesEdit.String(), strings.TrimSuffix(filepath.Base(path), ".md")),
 		Why: fmt.Sprintf("A note is the one thing in the graph the repository cannot corroborate later, so its only provenance is the human who signed the commit.\n"+
-			"Read the store with `%s` and `%s`.", hint.NotesLs.String(), hint.NotesGet.With("<name>")),
+			"Read the store with %#q and %#q.", hint.NotesLs.String(), hint.NotesGet.With("<name>")),
 	}.full()
 }
 
@@ -504,11 +504,11 @@ func gradeUnattributedEdit(ctx context.Context, deps Dependencies, location loca
 		// Held once per session per lease: the second write into the same lease's paths
 		// repeats a fact the writer already has, while a different lease is a new one.
 		return writeGrade{Decision: verdict.Advise, Kind: advisoryLeasedPath, Key: leasedPathKey(owner.ID),
-			Context: fmt.Sprintf("magus workspace: %s is inside the paths lease %s (%s) owns; if you are that lease, take it with `%s`.",
+			Context: fmt.Sprintf("magus workspace: %s is inside the paths lease %s (%s) owns; if you are that lease, take it with %#q.",
 				rel, owner.ID, owner.State, hint.JobExec.With(owner.ID)),
 			Why: fmt.Sprintf("If you are not lease %s, %s Taking it lets the guard grade your writes; a process no hook sees sets %s=%s instead.\n"+
 				"Lease %s (%s) declared it owns %s. This is an advisory and not a deny: the guard is a seatbelt for harnesses that opt in, not a sandbox, so an editor magus cannot attribute is never stopped from writing its own repository.\n"+
-				"For one small change once its holder is done, record it on the job first with the client tool script `%s`.",
+				"For one small change once its holder is done, record it on the job first with the client tool script %#q.",
 				owner.ID, holderNotice(owner), envHookLease, owner.ID, owner.ID, criteriaLine(owner), rel, enterCall(owner.ID, rel))}
 	}
 	return writeGrade{}
@@ -593,9 +593,9 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, re
 	// lease, so they never reach this function at all.
 	if me.Registered == 0 {
 		return writeGrade{Decision: verdict.Deny, Reason: denial{
-			Say: fmt.Sprintf("magus workspace: lease %s has not reported the base it landed on; run `%s` in this tree, then retry this write.",
+			Say: fmt.Sprintf("magus workspace: lease %s has not reported the base it landed on; run %#q in this tree, then retry this write.",
 				me.ID, hint.JobExec.With(me.ID)),
-			Why: fmt.Sprintf("That records the base `%s` names for it. Lease %s (%s) has nothing recording which revision your work applies to. Without it a reviewer cannot tell your changes from the ones already there, and a recovery cannot tell where to start.",
+			Why: fmt.Sprintf("That records the base %#q names for it. Lease %s (%s) has nothing recording which revision your work applies to. Without it a reviewer cannot tell your changes from the ones already there, and a recovery cannot tell where to start.",
 				hint.VCSCheckpoint.With("-o", "name"), me.ID, criteriaLine(me)),
 		}.full()}
 	}
@@ -667,7 +667,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, re
 				rel, me.ID, cmp.Or(strings.Join(me.Paths.Write, ", "), "none"), owner.ID, decl, owner.State)
 		}
 		ago := time.Since(time.Unix(owner.Updated, 0)).Round(time.Second)
-		release := fmt.Sprintf("Lease %s was last updated %s ago. If nobody holds it any more, `%s` releases its paths; magus never ends a row on its own.", owner.ID, ago, hint.JobExit.With(owner.ID))
+		release := fmt.Sprintf("Lease %s was last updated %s ago. If nobody holds it any more, %#q releases its paths; magus never ends a row on its own.", owner.ID, ago, hint.JobExit.With(owner.ID))
 		if root := knock(owner, rel); root != "" {
 			say = fmt.Sprintf("%s; %s", say, knockClause(root, owner))
 			release = fmt.Sprintf("Lease %s was last updated %s ago. %s, since lease %s cannot end a job outside its own tree.", owner.ID, ago, knockClause(root, owner), me.ID)
@@ -676,7 +676,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, re
 			Say: fmt.Sprintf("magus workspace: %s; %s", say, leaseActorClause(fmt.Sprintf("re-partition the plan, or release the path once lease %s has finished with it", owner.ID))),
 			Why: fmt.Sprintf("Edit inside your own write paths. %s, which is %s right now, and you are lease %s. Two agents editing one path is the collision the job store exists to make visible; this guard is where the declaration gets read.\n"+
 				"%s\n"+
-				"For one small change once its holder is done, enter the path instead: the client tool script `%s` records it on the job and lets one write through. A job takes %d.\n"+
+				"For one small change once its holder is done, enter the path instead: the client tool script %#q records it on the job and lets one write through. A job takes %d.\n"+
 				leaseActorWhy,
 				ownership, owner.State, me.ID, release, enterCall(owner.ID, rel), jobtypes.MaxJobEntries),
 		}.full()}
@@ -687,10 +687,10 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, re
 	if me.State == jobtypes.StateExited {
 		return writeGrade{Decision: verdict.Deny, Reason: denial{
 			Say: fmt.Sprintf("magus workspace: %s is outside the paths lease %s was given (%s), and job %s is exited; `%s` re-takes it, then "+
-				leaseActorClause(fmt.Sprintf("widen it with `%s`", hint.JobApply)),
+				leaseActorClause(fmt.Sprintf("widen it with %#q", hint.JobApply)),
 				rel, me.ID, nearestWritePaths(me, rel), me.ID, hint.JobExec.With(me.ID)),
-			Why: fmt.Sprintf("You stay bound to lease %s after `%s`: its write paths still grade your writes until a wait ends it. "+
-				"`%s` shows what the job holds.\n"+leaseActorWhy,
+			Why: fmt.Sprintf("You stay bound to lease %s after %#q: its write paths still grade your writes until a wait ends it. "+
+				"%#q shows what the job holds.\n"+leaseActorWhy,
 				me.ID, hint.JobExit.With(me.ID), hint.DescribeJob.With(me.ID)),
 		}.full()}
 	}
@@ -707,7 +707,7 @@ func gradeAgainstOwnLease(me jobtypes.Job, owners []jobtypes.Job, rel string, re
 		Say: fmt.Sprintf("magus workspace: %s is outside the paths lease %s was given (%s), and magus did not claim it on its own: %s; "+leaseActorClause("widen these write paths"),
 			rel, me.ID, nearestWritePaths(me, rel), stop),
 		Why: fmt.Sprintf("%s%s is outside every entry in the paths.write lease %s (%s) declared. The declaration is the orchestrator's, recorded in this workspace's job store; magus is reading it back, not inventing a rule.\n"+
-			"`%s` shows what the job holds; ask the job's owner, whoever forked it, if it needs %s.\n"+
+			"%#q shows what the job holds; ask the job's owner, whoever forked it, if it needs %s.\n"+
 			leaseActorWhy,
 			revoked, rel, me.ID, criteriaLine(me), hint.DescribeJob.With(me.ID), rel),
 	}.full()}
@@ -732,7 +732,7 @@ func nearestWritePaths(me jobtypes.Job, rel string) string {
 		return n
 	}
 	slices.SortStableFunc(paths, func(a, b string) int { return shared(b) - shared(a) })
-	return fmt.Sprintf("%s and %d more; `%s` lists them",
+	return fmt.Sprintf("%s and %d more; %#q lists them",
 		strings.Join(paths[:nearestWriteShown], ", "), len(paths)-nearestWriteShown, hint.DescribeJob.With(me.ID))
 }
 
@@ -1131,7 +1131,7 @@ func denyUnboundJobCheckout(ctx context.Context, at location, writePath string) 
 	if !ok {
 		return writeGrade{}
 	}
-	say := fmt.Sprintf("magus workspace: %s is in the checkout job %s's fork made, and you hold no job; run `%s`, then retry this write.",
+	say := fmt.Sprintf("magus workspace: %s is in the checkout job %s's fork made, and you hold no job; run %#q, then retry this write.",
 		writePath, row.ID, hint.JobExec.With(row.ID))
 	if row.State.Terminal() {
 		say = fmt.Sprintf("magus workspace: %s is in the checkout job %s's fork made, and that job is %s; %s",
@@ -1278,7 +1278,7 @@ func adviseInstructionWrite(path string) advice {
 	}
 	return advice{
 		Say: fmt.Sprintf("magus workspace: keep %s to what no tool says: it loads whole into every session on every host.", filepath.Base(strings.TrimSpace(path))),
-		Why: fmt.Sprintf("A sentence here costs context forever. A rule the guard refuses or `%s` reports is restated context, and the moment a tool starts saying it, delete it here.", hint.Doctor.String()),
+		Why: fmt.Sprintf("A sentence here costs context forever. A rule the guard refuses or %#q reports is restated context, and the moment a tool starts saying it, delete it here.", hint.Doctor.String()),
 	}
 }
 
@@ -1309,7 +1309,7 @@ func adviseInstalledSkillWrite(filePath string) advice {
 	}
 	return advice{
 		Say: "magus workspace: this is an INSTALLED skill the next install overwrites; put this workspace's rules in a local skill (conventionally magus-local-development).",
-		Why: fmt.Sprintf("That file is generated from magus's embedded sources and stamped with a content digest: `%s` reports your edit as stale rather than reading it, and the next `%s` overwrites it. "+
+		Why: fmt.Sprintf("That file is generated from magus's embedded sources and stamped with a content digest: %#q reports your edit as stale rather than reading it, and the next %#q overwrites it. "+
 			"A skill in a directory magus does not ship is one install and verify both leave alone.\n"+
 			"Stamp each rule with its evidence and the condition that retires it. Load the magus-workspace-rules skill for the format.",
 			hint.Doctor.String(), hint.AgentInstall.With("<dir>", "--force")),
@@ -1416,9 +1416,9 @@ func adviseDescriptorWrite(root, path string) advice {
 		return advice{}
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: %s is a GENERATOR INPUT; run `%s` once the change settles and commit the regenerated files in the SAME commit.", rel, hint.Run.With("generate", ".")),
+		Say: fmt.Sprintf("magus workspace: %s is a GENERATOR INPUT; run %#q once the change settles and commit the regenerated files in the SAME commit.", rel, hint.Run.With("generate", ".")),
 		Why: fmt.Sprintf("An edit here moves files nobody types into. Measured: a one-word rename in a std/ descriptor left four generated files stale and three tests red across three commits. CI runs generate as a drift gate, so splitting them is also a red build you did not have to have.\n"+
-			"`%s` says whether a path is generated and by what. Load the magus-vcs-hygiene skill for the commit checklist.", hint.DescribeFile.With("<path>")),
+			"%#q says whether a path is generated and by what. Load the magus-vcs-hygiene skill for the commit checklist.", hint.DescribeFile.With("<path>")),
 	}
 }
 
