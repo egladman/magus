@@ -394,7 +394,14 @@ func settled(promise js.Value) (js.Value, error) {
 }
 
 // heard are the listeners of one piece of work, released together.
-type heard []js.Func
+type heard []listener
+
+// listener is cb as target calls it for event.
+type listener struct {
+	target js.Value
+	event  string
+	cb     js.Func
+}
 
 // on calls fn for each event of that name on target.
 func (h *heard) on(target js.Value, event string, fn func()) {
@@ -407,13 +414,16 @@ func (h *heard) told(target js.Value, event string, fn func(e js.Value)) {
 		fn(args[0])
 		return nil
 	})
-	*h = append(*h, cb)
+	*h = append(*h, listener{target: target, event: event, cb: cb})
 	target.Call("addEventListener", event, cb)
 }
 
+// release takes each listener off first, since its target may outlive the work
+// and a browser cannot call a function that was released.
 func (h *heard) release() {
-	for _, cb := range *h {
-		cb.Release()
+	for _, l := range *h {
+		l.target.Call("removeEventListener", l.event, l.cb)
+		l.cb.Release()
 	}
 }
 
@@ -924,29 +934,17 @@ func (b *browser) Send(ctx context.Context, req device.Request, progress func(lo
 		}
 	}
 
-	var funcs []js.Func
-	defer func() {
-		for _, cb := range funcs {
-			cb.Release()
-		}
-	}()
-	listen := func(target js.Value, event string, fn func(e js.Value)) {
-		cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
-			fn(args[0])
-			return nil
-		})
-		funcs = append(funcs, cb)
-		target.Call("addEventListener", event, cb)
-	}
+	var funcs heard
+	defer funcs.release()
 	ended := make(chan error, 1)
 	if progress != nil {
-		listen(xhr.Get("upload"), "progress", func(e js.Value) {
+		funcs.told(xhr.Get("upload"), "progress", func(e js.Value) {
 			progress(e.Get("loaded").Int(), e.Get("total").Int())
 		})
 	}
-	listen(xhr, "load", func(js.Value) { ended <- nil })
-	listen(xhr, "error", func(js.Value) { ended <- &device.Failure{Says: fmt.Sprintf("the %s could not reach the server", what)} })
-	listen(xhr, "abort", func(js.Value) { ended <- &device.Failure{Says: fmt.Sprintf("the %s was cancelled", what)} })
+	funcs.on(xhr, "load", func() { ended <- nil })
+	funcs.on(xhr, "error", func() { ended <- &device.Failure{Says: fmt.Sprintf("the %s could not reach the server", what)} })
+	funcs.on(xhr, "abort", func() { ended <- &device.Failure{Says: fmt.Sprintf("the %s was cancelled", what)} })
 	xhr.Call("send", body)
 	select {
 	case err := <-ended:

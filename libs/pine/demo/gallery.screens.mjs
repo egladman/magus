@@ -1,6 +1,7 @@
 // The gallery's screens. A step is the id of what to press, "a|b" is
 // whichever of the two is in view, and "a=b" types b into a. zone is where
-// the person arrives once the page is open.
+// the person arrives once the page is open. logs is what the page is meant to
+// put in the console.
 export const screens = [
   {
     name: "what the browser does besides draw",
@@ -9,6 +10,7 @@ export const screens = [
     steps: ["begin"],
     zone: "Asia/Kolkata",
     says: "clock: right; zone: 330; copy: done; found: 200; lost: 404; cut: the request could not reach the server; timers: 12; moved: whole; stored: done; refused: the server answered 404",
+    logs: ["404 (Not Found)", "net::ERR_UNSAFE_PORT"],
   },
   {
     name: "work that lasts",
@@ -21,12 +23,13 @@ export const screens = [
     path: "voice.html",
     only: [1200],
     says: "asked; leaves (clear); the microphone was refused; allow it for this page in the browser's settings; sap (nobody knows how clear); no microphone was found; this browser has to download English first; press something on the page and try again; this browser stopped listening; Listening: Questions; Questions after 2 downloads",
+    logs: ["refused; allow it for this page in the browser's settings: not-allowed", "found: audio-capture", "try again: NotAllowedError: no press", "stopped listening: network"],
   },
   { name: "the microphone is on", path: "voice.html?show=listening" },
   { name: "getting ready to listen", path: "voice.html?show=ready" },
   { name: "the microphone is on under a sheet", path: "voice.html?show=sheet" },
   { name: "words that look like markup", path: "words.html", only: [1200], says: "every word stayed a word" },
-  { name: "a page without pine.js", path: "bare.html", only: [1200], says: "this page does not load pine.js" },
+  { name: "a page without pine.js", path: "bare.html", only: [1200], says: "this page does not load pine.js", logs: ["this page does not load pine.js"] },
   { name: "typing while things are scanned", path: "scanner.html?found=G5ZK&prove=yes", only: [1200], says: "typing was never interrupted" },
   { name: "a scanner with nothing yet", path: "scanner.html" },
   { name: "scanned cards", path: "scanner.html?found=B4HW,M3XD,G5ZK&waiting=yes" },
@@ -42,7 +45,7 @@ export const screens = [
   { name: "a sleep timer with long words", path: "player.html?words=long", steps: ["act-stage-Sleep Timer"] },
   { name: "a likely answer and another", path: "player.html?resuming=true" },
   { name: "captions", path: "captions.html", steps: ["act-stage-Next Line"] },
-  { name: "a screen that may go dark", path: "captions.html?dark=yes", steps: ["act-stage-Play"] },
+  { name: "a screen that may go dark", path: "captions.html?dark=yes", steps: ["act-stage-Play", "return"], logs: ["it may go dark: NotAllowedError: Wake Lock permission request denied."] },
   { name: "a line found by its words", path: "captions.html", steps: ["ask=kettle"] },
   { name: "a line picked from a film", path: "captions.html?film=90" },
   { name: "a word to type", path: "captions.html?word=maple" },

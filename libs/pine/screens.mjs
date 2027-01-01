@@ -8,6 +8,8 @@
 // a folder to write each screen's HTML there, to compare with another build's,
 // and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
+// An error or warning in the console fails a screen, unless it holds one of the
+// texts in logs. Each of those has to come.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -42,6 +44,8 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const serve = (root) => new Promise((done) => {
   const server = createServer((req, res) => {
+    // A browser asks for this by itself.
+    if (req.url === "/favicon.ico") return res.writeHead(204).end();
     const file = resolve(root, "." + new URL(req.url, "http://localhost").pathname);
     if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end();
     // Cached, the program is compiled once in each browser and not once a screen.
@@ -71,8 +75,14 @@ const connect = async (chrome) => {
   await new Promise((done) => { socket.onopen = done; });
   let last = 0;
   const waiting = new Map();
+  const logged = [];
   socket.onmessage = (m) => {
     const reply = JSON.parse(m.data);
+    if (reply.method) {
+      const says = complaint(reply);
+      if (says) logged.push(says);
+      return;
+    }
     waiting.get(reply.id)?.(reply);
     waiting.delete(reply.id);
   };
@@ -80,12 +90,27 @@ const connect = async (chrome) => {
     waiting.set(++last, (reply) => done(reply.error ? { failed: `${method}: ${reply.error.message}` } : reply.result));
     socket.send(JSON.stringify({ id: last, method, params }));
   });
-  await send("Page.enable");
-  return { send, close };
+  for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
+  return { send, close, logged };
+};
+
+// complaint is what an event from Chrome puts in the console as an error or a
+// warning, or "".
+const complaint = ({ method, params }) => {
+  if (method === "Runtime.exceptionThrown") {
+    const { text, exception } = params.exceptionDetails;
+    return `${text} ${exception?.description ?? exception?.value ?? ""}`;
+  }
+  if (method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(params.type)) {
+    return params.args.map((arg) => arg.value ?? arg.description ?? arg.type).join(" ");
+  }
+  const entry = params.entry;
+  if (method === "Log.entryAdded" && ["error", "warning"].includes(entry.level)) return `${entry.text} ${entry.url ?? ""}`;
+  return "";
 };
 
 // hand opens and measures screens in one browser.
-const hand = (send, address, found) => {
+const hand = ({ send, logged }, address, found) => {
   const run = async (expression) => {
     const got = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (got.failed || got.exceptionDetails) return { failed: got.failed ?? got.exceptionDetails.exception?.description };
@@ -107,6 +132,7 @@ const hand = (send, address, found) => {
     // What one screen keeps on the device is not there for the next.
     const cleared = await send("Storage.clearDataForOrigin", { origin: address, storageTypes: "indexeddb" });
     if (cleared.failed) return cleared.failed;
+    logged.length = 0;
     const first = await visit(screen.path);
     if (first) return first;
     if (screen.zone) {
@@ -115,6 +141,11 @@ const hand = (send, address, found) => {
     }
     for (const step of screen.steps ?? []) {
       const [ids, typed] = step.split("=");
+      // return is a person who leaves the page for another and comes back.
+      if (ids === "return") {
+        await run(`document.dispatchEvent(new Event("visibilitychange")); new Promise((done) => setTimeout(done, 60))`);
+        continue;
+      }
       // reload closes the page and opens it again, for who when it names one.
       if (ids === "reload") {
         const again = await visit(typed ? `${screen.path}&who=${typed}` : screen.path);
@@ -182,7 +213,17 @@ const hand = (send, address, found) => {
 
   const light = (scheme) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
   const picture = () => send("Page.captureScreenshot", { format: "png" });
-  return { run, open, walk, judge, light, picture };
+  // heard is each text the console has and should not, or lacks and should have.
+  const heard = async (screen) => {
+    // What the page logs on its way out of a task has to arrive first.
+    await run("new Promise((done) => setTimeout(done, 60))");
+    const logs = screen.logs ?? [];
+    return [
+      ...new Set(logged.filter((says) => !logs.some((text) => says.includes(text))).map((says) => `the console says: ${says}`)),
+      ...logs.filter((text) => !logged.some((says) => says.includes(text))).map((text) => `the console never says: ${text}`),
+    ];
+  };
+  return { run, open, walk, judge, light, picture, heard };
 };
 
 const main = async () => {
@@ -208,7 +249,11 @@ const main = async () => {
       const line = `${says} [${rule}]`;
       seen.set(line, [...(seen.get(line) ?? []), where]);
     };
-    const look = (screen, size, text) => async ({ run, open, walk, judge, light, picture }) => {
+    const look = (screen, size, text) => async (mine) => {
+      await measured(screen, size, text)(mine);
+      for (const says of await mine.heard(screen)) note({ where: `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`, rule: "console", says });
+    };
+    const measured = (screen, size, text) => async ({ run, open, walk, judge, light, picture }) => {
       const where = `${screen.name} at ${size.width}x${size.height}, ${text * 100}% text`;
       const failed = await open(screen, size, text);
       if (failed) return found.push(`${where}: ${failed}`);
@@ -255,8 +300,8 @@ const main = async () => {
       ...screens.filter(({ name }) => wanted(name)).flatMap((screen) => SIZES.filter((size) => !screen.only || screen.only.includes(size.width)).flatMap((size) => [1, 2].map((text) => look(screen, size, text)))),
       ...breaks.filter(({ on }) => wanted(on)).map(prove),
     ];
-    await Promise.all(browsers.map(async ({ send }) => {
-      const mine = hand(send, address, found);
+    await Promise.all(browsers.map(async (browser) => {
+      const mine = hand(browser, address, found);
       while (jobs.length > 0) await jobs.shift()(mine);
     }));
     for (const [line, places] of seen) found.push(`${places[0]}${places.length > 1 ? ` and ${places.length - 1} more` : ""}: ${line}`);

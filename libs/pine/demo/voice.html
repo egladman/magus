@@ -15,6 +15,11 @@ const show = new URLSearchParams(location.search).get("show") ?? "";
 document.getElementById("app").dataset.show = show;
 const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
 const soon = (fn) => setTimeout(fn, 10);
+// end says twice that from is over, the second time when nobody waits for it.
+const end = (from) => {
+  from.dispatchEvent(new Event("end"));
+  setTimeout(() => from.dispatchEvent(new Event("end")), 50);
+};
 
 // What a microphone does at each turn: a phrase, or the error it ends with.
 // The third has to download words first, and the fifth may not. A confidence of
@@ -48,14 +53,14 @@ class Ear extends EventTarget {
         if (turn === 1) tell("titled", document.title);
         if (does.startsWith("!")) {
           this.dispatchEvent(Object.assign(new Event("error"), { error: does.slice(1) }));
-          return this.dispatchEvent(new Event("end"));
+          return end(this);
         }
         const final = Object.assign([{ transcript: ` ${does}`, confidence: sure[does] }], { isFinal: true });
         this.dispatchEvent(Object.assign(new Event("result"), { resultIndex: 0, results: [final] }));
       });
     });
   }
-  abort() { soon(() => this.dispatchEvent(new Event("end"))); }
+  abort() { soon(() => end(this)); }
 }
 Object.defineProperty(window, "SpeechRecognition", { value: Ear });
 
@@ -65,7 +70,7 @@ const mouth = Object.assign(new EventTarget(), {
   getVoices: () => voices,
   cancel() {},
   speak(said) {
-    soon(() => said.dispatchEvent(said.voice === voices[1] ? new Event("end") : Object.assign(new Event("error"), { error: "remote" })));
+    soon(() => said.voice === voices[1] ? end(said) : said.dispatchEvent(Object.assign(new Event("error"), { error: "remote" })));
   },
 });
 Object.defineProperty(window, "speechSynthesis", { value: mouth });
