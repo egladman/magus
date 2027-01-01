@@ -820,13 +820,27 @@ func (s *ProgramSuite) TestUpdateMayNotReturnLastingWork() {
 	s.Contains(s.rec.HTML("app"), "The work to awake goes on until it is stopped, so list it in the Screen's during.")
 }
 
-func (s *ProgramSuite) TestViewsRefuseASheetWithTwoKindsOfAnswer() {
+func (s *ProgramSuite) TestEnterPressesTheLikelyAnswerAndNotTheOther() {
+	s.rec.AddRoot("app", map[string]string{"resuming": "true"})
+	s.Require().NoError(s.run(playerSource))
+	s.NotContains(s.rec.HTML("app"), `class="equals"`)
+	s.Contains(s.rec.HTML("app"), `class="b main"`)
+	s.True(s.press(KeyPress{Key: "Enter", Area: "sheet"}))
+	s.Contains(s.rec.HTML("app"), ">21:24<")
+
+	s.SetupTest()
+	s.rec.AddRoot("app", map[string]string{"resuming": "true"})
+	s.Require().NoError(s.run(playerSource))
+	s.hit("act-sheet-Start Over", Event{})
+	s.Contains(s.rec.HTML("app"), ">0:00<")
+}
+
+func (s *ProgramSuite) TestViewsRefuseASheetWithNothingToAnswer() {
 	sheet := func(fields string) string {
 		return s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Read", cancels = Msg.two, `+fields+` },`)
 	}
 	s.Contains(sheet(``), "The sheet Read has no answer.")
 	s.Contains(sheet(`answers = [pine\action("One", does: Msg.one)]`), "The sheet Read has no answer.")
-	s.Contains(sheet(`answer = pine\action("One", does: Msg.one), answers = [pine\action("Three", does: Msg.three), pine\action("Four", does: Msg.four)]`), "The sheet Read has an answer and answers.")
 }
 
 // onStage is what pine shows for a stage with these fields.

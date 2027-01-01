@@ -429,8 +429,8 @@ export object Guide {
 
 // Sheet asks one question over the Screen. Without cancels it asks nothing:
 // a person reads it and presses its answer. code is copied by hand onto
-// something else, so it is drawn to be read from arm's length. Give it answer,
-// which is filled and is what Enter presses, or two or more equal answers.
+// something else, so it is drawn to be read from arm's length. answer is the
+// likely one: it is filled, and Enter presses it. Without it, answers are equal.
 export object Sheet {
     // id tells two sheets apart that have the same title. What was typed in
     // one never shows in the other.
@@ -1953,7 +1953,6 @@ fun refuse(s: Screen) > str {
     final behind = blocks.len();
     if (s.sheet -> sheet) {
         if (sheet.answer == null and sheet.answers.len() < 2) { return "The sheet {sheet.title} has no answer. Give it an answer, or two or more equal answers."; }
-        if (sheet.answer != null and sheet.answers.len() > 0) { return "The sheet {sheet.title} has an answer and answers. Give it the one that is filled, or the ones that are equal."; }
         final said = mut {<str: bool>};
         foreach (a in everyAnswer(sheet)) {
             acts.append(a);
@@ -2028,7 +2027,11 @@ fun refuse(s: Screen) > str {
     return "";
 }
 
-fun everyAnswer(s: Sheet) > [Action] { return if (s.answer -> a) [a] else s.answers; }
+fun everyAnswer(s: Sheet) > [Action] {
+    final all = s.answers.cloneMutable();
+    if (s.answer -> a) { all.append(a); }
+    return all;
+}
 
 // toScreen is what is on screen now, with what each id on it does kept in uses.
 fun toScreen(held: Held) > draw\DrawScreen {
@@ -2435,15 +2438,15 @@ fun closed(held: Held, sent: [Work]) > [Work] {
     return joined(home(held, first: held.asked), rest: sent);
 }
 
-// answered sends a sheet's answer. equal is the one pressed of several.
-fun answered(held: Held, tell: Tell, page: Event, equal: Action? = null) > [Work] {
+// answered sends a sheet's filled answer, or other where that was pressed.
+fun answered(held: Held, tell: Tell, page: Event, other: Action? = null) > [Work] {
     final rows = listed(held.screen).selected;
     if (held.sure -> a) {
         held.sure = null;
         return perform(held, tell: tell, a: a, button: held.asked, event: carry(page, rows: rows));
     }
     if (held.screen.sheet -> s) {
-        final a = equal ?? s.answer!;
+        final a = other ?? s.answer!;
         final event = gave(held, blocks: s.blocks, rows: reached(held.screen, a: a), step: 0, page: page, with: a.with);
         if (a.tone == Tone.destructive) { return perform(held, tell: tell, a: a, button: held.asked, event: event); }
         held.undo = null;
@@ -2605,7 +2608,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
             if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: used.value); } else if (held.editing) { held.typed = with(held.typed, id: wire.id, value: used.value); }
         },
         .answering -> { held.answers = with(held.answers, id: wire.id, value: wire.row); },
-        .answered -> { return answered(held, tell: tell, page: page, equal: wire.act); },
+        .answered -> { return answered(held, tell: tell, page: page, other: wire.act); },
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
         .unheard -> {},

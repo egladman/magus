@@ -1,7 +1,7 @@
 // player.buzz is a Stage with everything a player at a bedside needs.
 import "pine";
 
-enum Msg { back, on, toggled, quieter, louder, ticked, ask, slept, ended, closed }
+enum Msg { back, on, toggled, quieter, louder, ticked, ask, slept, ended, closed, resumed, restarted }
 
 final LENGTH = 3661;
 
@@ -10,6 +10,7 @@ object Model {
     playing: bool = false,
     loud: int = 6,
     asking: bool = false,
+    resuming: bool = false,
     sleep: str = "",
     long: bool = false,
 }
@@ -35,7 +36,9 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
         .ask -> { model.asking = true; },
         .slept -> { model.asking = false; model.sleep = " Stops in {event.with} minutes."; },
         .ended -> { model.asking = false; model.sleep = " Stops when the episode ends."; },
-        .closed -> { model.asking = false; },
+        .closed -> { model.asking = false; model.resuming = false; },
+        .resumed -> { model.resuming = false; model.playing = true; },
+        .restarted -> { model.resuming = false; model.at = 0; model.playing = true; },
     }
 }
 
@@ -59,7 +62,14 @@ fun view(model: Model) > pine\Screen {
             ],
         },
         during = if (model.playing) [pine\every(1000, then: Msg.ticked)] else [],
-        sheet = if (!model.asking) null else pine\Sheet{
+        sheet = if (model.resuming) pine\Sheet{
+            id = "resume",
+            title = "Pick Up Where You Stopped?",
+            about = "You stopped at {clock(model.at)}.",
+            answers = [pine\action("Start Over", does: Msg.restarted)],
+            answer = pine\action("Resume", does: Msg.resumed),
+            cancels = Msg.closed,
+        } else if (!model.asking) null else pine\Sheet{
             id = "sleep",
             title = "Sleep Timer",
             about = "The sound fades before it stops.",
@@ -75,5 +85,5 @@ fun view(model: Model) > pine\Screen {
 }
 
 fun main() > void {
-    pine\run(mut Model{ playing = pine\given("playing") != null, long = pine\given("words") == "long" }, messages: Msg, update: update, view: view);
+    pine\run(mut Model{ playing = pine\given("playing") != null, resuming = pine\given("resuming") != null, long = pine\given("words") == "long" }, messages: Msg, update: update, view: view);
 }

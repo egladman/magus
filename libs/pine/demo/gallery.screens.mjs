@@ -19,6 +19,7 @@ export const screens = [
   { name: "a player with a long name", path: "player.html?words=long", steps: ["act-stage-Play"] },
   { name: "a sleep timer", path: "player.html", steps: ["act-stage-Sleep Timer"] },
   { name: "a sleep timer with long words", path: "player.html?words=long", steps: ["act-stage-Sleep Timer"] },
+  { name: "a likely answer and another", path: "player.html?resuming=true" },
   { name: "captions", path: "captions.html", steps: ["act-stage-Next Line"] },
   { name: "a line found by its words", path: "captions.html", steps: ["ask=kettle"] },
   { name: "the list", path: "gallery.html" },
