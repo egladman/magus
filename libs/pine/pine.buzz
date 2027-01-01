@@ -596,14 +596,14 @@ export fun hosted(name: str, msg: any) > Hosted { return Hosted{ name = name, ms
 // Runner is work another package does for a program once update returns,
 // such as making a sound. The package declares an object<Runner> and calls
 // answer once, when the work ends. Any later answer is dropped, unless it is a
-// Stopper a Screen lists.
+// StoppableWork a Screen lists.
 export protocol Runner {
     fun run(answer: fun (got: result\Result::<str>) > void) > void;
 }
 
-// Stopper is a Runner that goes on until stop, such as a player. List it in a
+// StoppableWork is a Runner that goes on until stop, such as a player. List it in a
 // Screen's during with start. It may then answer again and again.
-export protocol Stopper {
+export protocol StoppableWork {
     fun stop() > void;
 }
 
@@ -1818,7 +1818,7 @@ fun refuseDuring(s: Screen) > str {
     final seen = mut {<str: bool>};
     foreach (w in s.during) {
         if (SLOW.indexOf(w.kind) != null) { return "The work to {w.kind.value} ends by itself, so return it from update and leave it out of during."; }
-        if (w.kind == WorkKind.start and (w.runner as? Stopper) == null) { return "A Runner in during has no stop, so it would never end. Declare it as an object<pine\\Runner, pine\\Stopper>."; }
+        if (w.kind == WorkKind.start and (w.runner as? StoppableWork) == null) { return "A Runner in during has no stop, so it would never end. Declare it as an object<pine\\Runner, pine\\StoppableWork>."; }
         if (w.kind == WorkKind.every and w.delay < 1) { return "every {w.delay} leaves no time between two answers. Give it 1 or more."; }
         if (seen[lastingKey(w)] != null) { return "during lists {w.kind.value} twice with the same message. Give each one its own with."; }
         seen[lastingKey(w)] = true;
@@ -2873,6 +2873,6 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 answered(got.value ?? "", failed: got.error != null, why: got.error?.message ?? "");
             });
         },
-        stop: fun (work: Work) > void { if (work.runner as? Stopper -> s) { s.stop(); } },
+        stop: fun (work: Work) > void { if (work.runner as? StoppableWork -> s) { s.stop(); } },
     );
 }

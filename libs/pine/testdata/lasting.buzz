@@ -4,7 +4,7 @@ import "result";
 enum Msg { recalled, keep, forget, copy, open, opened, returned, start, stop, rang }
 
 // Bell answers twice and goes on until it is stopped.
-object<pine\Runner, pine\Stopper> Bell {
+object<pine\Runner, pine\StoppableWork> Bell {
     stops: {str: int},
 
     fun run(answer: fun (got: result\Result::<str>) > void) > void {

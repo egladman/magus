@@ -812,7 +812,7 @@ func (s *ProgramSuite) TestComingBackToTheAppAnswers() {
 	s.Contains(s.rec.HTML("app"), ">back<")
 }
 
-func (s *ProgramSuite) TestAStopperAnswersUntilTheScreenDropsIt() {
+func (s *ProgramSuite) TestStoppableWorkAnswersUntilTheScreenDropsIt() {
 	s.mount(lastingSource)
 	s.hit("act-stage-Start", Event{})
 	s.Contains(s.rec.HTML("app"), ">ringing twice<")

@@ -85,7 +85,7 @@ Work that is not pine's, such as making a sound, comes from another package. The
 and its `run` calls `answer` once with a `Result`. The program returns
 `pine\start(runner, then: ...)` and reads the answer with `event.text()`. Pine
 never learns what the work was. A Runner that goes on until it is stopped is an
-`object<pine\Runner, pine\Stopper>`, and a Screen lists it in `during`. A package
+`object<pine\Runner, pine\StoppableWork>`, and a Screen lists it in `during`. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
 fixed set of modules. [shelf.buzz](testdata/shelf.buzz) is a small one.
