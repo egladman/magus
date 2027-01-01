@@ -17,6 +17,7 @@ import (
 	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/gen/typestest"
 	"github.com/egladman/magus/internal/hint"
+	"github.com/egladman/magus/internal/interp"
 	"github.com/egladman/magus/internal/jobs"
 	"github.com/egladman/magus/libs/codec/json"
 	jobtypes "github.com/egladman/magus/libs/safetyscissors/job"
@@ -115,6 +116,70 @@ func (s *UnverifiedReaderSuite) TestTheReadLocatesTheCheckoutHoldingDir() {
 	s.Require().NoError(err)
 	s.Empty(got.Unknown)
 	s.Empty(got.Unverified, "the run recorded in the other checkout's store reads its file")
+}
+
+// openOther is a repository beside the one the process runs in. Its magusfile loads only
+// when it reads its own checkout, and Inspect evaluates it before answering.
+func (s *UnverifiedReaderSuite) openOther(magusfile string) *testkit.Repo {
+	other := testkit.NewRepository(s.T(), map[string]string{
+		".gitignore": ".magus/\n", "magus.yaml": "{}\n", "a.go": "package a\n", "magusfile.buzz": magusfile,
+	})
+	s.deps.VCS = types.VCSOptions{BaseRef: other.Head()}
+	open := s.deps.Inspect
+	s.deps.Inspect = func(ctx context.Context, root string) (types.WorkspaceRepository, error) {
+		src, err := interp.Find(root)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := interp.Parse(ctx, src); err != nil {
+			return nil, err
+		}
+		return open(ctx, root)
+	}
+	s.T().Chdir(s.repo.Root())
+	return other
+}
+
+const readsItsOwnCheckout = `
+import "fs";
+import "vcs";
+final root = vcs\root().value ?? "";
+if (!(fs\exists(root + "/magusfile.buzz") catch false)) {
+    throw "read {root}";
+}
+`
+
+func (s *UnverifiedReaderSuite) TestAnotherRepositoryIsReadByItsOwnWorkspace() {
+	other := s.openOther(readsItsOwnCheckout)
+	head := other.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.passed(other, strings.Repeat("a", 64), head)
+
+	got, err := guardUnverified(s.deps)(withSecrets(s.T().Context()), other.Root(), head)
+	s.Require().NoError(err)
+	s.Empty(got.Unknown)
+	s.Equal([]string{"a.go"}, got.Changed)
+	s.Empty(got.Unverified)
+}
+
+func (s *UnverifiedReaderSuite) TestAnotherRepositoryMissingARunNamesIt() {
+	other := s.openOther(readsItsOwnCheckout)
+	head := other.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.passed(s.repo, strings.Repeat("a", 64), head)
+
+	got, err := guardUnverified(s.deps)(withSecrets(s.T().Context()), other.Root(), head)
+	s.Require().NoError(err)
+	s.Empty(got.Unknown)
+	s.Equal([]types.UnverifiedFile{{Path: "a.go", Declared: true, Commands: []string{"magus run test ."}}}, got.Unverified)
+}
+
+func (s *UnverifiedReaderSuite) TestAnotherRepositoryThatDoesNotOpenSaysWhy() {
+	other := s.openOther(`throw "the release table is missing";`)
+	head := other.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+
+	got, err := guardUnverified(s.deps)(withSecrets(s.T().Context()), other.Root(), head)
+	s.Require().NoError(err)
+	s.Contains(got.Unknown, "the release table is missing")
+	s.Contains(got.Unknown, fmt.Sprintf("magus -C %s ls", other.Root()))
 }
 
 // onRow pins a job row that recorded run as its check's run, as a worker's exit files it.

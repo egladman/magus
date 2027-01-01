@@ -131,8 +131,8 @@ func needsApprovalRun(p needsApprovalPair, runs []targetRun) string {
 // once, and the note declaredPolicies gives for how it read them. A workspace that cannot
 // be read reaches none.
 func needsApprovalReach(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error), runs []targetRun) ([]needsApprovalPair, string) {
-	ix, note, ok := declaredPolicies(ctx, deps, root, workspace)
-	if !ok {
+	ix, note, err := declaredPolicies(ctx, deps, root, workspace)
+	if err != nil {
 		return nil, note
 	}
 	return reachNeedsApproval(indexedNeedsApproval{ix}, runs), note
