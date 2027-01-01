@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-// text draws a home or a guide as numbered lines, and refuses the rest. A
-// person types a number to press what is on that line.
+// text draws a home, a guide or a stage as numbered lines, and refuses the
+// rest. A person types a number to press what is on that line.
 type text struct {
 	in   io.Reader
 	out  io.Writer
@@ -136,6 +136,14 @@ func (t *text) Guide(g Guide) error {
 	return nil
 }
 
+func (t *text) Stage(g Stage) error {
+	fmt.Fprintln(t.out, g.Says.Text)
+	for _, a := range g.Controls {
+		t.press(a.ID, a.Label)
+	}
+	return nil
+}
+
 func (t *text) List(List, Detail) error { return Refuse("text", "a list") }
 
 func (t *text) press(id, label string) {
@@ -198,6 +206,8 @@ func (s *RendererSuite) TestShowPicksTheOneView() {
 	broken.Broken = "It broke."
 	s.Require().NoError(broken.Show(t))
 	s.Require().NoError(Screen{Guide: &Guide{Asks: "Which?", Next: Action{ID: "next", Label: "Next"}}}.Show(t))
-	s.Equal("It broke.\nWhich?\n1. Next\n", out.String())
+	counter := Stage{Says: Line{Text: "3"}, Controls: []Action{{ID: "more", Label: "More"}}}
+	s.Require().NoError(Screen{Stage: &counter}.Show(t))
+	s.Equal("It broke.\nWhich?\n1. Next\n3\n2. More\n", out.String())
 	s.ErrorContains(Screen{List: &List{}}.Show(t), "no list with a detail")
 }

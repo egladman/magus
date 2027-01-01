@@ -34,6 +34,7 @@ type Views interface {
 	List(l List, d Detail) error
 	Home(h Home) error
 	Guide(g Guide) error
+	Stage(g Stage) error
 }
 
 // Start is what is known before a window opens.
@@ -72,8 +73,10 @@ func (s Screen) Show(v Views) error {
 		return v.Guide(*s.Guide)
 	case s.Home != nil:
 		return v.Home(*s.Home)
+	case s.Stage != nil:
+		return v.Stage(*s.Stage)
 	case s.List != nil && s.Detail != nil:
 		return v.List(*s.List, *s.Detail)
 	}
-	return errors.New("the screen shows no list with a detail, no home and no guide")
+	return errors.New("the screen shows no list with a detail, no home, no guide and no stage")
 }

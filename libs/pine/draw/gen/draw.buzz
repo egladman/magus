@@ -48,6 +48,7 @@ export object DrawScreen {
     detail: DrawDetail? = null,
     home: DrawHome? = null,
     guide: DrawGuide? = null,
+    stage: DrawStage? = null,
     status: DrawStatus = DrawStatus{},
     sheet: DrawSheet? = null,
     review: DrawReview? = null,
@@ -369,6 +370,32 @@ export object DrawGuide {
     next: DrawAction,
 }
 
+export object DrawStage {
+    name: str = "",
+    about: str = "",
+    before: [DrawLine] = [],
+    says: DrawLine,
+    after: [DrawLine] = [],
+    passed: int = 0,
+    length: int = 0,
+    note: str = "",
+    heard: str = "",
+    controls: [DrawAction] = [],
+    ask: DrawAsk? = null,
+}
+
+export object DrawLine {
+    id: str = "",
+    text: str,
+    spoken: str = "",
+}
+
+export object DrawAsk {
+    field: DrawField,
+    says: str = "",
+    answers: [DrawAction] = [],
+}
+
 export object DrawStatus {
     says: str = "",
     waiting: str = "",
@@ -387,6 +414,7 @@ export object DrawSheet {
     problem: str = "",
     cancel: DrawAction? = null,
     back: DrawAction? = null,
+    answers: [DrawAction] = [],
     answer: DrawAction,
 }
 

@@ -1,9 +1,9 @@
 package draw
 
 // Screen is what is on screen at one moment. It shows a List with its Detail,
-// a Home or a Guide. Enter and Leave are the ids the Enter and Escape keys
-// mean. Open says the detail is what a narrow window shows. Broken replaces
-// everything.
+// a Home, a Guide or a Stage. Enter and Leave are the ids the Enter and Escape
+// keys mean. Open says the detail is what a narrow window shows. Broken
+// replaces everything.
 type Screen struct {
 	Broken  string
 	Title   string
@@ -14,6 +14,7 @@ type Screen struct {
 	Detail  *Detail
 	Home    *Home
 	Guide   *Guide
+	Stage   *Stage
 	Status  Status
 	Sheet   *Sheet
 	Review  *Review
@@ -208,7 +209,8 @@ type Status struct {
 	News    bool
 }
 
-// Sheet is over the rest of the screen, which is then out of reach.
+// Sheet is over the rest of the screen, which is then out of reach. Answer is
+// its filled one, and Answers are the others.
 type Sheet struct {
 	Title    string `draw:"needed"`
 	About    string
@@ -219,6 +221,7 @@ type Sheet struct {
 	Problem  string
 	Cancel   *Action
 	Back     *Action
+	Answers  []Action
 	Answer   Action `draw:"needed"`
 }
 
