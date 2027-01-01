@@ -91,7 +91,7 @@ func chooseCopy(r *http.Request, root http.FileSystem, name string, src fs.FileI
 		if !ok {
 			continue
 		}
-		_ = f.Close()
+		_ = f.Close() // opened only to read; nothing to flush
 		varies = true
 		if isStale(info.ModTime(), src.ModTime()) {
 			continue
@@ -126,7 +126,7 @@ func openRegular(root http.FileSystem, name string) (http.File, fs.FileInfo, boo
 	}
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		_ = f.Close()
+		_ = f.Close() // opened only to read; nothing to flush
 		return nil, nil, false
 	}
 	return f, info, true
