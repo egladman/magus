@@ -541,15 +541,20 @@ lint .: 1 finding gone: editor/save.go:42 [errmsg from magus]
 One place in the guard answers which workspace owns a call. A commit, a push, a pull
 request and a file write all ask it, so no rule works out the answer for itself.
 
-| Action                                                              | Owner                                                                                                                                                                           |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a commit, or any other version-control command                      | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md))                               |
-| a push                                                              | the same: the checkout pushed from, never the remote                                                                                                                            |
-| a pull request                                                      | the repository `--repo` or a URL names, when the checkout the call runs in, the session's workspace or a listed one has it as a remote; otherwise the checkout the call runs in |
-| a file write, including a redirect or here-document the guard reads | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                                                         |
-| any other program                                                   | the workspace holding the directory it runs in                                                                                                                                  |
-| a read, a spawn, a stop                                             | the session's workspace                                                                                                                                                         |
-| a call only running the line can place                              | where the host started, as ADR 0015 says                                                                                                                                        |
+| Action                                                             | Owner                                                                                                                                             |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a commit, or any other version-control command that changes state  | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md)) |
+| a push                                                             | the same: the checkout pushed from, never the remote                                                                                              |
+| a pull request                                                     | the same: the checkout the call runs in                                                                                                           |
+| a file write, including a here-document the guard reads            | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                           |
+| any other program                                                  | the session's workspace, as today                                                                                                                 |
+| a read, a spawn, a stop                                            | the session's workspace                                                                                                                           |
+| a call only running the line can place, and a file in no workspace | the session's workspace, as today                                                                                                                 |
+
+`--repo` or a URL that names a repository the checkout is not a clone of is refused
+(`pull-request-checkout`), with the way out: run it from a checkout of that repository. So
+`cd ~/Repos/buzzed && gh pr create --repo egladman/magus` cannot pick whose rules apply.
+Every remote of the checkout counts, so a pull request from a fork to its upstream passes.
 
 Another checkout of the session's repository is not another owner: the rules for it stay as
 they are. A line whose calls have several owners is judged once per owner. Each policy is
@@ -557,20 +562,54 @@ handed only the calls that land in its workspace; the text of the line stays who
 
 #### Who judges
 
-| Rules                                                                                      | Judge a call that lands in another workspace                    |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| the compiled rules (leases, whole-tree version control, credentials, output)               | yes, once, each at the stricter of the two workspaces' settings |
-| the person's own `user.guard_policy`                                                       | yes, as today                                                   |
-| the session workspace's rules about the session: who may publish, a mandate, a sealed path | yes, registered with `magus\guard.session`                      |
-| the session workspace's `magus\guard.command` and `magus\guard.write`                      | no: they are that workspace's house style                       |
-| the owner's `magus\guard.command` and `magus\guard.write`                                  | yes                                                             |
+| Rules                                                                                                                 | Judge a call that lands in another workspace                                         |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| the compiled rules about the session: leases, jobs, workers, spawns, background work, grants, consent and hook wiring | yes, at the session's settings                                                       |
+| every other compiled rule, such as whole-tree version control or output pipes                                         | yes, at the owner's settings; the stricter of them where one line has several owners |
+| the person's own `user.guard_policy`                                                                                  | yes, as today                                                                        |
+| the session workspace's `magus\guard.session` rule                                                                    | yes                                                                                  |
+| the session workspace's `magus\guard.command` and `magus\guard.write`                                                 | no: they are that workspace's house style                                            |
+| the owner's `magus\guard.command` and `magus\guard.write`                                                             | yes                                                                                  |
 
-`magus\guard.session` is new, and it is needed. magus cannot tell a safety rule from house
-style inside one `magus\guard.command` function. This repository's function holds both: who
-may push (`decideAuthority` in `hack/policy/branches.buzz`) is in the same answer as the
-title format. A rule registered with `magus\guard.command` is always house style, so a
-workspace that never thinks about a second repository does not
-impose its style on one.
+The owner's settings decide, and the session's safety rules and lease limits are the one
+exception. An owner with no policy has no settings, so the session's stay.
+
+#### A rule that follows the session
+
+magus cannot tell a safety rule from house style inside one `magus\guard.command`
+function. This repository's function held both: who may push (`decideAuthority` in
+`hack/policy/branches.buzz`) was in the same answer as the title format. So a rule that
+follows the session is registered apart:
+
+```buzz
+magus\guard.session(fun (req: SessionRequest) > GuardVerdict {
+    if (req.command -> command) { return judgeCommand(command); }
+    if (req.write -> write) { return judgeWrite(write); }
+    return magus\guard.defer();
+});
+```
+
+| Question                                  | Answer                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| What does it see?                         | one registration sees both: `req.command` is a `CommandRequest` or `req.write` is a `WriteRequest`, never both                                 |
+| When does it run?                         | on every command and every file write, in the session's own workspace too, before any `guard.command` or `guard.write`; a rule is written once |
+| What does `req.command.workspace` name?   | the session's workspace, or another checkout of its repository the line moves to, never another owner                                          |
+| What may it answer?                       | what the other rules may; the stricter of all answers stands, and a refusal here asks nobody else                                              |
+| What does an unnamed answer report under? | `workspace:session`                                                                                                                            |
+
+`guard.command` and `guard.write` are always house style and judge only their own
+workspace. The owner's rule is handed the caller's `role`, `parent`, `agent` and `session`
+unchanged, and only its own calls in `commands`. `lease` is null and `ownedCheckouts` is
+empty: both are rows of the session's job store, and a row's id and paths mean nothing in
+another repository. A rule that needs them belongs in the session's `guard.session`.
+
+`magus\guard.once` and `count` keep their markers with the session, for the owner's rules
+too, each owner apart so one policy's key never silences another's. Writing them into the
+owner's `.magus` would leave this session's state in a repository it only visited.
+
+This loosens an existing policy on upgrade: one with only `guard.command` or `guard.write`
+no longer judges calls into other repositories. It is a breaking change in the changelog,
+and the guard says so once per session, on the first such call (`session-rule-absent`).
 
 #### Which magus, and what each gap does
 
@@ -582,8 +621,8 @@ checks pass, in this order:
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | has no root magusfile, such as a repository without magus              | it has no policy, so there is nothing to ask for; the other rows of Who judges still apply and nothing is said                                                    |
 | has a root magusfile and no entry in `user.knowledge_workspaces`       | none of its code runs; a call that changes state is refused (`workspace-unlisted`), naming the entry to add and the file it goes in                               |
-| needs a `required_version` the session's magus does not meet           | a call that changes state is refused (`workspace-version-floor`), naming both versions and the update command                                                     |
-| is a checkout of magus whose contract differs from the session's magus | the same refusal, naming both builds and that checkout                                                                                                            |
+| needs a `required_version` the session's magus does not meet           | a call that changes state is refused (`workspace-version-mismatch`), naming both versions and the update command                                                  |
+| is a checkout of magus whose contract differs from the session's magus | the same refusal, naming both builds, that checkout, and the route that always works: a session started in it                                                     |
 | has a policy that does not load                                        | a call that changes state is refused (`policy-unloaded`), naming the owner and the error; an edit to the policy's own sources still passes, so it can be repaired |
 | registers no rule                                                      | the owner has nothing to add; the other rules still judge                                                                                                         |
 
@@ -608,15 +647,15 @@ fault this section fixes, and passing it under no policy would hide that one exi
 deny [workspace-unlisted]: ~/Repos/buzzed has its own policy, and you have not listed it, so magus will not run it. Ask the person to add this under user.knowledge_workspaces in ~/Library/Application Support/magus/magus.yaml:
   - name: buzzed
     path: ~/Repos/buzzed
+or make the change from a session started in ~/Repos/buzzed.
 ```
 
 The file named is the one this machine reads. The path is the repository's main checkout,
 even when the call lands in a worktree.
 
 - **A repository with no policy is told apart by its files.** A guard policy can only be
-  registered from a root magusfile. With neither `magusfile.buzz` nor a Buzz file in
-  `magusfiles/` at the workspace root there is no policy, and the call passes. That is a check that
-  files exist; none is read or run.
+  registered from a root magusfile. The loader's own lookup (`interp.Find`) answers whether
+  there is one. It lists names, and reads and runs nothing. With none, the call passes.
 - **A magusfile that registers no rule is refused too.** Only running it would show that it
   has none, and searching its text would miss a rule an import registers.
 - **An entry covers every checkout of the repository it names**, a job's worktree
@@ -639,16 +678,24 @@ stop that today. Judged on 2027-01-01 with the compiled rules alone:
 
 `denyMagusStateWrite` covers only a caller holding a lease, and no compiled rule reads `config set`.
 The code that lands this section adds a compiled rule, `consent-is-a-persons`, built like
-`grant-is-a-persons`: it holds for every role, and no workspace can set or loosen it. It refuses:
+`grant-is-a-persons`: it holds for every role, and no workspace can set or loosen it.
 
-- an agent's write, move or removal of the user's `magus.yaml`, by tool or by shell line;
-- `magus config set` of any `user.` key, which also covers `user.guard_policy`, the
-  person's own rules. Other keys stay settable.
+| Route                                                                                         | How it is refused                                                    |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| a write tool, a redirect, `cp`, `tee` or `sed -i` on a file in the user's magus config folder | by path, symlinks and hard links resolved                            |
+| moving, removing or replacing that folder or one above it                                     | by what the operand holds                                            |
+| a link made to the file or the folder                                                         | the line that makes it names the folder                              |
+| `magus config set` of any `user.` key, `user.guard_policy` included                           | by key; the command also refuses one from a process carrying a lease |
+| a `magus buzz` script or `-e` program                                                         | its text naming the folder, or a spawned line any row here refuses   |
+| the MCP `client` and `splice` tools                                                           | as the Buzz program and the file write they are                      |
+| `XDG_CONFIG_HOME` in the host's settings, which points the hook at a forged list              | an edit to a hook wiring file that names it                          |
 
-`magus config set` also refuses a `user.` key from a process carrying a lease, as
-`magus job grant` does, so a worker's script cannot reach it. A root session's program
-that writes the file without naming it on the line is still not seen. Nor is the root
-session stopped from editing the host's hook wiring, which is advised today, not refused.
+**Consent is only as strong as the rule protecting the hook wiring.** The host starts the
+guard, and whoever sets its environment or its command line decides which list it reads, or
+whether it runs. `hook-wiring-write` refuses that to workers and subagents, but only
+advises a root session. Its own fix is separate work. Until then a root agent that
+rewires the host can forge the list by a route that names no variable here. Nor is a
+program seen that builds the path at run time.
 
 #### The hook's deadline
 
@@ -674,11 +721,11 @@ costs a second load, and what its rules then do is not measured.
 | Function or field                                                                     | Change                                                                                                                                                           |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | an owner lookup, new in `internal/guard/`                                             | answers the owners of a call; the only place that does                                                                                                           |
-| `gradeWorkspaceCommand`, `gradeWorkspaceWrite`                                        | ask it, then ask each owner's rule                                                                                                                               |
+| `gradeWorkspaceCommand`, `gradeWorkspaceWrite`                                        | ask the session rule, then the rule of each owner                                                                                                                |
 | `Dependencies.RulesOf`                                                                | reads the owner's own config, not the session's; checks consent, `required_version` and contract before it evaluates Buzz; serves commits, pushes and writes too |
 | `ward.CheckRequiredVersion`, `ForeignJudgeDeps`                                       | unchanged; `RulesOf` calls them                                                                                                                                  |
 | `placeMovedCall`, `writeWorkspace`                                                    | folded into the owner lookup                                                                                                                                     |
-| `namesRepository`                                                                     | moves there; compares every remote of a checkout, so a fork whose `--repo` names its upstream still matches                                                      |
+| `namesRepository`                                                                     | compares every remote of a checkout, and only decides `pull-request-checkout`                                                                                    |
 | `magus\guard.session`                                                                 | added                                                                                                                                                            |
 | `consent-is-a-persons`                                                                | added as a compiled rule; `denyMagusStateWrite` stays for a lease's writes to the state and cache directories                                                    |
 | `judge` in `hack/policy/guard.buzz`                                                   | split: publishing, delivery, mandate, sealed and binary rules move to the session rule; titles, subjects, comments, branch names and verification stay           |
@@ -766,7 +813,7 @@ exception is per line; round 7 leaves no package-wide narrowing.
 
 - A workspace's `required_version` applies whenever another workspace's binary evaluates
   its Buzz (an import through a link) or reads its store. Below it, the import or read
-  refuses (`workspace-version-floor`), naming both versions.
+  refuses (`workspace-version-mismatch`), naming both versions.
 - An import through a link that calls a binding the reading binary lacks fails the Buzz
   check at load, with the link path in the error. No compat shim is added.
 - A store whose `schema_version` the reading binary does not read answers `unknown`.
@@ -788,7 +835,7 @@ Codes in the MGS10xx magusfile family are assigned when built; the prototype too
 | `workspace-not-connected`                          | a target's read pattern or import reaches `.magus/workspaces/<name>` and no such link exists | `<project>:<target> reads .magus/workspaces/<name>, which is not connected here; add {name: <name>, path: ...} to knowledge.workspaces in $XDG_CONFIG_HOME/magus/magus.yaml`       |
 | `workspace-binary-absent`                          | a build or run lands in a workspace with no `./magus`                                        | the workspace and its bootstrap command                                                                                                                                            |
 | `workspace-write-path`                             | a job fork names a write path through a link                                                 | the workspace to fork in                                                                                                                                                           |
-| `workspace-version-floor`                          | the reading or judging binary is below the other's `required_version`                        | both versions, and the command that updates this one                                                                                                                               |
+| `workspace-version-mismatch`                       | the reading or judging binary is below the other's `required_version`                        | both versions, and the command that updates this one                                                                                                                               |
 | `workspace-unlisted`                               | a call that changes state lands in a workspace with a root magusfile and no entry            | the entry to add and the file it goes in                                                                                                                                           |
 | `consent-is-a-persons`                             | an agent edits the user's `magus.yaml` or sets a `user.` key                                 | what to ask the person to add or run                                                                                                                                               |
 | `workspace-join-frozen`                            | a pnpm install that would join a connected workspace runs under `--frozen-lockfile`          | `pnpm cannot join magus under --frozen-lockfile (the pnpmfile checksum fails); run without it, or remove the entry at <file>:<line>`                                               |
@@ -804,28 +851,28 @@ connected workspace's name and root, through `magus\describe.workspace().workspa
 does its language's part through the [spell contract](../reference/spell-contract.md),
 as every language engine already does ([Engines](../concepts/engines.md#the-spell-contract)).
 
-| Part                                                                                                                                                                                 | Lives in                                                       | Path                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `knowledge.workspaces` entries, user tier only, the shape refusals                                                                                                                   | core                                                           | internal/config/config.go, load.go, validate.go                                |
-| links made, retargeted and removed on load, in both trees                                                                                                                            | core                                                           | the load's reconcile step, beside `ward.CheckRequiredVersion` (internal/ward/) |
-| the list and roots exposed to Buzz                                                                                                                                                   | core                                                           | `magus\describe.workspace()` (internal/interp/bindings/describe.go)            |
-| cache identity: the logical path through a link; the walk following only those links                                                                                                 | core                                                           | internal/cache/hash.go                                                         |
-| the read-only sandbox entry per connected root                                                                                                                                       | core                                                           | internal/sandbox/defaults.go                                                   |
-| Buzz imports through a link                                                                                                                                                          | core (Buzz is magus's own language)                            | internal/interp/runtime.go module search                                       |
-| the stacked graph view, ids through links, row labels, freshness, the weight                                                                                                         | core                                                           | knowledge.go, internal/graph/knowledge/, retrieve.go                           |
-| guard: one lookup of a call's owner, each owner's policy run by the session's magus; the steer from a crossing search                                                                | core                                                           | internal/guard/                                                                |
-| generic refusals (`workspace-missing`, `workspace-not-connected`, `workspaces-*`, `workspace-binary-absent`, `workspace-write-path`, `workspace-version-floor`, `workspace-graph-*`) | core                                                           | types/diagnostic.go, docs/reference/codes/magusfile/                           |
-| a refusal API a spell raises with its own text                                                                                                                                       | core                                                           | the spell contract's failure result                                            |
-| generated `.magus/gen/go.work`, `GOWORK` per Go op, the printed `GOWORK` line                                                                                                        | the Go spell                                                   | spells/golang/spell.buzz, spells/golang/gomod.buzz                             |
-| golangci-lint over another workspace's config and custom plugin build                                                                                                                | the Go spell                                                   | spells/golang/spell.buzz (`golangCILint`)                                      |
-| portable conventions plugins (read the linted tree's go.mod)                                                                                                                         | the plugins themselves                                         | libs/conventions, `.golangci.yml` (job portable-conventions-lint)              |
-| gopls identity: the logical path through the link                                                                                                                                    | the Go spell                                                   | spells/golang/spell.buzz                                                       |
-| the pnpm join: generated `.magus/gen/pnpm/pnpmfile.cjs`, `--global-pnpmfile` and `--lockfile-dir`, the `workspace-join-frozen` refusal                                               | the TypeScript spell (it drives JavaScript's package managers) | spells/typescript/spell.buzz (`pnpmInstall`)                                   |
-| the npm, yarn and bun refusal (`workspace-join-unverified`) until a join is verified                                                                                                 | the TypeScript spell                                           | spells/typescript/spell.buzz (`npmInstall`)                                    |
-| the TypeScript join: generated `.magus/gen/tsconfig.json`, `tsc -p`, the tsserver line; mapping tsc's and Node's realpaths back to the link path in magus's output                   | the TypeScript spell                                           | spells/typescript/spell.buzz                                                   |
-| the Python join: `PYTHONPATH` through the link with `uv run --frozen`                                                                                                                | the Python spell                                               | spells/python/spell.buzz (`uvSync` and the run ops)                            |
-| generated `.magus/gen/cargo-patch.toml`, `cargo --config` per Cargo op                                                                                                               | the Rust spell                                                 | spells/rust/spell.buzz                                                         |
-| this repository's own lint wiring                                                                                                                                                    | this repository's magusfile, composing the Go spell only       | magusfile.buzz                                                                 |
+| Part                                                                                                                                                                                    | Lives in                                                       | Path                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `knowledge.workspaces` entries, user tier only, the shape refusals                                                                                                                      | core                                                           | internal/config/config.go, load.go, validate.go                                |
+| links made, retargeted and removed on load, in both trees                                                                                                                               | core                                                           | the load's reconcile step, beside `ward.CheckRequiredVersion` (internal/ward/) |
+| the list and roots exposed to Buzz                                                                                                                                                      | core                                                           | `magus\describe.workspace()` (internal/interp/bindings/describe.go)            |
+| cache identity: the logical path through a link; the walk following only those links                                                                                                    | core                                                           | internal/cache/hash.go                                                         |
+| the read-only sandbox entry per connected root                                                                                                                                          | core                                                           | internal/sandbox/defaults.go                                                   |
+| Buzz imports through a link                                                                                                                                                             | core (Buzz is magus's own language)                            | internal/interp/runtime.go module search                                       |
+| the stacked graph view, ids through links, row labels, freshness, the weight                                                                                                            | core                                                           | knowledge.go, internal/graph/knowledge/, retrieve.go                           |
+| guard: one lookup of a call's owner, each owner's policy run by the session's magus; the steer from a crossing search                                                                   | core                                                           | internal/guard/                                                                |
+| generic refusals (`workspace-missing`, `workspace-not-connected`, `workspaces-*`, `workspace-binary-absent`, `workspace-write-path`, `workspace-version-mismatch`, `workspace-graph-*`) | core                                                           | types/diagnostic.go, docs/reference/codes/magusfile/                           |
+| a refusal API a spell raises with its own text                                                                                                                                          | core                                                           | the spell contract's failure result                                            |
+| generated `.magus/gen/go.work`, `GOWORK` per Go op, the printed `GOWORK` line                                                                                                           | the Go spell                                                   | spells/golang/spell.buzz, spells/golang/gomod.buzz                             |
+| golangci-lint over another workspace's config and custom plugin build                                                                                                                   | the Go spell                                                   | spells/golang/spell.buzz (`golangCILint`)                                      |
+| portable conventions plugins (read the linted tree's go.mod)                                                                                                                            | the plugins themselves                                         | libs/conventions, `.golangci.yml` (job portable-conventions-lint)              |
+| gopls identity: the logical path through the link                                                                                                                                       | the Go spell                                                   | spells/golang/spell.buzz                                                       |
+| the pnpm join: generated `.magus/gen/pnpm/pnpmfile.cjs`, `--global-pnpmfile` and `--lockfile-dir`, the `workspace-join-frozen` refusal                                                  | the TypeScript spell (it drives JavaScript's package managers) | spells/typescript/spell.buzz (`pnpmInstall`)                                   |
+| the npm, yarn and bun refusal (`workspace-join-unverified`) until a join is verified                                                                                                    | the TypeScript spell                                           | spells/typescript/spell.buzz (`npmInstall`)                                    |
+| the TypeScript join: generated `.magus/gen/tsconfig.json`, `tsc -p`, the tsserver line; mapping tsc's and Node's realpaths back to the link path in magus's output                      | the TypeScript spell                                           | spells/typescript/spell.buzz                                                   |
+| the Python join: `PYTHONPATH` through the link with `uv run --frozen`                                                                                                                   | the Python spell                                               | spells/python/spell.buzz (`uvSync` and the run ops)                            |
+| generated `.magus/gen/cargo-patch.toml`, `cargo --config` per Cargo op                                                                                                                  | the Rust spell                                                 | spells/rust/spell.buzz                                                         |
+| this repository's own lint wiring                                                                                                                                                       | this repository's magusfile, composing the Go spell only       | magusfile.buzz                                                                 |
 
 `workspace-join-frozen` and `workspace-join-unverified` are raised by the TypeScript spell
 through core's refusal API; core holds the codes and their pages, never the ecosystem's
@@ -1001,6 +1048,17 @@ What #1378 built, for pull requests. Lost: the request carried `otherWorkspace` 
 house-style rule had to remember to read it. The commit rule did not, so
 `git -C <other> commit` was still held to the session's subject format.
 
+### `--repo` picks whose rules judge a pull request
+
+An earlier draft matched `--repo` and URLs against the remotes of the session, the checkout
+and every listed workspace. Lost: it gave pull requests their own answer to who owns a
+call. Refusing a `--repo` the checkout is not a clone of needs one comparison.
+
+### Judge at the stricter of both workspaces' settings
+
+An earlier draft. Lost: it contradicts "the owner's rules", since a session could then hold
+another repository to its own level.
+
 ### Pass a call into an unlisted workspace, with a notice
 
 An earlier draft of this amendment. Lost to Eli's decision to list first: the call would
@@ -1047,7 +1105,9 @@ magusfile adopts it through the link.
   a magusfile is refused until the person adds the entry, once per repository.
 - A session whose magus differs in contract from a magus checkout can no longer commit or
   write in that checkout. A patch from buzzed to magus stops whenever buzzed's magus is not
-  built from the contract that checkout carries.
+  built from the contract that checkout carries; the change is then made from a session in
+  that checkout. Eli settled this against the goal that B can patch A in place: "versions
+  must match".
 - A workspace that relied on its `magus\guard.command` to stop its agents publishing
   elsewhere must move that rule to `magus\guard.session`. Until it does, the rule is silent
   outside its own workspace.
@@ -1057,9 +1117,6 @@ magusfile adopts it through the link.
 
 ## Open questions
 
-- Should a contract that differs refuse? Refusing follows "versions must match", but it
-  conflicts with this record's first goal, that B can patch A in place, whenever A is magus.
-  The alternative is to judge when the policy loads anyway.
 - Is `magus\guard.session` the right name for a rule that follows the session rather than
   the workspace?
 
