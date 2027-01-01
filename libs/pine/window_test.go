@@ -2,6 +2,7 @@ package pine
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"strings"
 	"testing"
@@ -13,6 +14,9 @@ import (
 	"github.com/egladman/magus/libs/pine/draw"
 	"github.com/stretchr/testify/suite"
 )
+
+//go:embed testdata/post.buzz
+var postSource string
 
 // desk is an app with a loop of its own, which shows each program in a tile.
 type desk struct {
@@ -29,7 +33,12 @@ type tile struct {
 	name   string
 	send   func(draw.Event)
 	sign   string
+	status string
 	stage  draw.Stage
+	list   draw.List
+	detail draw.Detail
+	lists  bool
+	focus  []string
 	draws  int
 	closed bool
 }
@@ -40,7 +49,7 @@ func (t *tile) Open(first draw.Start, send func(draw.Event)) error {
 }
 
 func (t *tile) Draw(s draw.Screen) error {
-	t.sign = s.Microphone
+	t.sign, t.focus, t.status = s.Microphone, s.Focus, s.Status.Says
 	t.draws++
 	// A toolkit that tells of its own changes as if a person made them.
 	if t.draws > 1 {
@@ -54,7 +63,13 @@ func (t *tile) Stage(s draw.Stage) error {
 	return nil
 }
 
-func (t *tile) List(draw.List, draw.Detail) error { return draw.Refuse("tile", "a list") }
+func (t *tile) List(l draw.List, d draw.Detail) error {
+	if !t.lists {
+		return draw.Refuse("tile", "a list")
+	}
+	t.list, t.detail = l, d
+	return nil
+}
 
 func (t *tile) Post(fn func()) {
 	t.desk.rec.Post(func() {
@@ -79,7 +94,7 @@ func (t *tile) press(label string) {
 
 // show runs source in a new tile, in a session of its own.
 func (d *desk) show(source string, w Window) (*tile, error) {
-	t := &tile{desk: d}
+	t := &tile{desk: d, lists: source == postSource}
 	w.Renderer, w.Report = t, func(err error) { d.errs = append(d.errs, err) }
 	return t, start(source, WindowModule(w, d.rec.Device(), WithMounted(func(_ string, a App) { t.app = a })))
 }
@@ -139,6 +154,44 @@ func (s *WindowSuite) TestClosingEndsWhatLasts() {
 	s.Empty(s.desk.errs)
 }
 
+func (s *WindowSuite) TestComingBackIsHeard() {
+	t, err := s.desk.show(lastingSource, Window{})
+	s.Require().NoError(err)
+	s.Equal("nothing", t.stage.Says.Text)
+	t.send(draw.Event{ID: draw.Front})
+	s.Equal("back", t.stage.Says.Text)
+	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestAToolkitSelectsRows() {
+	t, err := s.desk.show(postSource, Window{})
+	s.Require().NoError(err)
+	rows := t.list.Parts[0].Rows
+	s.Require().Len(rows, 3)
+	s.Equal("Letter", t.detail.Record.Name)
+
+	t.send(draw.Event{ID: t.list.Chosen, Rows: []string{rows[2].ID, "gone", rows[1].ID}})
+	s.Equal("b, c", t.detail.Record.Name)
+	s.Equal(rows[2].ID, t.list.Cursor)
+	s.Empty(t.focus, "the toolkit's list has the focus already")
+
+	t.send(draw.Event{ID: t.list.Chosen, Rows: []string{rows[1].ID}})
+	s.Equal("b", t.detail.Record.Name)
+	s.Equal([]string{"back"}, t.focus)
+
+	t.send(draw.Event{ID: t.list.Down})
+	s.Equal("c", t.detail.Record.Name)
+	s.Equal([]string{rows[2].ID}, t.focus)
+	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestPickedFilesReachTheProgram() {
+	var got delivery
+	w := &window{hear: func(d delivery) { got = d }}
+	w.send(draw.Event{ID: "file", Files: []device.File{{ID: 3, Name: "a.txt"}}})
+	s.Equal([]device.File{{ID: 3, Name: "a.txt"}}, got.event.Files)
+}
+
 // slow is a store whose writes wait until they are let go.
 type slow struct{ begun, let, wrote chan error }
 
@@ -171,6 +224,16 @@ type quiet struct{ tile }
 func (q *quiet) begin(work func()) { go work() }
 
 func (q *quiet) Post(func()) {}
+
+func (s *WindowSuite) TestClosingHandsOverWhatWasTyped() {
+	t, err := s.desk.show(scannerSource, Window{Given: map[string]string{"found": "G5ZK"}})
+	s.Require().NoError(err)
+	t.send(draw.Event{ID: t.stage.Stack.Open.Blocks[0].Field.ID, Value: "72"})
+	s.Empty(t.status)
+	t.app.Close()
+	s.Equal("G5ZK 72", t.status)
+	s.Empty(s.desk.errs)
+}
 
 func (s *WindowSuite) TestAPageProgramIsRefused() {
 	_, err := s.desk.show(buttonsSource, Window{})

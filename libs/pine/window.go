@@ -58,9 +58,11 @@ type window struct {
 	// drawing is true while the screen changes, when what the Renderer hears
 	// is its own doing.
 	opened, drawing bool
+	// front hears each time a person comes back or leaves.
+	front func(front bool)
 }
 
-func (w *window) paint(v vm.Value, sign string) ([]binding, error) {
+func (w *window) paint(v vm.Value, sign string, focus []string) ([]binding, error) {
 	f := fields(v)
 	if _, ok := f["screen"]; !ok {
 		return nil, errors.New("pine: a window shows a Screen, and this view is elements for a page")
@@ -74,6 +76,11 @@ func (w *window) paint(v vm.Value, sign string) ([]binding, error) {
 		return nil, err
 	}
 	screen.Microphone = sign
+	for _, id := range focus {
+		if id != "" {
+			screen.Focus = append(screen.Focus, id)
+		}
+	}
 	if err := w.show(screen); err != nil {
 		return nil, fmt.Errorf("drawing the screen: %w", err)
 	}
@@ -98,7 +105,13 @@ func (w *window) send(e draw.Event) {
 	if w.drawing {
 		return
 	}
-	w.hear(delivery{msg: w.used, with: vm.Null, made: true, id: e.ID, event: Event{Value: e.Value, Checked: e.On}})
+	if e.ID == draw.Front {
+		if w.front != nil {
+			w.front(true)
+		}
+		return
+	}
+	w.hear(delivery{msg: w.used, with: vm.Null, made: true, id: e.ID, rows: e.Rows, event: Event{Value: e.Value, Checked: e.On, Files: e.Files}})
 }
 
 func (w *window) fetch(ctx context.Context, source string) ([]byte, error) {
@@ -124,10 +137,6 @@ func (w *window) PreviewURL(int) (string, error) {
 	return "", errors.New("pine: a window has no address for a file")
 }
 
-// listen does nothing, since Open gave the Renderer send.
-func (w *window) listen(func(front bool)) {}
-
-// focus does nothing, since a Screen cannot carry it yet.
-func (w *window) focus([]string) {}
+func (w *window) listen(front func(front bool)) { w.front = front }
 
 func (w *window) under() any { return w.Renderer }

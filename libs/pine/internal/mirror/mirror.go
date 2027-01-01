@@ -96,7 +96,9 @@ func reached(roots ...reflect.Type) (enums, objects []reflect.Type) {
 		}
 		objects = append(objects, t)
 		for f := range t.Fields() {
-			visit(f.Type)
+			if f.Tag.Get("buzz") != "-" {
+				visit(f.Type)
+			}
 		}
 	}
 	for _, root := range roots {

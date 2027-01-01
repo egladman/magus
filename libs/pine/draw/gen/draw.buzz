@@ -40,6 +40,7 @@ export enum<str> DrawSide {
 
 export object DrawScreen {
     broken: str = "",
+    focus: [str] = [],
     microphone: str = "",
     title: str = "",
     tally: str = "",
@@ -103,6 +104,7 @@ export object DrawList {
     down: str = "",
     up: str = "",
     all: str = "",
+    chosen: str = "",
     empty: DrawEmpty? = null,
 }
 
@@ -487,4 +489,5 @@ export object DrawEvent {
     id: str,
     value: str = "",
     on: bool = false,
+    rows: [str] = [],
 }

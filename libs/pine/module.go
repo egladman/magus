@@ -147,13 +147,11 @@ type showing struct {
 type painter interface {
 	Page
 	// paint shows v, with sign over it, and returns the outside events v
-	// answers.
-	paint(v vm.Value, sign string) ([]binding, error)
+	// answers. The keyboard focus moves to the first of focus that can take it.
+	paint(v vm.Value, sign string, focus []string) ([]binding, error)
 	// listen starts hearing a person, once the first view is up. front hears
 	// each time they come back or leave.
 	listen(front func(front bool))
-	// focus moves the keyboard focus to the first of ids that can take it.
-	focus(ids []string)
 	// under is what the host made, which may do more than it has to.
 	under() any
 	Post(fn func())
@@ -270,6 +268,8 @@ type delivery struct {
 	// made says msg is a function that makes the message, for the element id.
 	made bool
 	id   string
+	// rows is every row selected now, where a person chose some.
+	rows []string
 	// hold keeps msg and with while the delivery waits: an earlier answer's
 	// calls would otherwise leave nothing naming them.
 	hold  *vm.Pin
@@ -402,7 +402,9 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 			return err
 		}
 	}
-	a.refocus()
+	if a.focus != nil {
+		a.queue = append(a.queue, delivery{redraw: true})
+	}
 	a.draining = true
 	a.follow(ctx)
 	a.draining = false
@@ -415,11 +417,12 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 }
 
 // close ends the lasting work and takes the screen away. What is still on its
-// way is dropped when it arrives.
+// way is dropped when it arrives. What a person was typing is handed over first.
 func (a *app) close(ctx context.Context) {
 	if a.closed {
 		return
 	}
+	a.hear(hiddenEvent, "")
 	a.closed = true
 	for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
 		a.lasts[key].end()
@@ -503,17 +506,8 @@ func (a *app) drain(ctx context.Context) {
 			}
 			return
 		}
-		a.refocus()
 		a.follow(ctx)
 		a.opened(nil)
-	}
-}
-
-// refocus moves the focus where the program last asked, if it has since.
-func (a *app) refocus() {
-	if ids := a.focus; ids != nil {
-		a.focus = nil
-		a.painter.focus(ids)
 	}
 }
 
@@ -1104,10 +1098,11 @@ func (a *app) draw(ctx context.Context) error {
 		return nil
 	}
 	a.timed("view", start)
-	hosted, err := a.painter.paint(v, a.signed)
+	hosted, err := a.painter.paint(v, a.signed, a.focus)
 	if err != nil {
 		return err
 	}
+	a.focus = nil
 	a.painted, a.hosted = true, hosted
 	if a.view != nil {
 		a.view.Release()

@@ -6,6 +6,9 @@ package draw
 // what has not been sent yet. Broken replaces everything.
 type Screen struct {
 	Broken string
+	// Focus is set when the keyboard focus has to move, to the first of these
+	// ids that can take it. Only pine sets it.
+	Focus []string
 	// Microphone is what the sign over everything says, and is empty while it
 	// is off. Only pine sets it.
 	Microphone string
@@ -148,8 +151,8 @@ type Empty struct {
 
 // List is rows in parts, or Empty. Cursor is the id of the row the arrow keys
 // leave. Down, Up and All are ids too: the next row, the one before and every
-// row. All is "" where only one can be selected. Pictured is false when no row
-// ever has a picture.
+// row. All is "" where only one can be. A toolkit that selects rows itself
+// sends Chosen with Rows. Pictured is false when none has a picture.
 type List struct {
 	Name      string `draw:"needed"`
 	Headings  Headings
@@ -160,6 +163,7 @@ type List struct {
 	Down      string
 	Up        string
 	All       string
+	Chosen    string
 	Empty     *Empty
 }
 

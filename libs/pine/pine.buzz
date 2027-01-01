@@ -806,7 +806,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, pickedLine, movedLine }
+enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, pickedLine, movedLine }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -1334,6 +1334,7 @@ fun toList(held: Held, s: Screen) > draw\DrawList {
         down = gives(held, id: "rows-down", wire: Wire{ did = Did.moved, at = 1 }),
         up = gives(held, id: "rows-up", wire: Wire{ did = Did.moved, at = -1 }),
         all = if (l.one) "" else gives(held, id: "rows-all", wire: Wire{ did = Did.everything }),
+        chosen = gives(held, id: "rows-chosen", wire: Wire{ did = Did.chosen }),
     };
 }
 
@@ -2558,6 +2559,26 @@ fun moved(held: Held, tell: Tell, by: int, page: Event) > [Work] {
     return joined(there, rest: selectRows(held, tell: tell, ids: [held.cursor], page: page));
 }
 
+// chosen takes the rows a toolkit says are selected now, by their ids on
+// screen. Where only one may be, the newest wins.
+fun chosen(held: Held, tell: Tell, drawn: [str], page: Event) > [Work] {
+    final now = listed(held.screen).selected;
+    final given = mut [<str>];
+    foreach (id in drawn) {
+        if (held.uses[id] -> wire) { if (wire.did == Did.row) { given.append(wire.id); } }
+    }
+    final ids = mut [<str>];
+    foreach (id in rowIds(listed(held.screen))) { if (has(given, id: id)) { ids.append(id); } }
+    foreach (id in ids) { if (!has(now, id: id)) { held.cursor = id; } }
+    if (ids.len() > 0 and !has(ids, id: held.cursor)) { held.cursor = ids[0]; }
+    held.start = held.cursor;
+    final one = listed(held.screen).one and ids.len() > 1;
+    final sent = selectRows(held, tell: tell, ids: if (one) [held.cursor] else ids, page: page);
+    if (held.selecting or (ids.len() != 1 and !one)) { return sent; }
+    held.open = true;
+    return joined(focus(["back"]), rest: sent);
+}
+
 // selecting starts or ends picking several. Starting keeps the selection only
 // where its detail is in view, which a phone's list never has.
 fun selecting(held: Held, tell: Tell, page: Event) > [Work] {
@@ -2895,6 +2916,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
             return [focus(["places-close", "place-{held.screen.at}"])];
         },
         .row -> { return picked(held, tell: tell, id: wire.id, page: page); },
+        .chosen -> { return chosen(held, tell: tell, drawn: used.rows, page: page); },
         .moved -> { return moved(held, tell: tell, by: wire.at, page: page); },
         .everything -> { return selectRows(held, tell: tell, ids: rowIds(listed(held.screen)), page: page); },
         .selecting -> { return selecting(held, tell: tell, page: page); },
@@ -3159,7 +3181,7 @@ fun see(held: Held, drawn: any) > void {
 // used on it.
 object Drawn {
     screen: draw\DrawScreen,
-    used: fun (id: str, value: str, on: bool) > draw\DrawEvent,
+    used: fun (id: str, value: str, on: bool, rows: [str]) > draw\DrawEvent,
     hosted: [Hosted],
     during: [Lasting],
 }
@@ -3182,7 +3204,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             final screen = toScreen(held);
             return Drawn{
                 screen = screen,
-                used = fun (id: str, value: str, on: bool) > draw\DrawEvent => draw\DrawEvent{ id = id, value = value, on = on },
+                used = fun (id: str, value: str, on: bool, rows: [str]) > draw\DrawEvent => draw\DrawEvent{ id = id, value = value, on = on, rows = rows },
                 hosted = hearing(held),
                 during = if (screen.broken == "") lasting(held.screen) else [<Lasting>],
             };

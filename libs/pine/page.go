@@ -55,7 +55,7 @@ func onPage[E Element[E]](dom DOM[E]) showing {
 	}
 }
 
-func (p *page[E]) paint(v vm.Value, sign string) ([]binding, error) {
+func (p *page[E]) paint(v vm.Value, sign string, focus []string) ([]binding, error) {
 	start := time.Now()
 	p.snap.sign = sign
 	next, handlers, err := p.snap.tree(v)
@@ -69,6 +69,9 @@ func (p *page[E]) paint(v vm.Value, sign string) ([]binding, error) {
 	p.touched = ""
 	timed(p.DOM, "patch", start)
 	p.tree, p.handlers, p.keys = next, handlers, p.snap.keys
+	if len(focus) > 0 {
+		p.Focus(p.root, focus)
+	}
 	return p.snap.hosted, nil
 }
 
@@ -99,8 +102,6 @@ func (p *page[E]) press(k KeyPress) bool {
 	return false
 }
 
-func (p *page[E]) focus(ids []string) { p.Focus(p.root, ids) }
-
 func (p *page[E]) under() any { return p.DOM }
 
 // Close takes the program's elements off the page.
@@ -126,8 +127,12 @@ func (a *app) message(ctx context.Context, d delivery) (vm.Value, error) {
 	if !d.made {
 		return d.msg, nil
 	}
+	rows := make([]vm.Value, len(d.rows))
+	for i, id := range d.rows {
+		rows[i] = vm.StringValue(id)
+	}
 	msg, err := a.sess.CallValue(a.limited(ctx), d.msg, []vm.Value{
-		vm.StringValue(d.id), vm.StringValue(d.event.Value), vm.BoolValue(d.event.Checked),
+		vm.StringValue(d.id), vm.StringValue(d.event.Value), vm.BoolValue(d.event.Checked), vm.ListValue(rows),
 	})
 	if err != nil {
 		return vm.Null, fmt.Errorf("pine: used: %w", err)

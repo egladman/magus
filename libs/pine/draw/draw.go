@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/egladman/magus/libs/pine/device"
 )
 
 // Renderer shows one program's screen and reports what a person uses. A host
@@ -60,13 +62,20 @@ type Start struct {
 	Fetch func(ctx context.Context, source string) ([]byte, error)
 }
 
-// Event is what a person used, and what it holds now: the whole text of a
-// field, or whether a box is ticked.
+// Event is what a person used, and what it holds now. Value is the whole text
+// of a field, and On whether a box is ticked. Rows is the ids of every Row now
+// selected, and Files what was picked.
 type Event struct {
 	ID    string `draw:"needed"`
 	Value string
 	On    bool
+	Rows  []string
+	Files []device.File `buzz:"-"`
 }
+
+// Front is the ID to send when a person comes back to the window, or the
+// computer wakes with it in front.
+const Front = "front"
 
 // ErrRefused is under every error Refuse returns.
 var ErrRefused = errors.New("not drawn")
