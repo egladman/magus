@@ -604,6 +604,9 @@ export object Event {
     response: Response? = null,
     // error says why the work has no answer, such as no network.
     error: result\Diagnostic? = null,
+    // confidence is how sure the microphone was of value, between 0 and 1. It is
+    // null when that is not known, so never read null as sure.
+    confidence: double? = null,
     // at is when pine got the event, in milliseconds since it started. It
     // never runs backwards.
     at: int = 0,
@@ -2343,7 +2346,7 @@ fun carry(page: Event, with: any = null, rows: [str] = [], place: str = "", fiel
     return Event{
         with = with, rows = rows, place = place, fields = fields, ticked = ticked, files = files, shot = shot, pictures = pictures, staged = staged, step = step,
         value = page.value, key = page.key, checked = page.checked, shift = page.shift, command = page.command,
-        loaded = page.loaded, total = page.total, response = page.response, error = page.error, at = page.at, time = page.time, file = page.file,
+        loaded = page.loaded, total = page.total, response = page.response, error = page.error, confidence = page.confidence, at = page.at, time = page.time, file = page.file,
     };
 }
 
@@ -3206,6 +3209,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             shift: bool,
             command: bool,
             recalled: bool,
+            sure: double?,
         ) > [Work] {
             final early = held.opening > 0;
             if (early and recalled) { held.opening = held.opening - 1; }
@@ -3216,6 +3220,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 loaded = loaded, total = total, at = at, time = Time{ milliseconds = milliseconds, zone = zone }, file = if (files.len() > 0) files[0] else null,
                 response = if (status == 0) null else Response{ status = status, body = body, headers = headers },
                 error = if (failure == "") null else result\Diagnostic{ message = failure },
+                confidence = sure,
             };
             final tell = Tell{
                 send = fun (sent: any, about: Event) > [Work] {

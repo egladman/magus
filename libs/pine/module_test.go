@@ -636,6 +636,17 @@ func (s *ProgramSuite) TestTheHostHearsWhyThereIsNoFirstView() {
 	s.NotEmpty(s.rec.Errors())
 }
 
+func (s *ProgramSuite) TestAPhraseSaysHowSureTheMicrophoneWas() {
+	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
+	s.hit("act-stage-Ask", Event{})
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Require().NoError(s.rec.Say(device.Phrase{Words: "leaves", Confidence: 0.91}))
+	s.Require().NoError(s.rec.Say(device.Phrase{Words: "leave", Confidence: 0.3}))
+	s.Require().NoError(s.rec.Say(device.Phrase{Words: "sap", Confidence: 1}))
+	s.Require().NoError(s.rec.Say(device.Phrase{Words: "bark"}))
+	s.Contains(s.rec.HTML("app"), "leaves (clear); leave (doubtful); sap (nobody knows how clear); bark (nobody knows how clear)")
+}
+
 func (s *ProgramSuite) TestEveryKindOfEventTellsTheTime() {
 	guard := "    if (event.time.milliseconds == 0 and msg != Msg.recalled) { final none: str? = null; final _lost = none!; }\n    match (msg) {"
 	s.mount(strings.Replace(lastingSource, "    match (msg) {", guard, 1))
@@ -1059,10 +1070,10 @@ func (s *ProgramSuite) mountVoice() {
 
 func (s *ProgramSuite) TestAnAnswerIsHeardOnceTheQuestionIsSaid() {
 	s.mountVoice()
-	s.Error(s.rec.Say("too soon"))
+	s.Error(s.rec.Say(device.Phrase{Words: "too soon"}))
 	s.Require().NoError(s.rec.EndSpeech(nil))
 	s.Error(s.rec.EndSpeech(nil))
-	s.Require().NoError(s.rec.Say("leaves"))
+	s.Require().NoError(s.rec.Say(device.Phrase{Words: "leaves"}))
 	s.Contains(s.rec.HTML("app"), "asked; leaves")
 	s.Len(s.rec.Spoken(), 1)
 	s.Empty(s.rec.Errors())
@@ -1075,9 +1086,9 @@ func (s *ProgramSuite) TestThePageSaysWhileTheMicrophoneIsOn() {
 	s.Equal("Listening", s.rec.Signed())
 	s.Contains(s.rec.HTML("app"), `<p class="ear" role="status">Listening</p>`)
 	for range 6 {
-		s.Require().NoError(s.rec.Say("leaves"))
+		s.Require().NoError(s.rec.Say(device.Phrase{Words: "leaves"}))
 	}
-	s.Error(s.rec.Say("more"))
+	s.Error(s.rec.Say(device.Phrase{Words: "more"}))
 	s.Empty(s.rec.Signed())
 	s.NotContains(s.rec.HTML("app"), `class="ear"`)
 }

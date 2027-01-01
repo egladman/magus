@@ -15,6 +15,12 @@ object Model {
     sheet: bool = false,
 }
 
+// sureness keeps an answer nobody measured apart from a clear one.
+fun sureness(confidence: double?) > str {
+    if (confidence -> c) { return if (c >= 0.8) "clear" else "doubtful"; }
+    return "nobody knows how clear";
+}
+
 fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
     match (msg) {
         .ask -> { model.speaking = true; },
@@ -25,7 +31,7 @@ fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
         },
         .heard -> {
             final got = event.text();
-            model.answers = model.answers + [got.error?.message ?? got.value!];
+            model.answers = model.answers + [got.error?.message ?? "{got.value!} ({sureness(event.confidence)})"];
             model.turn = model.turn + 1;
             model.listening = model.turn < model.turns;
         },

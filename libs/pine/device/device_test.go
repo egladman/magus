@@ -1,6 +1,7 @@
 package device
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -16,6 +17,16 @@ func TestAbilitySuite(t *testing.T) {
 
 func (s *AbilitySuite) TestMissingNamesTheAbilityAndThePlatform() {
 	s.EqualError(Device{Platform: "Linux"}.Missing("the clipboard"), "the clipboard is not available on Linux")
+}
+
+func (s *AbilitySuite) TestOnlyAMeasuredConfidenceCounts() {
+	sure, known := Phrase{Words: "maple", Confidence: 0.91}.Sure()
+	s.True(known)
+	s.InDelta(0.91, sure, 0)
+	for _, made := range []float64{-1, 0, 1, 2, math.NaN()} {
+		_, known = Phrase{Words: "maple", Confidence: made}.Sure()
+		s.False(known, "%v is no measure", made)
+	}
 }
 
 func (s *AbilitySuite) TestAFileThatDoesNotFitSaysWhatWould() {

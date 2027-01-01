@@ -82,7 +82,9 @@ While the microphone is on, pine says "Listening" over everything and in the
 page's title. Neither sends anything off the device: where a browser cannot
 promise that, `event.error` says so once, and the app needs another way to
 answer. Chrome and Firefox on a computer say they can promise it for `listen`.
-Safari and Android browsers cannot. In a Go test, `Recorder.Say` is the person and
+Safari and Android browsers cannot. `event.confidence` is how sure the recognizer was, between 0 and 1, or null when
+nobody knows. Chrome never says for speech it hears on the device, so an app that
+needs a sure answer has to ask another way there. In a Go test, `Recorder.Say` is the person and
 `Recorder.EndSpeech` ends the voice.
 
 `pine\keep("note", text: text)` keeps text on the device, and

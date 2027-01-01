@@ -73,7 +73,7 @@ type Announcement struct {
 // hearing is a microphone in use, until ctx ends or a test ends it with over.
 type hearing struct {
 	ctx   context.Context
-	heard func(phrase string)
+	heard func(device.Phrase)
 	over  chan error
 }
 
@@ -487,7 +487,7 @@ func (r *Recorder) Sign(words string) { r.title = words }
 // Signed returns what the page's title says before its own words, or "".
 func (r *Recorder) Signed() string { return r.title }
 
-func (r *Recorder) Hear(ctx context.Context, now func(device.Hearing), heard func(phrase string)) error {
+func (r *Recorder) Hear(ctx context.Context, now func(device.Hearing), heard func(device.Phrase)) error {
 	now(device.Preparing)
 	now(device.Listening)
 	h := &hearing{ctx: ctx, heard: heard, over: make(chan error)}
@@ -509,7 +509,7 @@ func outcome(ctx context.Context, over chan error) error {
 }
 
 // Say says phrase to the program. It fails when nothing listens.
-func (r *Recorder) Say(phrase string) error {
+func (r *Recorder) Say(phrase device.Phrase) error {
 	if r.hearing == nil || r.hearing.ctx.Err() != nil {
 		return errors.New("pine: nothing is listening")
 	}

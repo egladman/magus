@@ -630,7 +630,7 @@ func (b *browser) language() (tag, name string) {
 var errAway = &device.Failure{Says: "this browser cannot turn speech into words without sending the sound away"}
 
 // Hear uses only recognition the browser promises to do on the device.
-func (b *browser) Hear(ctx context.Context, now func(device.Hearing), heard func(phrase string)) (err error) {
+func (b *browser) Hear(ctx context.Context, now func(device.Hearing), heard func(device.Phrase)) (err error) {
 	// syscall/js panics with whatever a browser throws.
 	defer func() {
 		if cause := recover(); cause != nil {
@@ -704,7 +704,7 @@ var deafness = map[string]string{
 }
 
 // hearOnce listens until the browser stops by itself or ctx ends.
-func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now func(device.Hearing), said func(phrase string)) error {
+func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now func(device.Hearing), said func(device.Phrase)) error {
 	ear := maker.New()
 	ear.Set("lang", tag)
 	ear.Set("continuous", true)
@@ -722,8 +722,12 @@ func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now 
 	funcs.told(ear, "result", func(e js.Value) {
 		results := e.Get("results")
 		for i := e.Get("resultIndex").Int(); i < results.Length(); i++ {
-			phrase := strings.TrimSpace(results.Index(i).Index(0).Get("transcript").String())
-			if results.Index(i).Get("isFinal").Bool() && phrase != "" {
+			best := results.Index(i).Index(0)
+			phrase := device.Phrase{Words: strings.TrimSpace(best.Get("transcript").String())}
+			if sure := best.Get("confidence"); sure.Type() == js.TypeNumber {
+				phrase.Confidence = sure.Float()
+			}
+			if results.Index(i).Get("isFinal").Bool() && phrase.Words != "" {
 				said(phrase)
 			}
 		}

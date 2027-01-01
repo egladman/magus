@@ -17,8 +17,10 @@ const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, { de
 const soon = (fn) => setTimeout(fn, 10);
 
 // What a microphone does at each turn: a phrase, or the error it ends with.
-// The third has to download words first, and the fifth may not.
+// The third has to download words first, and the fifth may not. A confidence of
+// 1 is what Chrome says of everything it hears on the device.
 const turns = show ? [] : ["leaves", "!not-allowed", "sap", "!audio-capture", "", "!network"];
+const sure = { leaves: 0.91, sap: 1 };
 let turn = 0;
 let installs = 0;
 
@@ -48,7 +50,7 @@ class Ear extends EventTarget {
           this.dispatchEvent(Object.assign(new Event("error"), { error: does.slice(1) }));
           return this.dispatchEvent(new Event("end"));
         }
-        const final = Object.assign([{ transcript: ` ${does}` }], { isFinal: true });
+        const final = Object.assign([{ transcript: ` ${does}`, confidence: sure[does] }], { isFinal: true });
         this.dispatchEvent(Object.assign(new Event("result"), { resultIndex: 0, results: [final] }));
       });
     });

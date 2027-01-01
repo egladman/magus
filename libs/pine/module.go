@@ -242,6 +242,8 @@ type delivery struct {
 	// queue.
 	at   int
 	time time.Time
+	// phrase is what the microphone heard.
+	phrase device.Phrase
 	// recalled says this is what the device kept, or why it cannot be read.
 	recalled bool
 	// redraw says there is no message, only something new to show.
@@ -607,10 +609,10 @@ func (a *app[E]) listen(ctx, life context.Context, reply delivery) {
 		if a.dev.Microphone != nil {
 			err = a.dev.Microphone.Hear(life, func(h device.Hearing) {
 				post(func() { a.sign(ctx, signs[h]) })
-			}, func(phrase string) {
+			}, func(phrase device.Phrase) {
 				post(func() {
 					said := reply
-					said.event.Value = phrase
+					said.event.Value, said.phrase = phrase.Words, phrase
 					a.deliver(ctx, said)
 				})
 			})
@@ -715,6 +717,10 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 	}
 	sent := a.sess.Pin(msg)
 	defer sent.Release()
+	confidence := vm.Null
+	if sure, known := d.phrase.Sure(); known {
+		confidence = vm.FloatValue(sure)
+	}
 	_, east := d.time.Zone()
 	returned, err := a.sess.CallValue(a.limited(ctx), a.step, []vm.Value{
 		msg,
@@ -738,6 +744,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		vm.BoolValue(d.event.Shift),
 		vm.BoolValue(d.event.Command),
 		vm.BoolValue(d.recalled),
+		confidence,
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)

@@ -20,7 +20,7 @@ export const screens = [
     name: "what is said and heard",
     path: "voice.html",
     only: [1200],
-    says: "asked; leaves; the microphone was refused; allow it for this page in the browser's settings; sap; no microphone was found; this browser has to download English first; press something on the page and try again; this browser stopped listening; Listening: Questions; Questions after 2 downloads",
+    says: "asked; leaves (clear); the microphone was refused; allow it for this page in the browser's settings; sap (nobody knows how clear); no microphone was found; this browser has to download English first; press something on the page and try again; this browser stopped listening; Listening: Questions; Questions after 2 downloads",
   },
   { name: "the microphone is on", path: "voice.html?show=listening" },
   { name: "getting ready to listen", path: "voice.html?show=ready" },

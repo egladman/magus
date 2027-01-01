@@ -109,13 +109,29 @@ const (
 	Listening
 )
 
+// Phrase is what a Microphone heard. Confidence is how sure it is that Words
+// are right, between 0 and 1. Both ends stand for not knowing, since a
+// recognizer with no measure of its own reports one of them.
+type Phrase struct {
+	Words      string
+	Confidence float64
+}
+
+// Sure is p's Confidence, and false where that is not known.
+func (p Phrase) Sure() (float64, bool) {
+	if p.Confidence > 0 && p.Confidence < 1 {
+		return p.Confidence, true
+	}
+	return 0, false
+}
+
 // Microphone turns speech into words on the device. It never sends the sound
 // anywhere, and fails where it cannot promise that.
 type Microphone interface {
 	// Hear calls now as it gets ready and as the microphone turns on, and
 	// heard with each finished phrase, from any goroutine. It answers nil when
 	// ctx ends. An error says why it stopped sooner, such as a refusal.
-	Hear(ctx context.Context, now func(Hearing), heard func(phrase string)) error
+	Hear(ctx context.Context, now func(Hearing), heard func(Phrase)) error
 }
 
 // Sound speaks with a voice on the device. It never sends the words anywhere,
