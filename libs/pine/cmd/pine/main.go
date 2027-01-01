@@ -22,26 +22,35 @@ var offered = []string{"std", "math", "buffer", "errors", "serializecore", "seri
 // main runs the page's Buzz program: the one <script type="text/buzz">,
 // inline or by src. The program's own main mounts it with the pine module.
 func main() {
-	if err := run(context.Background()); err != nil {
-		pine.ShowFailure(err)
+	mounted, err := run(context.Background())
+	if err != nil || !mounted {
+		shown(err)
 	}
-	// pine.js takes its loading screen away when it hears this.
-	js.Global().Get("document").Call("dispatchEvent", js.Global().Get("Event").New("pine:started"))
 	// Returning would end the program and its event callbacks with it.
 	select {}
 }
 
-func run(ctx context.Context) error {
+// shown says why there is no page, if there is none. pine.js takes its loading
+// screen away when it hears the event.
+func shown(err error) {
+	if err != nil {
+		pine.ShowFailure(err)
+	}
+	js.Global().Get("document").Call("dispatchEvent", js.Global().Get("Event").New("pine:started"))
+}
+
+// run starts the page's program. mounted is false when it asked for no page.
+func run(ctx context.Context) (mounted bool, err error) {
 	if js.Global().Get("pineBuild").Type() != js.TypeFunction {
-		return errors.New(`this page does not load pine.js: put <script src="pine.js"></script> in its head, in place of the script that starts pine.wasm`)
+		return false, errors.New(`this page does not load pine.js: put <script src="pine.js"></script> in its head, in place of the script that starts pine.wasm`)
 	}
 	source, err := programSource()
 	if err != nil {
-		return err
+		return false, err
 	}
 	prelude, err := result.Prelude()
 	if err != nil {
-		return err
+		return false, err
 	}
 	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection(), buzz.WithPrelude(prelude))
 	var mods []buzz.Module
@@ -50,23 +59,24 @@ func run(ctx context.Context) error {
 			mods = append(mods, m)
 		}
 	}
-	mods = append(mods, pine.Module(pine.Browser()))
+	page, browser := pine.Browser()
+	mods = append(mods, pine.Module(page, browser, pine.WithShown(shown), pine.WithMounted(func(string, pine.App) { mounted = true })))
 	if err := addModules(sess); err != nil {
-		return err
+		return false, err
 	}
 	env := buzz.ModuleEnv{Ctx: ctx, Out: consoleWriter{}}
 	if err := sess.Provide(env, mods...); err != nil {
-		return err
+		return false, err
 	}
 	if err := sess.Exec(ctx, source); err != nil {
-		return err
+		return false, err
 	}
 	entry := sess.GetGlobal("main")
 	if !entry.IsFun() {
-		return errors.New("the program declares no main")
+		return false, errors.New("the program declares no main")
 	}
 	_, err = sess.CallValue(ctx, entry, []vm.Value{vm.ListValue(nil)})
-	return err
+	return mounted, err
 }
 
 // addModules makes each <script type="text/buzz" data-module="name"> a module

@@ -606,6 +606,36 @@ func (s *ProgramSuite) TestAnErrorInNoWordsForAPersonIsShownAsOneThatIs() {
 	s.Require().Len(s.rec.Errors(), 1)
 }
 
+func (s *ProgramSuite) TestNoViewIsAskedForBeforeKeptTextIsRead() {
+	source := strings.Replace(lastingSource, `ringing: bool = false,`, `ringing: bool = false, names: int = 0, read: str? = null,`, 1)
+	source = strings.Replace(source, `.recalled -> {`, `.recalled -> {
+            model.names = model.names + 1;
+            if (model.names == 1) { return [pine\recall("more", then: Msg.recalled)]; }
+            model.read = event.value;`, 1)
+	source = strings.Replace(source, `title = "Lasting",`, `title = "Lasting after {model.names}{model.read!}",`, 1)
+	s.mount(source)
+	s.Contains(s.rec.HTML("app"), "Lasting after 2")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestTheHostHearsOnceThatTheFirstViewIsShown() {
+	var told []error
+	s.opts = []Option{WithShown(func(err error) { told = append(told, err) })}
+	s.mount(lastingSource)
+	s.hit("act-stage-Start", Event{})
+	s.Equal([]error{nil}, told)
+}
+
+func (s *ProgramSuite) TestTheHostHearsWhyThereIsNoFirstView() {
+	var told []error
+	s.opts = []Option{WithShown(func(err error) { told = append(told, err) })}
+	source := strings.Replace(lastingSource, `ringing: bool = false,`, `ringing: bool = false, read: str? = null,`, 1)
+	s.mount(strings.Replace(source, `title = "Lasting",`, `title = "Lasting {model.read!}",`, 1))
+	s.Require().Len(told, 1)
+	s.ErrorContains(told[0], "pine: view")
+	s.NotEmpty(s.rec.Errors())
+}
+
 func (s *ProgramSuite) TestEveryKindOfEventTellsTheTime() {
 	guard := "    if (event.time.milliseconds == 0 and msg != Msg.recalled) { final none: str? = null; final _lost = none!; }\n    match (msg) {"
 	s.mount(strings.Replace(lastingSource, "    match (msg) {", guard, 1))

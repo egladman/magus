@@ -42,6 +42,7 @@ type Option func(*settings)
 type settings struct {
 	limit   time.Duration
 	mounted func(rootID string, a App)
+	shown   func(err error)
 }
 
 // WithEventLimit stops an update that runs longer than limit, and likewise the
@@ -51,8 +52,15 @@ func WithEventLimit(limit time.Duration) Option {
 	return func(s *settings) { s.limit = limit }
 }
 
-// WithMounted calls fn with each program once it is on the page, so the host
-// can send it events.
+// WithShown calls fn once for each program, when its first view is on the page,
+// or with why it cannot be. Until then the page holds nothing of the program's,
+// so the host shows that it is opening.
+func WithShown(fn func(err error)) Option {
+	return func(s *settings) { s.shown = fn }
+}
+
+// WithMounted calls fn with each program once it has started, so the host can
+// send it events.
 func WithMounted(fn func(rootID string, a App)) Option {
 	return func(s *settings) { s.mounted = fn }
 }
@@ -180,6 +188,8 @@ type app[E Element[E]] struct {
 	drawing bool
 	// focus is where the focus goes once the next view is on the page.
 	focus []string
+	// shown hears that the first view is on the page, and is nil after that.
+	shown func(err error)
 	// touched is the handler key of the control a person last changed. The
 	// page may show what they chose while the view still says otherwise.
 	touched string
@@ -232,6 +242,8 @@ type delivery struct {
 	// queue.
 	at   int
 	time time.Time
+	// recalled says this is what the device kept, or why it cannot be read.
+	recalled bool
 	// redraw says there is no message, only something new to show.
 	redraw bool
 }
@@ -307,6 +319,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		step:      args[3],
 		runner:    args[4],
 		stopper:   args[5],
+		shown:     set.shown,
 		lasts:     map[string]*lasting{},
 		listening: map[string]bool{},
 	}
@@ -363,6 +376,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 	a.follow(ctx)
 	a.draining = false
 	a.drain(ctx)
+	a.opened(nil)
 	if set.mounted != nil {
 		set.mounted(rootID, App{hear: a.hear})
 	}
@@ -379,6 +393,16 @@ func (a *app[E]) press(ctx context.Context, p KeyPress) bool {
 		}
 	}
 	return false
+}
+
+// opened tells the host that the first view is on the page, or why it cannot be.
+func (a *app[E]) opened(err error) {
+	if a.shown == nil || (a.tree == nil && err == nil) {
+		return
+	}
+	tell := a.shown
+	a.shown = nil
+	tell(err)
 }
 
 // deliver runs update for d and redraws. A delivery made while another is
@@ -422,15 +446,19 @@ func (a *app[E]) drain(ctx context.Context) {
 			}
 			stale = err != nil
 		}
-		if stale {
+		if stale && a.tree != nil {
 			return
 		}
 		if err := a.draw(a.limited(ctx)); err != nil {
 			a.dom.Report(err)
+			if a.tree == nil {
+				a.opened(err)
+			}
 			return
 		}
 		a.refocus()
 		a.follow(ctx)
+		a.opened(nil)
 	}
 }
 
@@ -709,6 +737,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		vm.IntValue(int64(east / 60)),
 		vm.BoolValue(d.event.Shift),
 		vm.BoolValue(d.event.Command),
+		vm.BoolValue(d.recalled),
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)
@@ -763,6 +792,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 		a.await(ctx, work, func() (delivery, error) { return a.open(ctx, atMost, reply), nil })
 	case "recall":
 		name := f["name"].AsString()
+		reply.recalled = true
 		a.await(ctx, work, func() (delivery, error) {
 			text, err := a.recall(ctx, name)
 			if err != nil {
@@ -1011,6 +1041,10 @@ func (a *app[E]) draw(ctx context.Context) error {
 	v, err := a.sess.CallValue(ctx, a.render, nil)
 	if err != nil {
 		return fmt.Errorf("pine: view: %w", err)
+	}
+	// The program is still opening.
+	if v.IsNull() {
+		return nil
 	}
 	start = a.timed("view", start)
 	next, handlers, err := a.snap.tree(v)

@@ -87,7 +87,9 @@ Safari and Android browsers cannot. In a Go test, `Recorder.Say` is the person a
 
 `pine\keep("note", text: text)` keeps text on the device, and
 `pine\recall("note", then: Msg.recalled)` reads it the next time the program
-runs. `pine\open(atMost: 1000000, then: Msg.opened)` lets a person pick a file.
+runs. An app that recalls in `first` has no view to draw until that is answered:
+pine keeps its loading screen up, and asks `view` only then. A Go host hears
+when from `WithShown`. `pine\open(atMost: 1000000, then: Msg.opened)` lets a person pick a file.
 `event.text()` is then what the file says and `event.file` its name. Work with no
 `then` needs no answer, and pine tells the person itself when it fails.
 

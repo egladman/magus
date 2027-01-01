@@ -1,17 +1,20 @@
-// lasting.buzz proves three things in a real browser. Lasting work starts and
-// stops. Text outlives the run that kept it. A picked file is read.
+// lasting.buzz proves four things in a real browser. Lasting work starts and
+// stops. Text outlives the run that kept it, and no view is drawn before it is
+// read. A picked file is read.
 import "pine";
 
-enum Msg { keep, kept, recall, recalled, forgot, gone, ticked, returned, screen, open, opened }
+enum Msg { began, keep, kept, recall, recalled, forgot, gone, ticked, returned, screen, open, opened }
 
 object Model {
     said: {str: str},
     ticks: int = 0,
+    early: bool = true,
     screen: str = "",
 }
 
 fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
     match (msg) {
+        .began -> { model.early = false; },
         .keep -> { return [pine\keep("note", text: "eggs", then: Msg.kept)]; },
         .kept -> { return [pine\announce("kept", detail: event.text().error?.message ?? "")]; },
         .recall -> { return [pine\recall("note", then: Msg.recalled)]; },
@@ -38,6 +41,7 @@ fun view(model: Model) > pine\Screen {
     foreach (what in ["front", "kept", "forgot", "refused", "opened"]) {
         if (model.said[what] -> says) { lines.append("{what}: {says}"); }
     }
+    if (model.early) { lines.append("drawn too early"); }
     lines.append("screen:{model.screen}");
     final counting = model.ticks < 5;
     return pine\Screen{
@@ -53,5 +57,5 @@ fun view(model: Model) > pine\Screen {
 }
 
 fun main() > void {
-    pine\run(mut Model{ said = mut {<str: str>} }, messages: Msg, update: update, view: view);
+    pine\run(mut Model{ said = mut {<str: str>} }, messages: Msg, update: update, view: view, first: [pine\recall("note", then: Msg.began)]);
 }

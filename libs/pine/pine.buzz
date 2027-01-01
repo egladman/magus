@@ -831,6 +831,8 @@ object Held {
     node: any = null,
     // seen is false until view has answered for the model as it stands.
     seen: bool = false,
+    // opening is how many recalls from the start have no answer yet.
+    opening: int = 0,
     // typed is this round of edits by field, answers a sheet's values by field.
     typed: {str: str} = {},
     answers: {str: str} = {},
@@ -3132,6 +3134,12 @@ fun lasting(s: Screen) > [Lasting] {
     return all;
 }
 
+fun recalls(work: [Work]) > int {
+    var many = 0;
+    foreach (w in work) { if (w.kind == WorkKind.recall) { many = many + 1; } }
+    return many;
+}
+
 // see keeps what view drew: a Screen, or a Node of pine/element.
 fun see(held: Held, drawn: any) > void {
     held.seen = true;
@@ -3156,14 +3164,16 @@ object Drawn {
 // run runs the program for as long as it is open. messages is the enum its
 // messages are in. update changes model in place. It may return Work, and may
 // leave out event. view answers a Screen, and is called after every update.
-// first is the work to do at the start.
+// first is the work to do at the start. What it recalls comes before any view.
 export fun run(model: any, messages: any, update: any, view: any, first: [Work] = []) > void {
     final held = mut Held{ messages = messages, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
     final opening = vet(held, sent: first);
+    held.opening = recalls(opening);
     PineRun(
         model,
         start: fun () > [Work] => heard(held, work: if (held.screen.sheet == null) opening else opened(held, sent: opening)),
         render: fun () > any {
+            if (held.opening > 0 and held.broken == "") { return null; }
             if (!held.seen) { see(held, drawn: view(model)); }
             if (held.node != null and held.broken == "") { return held.node; }
             final screen = toScreen(held);
@@ -3195,7 +3205,10 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             zone: int,
             shift: bool,
             command: bool,
+            recalled: bool,
         ) > [Work] {
+            final early = held.opening > 0;
+            if (early and recalled) { held.opening = held.opening - 1; }
             final files = mut [<File>];
             foreach (i, id in ids) { files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] }); }
             final event = Event{
@@ -3208,6 +3221,10 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 send = fun (sent: any, about: Event) > [Work] {
                     final before = held.screen;
                     final sends = heard(held, work: vet(held, sent: update(model, msg: sent, event: about)));
+                    if (early) {
+                        held.opening = held.opening + recalls(sends);
+                        if (held.opening > 0) { return sends; }
+                    }
                     // A Node has no rules to keep, so it is drawn once, last.
                     if (held.node != null) { held.seen = false; return sends; }
                     final waited = held.wants;
@@ -3216,7 +3233,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                         held.heard = "{cardIn(held.screen.stage?.stack, id: held.wants)?.name ?? ""} is waiting.";
                         held.heardAt = at;
                     }
-                    if (!held.keeping and held.broken == "") { held.broken = lost(before, after: held.screen); }
+                    if (!early and !held.keeping and held.broken == "") { held.broken = lost(before, after: held.screen); }
                     return sends;
                 },
             };

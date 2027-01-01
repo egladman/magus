@@ -39,6 +39,11 @@ navigator.wakeLock.request = async (kind) => {
 
 // A copy of this page inside it keeps the text, and is gone before this one
 // reads it.
+new MutationObserver((_, seen) => {
+  if (!document.getElementById("app").textContent.includes("drawn too early")) return;
+  seen.disconnect();
+  document.getElementById("app").remove();
+}).observe(document.getElementById("app"), { childList: true, subtree: true });
 document.addEventListener("pine:started", () => {
   if (inside) {
     document.addEventListener("kept", () => parent.postMessage("kept", location.origin));
