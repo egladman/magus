@@ -1,0 +1,558 @@
+namespace importreport;
+
+// Cost: one `go list -deps` and a read of the repository's own sources it names.
+//
+// Prints what each import of a Go package brings in.
+// Writes nothing and downloads nothing.
+//
+//	magus buzz <skill dir>/script/import_report.buzz -- <package>
+
+import "encoding/json";
+import "env";
+import "flags";
+import "fs";
+import "proc";
+import "result";
+import "std";
+import "vcs";
+
+final USAGE = "usage: magus buzz <skill dir>/script/import_report.buzz -- <package>";
+final HELP = "cost: one `go list -deps` and a read of the repository's own Go sources it names; writes nothing, downloads nothing\npackage is one Go package: a directory such as ./internal/store, or an import path\n{USAGE}";
+final NOTES = [
+    "Counts are packages, not sizes: they do not say how many bytes an import adds.",
+    "Name counts come from a text scan, not a type check: a local variable named like a package can hide or add a name.",
+    "Test files are left out, and the package list is for this platform and its default build tags.",
+];
+final COLUMNS = "packages only through it | importer -> imported | names used | files | only user";
+final FIELDS = "ImportPath,Name,Dir,Standard,DepOnly,Module,GoFiles,CgoFiles,Imports";
+final LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+final UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+final OPENERS = ["\"", "'", "`", "//", "/*"];
+final PACKAGE_LEVEL = "package level";
+
+// Package is one entry of the go list answer. deps index the same list.
+// label is the directory for an own package, the import path for any other.
+export object Package {
+    path: str,
+    name: str,
+    label: str,
+    dir: str,
+    own: bool,
+    named: bool,
+    files: [str],
+    deps: [int],
+}
+
+// Usage is how one package uses another. only is the single file or function
+// using it, or "". dot marks a dot import, whose names cannot be counted.
+export object Usage {
+    names: int,
+    files: int,
+    only: str,
+    dot: bool,
+}
+
+export object Edge {
+    importer: str,
+    imported: str,
+    packages: int,
+    use: Usage,
+}
+
+// Report holds the edges that bring in a package alone, most packages first.
+// shared counts the edges left out.
+export object Report {
+    target: str,
+    reached: int,
+    edges: [Edge],
+    shared: int,
+}
+
+object Words {
+    names: [str],
+    bare: bool,
+}
+
+fun strings(value: any) > [str] {
+    final found = mut [<str>];
+    foreach (item in (value as? [any]) ?? [<any>]) {
+        if (item as? str -> text) {
+            found.append(text);
+        }
+    }
+    return found;
+}
+
+fun flag(doc: {str: any}, key: str) > bool {
+    return (doc[key] as? bool) ?? false;
+}
+
+fun field(doc: {str: any}, key: str) > str {
+    return (doc[key] as? str) ?? "";
+}
+
+// ownModule holds for the main module and for one a replace directive points
+// at a directory.
+fun ownModule(value: any) > bool {
+    final mod = value as? {str: any};
+    if (mod == null) {
+        return false;
+    }
+    final replaced = mod!["Replace"] as? {str: any};
+    return flag(mod!, key: "Main") or (replaced != null and field(replaced!, key: "Version") == "");
+}
+
+fun decode(text: str) > result\Result::<[{str: any}]> {
+    final docs = mut [<{str: any}>];
+    foreach (chunk in "{text}\n".split("\n}\n")) {
+        if (chunk.trim() == "") {
+            continue;
+        }
+        var doc: {str: any}? = null;
+        try {
+            doc = json\parse("{chunk}\n\}") as? {str: any};
+        } catch (err) {
+            return result\fail::<[{str: any}]>("import-report: the package list is not go list JSON: {err}");
+        }
+        if (doc == null or field(doc!, key: "ImportPath") == "") {
+            return result\fail::<[{str: any}]>("import-report: the package list holds an entry with no ImportPath");
+        }
+        docs.append(doc!);
+    }
+    return result\ok::<[{str: any}]>(docs);
+}
+
+// parsePackages reads `go list -deps -json` output. root is the absolute
+// repository root. It fails unless one package was asked for and is there.
+export fun parsePackages(text: str, root: str) > result\Result::<[Package]> {
+    final decoded = decode(text);
+    if (decoded.error -> e) {
+        return result\fail::<[Package]>(e.message);
+    }
+    final docs = decoded.value!;
+    final index: mut {str: int} = mut {};
+    foreach (i, doc in docs) {
+        index[field(doc, key: "ImportPath")] = i;
+    }
+    final all = mut [<Package>];
+    var asked = 0;
+    foreach (doc in docs) {
+        final path = field(doc, key: "ImportPath");
+        final deps = mut [<int>];
+        foreach (name in strings(doc["Imports"])) {
+            final at = index[name];
+            if (at != null) {
+                deps.append(at!);
+            } else if (name != "C") {
+                return result\fail::<[Package]>("import-report: {path} imports {name}, which the package list leaves out");
+            }
+        }
+        final dir = field(doc, key: "Dir");
+        final inside = dir == root or dir.startsWith("{root}/");
+        final own = ownModule(doc["Module"]) and inside and dir.sub(root.len()).indexOf("/vendor/") == null;
+        final named = !flag(doc, key: "DepOnly");
+        if (named) {
+            asked = asked + 1;
+            if (!own) {
+                return result\fail::<[Package]>("import-report: {path} is not a package of a Go module in {root}");
+            }
+        }
+        all.append(Package{
+            path = path,
+            name = field(doc, key: "Name"),
+            label = if (!own) path else if (dir == root) "." else dir.sub(root.len() + 1),
+            dir = dir,
+            own = own,
+            named = named,
+            files = strings(doc["GoFiles"]) + strings(doc["CgoFiles"]),
+            deps = deps,
+        });
+    }
+    if (asked != 1) {
+        return result\fail::<[Package]>("import-report: pass one package; this names {asked}");
+    }
+    return result\ok::<[Package]>(all);
+}
+
+// onlyThrough counts the packages root stops reaching without the import of
+// dst by src. reachSet in propose_restructure.buzz can skip no edge, so using
+// it would copy the graph once per import.
+fun onlyThrough(all: [Package], root: int, src: int, dst: int) > int {
+    final seen: mut {int: bool} = mut {root: true};
+    final todo = mut [root];
+    while (todo.len() > 0) {
+        final at = todo.pop()!;
+        foreach (dep in all[at].deps) {
+            if (at == src and dep == dst) {
+                continue;
+            }
+            if (dep == dst) {
+                return 0;
+            }
+            if (!(seen[dep] ?? false)) {
+                seen[dep] = true;
+                todo.append(dep);
+            }
+        }
+    }
+    return all.len() - seen.size();
+}
+
+fun isWord(ch: str) > bool => LETTERS.indexOf(ch) != null;
+
+fun leadingWord(text: str) > str {
+    var n = 0;
+    while (n < text.len() and isWord(text.sub(n, len: 1))) {
+        n = n + 1;
+    }
+    return text.sub(0, len: n);
+}
+
+object Opener {
+    at: int,
+    mark: str,
+}
+
+fun firstOpener(text: str) > Opener? {
+    var first: Opener? = null;
+    foreach (mark in OPENERS) {
+        if (text.indexOf(mark) -> at) {
+            if (first == null or at < first!.at) {
+                first = Opener{ at = at, mark = mark };
+            }
+        }
+    }
+    return first;
+}
+
+// closed is what follows the quote ending a literal. A backslash hides the
+// character after it.
+fun closed(text: str, quote: str) > str {
+    var rest = text;
+    var end = rest.indexOf(quote);
+    while (end != null) {
+        final slash = rest.indexOf("\\");
+        if (slash == null or slash! > end!) {
+            return rest.sub(end! + 1);
+        }
+        if (slash! + 2 >= rest.len()) {
+            return "";
+        }
+        rest = rest.sub(slash! + 2);
+        end = rest.indexOf(quote);
+    }
+    return "";
+}
+
+fun margin(line: str) > int {
+    var n = 0;
+    while (n < line.len() and line.sub(n, len: 1) == "\t") {
+        n = n + 1;
+    }
+    return n;
+}
+
+// blanked is text's lines with comments dropped and string contents emptied.
+// A line that starts inside either keeps the margin of the line before it.
+fun blanked(text: str) > [str] {
+    final lines = mut [<str>];
+    var ending = "";
+    var depth = 0;
+    foreach (line in text.split("\n")) {
+        var rest = line;
+        var kept = if (ending == "") "" else "\t".repeat(depth);
+        if (ending == "" and line != "") {
+            depth = margin(line);
+        }
+        while (rest != "") {
+            if (ending != "") {
+                final end = rest.indexOf(ending);
+                if (end == null) {
+                    break;
+                }
+                rest = rest.sub(end! + ending.len());
+                ending = "";
+                continue;
+            }
+            final next = firstOpener(rest);
+            if (next == null) {
+                kept = kept + rest;
+                break;
+            }
+            kept = kept + rest.sub(0, len: next!.at);
+            if (next!.mark == "//") {
+                break;
+            }
+            rest = rest.sub(next!.at + next!.mark.len());
+            if (next!.mark == "/*") {
+                ending = "*/";
+                continue;
+            }
+            kept = kept + "\"\"";
+            if (next!.mark == "`") {
+                ending = "`";
+            } else {
+                rest = closed(rest, quote: next!.mark);
+            }
+        }
+        lines.append(kept);
+    }
+    return lines;
+}
+
+// localNames lists each name a file imports dep under, "_" and "." included.
+fun localNames(raw: [str], code: [str], dep: Package) > [str] {
+    final quoted = "\"{dep.path}\"";
+    final names = mut [<str>];
+    foreach (i, line in raw) {
+        final bare = code[i];
+        if (bare.startsWith("func ") or bare.startsWith("type ") or bare.startsWith("var ") or bare.startsWith("const ")) {
+            break;
+        }
+        final at = line.indexOf(quoted);
+        if (at == null or bare.indexOf("\"") == null) {
+            continue;
+        }
+        var given = line.sub(0, len: at!).trim();
+        if (given.startsWith("import")) {
+            given = given.sub("import".len()).trim();
+        }
+        names.append(if (given == "") dep.name else given);
+    }
+    return names;
+}
+
+// funcName is the name a func line declares, as Type.method for a method.
+fun funcName(line: str) > str {
+    final rest = line.sub("func ".len());
+    if (!rest.startsWith("(")) {
+        return leadingWord(rest);
+    }
+    final close = rest.indexOf(")") ?? 1;
+    final receiver = rest.sub(1, len: close - 1).split("[")[0].split(" ");
+    return "{receiver[receiver.len() - 1].replace("*", with: "")}.{leadingWord(rest.sub(close + 1).trim())}";
+}
+
+// words finds local on one line. names are the exported names read from it.
+// bare means local stands where only a variable can.
+fun words(line: str, local: str) > Words {
+    final parts = line.split(local);
+    final names = mut [<str>];
+    var bare = false;
+    var k = 1;
+    while (k < parts.len()) {
+        final left = parts[k - 1];
+        final right = parts[k];
+        k = k + 1;
+        if (left != "" and (isWord(left.sub(left.len() - 1, len: 1)) or (left.endsWith(".") and !left.endsWith("...")))) {
+            continue;
+        }
+        if (right != "" and isWord(right.sub(0, len: 1))) {
+            continue;
+        }
+        if (right.startsWith(".")) {
+            final name = leadingWord(right.sub(1));
+            if (name != "" and UPPER.indexOf(name.sub(0, len: 1)) != null) {
+                names.append(name);
+            } else {
+                bare = true;
+            }
+            continue;
+        }
+        final key = right.startsWith(":") and !right.startsWith(":=");
+        final method = right.startsWith("(") and line.startsWith("func ");
+        if (!key and !method) {
+            bare = true;
+        }
+    }
+    return Words{ names = names, bare = bare };
+}
+
+// opensBlock holds for a statement whose variables end with its own block.
+fun opensBlock(line: str) > bool {
+    final text = line.trim();
+    return text.endsWith("\{") and (text.startsWith("if ") or text.startsWith("for ") or text.startsWith("switch ") or text.startsWith("} else if "));
+}
+
+fun collect(code: [str], file: str, local: str, names: mut {str: bool}, users: mut {str: bool}) > void {
+    var holder = PACKAGE_LEVEL;
+    // The margin a variable named local is in scope at, or -1.
+    var shadow = -1;
+    foreach (line in code) {
+        if (line == "") {
+            continue;
+        }
+        if (line.startsWith("func ")) {
+            holder = funcName(line);
+        }
+        if (shadow >= 0 and !line.startsWith(")") and margin(line) < shadow) {
+            shadow = -1;
+        }
+        if (shadow < 0 and line.indexOf(local) != null) {
+            final found = words(line, local: local);
+            foreach (name in found.names) {
+                names[name] = true;
+                users["{file}, {holder}"] = true;
+            }
+            if (found.bare and holder != PACKAGE_LEVEL) {
+                shadow = if (line.startsWith("func ") or opensBlock(line)) margin(line) + 1 else margin(line);
+            }
+        }
+        if (line.startsWith("}")) {
+            holder = PACKAGE_LEVEL;
+        }
+    }
+}
+
+// usage reads sources by absolute path.
+fun usage(p: Package, dep: Package, sources: {str: str}) > Usage {
+    final names: mut {str: bool} = mut {};
+    final users: mut {str: bool} = mut {};
+    final importing = mut [<str>];
+    var dot = false;
+    foreach (file in p.files) {
+        final text = sources["{p.dir}/{file}"] ?? "";
+        if (text.indexOf("\"{dep.path}\"") == null) {
+            continue;
+        }
+        final code = blanked(text);
+        final locals = localNames(text.split("\n"), code: code, dep: dep);
+        if (locals.len() > 0) {
+            importing.append(file);
+        }
+        foreach (local in locals) {
+            if (local == ".") {
+                dot = true;
+            } else if (local == "_") {
+                users["{file}, blank import"] = true;
+            } else {
+                collect(code, file: file, local: local, names: names, users: users);
+            }
+        }
+    }
+    var only = "";
+    if (importing.len() == 1) {
+        only = importing[0];
+        if (dot) {
+            only = "{only}, dot import";
+        } else if (users.size() == 1) {
+            only = users.keys()[0];
+        }
+    }
+    return Usage{ names = names.size(), files = importing.len(), only = only, dot = dot };
+}
+
+fun before(a: Edge, b: Edge) > bool {
+    if (a.packages != b.packages) {
+        return a.packages > b.packages;
+    }
+    return "{a.importer} {a.imported}" < "{b.importer} {b.imported}";
+}
+
+export fun report(all: [Package], sources: {str: str}) > Report {
+    var root = 0;
+    foreach (i, p in all) {
+        if (p.named) {
+            root = i;
+        }
+    }
+    final edges = mut [<Edge>];
+    var shared = 0;
+    foreach (src, p in all) {
+        if (!p.own) {
+            continue;
+        }
+        foreach (dst in p.deps) {
+            final count = onlyThrough(all, root: root, src: src, dst: dst);
+            if (count == 0) {
+                shared = shared + 1;
+                continue;
+            }
+            edges.append(Edge{ importer = p.label, imported = all[dst].label, packages = count, use = usage(p, dep: all[dst], sources: sources) });
+        }
+    }
+    _ = edges.sort(before);
+    return Report{ target = all[root].label, reached = all.len() - 1, edges = edges, shared = shared };
+}
+
+export fun render(r: Report) > [str] {
+    final lines = mut ["{r.target} reaches {r.reached} packages through {r.edges.len() + r.shared} imports made by this repository's own packages."];
+    foreach (note in NOTES) {
+        lines.append(note);
+    }
+    lines.append("Left out: {r.shared} imports that bring in nothing alone, because another import reaches the same package.");
+    lines.append("");
+    lines.append(COLUMNS);
+    foreach (e in r.edges) {
+        final names = if (e.use.dot) "unknown" else "{e.use.names}";
+        final only = if (e.use.only == "") "-" else e.use.only;
+        lines.append("{e.packages} | {e.importer} -> {e.imported} | {names} | {e.use.files} | {only}");
+    }
+    return lines;
+}
+
+// goList turns module downloads off. A private module skips the proxy
+// setting, so its own setting is closed too.
+fun goList(target: str) > result\Result::<str> {
+    try {
+        env\set("GOPROXY", value: "off");
+        env\set("GONOPROXY", value: "none");
+        final here = fs\isDir(target);
+        final res = proc\exec("go", args: ["list", "-deps", "-json={FIELDS}", "--", if (here) "." else target],
+            dir: if (here) target else ".", opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+        if (!res.ok) {
+            return result\fail::<str>("import-report: go list failed for {target}: {res.stderr.trim()}");
+        }
+        return result\ok::<str>(res.stdout);
+    } catch (err) {
+        return result\fail::<str>("import-report: could not run go list for {target}: {err}");
+    }
+}
+
+fun readSources(all: [Package]) > result\Result::<{str: str}> {
+    final sources: mut {str: str} = mut {};
+    foreach (p in all) {
+        if (!p.own) {
+            continue;
+        }
+        foreach (file in p.files) {
+            final path = "{p.dir}/{file}";
+            try {
+                sources[path] = fs\readFile(path);
+            } catch (err) {
+                return result\fail::<{str: str}>("import-report: read {path}: {err}");
+            }
+        }
+    }
+    return result\ok::<{str: str}>(sources);
+}
+
+export fun main(args: [str]) > void !> any {
+    final parsed = flags\parse(args, switches: ["--help"], valued: [<str>]);
+    if (parsed.values["--help"] != null) {
+        std\print(HELP);
+        return;
+    }
+    if (parsed.unknown.len() > 0 or parsed.positionals.len() != 1) {
+        throw "import-report: pass one package\n{USAGE}";
+    }
+    final root = vcs\root();
+    if (root.error -> e) {
+        throw "import-report: no repository root: {e.message}";
+    }
+    final listed = goList(parsed.positionals[0]);
+    if (listed.error -> e) {
+        throw e.message;
+    }
+    final all = parsePackages(listed.value!, root: root.value!);
+    if (all.error -> e) {
+        throw e.message;
+    }
+    final sources = readSources(all.value!);
+    if (sources.error -> e) {
+        throw e.message;
+    }
+    foreach (line in render(report(all.value!, sources: sources.value!))) {
+        std\print(line);
+    }
+}
