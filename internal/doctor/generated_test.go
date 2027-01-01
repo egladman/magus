@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egladman/magus/internal/config"
@@ -38,13 +39,17 @@ func (s *generatedPlacementSuite) TestABadWorkspaceIsReported() {
 		"app/kind.go":  signedGo,
 	}, writing(".", "api/*.ts", "schema/out.json"))
 
-	s.Equal(check.Advice, got.Status)
-	s.Equal([]string{
-		".:generate: writes \"schema/out.json\", which no ignore rule covers",
-		".:generate: writes api/types.ts",
-		"app/kind.go: carries a generator's marker",
-	}, got.Details)
-	s.Contains(got.Message, "MGS1086")
+	s.Equal(check.Check{
+		Name:   generatedPlacementCheck,
+		Status: check.Advice,
+		Message: fmt.Sprintf("3 generated output(s) or file(s) sit outside a gen folder, where a person edits one by hand and the next run undoes it; "+
+			"write it under gen/, or name its path in generated.allow (see %s)", types.CodeURL("MGS1086")),
+		Details: []string{
+			".:generate: writes \"schema/out.json\", which no ignore rule covers",
+			".:generate: writes api/types.ts",
+			"app/kind.go: carries a generator's marker",
+		},
+	}, got)
 }
 
 func (s *generatedPlacementSuite) TestAGoodWorkspacePasses() {
@@ -72,8 +77,12 @@ func (s *generatedPlacementSuite) TestAnAllowedPathThatExcusesNothingIsReported(
 	got := s.grade(map[string]string{"app/app.go": "package app\n"}, writing("."),
 		config.GeneratedPath{Path: "go.sum", Reason: "go reads it beside go.mod"})
 
-	s.Equal(check.Advice, got.Status)
-	s.Equal([]string{`generated.allow "go.sum" (go reads it beside go.mod) excuses nothing; remove it`}, got.Details)
+	s.Equal(check.Check{
+		Name:    generatedPlacementCheck,
+		Status:  check.Advice,
+		Message: fmt.Sprintf("1 generated.allow entr(ies) excuse nothing (see %s)", types.CodeURL("MGS1086")),
+		Details: []string{`generated.allow "go.sum" (go reads it beside go.mod) excuses nothing; remove it`},
+	}, got)
 }
 
 func (s *generatedPlacementSuite) TestAnEditInPlaceIsASource() {
