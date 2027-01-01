@@ -83,7 +83,7 @@ func gradeGateFits(claims []budget.Claim, budgetMB, budgetSlots int) check.Check
 		Name:   gateFitsCheck,
 		Status: check.Fail,
 		Message: fmt.Sprintf(
-			"%d step(s) of the ci gate claim more than this machine's whole build budget of %s across %d slots, so `%s` is refused here every time (see %s). Lower the claim: correct a drifted memory_mb (the memory-declarations check compares it to what magus measured), split the target, or run the gate on a bigger machine",
+			"%d step(s) of the ci gate claim more than this machine's whole build budget of %s across %d slots, so %#q is refused here every time (see %s). Lower the claim: correct a drifted memory_mb (the memory-declarations check compares it to what magus measured), split the target, or run the gate on a bigger machine",
 			len(details), budget.FormatMB(budgetMB), budgetSlots, hint.Affected.With("ci"), types.CodeURL(types.MachineBudgetExhausted)),
 		Details: details,
 	}

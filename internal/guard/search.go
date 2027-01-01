@@ -71,7 +71,7 @@ func graphMoved(deps Dependencies) staleGraph {
 // verdict is graph-stale's advice in place of the deny: the search runs, and the rebuild
 // is named with when it is worth running.
 func (s staleGraph) verdict() ShellVerdict {
-	rebuild := fmt.Sprintf("`%s` refreshes it", hint.GraphBuild.String())
+	rebuild := fmt.Sprintf("%#q refreshes it", hint.GraphBuild.String())
 	if s.underway {
 		rebuild += " once that is finished"
 	}
@@ -570,7 +570,7 @@ func liveDeclarations(deps Dependencies, root, dir string, c hint.Invocation, id
 func printClause(routes []searchRoute) string {
 	runs := make([]string, len(routes))
 	for i, r := range routes {
-		runs[i] = fmt.Sprintf("`%s`", r.run)
+		runs[i] = fmt.Sprintf("%#q", r.run)
 	}
 	if len(routes) == 1 {
 		return runs[0] + " prints"
@@ -896,13 +896,13 @@ func judgeSearch(deps Dependencies, c hint.Invocation) searchJudgment {
 	}
 	text := func(a searchAlt, why string) {
 		js.texts = append(js.texts, a)
-		js.classified = append(js.classified, fmt.Sprintf("`%s` is text (%s)", a.raw, why))
+		js.classified = append(js.classified, fmt.Sprintf("%#q is text (%s)", a.raw, why))
 	}
 	route := func(a searchAlt, r searchRoute, why string) {
 		if !slices.Contains(js.routes, r) {
 			js.routes = append(js.routes, r)
 		}
-		js.classified = append(js.classified, fmt.Sprintf("`%s` is a name (%s)", a.raw, why))
+		js.classified = append(js.classified, fmt.Sprintf("%#q is a name (%s)", a.raw, why))
 	}
 	for _, a := range searchAlts(c) {
 		switch a.kind {
@@ -992,7 +992,7 @@ func textRemedy(c hint.Invocation, js searchJudgment) (string, []types.NextStep)
 	var names []string
 	var next []types.NextStep
 	for _, t := range js.texts {
-		names = append(names, fmt.Sprintf("`%s`", t.raw))
+		names = append(names, fmt.Sprintf("%#q", t.raw))
 		lit := t.raw
 		if searchMode(c) != regexFixed {
 			lit = strings.ReplaceAll(lit, `\.`, ".")
@@ -1069,7 +1069,7 @@ func routeNames(routes []searchRoute) string {
 func routeClause(routes []searchRoute) string {
 	runs := make([]string, len(routes))
 	for i, r := range routes {
-		runs[i] = fmt.Sprintf("`%s`", r.run)
+		runs[i] = fmt.Sprintf("%#q", r.run)
 	}
 	verb := "answers"
 	if len(routes) > 1 {

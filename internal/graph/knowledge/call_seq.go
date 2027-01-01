@@ -86,7 +86,7 @@ func (callSeqCheck) run(x *namingIndex) []finding {
 		out = append(out, finding{
 			subject: s.id,
 			score:   score,
-			message: fmt.Sprintf("`%s` calls %d workspace functions in the order `%s` does, past the configured anchor of %d for call-sequence %s",
+			message: fmt.Sprintf("%#q calls %d workspace functions in the order %#q does, past the configured anchor of %d for call-sequence %s",
 				s.label, n, partner.Label, limit, q.pop[i]),
 			details: []string{
 				"in order: " + strings.Join(order, ", "),

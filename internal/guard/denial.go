@@ -205,9 +205,9 @@ func (c deniedCall) line() string {
 	case c.command == "":
 		return ""
 	case c.commit == "":
-		return fmt.Sprintf("refused: `%s`", elideCommand(c.command))
+		return fmt.Sprintf("refused: %#q", elideCommand(c.command))
 	}
-	return fmt.Sprintf("refused: `%s` at %s", elideCommand(c.command), c.commit)
+	return fmt.Sprintf("refused: %#q at %s", elideCommand(c.command), c.commit)
 }
 
 // namedWorkspaceRule reports whether rule is a workspace rule's own name rather than the

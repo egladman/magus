@@ -188,7 +188,10 @@ func (h *Host) serveUnloadedBridge(ctx context.Context, cancel context.CancelFun
 		}
 	case m := <-active:
 		stop()
-		<-done // the listener is released before serveBridge binds it
+		// The listener is released before serveBridge binds it.
+		if err := <-done; err != nil {
+			slog.DebugContext(ctx, "the starting MCP server stopped with an error", attr.Error(err))
+		}
 		if m == nil {
 			return
 		}

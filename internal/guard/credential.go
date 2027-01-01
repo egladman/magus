@@ -222,7 +222,7 @@ func walksDirectories(c hint.Invocation) bool {
 
 // tokenStateDenial is the one text a file write and a shell line both refuse with.
 func tokenStateDenial(what string) string {
-	return fmt.Sprintf("magus guard denied access to %s, which holds magus's token secrets: the operator token or the token store.\n\nThose files are the credentials the server checks, so a session that reads one holds a grant nobody handed it, and one that writes one mints itself a token. Use the token you were given. A person mints another with `%s` or `%s`, and `%s` lists what exists without a secret.", what, hint.ConfigMCPConnectorCreate.String(), hint.ConfigConsoleTokenCreate.String(), hint.ConfigMCPConnectorLs.String())
+	return fmt.Sprintf("magus guard denied access to %s, which holds magus's token secrets: the operator token or the token store.\n\nThose files are the credentials the server checks, so a session that reads one holds a grant nobody handed it, and one that writes one mints itself a token. Use the token you were given. A person mints another with %#q or %#q, and %#q lists what exists without a secret.", what, hint.ConfigMCPConnectorCreate.String(), hint.ConfigConsoleTokenCreate.String(), hint.ConfigMCPConnectorLs.String())
 }
 
 // denyTokenStatePath is the file-write rule: the reason a file write aimed at the token state is

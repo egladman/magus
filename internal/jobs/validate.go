@@ -441,7 +441,7 @@ func testPostconditions(root string, row job.Job, ws Workspace, written []string
 		postcondition.Check.Args = scope.Operands
 		graded, denied := gradedPostcondition(postcondition, grade)
 		if denied {
-			notes = append(notes, fmt.Sprintf("no test postcondition for %s: the guard lets this job's worker run no form of `%s`", scope.Project, scope.Op))
+			notes = append(notes, fmt.Sprintf("no test postcondition for %s: the guard lets this job's worker run no form of %#q", scope.Project, scope.Op))
 			continue
 		}
 		if scope.Whole != "" {
@@ -1195,7 +1195,7 @@ func checkTargetProblems(ws Workspace, row job.Job) (types.JobProblems, []string
 			slices.Sort(paths)
 			ps = append(ps, types.JobProblem{
 				Code: types.JobCheckUnrunnable, Field: field + ".project",
-				Message: fmt.Sprintf("`%s` names project %q, which this workspace does not have", CheckCommand(check), project),
+				Message: fmt.Sprintf("%#q names project %q, which this workspace does not have", CheckCommand(check), project),
 				Hint:    "name one of its projects: " + listNames(paths),
 			})
 			continue
@@ -1211,7 +1211,7 @@ func checkTargetProblems(ws Workspace, row job.Job) (types.JobProblems, []string
 			continue
 		}
 		if spellsUnresolved(p) {
-			unchecked = append(unchecked, fmt.Sprintf("the target of `%s`: project %q binds spells it carries unresolved, so their ops cannot be listed", CheckCommand(check), project))
+			unchecked = append(unchecked, fmt.Sprintf("the target of %#q: project %q binds spells it carries unresolved, so their ops cannot be listed", CheckCommand(check), project))
 			continue
 		}
 		var targets []string
@@ -1231,7 +1231,7 @@ func checkTargetProblems(ws Workspace, row job.Job) (types.JobProblems, []string
 		if spell != "" && !bound {
 			ps = append(ps, types.JobProblem{
 				Code: types.JobCheckUnrunnable, Field: field + ".target",
-				Message: fmt.Sprintf("`%s` names spell %q, which project %q does not bind", CheckCommand(check), spell, project),
+				Message: fmt.Sprintf("%#q names spell %q, which project %q does not bind", CheckCommand(check), spell, project),
 				Hint:    "name a spell it binds: " + listNames(p.Spells),
 			})
 			continue
@@ -1242,7 +1242,7 @@ func checkTargetProblems(ws Workspace, row job.Job) (types.JobProblems, []string
 		slices.Sort(targets)
 		ps = append(ps, types.JobProblem{
 			Code: types.JobCheckUnrunnable, Field: field + ".target",
-			Message: fmt.Sprintf("`%s` names target %q, which project %q does not run", CheckCommand(check), name, project),
+			Message: fmt.Sprintf("%#q names target %q, which project %q does not run", CheckCommand(check), name, project),
 			Hint:    "name one of its targets: " + listNames(slices.Compact(targets)),
 		})
 	}
@@ -1291,14 +1291,14 @@ func unrunGateProblems(gates []UnrunGate, owner gateOwner) types.JobProblems {
 		if g.Target != lintTarget && owner.runs != "" {
 			ps = append(ps, types.JobProblem{
 				Code: types.GateNotRun, Field: "postconditions", Subject: subject, Owner: owner.runs,
-				Message: fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and %s", subject, g.Source, owner.runs),
+				Message: fmt.Sprintf("ci runs %#q over the write paths (it reads %s), and %s", subject, g.Source, owner.runs),
 			})
 			continue
 		}
 		postcondition, _ := json.Marshal(g.Postcondition)
 		ps = append(ps, types.JobProblem{
 			Code: types.GateNotRun, Field: "postconditions", Subject: subject,
-			Message:       fmt.Sprintf("ci runs `%s` over the write paths (it reads %s), and neither the check nor a postcondition runs it", subject, g.Source),
+			Message:       fmt.Sprintf("ci runs %#q over the write paths (it reads %s), and neither the check nor a postcondition runs it", subject, g.Source),
 			Hint:          fmt.Sprintf("add the postcondition %s to postconditions", postcondition),
 			Postcondition: &g.Postcondition,
 		})
@@ -1328,7 +1328,7 @@ func ownedDeviationProblems(owned types.JobProblems, deviations []job.Deviation)
 		}
 		ps = append(ps, types.JobProblem{
 			Code: types.JobRecordInvalid, Field: "deviations",
-			Message: fmt.Sprintf("the deviation for `%s` permits a gate that %s", d.Subject, owned[i].Owner),
+			Message: fmt.Sprintf("the deviation for %#q permits a gate that %s", d.Subject, owned[i].Owner),
 			Hint:    fmt.Sprintf("delete the deviation %q: %s is computed from the workspace configuration and shown, so no record permits it", d.Subject, owned[i].Subject),
 		})
 	}
@@ -1429,7 +1429,7 @@ func postconditionCheckField(row job.Job, postcondition job.Postcondition) strin
 // carries, else JobPostconditionInvalid.
 func resolveProblem(err error) types.JobProblem {
 	p := types.JobProblem{Code: types.JobPostconditionInvalid, Field: "postconditions", Message: strings.TrimPrefix(strings.TrimPrefix(err.Error(), "jobs: "), "job: "),
-		Hint: fmt.Sprintf("declare each signature postcondition's signature, or write the symbol, run `%s` and fork again", hint.GraphBuild)}
+		Hint: fmt.Sprintf("declare each signature postcondition's signature, or write the symbol, run %#q and fork again", hint.GraphBuild)}
 	var coded *types.DiagnosticError
 	if errors.As(err, &coded) {
 		p.Code, p.Message = coded.Code, coded.Msg
@@ -1507,10 +1507,10 @@ func ungradedProblems(row job.Job) types.JobProblems {
 	}
 	return types.JobProblems{{
 		Code: types.JobUngraded, Field: "check",
-		Message: fmt.Sprintf("%s writes %s and declares neither a check nor a postcondition, so `%s` has nothing to grade it by",
+		Message: fmt.Sprintf("%s writes %s and declares neither a check nor a postcondition, so %#q has nothing to grade it by",
 			row.ID, strings.Join(row.Paths.Write, ", "), hint.JobReap.With(row.ID)),
 		Hint: fmt.Sprintf(`add "check" (the target that proves it, as "<target> <project>") or "postconditions" to the record, such as`+
-			` {"id":"done","kind":"paths","expect":"changed","paths":["<glob>"]} (`+"`%s`"+` prints every field),`+
+			` {"id":"done","kind":"paths","expect":"changed","paths":["<glob>"]} (`+"%#q"+` prints every field),`+
 			` or mark a job that writes nothing "read_only"`, hint.JobFork.With("--schema")),
 	}}
 }
@@ -1526,7 +1526,7 @@ func unscopedProblems(row job.Job) types.JobProblems {
 		Code: types.JobUngraded, Field: "paths.write",
 		Message: fmt.Sprintf("%s names no write paths and is not read-only, so nothing bounds what its holder writes", row.ID),
 		Hint: fmt.Sprintf(`add the paths it writes to paths.write (--write-paths), or mark a job that only reads "read_only" (--read-only); a read-only job passes only with a`+
-			` script check, {"check": {"script": "<probe>.buzz"}}, whose result cites the ref `+"`%s`"+` prints, or its holder ends it with `+"`%s`",
+			` script check, {"check": {"script": "<probe>.buzz"}}, whose result cites the ref `+"%#q"+` prints, or its holder ends it with `+"%#q",
 			hint.Buzz.With("--record", "<probe>.buzz"), hint.JobExit.With(row.ID)),
 	}}
 }
@@ -1577,7 +1577,7 @@ func forkLimitProblems(rows []job.Job, id, parent string, limits config.Jobs) ty
 			Code: types.JobForkLimitExceeded, Field: "parent",
 			Message: fmt.Sprintf("forking %s would make %d live jobs under root job %s, and jobs.max_live in magus.yaml allows %d",
 				id, live, root, limits.MaxLive),
-			Hint: fmt.Sprintf("end one with `%s` first, or raise jobs.max_live in magus.yaml", hint.JobExit.With("<job>")),
+			Hint: fmt.Sprintf("end one with %#q first, or raise jobs.max_live in magus.yaml", hint.JobExit.With("<job>")),
 		})
 	}
 	return ps
@@ -1606,7 +1606,7 @@ func ambiguousSymbolProblems(ctx context.Context, postconditions []job.Postcondi
 					Code: types.JobPostconditionInvalid, Field: fmt.Sprintf("postconditions[%d].symbols[%d]", i, j),
 					Message: fmt.Sprintf("postcondition %q expects %q to be %s, and the graph resolves it to no definition, so it would grade a name nothing defines",
 						postcondition.ID, name, postcondition.Resolve().Expect),
-					Hint: fmt.Sprintf("name a definition `%s` finds, as `<package>.<Name>` or a symbol id; with no symbol index built, `%s` builds one", hint.Refs.With(name), hint.GraphBuild),
+					Hint: fmt.Sprintf("name a definition %#q finds, as `<package>.<Name>` or a symbol id; with no symbol index built, %#q builds one", hint.Refs.With(name), hint.GraphBuild),
 				})
 				continue
 			}
@@ -1617,7 +1617,7 @@ func ambiguousSymbolProblems(ctx context.Context, postconditions []job.Postcondi
 				Code: types.JobPostconditionInvalid, Field: fmt.Sprintf("postconditions[%d].symbols[%d]", i, j),
 				Message: fmt.Sprintf("postcondition %q names %q, which the graph resolves to %d definitions (%s), so it would grade whichever ranks first",
 					postcondition.ID, name, len(fact.SameNameDefinitions), strings.Join(fact.SameNameDefinitions, ", ")),
-				Hint: fmt.Sprintf("name one by the symbol id `%s` prints", hint.Refs.With(name)),
+				Hint: fmt.Sprintf("name one by the symbol id %#q prints", hint.Refs.With(name)),
 			})
 		}
 	}

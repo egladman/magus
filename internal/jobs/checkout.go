@@ -538,8 +538,8 @@ func sharedCheckoutProblems(store *Store, rows []job.Job, row job.Job) types.Job
 				" a magusfile, magus.yaml or spell source that is half-saved stops the whole workspace loading,"+
 				" so every job here loses `magus run` until it lands, not just this one. %s",
 				row.ID, declared, load, holder.ID, store.root, holder.State, updatedAgo(holder), describeUnused(holder.ID, unused)),
-			Hint: fmt.Sprintf("fork %s into its own worktree with `%s`, fork it with `--depends-on %s` to wait for the holder,"+
-				" or drop %q from paths.write (`%s` names what else it covers)%s",
+			Hint: fmt.Sprintf("fork %s into its own worktree with %#q, fork it with `--depends-on %s` to wait for the holder,"+
+				" or drop %q from paths.write (%#q names what else it covers)%s",
 				row.ID, hint.JobFork.With(row.ID, "--checkout", "<dir>"), holder.ID, declared, hint.DescribeFile.With(load),
 				narrowAdvice(holder.ID, unused)),
 		})
@@ -1219,7 +1219,7 @@ func ForkObservationsLine(observations job.ForkObservations) string {
 		branches += "; unread: " + observations.BranchesUnknown
 	}
 	if observations.ChangesUnread != "" {
-		branches += fmt.Sprintf("; %s, so no row is placed on an open change; run `%s`", observations.ChangesUnread, observations.ChangesRefresh)
+		branches += fmt.Sprintf("; %s, so no row is placed on an open change; run %#q", observations.ChangesUnread, observations.ChangesRefresh)
 	}
 	commits := "commits since the last full test: unknown, " + observations.TestUnknown
 	if observations.TestUnknown == "" {

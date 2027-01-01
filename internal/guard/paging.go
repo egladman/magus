@@ -67,7 +67,7 @@ func gradeReadPaging(deps Dependencies, facts hint.Gate, agent, dir, command str
 }
 
 func denyReadPaging(m fileMap, window, first int) ShellVerdict {
-	read := fmt.Sprintf("`%s`", m.read(m.suggest(first)))
+	read := fmt.Sprintf("%#q", m.read(m.suggest(first)))
 	return ShellVerdict{
 		Deny: fmt.Sprintf("magus workspace: window %s of %s pages through its %s lines; read one %s: %s.", strconv.Itoa(window), m.rel, strconv.Itoa(m.lines), m.noun, read),
 		Why:  denyReadNavigation(m).Why,

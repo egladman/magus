@@ -49,7 +49,7 @@ const advisorySpawnNestedWaiter hint.MarkerKind = "spawn-nested-waiter"
 const sleepPollFloor = 10 * time.Second
 
 var (
-	denySleepPoll = fmt.Sprintf("a sleep before a status read is a poll spread over calls; background the work as `%s` and wait for its notice.",
+	denySleepPoll = fmt.Sprintf("a sleep before a status read is a poll spread over calls; background the work as %#q and wait for its notice.",
 		boundedRunWait)
 	denySleepPollWhy = "Each call spends a turn and the sleep's tool slot to look once, and the next call looks again. " +
 		"A backgrounded run is announced when it ends, so the notice answers when the state changes, where a sleep answers on its own schedule."
@@ -208,19 +208,19 @@ func denyRefusedRetry(ctx context.Context, deps Dependencies, _, command string)
 			next = cache.LeasedPressureNext(deps.lease)
 		}
 		return denial{
-			Say: fmt.Sprintf("magus workspace: `%s` was refused with %s %s ago: this machine is short of memory. %s.", run, r.code, ago, next),
+			Say: fmt.Sprintf("magus workspace: %#q was refused with %s %s ago: this machine is short of memory. %s.", run, r.code, ago, next),
 			Why: denyPressureRetryWhy,
 		}
 	}
 	if deps.lease == "" {
 		return denial{
-			Say: fmt.Sprintf("magus workspace: `%s` was refused with %s %s ago; the root runs no target: fork a job for it: `%s`.",
+			Say: fmt.Sprintf("magus workspace: %#q was refused with %s %s ago; the root runs no target: fork a job for it: %#q.",
 				run, r.code, ago, hint.JobFork.String()),
 			Why: denyRefusedRetryWhy,
 		}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` was refused with %s %s ago, and a worker's check never waits for the budget: free a holder, or file the check as owed %q with `%s --stdin`.",
+		Say: fmt.Sprintf("magus workspace: %#q was refused with %s %s ago, and a worker's check never waits for the budget: free a holder, or file the check as owed %q with `%s --stdin`.",
 			run, r.code, ago, jobs.OwedNoSeat, hint.JobExit.With(deps.lease)),
 		Why: denyRefusedRetryWhy,
 	}
@@ -420,10 +420,10 @@ func sleepPollFires(cmds []hint.Invocation) bool {
 // Unmeasured, it is ceiling, and note says it is no measurement.
 func waitBound(target string, took time.Duration, measured bool, ceiling time.Duration) (bound time.Duration, note string) {
 	if !measured {
-		return ceiling, fmt.Sprintf("nothing recorded here measures `%s` on these projects, so the bound is background-unbounded's %s ceiling, not a measurement", target, formatLimit(ceiling))
+		return ceiling, fmt.Sprintf("nothing recorded here measures %#q on these projects, so the bound is background-unbounded's %s ceiling, not a measurement", target, formatLimit(ceiling))
 	}
 	_, bound = checkMargin(took)
-	return bound, fmt.Sprintf("`%s` last ran %s here, and %s leaves half again for a cold cache or a loaded machine", target, took.Round(time.Second), formatLimit(bound))
+	return bound, fmt.Sprintf("%#q last ran %s here, and %s leaves half again for a cold cache or a loaded machine", target, took.Round(time.Second), formatLimit(bound))
 }
 
 // lastRunHere is the newest real run of r's target in root's session store,

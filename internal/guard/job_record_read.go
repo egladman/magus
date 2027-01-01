@@ -47,7 +47,7 @@ func readerVerdicts(cmds []hint.Invocation, parsed bool, command string, d Diale
 		return out
 	}
 	if path := jobRecordReadFires(cmds, command, d, dir); path != "" {
-		deny := fmt.Sprintf("%s is a job record; print it as a job with `%s`.",
+		deny := fmt.Sprintf("%s is a job record; print it as a job with %#q.",
 			path, hint.DescribeJob.With("--stdin", "<", shellWord(path)))
 		out = append(out, ShellVerdict{Deny: deny, Why: jobRecordReadWhy, Rule: denyRule{Name: denyRuleJobRecordRead}})
 	}

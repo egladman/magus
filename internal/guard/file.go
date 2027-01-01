@@ -248,7 +248,7 @@ func newFileNameAdvice(dir, name string, siblings []string) advice {
 		more = fmt.Sprintf(", and %d more", len(siblings)-siblingsShown)
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: this write CREATES `%s`, a NEW FILE in `%s`, which already holds %d:\n  %s%s\nName it against that list.",
+		Say: fmt.Sprintf("magus workspace: this write CREATES %#q, a NEW FILE in %#q, which already holds %d:\n  %s%s\nName it against that list.",
 			name, dir, len(siblings), strings.Join(shown, ", "), more),
 		Why: "Name it against the list rather than by analogy with the file you came from. A unit that sees only its own working directory is how one tree ends up carrying two conventions for the same thing. The list is a fact and not a verdict: the convention is yours to read off it.",
 	}

@@ -48,7 +48,7 @@ func gradeClaimOutside(ctx context.Context, deps Dependencies, at location, chec
 		}
 		return writeGrade{Decision: verdict.Advise,
 			Context: fmt.Sprintf("magus workspace: claimed %s for lease %s by %s: %s.", d.Request.Path, me.ID, d.Request.Because, d.Proof),
-			Why: fmt.Sprintf("The claim is recorded on the job as `%s` records one, and `%s` lists the path among its write paths.",
+			Why: fmt.Sprintf("The claim is recorded on the job as %#q records one, and %#q lists the path among its write paths.",
 				hint.JobApply, hint.DescribeJob.With(me.ID))}, ""
 	case d.Appliable:
 		return withStop(gradeProvedClaim(ctx, deps, checkout, me, rows, rel), d.Stop), d.Stop

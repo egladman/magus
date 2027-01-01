@@ -21,9 +21,9 @@ const denyRuleAgentSetAside denyRuleName = "agent-set-aside"
 var agentApplyRe = regexp.MustCompile(`\bmagus\s+job\s+apply\b`)
 
 var (
-	denyAgentSetAside = fmt.Sprintf("only a person sets work aside: hand this record back, and a person runs the same `%s`, which disposes its attention request.",
+	denyAgentSetAside = fmt.Sprintf("only a person sets work aside: hand this record back, and a person runs the same %#q, which disposes its attention request.",
 		hint.JobApply.With("--stdin"))
-	denyAgentSetAsideUnread = fmt.Sprintf("this `%s` feeds a record the guard cannot read, so whether it sets work aside is unknown; feed it from a heredoc, a file, or a quoted echo.",
+	denyAgentSetAsideUnread = fmt.Sprintf("this %#q feeds a record the guard cannot read, so whether it sets work aside is unknown; feed it from a heredoc, a file, or a quoted echo.",
 		hint.JobApply.String())
 	denyAgentSetAsideWhy = "A record carrying left_unmerged forgets work no base holds, and the apply that sets it aside answers the attention request a person would. " +
 		"An agent setting work aside removes the person the request exists to reach, so every agent's such apply is refused, and so is one whose record cannot be read."

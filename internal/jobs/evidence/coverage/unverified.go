@@ -67,7 +67,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 	unknown := func(step string, err error) types.UnverifiedReport {
 		return types.UnverifiedReport{Revision: in.Revision, Base: in.Base, Unknown: fmt.Sprintf("%s: %v", step, err)}
 	}
-	step := fmt.Sprintf("the files `%s` changed since its merge base with `%s` are unread", short, in.Base)
+	step := fmt.Sprintf("the files %#q changed since its merge base with %#q are unread", short, in.Base)
 	end := jobs.TimeCall(ctx, callRange)
 	changed, err := in.Driver.RangeFiles(ctx, in.Root, in.Base, in.Revision, nil)
 	end()
@@ -112,7 +112,7 @@ func weigh(ctx context.Context, in readInput) types.UnverifiedReport {
 			fmt.Errorf("0 of %d changed files weighed: %w", len(narrowed.files), err))
 	}
 	ev.recall, ev.keep = in.Answered, in.Keep
-	step = fmt.Sprintf("comparing the runs' revisions with `%s`", short)
+	step = fmt.Sprintf("comparing the runs' revisions with %#q", short)
 	if err := ev.readRevisions(ctx, narrowed.files); err != nil || ctx.Err() != nil {
 		return unknown(step, cmp.Or(err, ctx.Err()))
 	}
@@ -167,17 +167,17 @@ func Open(ctx context.Context, c Checkout, revision string) types.UnverifiedRepo
 	res, err := vcs.Resolve(ctx, c.Dir, "", c.VCS)
 	if err != nil || res.VCS == nil {
 		end()
-		return unknown(fmt.Sprintf("no version control answers in `%s`: %s", c.Dir, cmp.Or(errorMessage(err), "version control is disabled")))
+		return unknown(fmt.Sprintf("no version control answers in %#q: %s", c.Dir, cmp.Or(errorMessage(err), "version control is disabled")))
 	}
 	root, err := res.VCS.Root(ctx, c.Dir)
 	end()
 	if err != nil {
-		return unknown(fmt.Sprintf("the checkout root of `%s` is unread: %v", c.Dir, err))
+		return unknown(fmt.Sprintf("the checkout root of %#q is unread: %v", c.Dir, err))
 	}
 	// A worktree nested under the workspace's directory is a checkout of its own, with an
 	// output store of its own.
 	if rel, err := filepath.Rel(realPath(root), realPath(c.Workspace)); err != nil || !filepath.IsLocal(rel) {
-		return unknown(fmt.Sprintf("`%s` is in the checkout `%s`, which does not hold the workspace `%s` whose runs this reads; read it from that checkout", c.Dir, root, c.Workspace))
+		return unknown(fmt.Sprintf("%#q is in the checkout %#q, which does not hold the workspace %#q whose runs this reads; read it from that checkout", c.Dir, root, c.Workspace))
 	}
 	read := readInput{
 		Driver: res.VCS, Root: root, Workspace: c.Workspace, Base: res.Base, Revision: revision,

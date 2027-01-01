@@ -239,7 +239,7 @@ func integrationScriptNote(ctx context.Context, c mainCall) string {
 		sub, _ := vcsSubcommand(inv)
 		return inv.Name == "git" && (sub == "reset" || sub == "rebase")
 	}) {
-		return fmt.Sprintf(" Folding a worker's commits is the integrator's: fork an integration job (`%s` with `\"integrates\": [\"<branch>\"]`) "+
+		return fmt.Sprintf(" Folding a worker's commits is the integrator's: fork an integration job (%#q with `\"integrates\": [\"<branch>\"]`) "+
 			"or spawn `<root>/integrate <job>` in the job's checkout, "+
 			"which runs the fold there: `git reset --soft <checkpoint>`, then one commit.", hint.JobFork.With("--stdin"))
 	}

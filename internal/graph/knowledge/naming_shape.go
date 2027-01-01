@@ -308,8 +308,7 @@ func afterNamespace(path []descriptor) []descriptor {
 
 // neutralKind is the kind the descriptor grammar implies for a path within a namespace.
 func neutralKind(path []descriptor) string {
-	switch len(path) {
-	case 1:
+	if len(path) == 1 {
 		switch path[0].Suffix {
 		case '(':
 			return declFunction
@@ -318,10 +317,8 @@ func neutralKind(path []descriptor) string {
 		case '.':
 			return declValue
 		}
-	case 2:
-		if path[0].Suffix != '#' {
-			return ""
-		}
+	}
+	if len(path) == 2 && path[0].Suffix == '#' {
 		switch path[1].Suffix {
 		case '(':
 			return declMethod

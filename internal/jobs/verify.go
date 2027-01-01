@@ -202,7 +202,7 @@ func (o Observed) scopeNotes(id string, check types.LeaseCheck, ref string, run 
 	var notes []string
 	if scopedRun(check, run, o.TestSelection) {
 		notes = append(notes, fmt.Sprintf("postcondition %q was graded on output ref %q, a run scoped with `-- %s`:"+
-			" -run and -skip select tests inside the packages `%s` runs, so it ran every package the check does",
+			" -run and -skip select tests inside the packages %#q runs, so it ran every package the check does",
 			id, ref, strings.Join(run.ExtraArgs, " "), CheckCommand(check)))
 	}
 	if narrowedFiles(check, run, o.namedFiles, o.TestSelection) {
@@ -288,7 +288,7 @@ func (o Observed) missing(kind job.PostconditionKind, expect job.PostconditionEx
 	case kind == job.PostconditionKindSymbol && expect == job.ExpectChanged && !o.ChangedKnown:
 		return "magus could not read what this job changed, so it cannot say whether the declared symbols moved"
 	case kind == job.PostconditionKindSymbol && !o.SymbolsKnown:
-		return fmt.Sprintf("magus could not read the symbol graph, so it cannot say what the declared symbols are. `%s` builds it", hint.GraphBuild.String())
+		return fmt.Sprintf("magus could not read the symbol graph, so it cannot say what the declared symbols are. %#q builds it", hint.GraphBuild.String())
 	}
 	return ""
 }
@@ -343,9 +343,9 @@ func (o Observed) signatureHolds(declared, signature string) (bool, string) {
 	case !fact.Defined():
 		return false, fmt.Sprintf("%q is defined nowhere the graph can see, so it has no signature to hold", declared)
 	case fact.Signature == "":
-		return false, fmt.Sprintf("the symbol index holds no signature for %q, so nothing could be compared with `%s`", declared, signature)
+		return false, fmt.Sprintf("the symbol index holds no signature for %q, so nothing could be compared with %#q", declared, signature)
 	case !fact.SignatureMatch:
-		return false, fmt.Sprintf("%q is declared `%s`, and this postcondition expects `%s`", declared, fact.Signature, signature)
+		return false, fmt.Sprintf("%q is declared %#q, and this postcondition expects %#q", declared, fact.Signature, signature)
 	}
 	return true, ""
 }
@@ -645,7 +645,7 @@ func VerifyGates(row job.Job, rep job.Result, att job.CapturedRun, postcondition
 	}
 	if len(live) > 0 {
 		v.Violations = append(v.Violations, fmt.Sprintf("job %s still has live descendants, %s, and a job is not done while work it"+
-			" handed out is: wait on them, or end them with `%s`", row.ID, strings.Join(live, ", "), hint.JobExit.With("<job>")))
+			" handed out is: wait on them, or end them with %#q", row.ID, strings.Join(live, ", "), hint.JobExit.With("<job>")))
 	}
 	for _, id := range rep.Descendants {
 		if !slices.ContainsFunc(declared, func(r job.Job) bool { return r.ID == id }) {
@@ -960,7 +960,7 @@ func landedViolations(row job.Job, unnamed []string, seen Observed) []string {
 func diffViolations(row job.Job, rep job.Result, seen Observed) []string {
 	if !seen.ChangedKnown {
 		return []string{fmt.Sprintf("magus could not read what job %s changed since its checkpoint, so its changed_paths"+
-			" cannot be checked against the tree; declare the job with a checkpoint (`%s`)", row.ID, hint.VCSCheckpoint.With("-o", "name"))}
+			" cannot be checked against the tree; declare the job with a checkpoint (%#q)", row.ID, hint.VCSCheckpoint.With("-o", "name"))}
 	}
 	from := seen.ChangedFrom
 	if from == "" {
@@ -1005,7 +1005,7 @@ func owedGate(row job.Job, gate job.Postcondition, reason string) job.Verificati
 		status.Violations = append(status.Violations, fmt.Sprintf("files its run as owed because %q, and %v", reason, err))
 	case blocked:
 		status.Violations = append(status.Violations, fmt.Sprintf("is owed because the harness blocked its run (%s), which its worker cannot clear:"+
-			" the root reads `%s`, runs the check where nothing blocks it, and grades that run with `%s`",
+			" the root reads %#q, runs the check where nothing blocks it, and grades that run with %#q",
 			ref, hint.QueryRef.With(ref), hint.JobReap.With(row.ID, "--evidence", gate.ID+"=<ref>")))
 	}
 	return status
@@ -1067,7 +1067,7 @@ func verifyCheckedGate(row job.Job, gate job.Postcondition, check types.LeaseChe
 	}
 	changed := seen.lintable(check, seen.changedFiles)
 	if !ranOver(check, attempt, seen.DefaultCharms, changed, seen.namedFiles, seen.TestSelection) {
-		status.Violations = append(status.Violations, fmt.Sprintf("output ref %q records `%s` and this postcondition's check runs `%s`, so the evidence is from a different run%s",
+		status.Violations = append(status.Violations, fmt.Sprintf("output ref %q records %#q and this postcondition's check runs %#q, so the evidence is from a different run%s",
 			status.OutputRef, recordedCommand(attempt), expectedCommand(check, seen.DefaultCharms), runGap(check, attempt, changed, seen.namedFiles, seen.TestSelection)))
 	}
 	if attempt.Failed {

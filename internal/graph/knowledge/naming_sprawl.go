@@ -123,7 +123,7 @@ func (sprawlCheck) run(x *namingIndex) []finding {
 			}
 			if enforced && methods > wide {
 				score += sprawlStep
-				details = append(details, fmt.Sprintf("`%s` has %d methods, past the configured anchor of %d for type-methods source",
+				details = append(details, fmt.Sprintf("%#q has %d methods, past the configured anchor of %d for type-methods source",
 					f.Owner, methods, wide))
 			}
 			key := fmt.Sprintf("%s\x00%s\x00%s\x00%s", f.Members[0].language, f.Members[0].scope, f.Stem, s.folded[f.Slot])
@@ -133,7 +133,7 @@ func (sprawlCheck) run(x *namingIndex) []finding {
 			reported[key] = finding{
 				subject: s.id,
 				score:   score,
-				message: fmt.Sprintf("`%s` joins `%s` %s: %d members differ in that one word (%s)",
+				message: fmt.Sprintf("%#q joins %#q %s: %d members differ in that one word (%s)",
 					s.label, f.Stem, familyPlace(f), len(f.Members), strings.Join(f.Words, ", ")),
 				details: details,
 			}
@@ -278,7 +278,7 @@ func kinOwners(kin []*namingDecl) []string {
 // familyPlace says where f lives: on its owner, or in its scope's directory.
 func familyPlace(f siblingFamily) string {
 	if f.Owner != "" {
-		return fmt.Sprintf("on `%s`", f.Owner)
+		return fmt.Sprintf("on %#q", f.Owner)
 	}
 	return "in " + path.Dir(f.Members[0].file())
 }
