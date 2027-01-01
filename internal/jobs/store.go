@@ -683,7 +683,7 @@ func (w storeWriter) finisher(root string) string {
 	if hook == "" {
 		return fmt.Sprintf("with %s, which wrote it last: %s (this workspace declares no checkout.bootstrap script to build commit %.12s with)", w, release, cmp.Or(w.Commit, "unknown"))
 	}
-	return fmt.Sprintf("with %s, which wrote it last: %s, or run `%s` in a checkout at commit %.12s", w, release, bootstrapLine(hook, "."), cmp.Or(w.Commit, "unknown"))
+	return fmt.Sprintf("with %s, which wrote it last: %s, or run %#q in a checkout at commit %.12s", w, release, bootstrapLine(hook, "."), cmp.Or(w.Commit, "unknown"))
 }
 
 // writerMember is the header member naming the build that last wrote the job store.
@@ -905,10 +905,10 @@ func storeAt(st migrate.Store, header migrate.Entry, found int) string {
 func buildRemedy(root string) string {
 	hook := config.CheckoutHookAt(root)
 	if hook == "" {
-		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
+		return fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: %#q",
 			config.ReleaseCommand(config.RequiredVersionAt(root)))
 	}
-	return fmt.Sprintf("rebuild magus with the workspace's checkout.bootstrap script: `%s`", bootstrapLine(hook, root))
+	return fmt.Sprintf("rebuild magus with the workspace's checkout.bootstrap script: %#q", bootstrapLine(hook, root))
 }
 
 // bootstrapLine is [CheckoutBootstrap] run by this binary, since a checkout that needs

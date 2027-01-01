@@ -79,7 +79,7 @@ func handedBackAdvice(row jobtypes.Job) advice {
 		}
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: job %s is exited; widen it yourself with `%s`, or the worker re-takes it with `%s`.",
+		Say: fmt.Sprintf("magus workspace: job %s is exited; widen it yourself with %#q, or the worker re-takes it with %#q.",
 			row.ID, hint.JobApply, hint.JobExec.With(row.ID)),
 		Why: "The worker stays bound to the exited job's write paths, and a write outside them is denied.",
 	}

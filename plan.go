@@ -637,18 +637,18 @@ func placeDuties(shards []types.Shard) {
 		}
 		return n
 	}
-	root, fewest := 0, 0
-	mostRoot, leastUnits := rootUnits(shards[0]), len(shards[0].Units)
-	for i, s := range shards {
-		if n := rootUnits(s); n > mostRoot {
-			root, mostRoot = i, n
+	root, fewest := &shards[0], &shards[0]
+	for i := range shards {
+		s := &shards[i]
+		if rootUnits(*s) > rootUnits(*root) {
+			root = s
 		}
-		if n := len(s.Units); n < leastUnits {
-			fewest, leastUnits = i, n
+		if len(s.Units) < len(fewest.Units) {
+			fewest = s
 		}
 	}
-	shards[root].Duties = append(shards[root].Duties, types.DutyCacheExport)
-	shards[fewest].Duties = append(shards[fewest].Duties, types.DutyNotesVerify)
+	root.Duties = append(root.Duties, types.DutyCacheExport)
+	fewest.Duties = append(fewest.Duties, types.DutyNotesVerify)
 }
 
 // unitNeeds is u's transitive needs closure, u included.

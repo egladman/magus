@@ -165,9 +165,9 @@ func conflictRewriteDenial(ctx context.Context, workspace, rel string) string {
 	say := what + "; use your editor tool on it."
 	// The command names the file, so the verdict does not name it twice.
 	if cmd := resolveCommand(ctx, workspace, file); cmd != "" && rel != "" {
-		say = fmt.Sprintf("a script rewrites a file holding conflict markers; resolve its hunks with `%s`.", cmd)
+		say = fmt.Sprintf("a script rewrites a file holding conflict markers; resolve its hunks with %#q.", cmd)
 	} else if cmd != "" {
-		say = fmt.Sprintf("%s; resolve its hunks with `%s`.", what, cmd)
+		say = fmt.Sprintf("%s; resolve its hunks with %#q.", what, cmd)
 	}
 	return fmt.Sprintf("%s\nA script that opens a file for writing and then raises leaves it empty, and mid-merge the working copy is the only copy of the half-resolved file.\nYour editor tool reads the file first and reports what it changed. Taking one side whole? `git checkout --ours` or `--theirs` names which.", say)
 }
@@ -281,7 +281,7 @@ func conflictedPolicyLead(ctx context.Context, root string, conflicted []string)
 	why := fmt.Sprintf(`
 Only the built-in rules judge calls while these files the magusfile loads hold merge conflict markers: %s.`, strings.Join(conflicted, ", "))
 	if cmd := resolveCommand(ctx, root, conflicted[0]); cmd != "" {
-		return fmt.Sprintf("workspace guard rules are off until this file is resolved: `%s`.%s", cmd, why)
+		return fmt.Sprintf("workspace guard rules are off until this file is resolved: %#q.%s", cmd, why)
 	}
 	return fmt.Sprintf("workspace guard rules are off until %s holds no conflict markers.%s", strings.Join(conflicted, ", "), why)
 }

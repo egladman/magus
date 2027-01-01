@@ -330,7 +330,7 @@ func changeListUnread(open OpenChanges, now time.Time) (why, refresh string) {
 // answers for fewer.
 func usableChanges(ctx context.Context, driver types.VCSDriver, root string, open OpenChanges, now time.Time) ([]qtypes.Change, string) {
 	if why, refresh := changeListUnread(open, now); why != "" {
-		return nil, fmt.Sprintf("%s, so no row is placed on an open change; run `%s`", why, refresh)
+		return nil, fmt.Sprintf("%s, so no row is placed on an open change; run %#q", why, refresh)
 	}
 	return fetchedChanges(ctx, driver, root, open)
 }
@@ -527,7 +527,7 @@ func (r placeRead) place(ctx context.Context, row job.Job) workPlace {
 // is the fix when no read can answer.
 func (r placeRead) unread(p workPlace, why string) workPlace {
 	p.Place, p.Why = placeUnread, why
-	p.Fix = fmt.Sprintf("restore the commit, or have a person set it aside: `%s` with {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why>\"}",
+	p.Fix = fmt.Sprintf("restore the commit, or have a person set it aside: %#q with {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why>\"}",
 		hint.JobApply.With("--stdin"), job.APIVersion, p.Job)
 	return p
 }

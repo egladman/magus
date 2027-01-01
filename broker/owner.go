@@ -322,7 +322,7 @@ func (s *server) leaveGroup(ctx context.Context, hw *heldWork, why string, err e
 	s.opts.log.WarnContext(ctx, "left a held command running: magus cannot tell it is still the group it held",
 		slog.Int("pgid", pgid), slog.String("owner", hw.work.Owner()), slog.String("why", why), attr.Error(err))
 	jobs.NoteEnded(ctx, hw.hold.Root, hw.hold.Lease, fmt.Sprintf(
-		"magus left `%s` (pid group %d, owner %s) running: it %s, but %v, so magus cannot tell it is still that group",
+		"magus left %#q (pid group %d, owner %s) running: it %s, but %v, so magus cannot tell it is still that group",
 		hw.hold.Command, pgid, hw.work.Owner(), why, err))
 }
 
@@ -468,7 +468,7 @@ func (h Hold) CancelReason(sig string) string {
 // EndedMessage is the attention row for a held command magus stopped. One function, so
 // the broker and the client stopping the same command at its deadline file one row.
 func EndedMessage(h Hold, why string) string {
-	return fmt.Sprintf("magus stopped `%s` (pid group %d, owner %s): it %s",
+	return fmt.Sprintf("magus stopped %#q (pid group %d, owner %s): it %s",
 		h.Command, h.PGID, Work{Lease: h.Lease, Spawner: h.Spawner}.Owner(), why)
 }
 
@@ -563,7 +563,7 @@ func (s *server) stopJob(ctx context.Context, lease string) (JobStop, *errorRepl
 		case errors.Is(err, errLeaderGone) && !groupAlive(pgid):
 			stop.Gone = append(stop.Gone, t.hw.group())
 		default:
-			refused = append(refused, fmt.Sprintf("process group %d (`%s`): %v", pgid, t.hw.hold.Command, err))
+			refused = append(refused, fmt.Sprintf("process group %d (%#q): %v", pgid, t.hw.hold.Command, err))
 		}
 	}
 	if len(refused) > 0 {

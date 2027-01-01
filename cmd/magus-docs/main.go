@@ -160,13 +160,13 @@ func modulePageGenerated(source string) bool {
 // renders as its Go func type.
 func argTypeMarkdown(meth std.Method, i int) string {
 	if sig := meth.Signature(); sig != nil && sig.In(i+1).Kind() == reflect.Func {
-		return fmt.Sprintf("`%s`", sig.In(i+1))
+		return fmt.Sprintf("%#q", sig.In(i+1))
 	}
 	a := meth.Args[i]
 	if a.Type == std.TypeInvalid && a.Object != "" {
-		return fmt.Sprintf("`%s`", a.Object)
+		return fmt.Sprintf("%#q", a.Object)
 	}
-	return fmt.Sprintf("`%s`", a.Type.GoType())
+	return fmt.Sprintf("%#q", a.Type.GoType())
 }
 
 // retTypeText renders a return type. A Buzz-source method has no tag, only
@@ -299,7 +299,7 @@ func renderModule(m std.Module) string {
 		fmt.Fprintf(&b, "## Fields\n\n")
 		fields := make([][]string, 0, len(m.Fields))
 		for _, f := range m.Fields {
-			fields = append(fields, []string{md.Code(f.Name), fmt.Sprintf("`%s`", f.Type.GoType()), f.Doc})
+			fields = append(fields, []string{md.Code(f.Name), fmt.Sprintf("%#q", f.Type.GoType()), f.Doc})
 		}
 		b.WriteString(md.Table([]string{"Field", "Type", "Description"}, nil, fields))
 	}
@@ -329,7 +329,7 @@ func renderModule(m std.Module) string {
 			// A footnote reference after the signature marks methods that are also
 			// in Buzz's own stdlib; the Footnote extension renders it as a linked
 			// superscript and gathers the notes at the foot of the page.
-			sig := fmt.Sprintf("**Signature:** `%s`", std.BuzzSignature(m, meth))
+			sig := fmt.Sprintf("**Signature:** %#q", std.BuzzSignature(m, meth))
 			if equiv, dup := std.BuzzStdlibEquiv(m.Name, meth.Name); dup {
 				label := fmt.Sprintf("buzz-stdlib-%s-%s", m.Name, meth.Name)
 				sig += fmt.Sprintf("[^%s]", label)

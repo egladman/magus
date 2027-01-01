@@ -57,7 +57,7 @@ func checkManifestScripts(ctx context.Context, root string, projects []*types.Pr
 			for _, op := range execs {
 				for _, argv := range commandLines(op.Argv) {
 					if finding, ok := scriptFinding(declaring, argv); ok {
-						findings = append(findings, fmt.Sprintf("%s: target %q runs `%s`, %s (%s)",
+						findings = append(findings, fmt.Sprintf("%s: target %q runs %#q, %s (%s)",
 							p.Path, op.Target, strings.Join(argv, " "), finding, rel))
 					}
 				}
@@ -100,9 +100,9 @@ func scriptFinding(declaring []*spell.Spell, argv []string) (string, bool) {
 		}
 		prefix := strings.Join(append([]string{runner.Bin}, runner.Args...), " ")
 		if script == "" {
-			return fmt.Sprintf("a script its %s manifest defines (runner `%s`)", s.Name(), prefix), true
+			return fmt.Sprintf("a script its %s manifest defines (runner %#q)", s.Name(), prefix), true
 		}
-		return fmt.Sprintf("script %q its %s manifest defines (runner `%s`)", script, s.Name(), prefix), true
+		return fmt.Sprintf("script %q its %s manifest defines (runner %#q)", script, s.Name(), prefix), true
 	}
 	return "", false
 }

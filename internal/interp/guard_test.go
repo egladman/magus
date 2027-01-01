@@ -144,6 +144,16 @@ magus\guard.command(judge);
 `,
 			want: []string{"import magus", "object Oops", "object Shape", "fun judge", "expr"},
 		},
+		{
+			name: "name an inline if binds is not an import",
+			src: `
+import "magus";
+import "./other" as v;
+fun judge(cmd: str?) > str { return if (cmd -> v) v else ""; }
+magus\guard.command(judge);
+`,
+			want: []string{"import magus", "fun judge", "expr"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, stmtKinds(reduce(t, tc.src, files)))

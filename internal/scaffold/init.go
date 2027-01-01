@@ -122,7 +122,7 @@ func PrintNextSteps(ctx context.Context, cfgPath string, scaffolded, isLocal boo
 		return
 	}
 
-	interactive.Hint(ctx, fmt.Sprintf("config: %s (set a key with `%s`)", cfgPath, hint.ConfigSet.With("key=<key>,value=<value>")))
+	interactive.Hint(ctx, fmt.Sprintf("config: %s (set a key with %#q)", cfgPath, hint.ConfigSet.With("key=<key>,value=<value>")))
 
 	if scaffolded {
 		interactive.Hint(ctx, "magusfile scaffolded: magusfile.buzz")
@@ -198,7 +198,7 @@ func InstallMergeDriver(ctx context.Context, l Loaders, root, vcsFlag string) er
 		return nil
 	}
 	if len(globs.Outputs) == 0 && len(globs.AutoResolve) == 0 {
-		slog.With(attr.Component("init")).InfoContext(ctx, fmt.Sprintf("no projects declare Outputs and vcs.auto_resolve is empty; re-run `%s` after adding either to wire the merge driver", hint.Init.String()))
+		slog.With(attr.Component("init")).InfoContext(ctx, fmt.Sprintf("no projects declare Outputs and vcs.auto_resolve is empty; re-run %#q after adding either to wire the merge driver", hint.Init.String()))
 		return nil
 	}
 

@@ -171,10 +171,10 @@ func nearPriceStep(rec spawnedAgent, id string, models []model.Row) bool {
 func denySpawnWarmWorker(row jobtypes.Job, w warmWorker, ttl promptCacheTTL) denial {
 	message := "with a message"
 	if w.inFlight {
-		message = fmt.Sprintf("with a message to end %s with `%s` and then take %s", w.job, hint.JobExit.With(w.job, "--stdin"), row.ID)
+		message = fmt.Sprintf("with a message to end %s with %#q and then take %s", w.job, hint.JobExit.With(w.job, "--stdin"), row.ID)
 	}
 	return denial{
-		Say: fmt.Sprintf("job %s %s; worker %s stays warm %s more (TTL %s: %s): continue agent %s %s, or set agent.worker {type: new, reason} and run `%s`.",
+		Say: fmt.Sprintf("job %s %s; worker %s stays warm %s more (TTL %s: %s): continue agent %s %s, or set agent.worker {type: new, reason} and run %#q.",
 			row.ID, w.link, w.agent, w.left.Round(time.Second), ttl.ttl, ttl.source, w.agent, message, hint.JobApply.With("-f", "<record>")),
 		Why: fmt.Sprintf("Worker %s ended %s ago. "+
 			"A resumed worker reads its context at the cache-read price and has already oriented; a fresh one pays the prefix and the orientation again for code another context already holds. "+

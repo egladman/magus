@@ -62,9 +62,11 @@ func (s *ReplacementCheckSuite) TestAGoRowIsOfferedTheCompilingCheck() {
 }
 
 func (s *ReplacementCheckSuite) TestAnUngradedCheckNamesTheNewerBinaryBeforeDoctor() {
-	got := ungradedCheckProblem("w", "check", types.LeaseCheck{Target: "test", Project: "."}, "the guard denies").Hint
-	s.Contains(got, "built at this checkout's HEAD or later")
-	s.Contains(got, "doctor")
+	store, _ := graderStore(s.T(), CheckVerdict{NotGraded: "the guard denies"})
+	got := deniedCheckProblems(s.T().Context(), store, job.Job{ID: "w", Check: forkCheck()})
+	s.Require().Len(got, 1)
+	s.Contains(got[0].Hint, "built at this checkout's HEAD or later")
+	s.Contains(got[0].Hint, "doctor")
 }
 
 func TestStoreGradesAgainstItsOwnRoot(t *testing.T) {

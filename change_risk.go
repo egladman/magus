@@ -60,7 +60,7 @@ type keptReport struct {
 // source names the profile for a reason: its command, or its project.
 func (r keptReport) source() string {
 	if r.writer != "" {
-		return fmt.Sprintf("the profile `%s` writes", r.writer)
+		return fmt.Sprintf("the profile %#q writes", r.writer)
 	}
 	return "the coverage profile of " + r.project
 }
@@ -349,7 +349,7 @@ func (m *Magus) headProfile(ctx context.Context, c coverageSource) (profileRead,
 			if ctx.Err() != nil {
 				return profileRead{}, fmt.Errorf("change risk: freshening `%s`: %w", c.command(), context.Cause(ctx))
 			}
-			return profileRead{reason: fmt.Sprintf("`%s` left no current profile: %s", c.command(), err)}, nil
+			return profileRead{reason: fmt.Sprintf("%#q left no current profile: %s", c.command(), err)}, nil
 		}
 		if err := fresh.record(c); err != nil {
 			return profileRead{}, fmt.Errorf("change risk: %w", err)

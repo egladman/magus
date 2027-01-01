@@ -651,7 +651,7 @@ func rowOutput(ctx context.Context, ref string) (types.OutputRecord, error) {
 		}
 		return types.OutputRecord{
 			Ref: ref, Project: r.Run.Project, Target: r.Run.Target, DurationMs: r.Run.DurationMs,
-			Output: fmt.Sprintf("job row `%s` recorded this run passing at %s; its log stayed in the store of the checkout that ran it\n", r.Job, r.Run.Revision),
+			Output: fmt.Sprintf("job row %#q recorded this run passing at %s; its log stayed in the store of the checkout that ran it\n", r.Job, r.Run.Revision),
 		}, nil
 	}
 	return types.OutputRecord{}, types.DiagnosticErrorf(types.OutputRefMissing, "magus\\output: no stored output for ref %q in this checkout, and no verified job row records it", ref)

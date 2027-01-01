@@ -379,7 +379,7 @@ func (o *ownBuildOutcome) apply(ctx context.Context, v ShellVerdict) ShellVerdic
 func dropList(parts []string) string {
 	quoted := make([]string, len(parts))
 	for i, p := range parts {
-		quoted[i] = fmt.Sprintf("`%s`", p)
+		quoted[i] = fmt.Sprintf("%#q", p)
 	}
 	switch len(quoted) {
 	case 0:

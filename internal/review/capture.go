@@ -464,7 +464,7 @@ func NewRemarkLine(comments []diff.ReviewComment) string {
 	if fresh == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d remark%s on the review had not been in front of you before; `%s` marks them new.",
+	return fmt.Sprintf("%d remark%s on the review had not been in front of you before; %#q marks them new.",
 		fresh, plural.Word(fresh, "", "s"), hint.Diff.String())
 }
 

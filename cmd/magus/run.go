@@ -225,7 +225,7 @@ func runTarget(ctx context.Context, root string, _ runConfig, args []string) err
 		// on the way past, so there is already an exact handle for anything
 		// worth reading afterwards.
 		interactive.Hint(ctx, fmt.Sprintf(
-			"running quietly; targets print an output ref as they finish, and `%s` reads one",
+			"running quietly; targets print an output ref as they finish, and %#q reads one",
 			hint.QueryOutput.With("<ref>")))
 	}
 
@@ -650,7 +650,7 @@ func targetUsage() error {
 type rootOperandError struct{ Target string }
 
 func (e *rootOperandError) Error() string {
-	return fmt.Sprintf("magus run %s: / is not a project, and `%s` selects every project", e.Target, hint.Run.With(e.Target, "--all"))
+	return fmt.Sprintf("magus run %s: / is not a project, and %#q selects every project", e.Target, hint.Run.With(e.Target, "--all"))
 }
 
 func (*rootOperandError) ExitCode() int { return exit.Usage }

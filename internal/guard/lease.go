@@ -77,10 +77,10 @@ func adviseRepeatVerify(runsDir string, now time.Time) (full advice, brief strin
 		return advice{}, ""
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: the `%s` gate has run %d times here in the last %s, about %s of wall clock; %s first.",
+		Say: fmt.Sprintf("magus workspace: the %#q gate has run %d times here in the last %s, about %s of wall clock; %s first.",
 			types.TargetCI, runs, verifyRepeatWindow, spent.Round(time.Second), gateCadence),
 		Why: gateCadenceWhy,
-	}, fmt.Sprintf("magus workspace: `%s` has run %d times here, about %s of wall clock; %s.",
+	}, fmt.Sprintf("magus workspace: %#q has run %d times here, about %s of wall clock; %s.",
 		types.TargetCI, runs, spent.Round(time.Second), gateCadence)
 }
 
@@ -105,7 +105,7 @@ func denyRepeatVerify(ctx context.Context, deps Dependencies, _, command string)
 		return denial{}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` passed on this branch %s ago (%s) and nothing changed since: gate after your next change.",
+		Say: fmt.Sprintf("magus workspace: %#q passed on this branch %s ago (%s) and nothing changed since: gate after your next change.",
 			types.TargetCI, time.Since(last.At).Round(time.Second), gateRunRef(last)),
 		Why: fmt.Sprintf("The gate has run %d times here in the last %s, and the newest verdict, a pass at %s (%s), covers the tree as it stands: no file that differs from that commit was written after it. "+
 			"A gate over a tree it already passed only repeats the pass. %s.",
@@ -133,10 +133,10 @@ func denyFailedGate(ctx context.Context, workspace string, red sessions.GateReco
 	runs := make([]string, len(owed))
 	for i, f := range owed {
 		names[i] = fmt.Sprintf("`%s:%s`", f.Project, f.Target)
-		runs[i] = fmt.Sprintf("`%s`", hint.Run.With(f.Target, f.Project))
+		runs[i] = fmt.Sprintf("%#q", hint.Run.With(f.Target, f.Project))
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` failed on this branch %s ago (%s) on %s, and nothing changed since: run %s until it passes, then gate.",
+		Say: fmt.Sprintf("magus workspace: %#q failed on this branch %s ago (%s) on %s, and nothing changed since: run %s until it passes, then gate.",
 			types.TargetCI, time.Since(red.At).Round(time.Second), gateRunRef(red), strings.Join(names, ", "), strings.Join(runs, ", ")),
 		Why: fmt.Sprintf("The newest verdict, a fail at %s (%s), covers the tree as it stands: no file that differs from that commit was written after it, and no run has passed %s since. "+
 			"A gate over that tree fails again on the same targets after running everything else the branch reaches. "+
@@ -338,7 +338,7 @@ func gateVerb(args []string) string {
 //
 // What magus can contribute is the size of the blast radius, which is what --plan prints.
 // The caller weighs that against the wall clock above.
-var gateCadence = fmt.Sprintf("`%s` sizes the risk", hint.Affected.With(string(types.TargetCI), "--plan"))
+var gateCadence = fmt.Sprintf("%#q sizes the risk", hint.Affected.With(string(types.TargetCI), "--plan"))
 
 // gateCadenceWhy is the trade --plan informs, kept behind the advisory's ref.
 var gateCadenceWhy = "One project is usually answered by that project's own `" + string(types.TargetCI) +
@@ -382,8 +382,8 @@ func denyWorkerBudgetWait(ctx context.Context, deps Dependencies, actingLease, c
 		return denial{}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` may wait for the build budget; lease %s's runs carry --budget-wait 0: `%s`.", elideCommand(command), me.ID, checkCommand(checks[0])),
-		Why: fmt.Sprintf("A claim waits in the broker's queue for budget_wait, 30m by default. A worker never queues for a seat, so `%s` takes `--budget-wait 0`: a full budget refuses it with MGS3009 at once, and the check is filed owed %q.", waits.target, jobs.OwedNoSeat),
+		Say: fmt.Sprintf("magus workspace: %#q may wait for the build budget; lease %s's runs carry --budget-wait 0: %#q.", elideCommand(command), me.ID, checkCommand(checks[0])),
+		Why: fmt.Sprintf("A claim waits in the broker's queue for budget_wait, 30m by default. A worker never queues for a seat, so %#q takes `--budget-wait 0`: a full budget refuses it with MGS3009 at once, and the check is filed owed %q.", waits.target, jobs.OwedNoSeat),
 	}
 }
 
@@ -419,16 +419,16 @@ func denyLeaseGate(ctx context.Context, deps Dependencies, actingLease, command 
 	const gated = "The checkout's integrator, " + integratorIs + ", gates once, in its own tree, after every unit lands. The holder of a row forked with `job fork --checkout` gates in that checkout too."
 	if source, names := LeaseGateSource(me); names {
 		return denial{
-			Say: fmt.Sprintf("magus workspace: `%s` is the integrator's gate, and lease %s names it as its check; a job's check is never the gate.",
+			Say: fmt.Sprintf("magus workspace: %#q is the integrator's gate, and lease %s names it as its check; a job's check is never the gate.",
 				elideCommand(command), me.ID),
-			Why: fmt.Sprintf("%s Lease %s's %s names `%s`, and this caller is not the checkout's integrator. If this unit integrates the checkout, the orchestrator spawns it as `<parent>/%s %s` in that checkout; otherwise %s\n%s",
+			Why: fmt.Sprintf("%s Lease %s's %s names %#q, and this caller is not the checkout's integrator. If this unit integrates the checkout, the orchestrator spawns it as `<parent>/%s %s` in that checkout; otherwise %s\n%s",
 				gated, me.ID, source, types.TargetCI, integrateRole, me.ID, leaseActorClause("give this row the narrowest target covering its paths"), leaseActorWhy),
 		}
 	}
 	checks := rowChecks(me)
 	if len(checks) == 0 && me.Validation == "" {
 		return denial{
-			Say: fmt.Sprintf("magus workspace: `%s` is the integrator's gate, and lease %s declares no check; run the narrowest target covering your paths.",
+			Say: fmt.Sprintf("magus workspace: %#q is the integrator's gate, and lease %s declares no check; run the narrowest target covering your paths.",
 				elideCommand(command), me.ID),
 			Why: fmt.Sprintf("%s Report what that target said, and that this row names no check: %s\n%s", gated, leaseActorClause("record a check on this row"), leaseActorWhy),
 		}
@@ -438,8 +438,8 @@ func denyLeaseGate(ctx context.Context, deps Dependencies, actingLease, command 
 		check = checkCommand(checks[0])
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` is the integrator's gate; run your check: `%s`.", elideCommand(command), check),
-		Why: fmt.Sprintf("%s `%s` runs the `%s` gate, and the check on lease %s's row, %q, does not name it. If the unit needs the gate, %s\n%s",
+		Say: fmt.Sprintf("magus workspace: %#q is the integrator's gate; run your check: %#q.", elideCommand(command), check),
+		Why: fmt.Sprintf("%s %#q runs the %#q gate, and the check on lease %s's row, %q, does not name it. If the unit needs the gate, %s\n%s",
 			gated, elideCommand(command), types.TargetCI, me.ID, check, leaseActorClause("widen that check"), leaseActorWhy),
 	}
 }
@@ -489,7 +489,7 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		case v.unchecked != nil:
 			return uncheckedDenial(v, me, checks, deps.DefaultCharms)
 		case v.held != "":
-			return heldDenial(v, me, knockHolder(ctx, deps, me, v.holder, fmt.Sprintf("`%s`", v.held)))
+			return heldDenial(v, me, knockHolder(ctx, deps, me, v.holder, fmt.Sprintf("%#q", v.held)))
 		case v.op:
 			return opRewriteDenial(v, me, deps.DefaultCharms)
 		case len(v.outside) > 0:
@@ -500,14 +500,14 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 		r = v.run
 		commands := make([]string, len(checks))
 		for i, c := range checks {
-			commands[i] = fmt.Sprintf("`%s`", checkCommand(c))
+			commands[i] = fmt.Sprintf("%#q", checkCommand(c))
 		}
 		if buildsProduct(judge.workspace, r) {
 			continue
 		}
 		if buildsCheckoutBinary(judge.workspace, r) {
 			return denial{
-				Say: fmt.Sprintf("magus workspace: `%s` builds ./magus, the binary judging lease %s's calls; %s.", r.target, me.ID, workerBuildVerdict),
+				Say: fmt.Sprintf("magus workspace: %#q builds ./magus, the binary judging lease %s's calls; %s.", r.target, me.ID, workerBuildVerdict),
 				Why: fmt.Sprintf("%s\nWhen this unit's own changes have to reach that binary, the checkout's integrator builds ./magus at this branch's commit and the orchestrator %s Until then the unit is held to %s, and a need for the new binary goes in your result's unresolved risks.%s %s",
 					onePerBase, placementClause(ctx, at.workspace, me.ID), commands[0], productRemedy(judge.workspace, r), unpinnedRebuild),
 			}
@@ -516,9 +516,9 @@ func denyWorkerCheckOnly(ctx context.Context, deps Dependencies, actingLease, co
 			continue
 		}
 		return denial{
-			Say: fmt.Sprintf("magus workspace: `%s` is not lease %s's check; run %s.", r.target, me.ID, commands[0]),
+			Say: fmt.Sprintf("magus workspace: %#q is not lease %s's check; run %s.", r.target, me.ID, commands[0]),
 			Why: fmt.Sprintf("Lease %s's checks: %s. The checkout's integrator, "+integratorIs+", runs every other target serially, in its own tree, after it integrates the units.\n"+
-				"`%s` runs `%s`, which is neither that check nor a target declaring an output, or a formatter's update, in lease %s's write paths. A formatter is a target whose every op takes forwarded files through path_scope. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
+				"%#q runs %#q, which is neither that check nor a target declaring an output, or a formatter's update, in lease %s's write paths. A formatter is a target whose every op takes forwarded files through path_scope. Any target passes read-only over the projects holding its write or read paths or named by its checks: name it with --no-default-charms and no rw charm. Another worktree's run of it shares no cache key with this one, so it replays nothing here and holds the machine. Name the target in your result's unresolved risks if the unit needs it.",
 				me.ID, strings.Join(commands, ", "), elideCommand(command), r.target, me.ID),
 		}
 	}
@@ -793,14 +793,14 @@ func heldDenial(v runVerdict, me jobtypes.Job, root string) denial {
 	if !writePathsTouch(v.holder.Paths.Write, strings.Fields(v.held)[0]) {
 		why = fmt.Sprintf("lease %s regenerates it from its own write paths too, and was declared before lease %s", v.holder.ID, me.ID)
 	}
-	next := fmt.Sprintf("run `%s`", wait)
+	next := fmt.Sprintf("run %#q", wait)
 	if root != "" {
 		next = fmt.Sprintf("%s, since lease %s waits only on a job below it; leave the output and carry on", knockClause(root, v.holder), me.ID)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` regenerates `%s` held by live lease %s; %s.", v.run.target, v.held, v.holder.ID, next),
+		Say: fmt.Sprintf("magus workspace: %#q regenerates %#q held by live lease %s; %s.", v.run.target, v.held, v.holder.ID, next),
 		Why: fmt.Sprintf("A lease regenerates and commits an output its own write paths regenerate, unless another live lease holds that output: %s.\n"+
-			"The first holder regenerates it and the other waits, so neither silently overwrites the other's copy. Once lease %s ends, run `%s` again; if it never needs the output, the checkout's integrator, "+integratorIs+", regenerates it after integration.",
+			"The first holder regenerates it and the other waits, so neither silently overwrites the other's copy. Once lease %s ends, run %#q again; if it never needs the output, the checkout's integrator, "+integratorIs+", regenerates it after integration.",
 			why, v.holder.ID, v.run.target),
 	}
 }
@@ -814,14 +814,14 @@ const writePathsShownMax = 5
 // run without the charm when none does.
 func opRewriteDenial(v runVerdict, me jobtypes.Job, defaults []string) denial {
 	r, next := v.run, v.opNext(defaults)
-	why := fmt.Sprintf("A rewrite is held to lease %s's write paths by what its target declares writing, and a spell op run on its own declares nothing: what `%s` rewrites is known only once MGS3001 reports it, after the write.\n", me.ID, r.target)
+	why := fmt.Sprintf("A rewrite is held to lease %s's write paths by what its target declares writing, and a spell op run on its own declares nothing: what %#q rewrites is known only once MGS3001 reports it, after the write.\n", me.ID, r.target)
 	if len(v.composers) > 0 {
-		why += fmt.Sprintf("`%s` calls it in the projects the run selects, and that run is judged by its declarations.", strings.Join(v.composers, "`, `"))
+		why += backquotedList(v.composers) + " calls it in the projects the run selects, and that run is judged by its declarations."
 	} else {
-		why += fmt.Sprintf("No magusfile target calls it in the projects the run selects. `%s` reports the same drift without writing it; the checkout's integrator, %s, rewrites the rest after it integrates the units.", next, integratorIs)
+		why += fmt.Sprintf("No magusfile target calls it in the projects the run selects. %#q reports the same drift without writing it; the checkout's integrator, %s, rewrites the rest after it integrates the units.", next, integratorIs)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` runs a spell op under the rw charm, and no declaration says what it writes; run `%s`.", r.target, next),
+		Say: fmt.Sprintf("magus workspace: %#q runs a spell op under the rw charm, and no declaration says what it writes; run %#q.", r.target, next),
 		Why: why,
 	}
 }
@@ -855,12 +855,12 @@ func uncheckedDenial(v runVerdict, me jobtypes.Job, checks []types.LeaseCheck, d
 	if v.permitted {
 		next = v.run.readOnly(defaults)
 	}
-	why := fmt.Sprintf("Without the workspace's declarations nothing says which project `%s` selects or what it writes, so it is refused rather than run unchecked. Once the workspace loads, the run is judged as usual.", v.run.target)
+	why := fmt.Sprintf("Without the workspace's declarations nothing says which project %#q selects or what it writes, so it is refused rather than run unchecked. Once the workspace loads, the run is judged as usual.", v.run.target)
 	if errors.As(v.unchecked, new(unreadableFile)) {
-		why = fmt.Sprintf("Nothing says whether `%s` rewrites a file it cannot read, so it is refused rather than run unchecked.", v.run.target)
+		why = fmt.Sprintf("Nothing says whether %#q rewrites a file it cannot read, so it is refused rather than run unchecked.", v.run.target)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` could not be judged against lease %s's write paths: %s; run `%s`.", v.run.target, me.ID, uncheckedCause(v.unchecked), next),
+		Say: fmt.Sprintf("magus workspace: %#q could not be judged against lease %s's write paths: %s; run %#q.", v.run.target, me.ID, uncheckedCause(v.unchecked), next),
 		Why: fmt.Sprintf("%v.\n%s", v.unchecked, why),
 	}
 }
@@ -911,12 +911,12 @@ func denyWorkerRawTool(ctx context.Context, deps Dependencies, actingLease, comm
 	why := "A bound worker runs its work through targets, where the cache, the sandbox and the rules that hold it to its row all apply."
 	project := cmp.Or(checks[0].Project, ".")
 	if checksCompose(lazyTargetGraph(ctx, lazyWorkspace(ctx, deps, hookLocation(ctx, deps).workspace)), checks)(op, project) {
-		why += fmt.Sprintf(" The check composes %s, so a narrower run of it passes too: `%s`, with the tool's own flags after `--`.", op, hint.Run.With(op, project))
+		why += fmt.Sprintf(" The check composes %s, so a narrower run of it passes too: %#q, with the tool's own flags after `--`.", op, hint.Run.With(op, project))
 	} else {
 		why += fmt.Sprintf(" If the unit needs %s, name it in your result's unresolved risks.", op)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: `%s` runs %s outside magus; run lease %s's check: `%s`.",
+		Say: fmt.Sprintf("magus workspace: %#q runs %s outside magus; run lease %s's check: %#q.",
 			elideCommand(resolvedCommand(raw)), op, me.ID, checkCommand(checks[0])),
 		Why: why,
 	}
@@ -1977,7 +1977,7 @@ func denyUndeclaredLease(standing leaseStanding, actingLease, command string) de
 	}
 	if standing.endedBinding != "" {
 		return denial{
-			Say: fmt.Sprintf("magus workspace: your binding to job %s ended when its row or its checkout was removed; `%s` binds you again.",
+			Say: fmt.Sprintf("magus workspace: your binding to job %s ended when its row or its checkout was removed; %#q binds you again.",
 				standing.endedBinding, hint.JobExec.With("<job>")),
 			Why: "A caller whose binding ended is refused rather than read as unbound, because an unbound caller is graded as the orchestrator, which no write path holds. " +
 				"Bind from a checkout that exists.\n" +
@@ -1985,7 +1985,7 @@ func denyUndeclaredLease(standing leaseStanding, actingLease, command string) de
 		}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: lease %s is not declared; `%s` lists the ids.", actingLease, hint.LsJobs.String()),
+		Say: fmt.Sprintf("magus workspace: lease %s is not declared; %#q lists the ids.", actingLease, hint.LsJobs.String()),
 		Why: "Every lease-scoped rule reads that row, so a call naming a row this workspace's ledger does not carry is graded by nothing at all. That is the shape a typo'd id takes: an agent that believes it is inside a boundary, running outside every one.\n" +
 			"Reading the tree, printing a schema or a usage line, and the job verbs themselves still run, so you can find the id you were handed and bind to it.",
 	}
@@ -2005,7 +2005,7 @@ func denyUnauthorizedLease(standing leaseStanding, actingLease, command string) 
 		Say: fmt.Sprintf("magus workspace: lease %s records no authority; stop and report it, as only your orchestrator can fork the job again.", actingLease),
 		Why: fmt.Sprintf("The store records the revision a worker is judged from when the job is forked, and this row has none: an older magus forked it, or the root's version control named no committed revision. "+
 			"Without one the guard cannot tell the root's rules from the worker's own edits, so it refuses the work rather than judge it from the worker's tree. "+
-			"The orchestrator ends the job with `%s` and forks it again.\n"+
+			"The orchestrator ends the job with %#q and forks it again.\n"+
 			"Reading the tree, printing a schema or a usage line, and the job verbs themselves still run.", hint.JobExit.With(actingLease)),
 	}
 }
@@ -2163,7 +2163,7 @@ func denyOverdueLease(me jobtypes.Job, now int64) string {
 	return denial{
 		Say: fmt.Sprintf("magus workspace: lease %s passed its deadline; stop writing and report what you have.", me.ID),
 		Why: fmt.Sprintf("Lease %s was forked with a timeout, and its deadline %s passed %s ago, so the guard denies every write graded under it. "+
-			"The row is still %s: the orchestrator ends it with `%s` or re-forks it with a new --timeout.",
+			"The row is still %s: the orchestrator ends it with %#q or re-forks it with a new --timeout.",
 			me.ID, time.Unix(me.Deadline, 0).UTC().Format(time.RFC3339),
 			time.Duration(now-me.Deadline)*time.Second, me.State, hint.JobExit.With(me.ID)),
 	}.full()
@@ -2218,7 +2218,7 @@ func denyLeaseScopedRebind(ctx context.Context, deps Dependencies, actingLease, 
 	if what.fix == "" {
 		why += fmt.Sprintf("\n%s", leaseActorWhy)
 	}
-	return denial{Say: fmt.Sprintf("magus workspace: `%s` %s; %s", elideCommand(command), what.problem, fix), Why: why}
+	return denial{Say: fmt.Sprintf("magus workspace: %#q %s; %s", elideCommand(command), what.problem, fix), Why: why}
 }
 
 // lineBaggageLease is the lease the last BAGGAGE assignment in f names, exported,
@@ -2288,7 +2288,7 @@ func denyLeaseScopedHarness(ctx context.Context, deps Dependencies, actingLease,
 				continue
 			}
 			return denial{
-				Say: fmt.Sprintf("magus workspace: `%s` would rewrite the skills that steer lease %s's calls; %s",
+				Say: fmt.Sprintf("magus workspace: %#q would rewrite the skills that steer lease %s's calls; %s",
 					elideCommand(command), actingLease, leaseActorClause("rewrite a harness's skills")),
 				Why: leaseActorWhy,
 			}
@@ -2356,7 +2356,7 @@ func leaseRebind(c hint.Invocation, stdin string, h holder) rebind {
 		// A resumed worker moves on by ending its own row, which it may do.
 		return rebind{
 			problem: fmt.Sprintf("would take the lease on another job while lease %s is in flight", h.id),
-			fix:     fmt.Sprintf("end it first with `%s`, then take %s", hint.JobExit.With(h.id, "--stdin"), operand),
+			fix:     fmt.Sprintf("end it first with %#q, then take %s", hint.JobExit.With(h.id, "--stdin"), operand),
 		}
 	case words[0] == hint.JobReap.Head() && words[1] == hint.JobReap.Leaf():
 		if len(words) > 2 && isDescendant(h.standing(), words[2]) {
@@ -2967,10 +2967,10 @@ func denyLeaseLineVCS(ctx context.Context, deps Dependencies, actingLease, comma
 					if addsScratchCheckout(command, cwd) {
 						continue
 					}
-					return denial{Say: fmt.Sprintf("magus workspace: %s makes a checkout by hand, and lease %s is %s: `%s` makes a job's checkout, and removes it once the job ends",
-						fmt.Sprintf("`%s`", command), me.ID, role, hint.JobFork.With("<job>", "--checkout", "<dir>"))}
+					return denial{Say: fmt.Sprintf("magus workspace: %s makes a checkout by hand, and lease %s is %s: %#q makes a job's checkout, and removes it once the job ends",
+						fmt.Sprintf("%#q", command), me.ID, role, hint.JobFork.With("<job>", "--checkout", "<dir>"))}
 				}
-				return workerVCSDecision(fmt.Sprintf("`%s`", command), vcsRefusal{op: op, kind: vcsOpOrchestrated}, me, role)
+				return workerVCSDecision(fmt.Sprintf("%#q", command), vcsRefusal{op: op, kind: vcsOpOrchestrated}, me, role)
 			}
 		}
 	}
@@ -2982,7 +2982,7 @@ func denyLeaseLineVCS(ctx context.Context, deps Dependencies, actingLease, comma
 	calls, ok := locateCallsWithin(command, d, deps.callShellDir(), matches, false)
 	if !ok {
 		unparsed := vcsRefusal{op: "commit", kind: vcsOpLands, why: "The line does not parse, so where it commits cannot be read."}
-		return workerVCSDecision(fmt.Sprintf("`%s`", command), unparsed, me, role)
+		return workerVCSDecision(fmt.Sprintf("%#q", command), unparsed, me, role)
 	}
 	envDir, envWhy := gitDirAssigned(command, d)
 	var fresh []string
@@ -3015,7 +3015,7 @@ func denyLeaseLineVCS(ctx context.Context, deps Dependencies, actingLease, comma
 		}
 		r := workerVCSRefusal(ctx, deps.VCS, me, c.inv, site, unlocated, integrator)
 		if r.refused() {
-			return workerVCSDecision(fmt.Sprintf("`%s`", command), r, me, role)
+			return workerVCSDecision(fmt.Sprintf("%#q", command), r, me, role)
 		}
 		if r.kind == vcsOpInit {
 			fresh = append(fresh, r.dest)
@@ -3204,7 +3204,7 @@ func workerVCSDenial(what string, r vcsRefusal, row jobtypes.Job, role string) s
 	checkout := cmp.Or(row.CheckoutRoot, "the checkout its lease was taken in")
 	switch r.kind {
 	case vcsOpInit:
-		return fmt.Sprintf("magus workspace: a worker creates a repository only outside its checkout, %s.\n%s runs `%s`, and lease %s is %s. %s %s",
+		return fmt.Sprintf("magus workspace: a worker creates a repository only outside its checkout, %s.\n%s runs %#q, and lease %s is %s. %s %s",
 			checkout, what, r.op, row.ID, role, r.why, leaseActorClause("create it"))
 	case vcsOpLands:
 		return landDenial(what, r.op, row, role, fmt.Sprintf("magus workspace: a worker commits only on its own branch in its own checkout, %s.", checkout), r.why)
@@ -3214,7 +3214,7 @@ func workerVCSDenial(what string, r vcsRefusal, row jobtypes.Job, role string) s
 		return landDenial(what, r.op, row, role, fmt.Sprintf("magus workspace: a worker moves only paths its line spells out, in its own checkout, %s.", checkout), r.why)
 	}
 	return landDenial(what, r.op, row, role,
-		fmt.Sprintf("magus workspace: `%s` stays with the orchestrator, not a worker; report your worktree path, branch and `git status --short`.", r.op),
+		fmt.Sprintf("magus workspace: %#q stays with the orchestrator, not a worker; report your worktree path, branch and `git status --short`.", r.op),
 		"The orchestrator lands the work from there. "+
 			"A worker reads the repository, stages, switches or creates a branch, fetches, and merges its base into its own branch; every other version-control verb stays with the orchestrator.")
 }
@@ -3223,7 +3223,7 @@ func workerVCSDenial(what string, r vcsRefusal, row jobtypes.Job, role string) s
 // worker may land and where.
 func landDenial(what, op string, row jobtypes.Job, role, lead, why string) string {
 	checkout := cmp.Or(row.CheckoutRoot, "the checkout its lease was taken in")
-	return fmt.Sprintf("%s\n%s runs `%s`, and lease %s is %s. %s A worker may commit, with any backend, cherry-pick, revert, apply a patch or merge its base, on its own branch in %s; every other version-control mutation changes the tree the orchestrator integrates from, and a whole-tree revert destroys a sibling's uncommitted work. %s",
+	return fmt.Sprintf("%s\n%s runs %#q, and lease %s is %s. %s A worker may commit, with any backend, cherry-pick, revert, apply a patch or merge its base, on its own branch in %s; every other version-control mutation changes the tree the orchestrator integrates from, and a whole-tree revert destroys a sibling's uncommitted work. %s",
 		lead, what, op, row.ID, role, why, checkout, leaseActorClause("land it"))
 }
 
@@ -3555,7 +3555,7 @@ func denyScriptRunVCS(ctx context.Context, deps Dependencies, lease string, run 
 	if reason.Say == "" {
 		return denial{}
 	}
-	reason.Say = fmt.Sprintf("`%s`: %s\nJudged from the content of %s, which this line runs: a script gets the verdict its lines would get typed.", run.path, reason.Say, run.path)
+	reason.Say = fmt.Sprintf("%#q: %s\nJudged from the content of %s, which this line runs: a script gets the verdict its lines would get typed.", run.path, reason.Say, run.path)
 	return reason
 }
 
@@ -3715,7 +3715,7 @@ func refMoveRefusal(ctx context.Context, opts types.VCSOptions, root string, inv
 	}
 	remedy := strings.Join(slices.Concat([]string{inv.Name, relocateFlag[inv.Name], root, sub}, rest), " ")
 	return vcsRefusal{op: moves, kind: vcsOpLands, why: fmt.Sprintf(
-		"It moves a branch, HEAD or the index in %s, outside %s, the checkout the job's fork made; run `%s` instead.", where, root, remedy)}
+		"It moves a branch, HEAD or the index in %s, outside %s, the checkout the job's fork made; run %#q instead.", where, root, remedy)}
 }
 
 // squashes reports a merge that carries --squash.
@@ -4034,7 +4034,7 @@ func commitRefusal(ctx context.Context, opts types.VCSOptions, row jobtypes.Job,
 	}
 	if !res.VCS.IsSecondaryCheckout(root) {
 		return fmt.Sprintf("%s is the repository's primary checkout, the one the orchestrator integrates in. "+
-			"Commit or merge in a checkout of the job's own and report the commit id; the root makes one with `%s`.",
+			"Commit or merge in a checkout of the job's own and report the commit id; the root makes one with %#q.",
 			root, hint.JobFork.With("<job>", "--checkout", "<dir>")), "", prep
 	}
 	ref, err := res.VCS.Ref(ctx, root)
@@ -4072,7 +4072,7 @@ func removedCheckout(row jobtypes.Job) string {
 	if _, err := os.Stat(row.CheckoutRoot); !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	return fmt.Sprintf(", which was removed; run `%s` in the checkout to take it in to rebind the lease", hint.JobExec.With(row.ID))
+	return fmt.Sprintf(", which was removed; run %#q in the checkout to take it in to rebind the lease", hint.JobExec.With(row.ID))
 }
 
 // pausedRebaseBranch is the branch a git rebase paused in root returns to, "" when none is
@@ -4540,7 +4540,7 @@ func denyWriteOutsideLease(ctx context.Context, deps Dependencies, actingLease, 
 		return denial{
 			Say: fmt.Sprintf("magus workspace: the guard cannot read the script handed to %s; spell it as a literal, as in `sh <<'EOF'`.",
 				strings.Join(unread, ", ")),
-			Why: fmt.Sprintf("lease-write reads a script a shell or an interpreter runs the way it reads `sh -c '<script>'`, a quoted heredoc included. A script decoded, expanded or computed as the line runs cannot be read before it runs, so it could write anything. `%s` shows what the job holds.", hint.DescribeJob.With(me.ID)),
+			Why: fmt.Sprintf("lease-write reads a script a shell or an interpreter runs the way it reads `sh -c '<script>'`, a quoted heredoc included. A script decoded, expanded or computed as the line runs cannot be read before it runs, so it could write anything. %#q shows what the job holds.", hint.DescribeJob.With(me.ID)),
 		}.full()
 	}
 	if reason := denyPatchOutsideLease(ctx, deps, me, command, dialect, start, home); reason != "" {
@@ -4596,7 +4596,7 @@ func denyWriteOutsideLease(ctx context.Context, deps Dependencies, actingLease, 
 				Say: fmt.Sprintf("magus workspace: %s outside the paths lease %s was given (%s); "+leaseActorClause("widen these write paths"),
 					what, me.ID, strings.Join(me.Paths.Write, ", ")),
 				Why: fmt.Sprintf("A remove or move writes each path it names, and a directory with everything in it, so every one of them must be inside the write paths lease %s (%s) declared and outside its deny paths. "+
-					"`%s` shows what the job holds.\n"+leaseActorWhy,
+					"%#q shows what the job holds.\n"+leaseActorWhy,
 					me.ID, criteriaLine(me), hint.DescribeJob.With(me.ID)),
 			}.full()
 		}
@@ -4613,7 +4613,7 @@ func denyPatchOutsideLease(ctx context.Context, deps Dependencies, me jobtypes.J
 		return denial{
 			Say: fmt.Sprintf("magus workspace: the guard cannot read a patch from %s: write the patch to a file, then apply that file in a call of its own.",
 				strings.Join(unread, ", ")),
-			Why: fmt.Sprintf("The files a patch writes are named only inside it, so lease-write reads it. A pipe from another command, a word the shell expands, and a file the line itself creates cannot be read before the line runs. `%s` shows what the job holds.", hint.DescribeJob.With(me.ID)),
+			Why: fmt.Sprintf("The files a patch writes are named only inside it, so lease-write reads it. A pipe from another command, a word the shell expands, and a file the line itself creates cannot be read before the line runs. %#q shows what the job holds.", hint.DescribeJob.With(me.ID)),
 		}.full()
 	}
 	for _, w := range writes {
@@ -4637,7 +4637,7 @@ func denyPickOutsideLease(ctx context.Context, deps Dependencies, me jobtypes.Jo
 		return denial{
 			Say: fmt.Sprintf("magus workspace: the guard cannot list a cherry-pick from %s: make the commit exist first, then pick it by name in a call of its own.",
 				strings.Join(unread, ", ")),
-			Why: fmt.Sprintf("The files a commit writes are named only by the commit, so lease-write asks git for them before the line runs. A word the shell expands, a commit the line itself makes, and a revision git cannot read cannot be listed then. `%s` shows what the job holds.", hint.DescribeJob.With(me.ID)),
+			Why: fmt.Sprintf("The files a commit writes are named only by the commit, so lease-write asks git for them before the line runs. A word the shell expands, a commit the line itself makes, and a revision git cannot read cannot be listed then. %#q shows what the job holds.", hint.DescribeJob.With(me.ID)),
 		}.full()
 	}
 	for _, w := range writes {

@@ -104,7 +104,19 @@
           return value;
 //               ^^^^^ reference local 10
       }
-      return 0;
+      return if (maybe -> value) value else if (maybe as value: int) value else 0;
+//               ^^^^^ reference local 9
+//                        ^^^^^ definition local 11
+//                              kind Variable
+//                              display_name value
+//                              enclosing_symbol scip-buzz buzz . . `main.buzz`/safe().
+//                               ^^^^^ reference local 11
+//                                              ^^^^^ reference local 9
+//                                                       ^^^^^ definition local 12
+//                                                             kind Variable
+//                                                             display_name value
+//                                                             enclosing_symbol scip-buzz buzz . . `main.buzz`/safe().
+//                                                                   ^^^^^ reference local 12
   }
 //⌃ enclosing_range_end scip-buzz buzz . . `main.buzz`/safe().
   

@@ -66,7 +66,7 @@ func (renameCheck) run(x *namingIndex) []finding {
 		out = append(out, finding{
 			subject: subj.id,
 			score:   1,
-			message: fmt.Sprintf("`%s` replaced `%s`, which %d %s in %d of the %d files referencing it still name",
+			message: fmt.Sprintf("%#q replaced %#q, which %d %s in %d of the %d files referencing it still name",
 				subj.label, old, len(sites), noun, inFiles, len(files)),
 			details: capList(sites, conformanceExamples),
 		})

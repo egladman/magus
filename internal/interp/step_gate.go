@@ -53,7 +53,7 @@ func stepRepl(ctx context.Context, name string, args []string, dir string, candi
 		Stdin:   os.Stdin,
 		Stdout:  os.Stdout,
 		Stderr:  os.Stderr,
-		Banner: fmt.Sprintf("magus step - paused before `%s`\n  cmd, args and dir are bound; .help for commands, ctrl-d resumes the run",
+		Banner: fmt.Sprintf("magus step - paused before %#q\n  cmd, args and dir are bound; .help for commands, ctrl-d resumes the run",
 			argv),
 		Locals: map[string]engine.Value{
 			"cmd":  engine.StringValue(name),

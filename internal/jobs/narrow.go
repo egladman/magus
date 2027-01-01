@@ -185,7 +185,7 @@ func (s *Store) requestRelease(ctx context.Context, holder, file string, wanted,
 		Lease:    s.Actor().Lease,
 		Files:    files,
 		Message: fmt.Sprintf("job %s holds %s, and a fork that needs part of it was refused (its claims are this request's files)."+
-			" %s. %s narrows to what it edits (`%s#<declaration>`, or `%s` without the unused paths) or exits; then `%s` closes this request",
+			" %s. %s narrows to what it edits (`%s#<declaration>`, or %#q without the unused paths) or exits; then %#q closes this request",
 			holder, file, describeUnused(holder, unused), holder, file, hint.JobApply.With("-f", "<record>"), hint.SessionAnswer.With("<request>", "<text>")),
 	}
 	filed, err := s.FileReleaseRequest(ctx, holder, job.ReleaseRequest{

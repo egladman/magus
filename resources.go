@@ -71,12 +71,6 @@ func (m *Magus) MachineClaims(ctx context.Context, targets []types.Target, charm
 	return out
 }
 
-// PipeWaits reports every run in this workspace waiting, before taking its locks, on the
-// magus upstream of it in a pipe. A record whose waiter has exited is swept.
-func (m *Magus) PipeWaits() []daemon.PipeWait {
-	return lock.PipeWaits(resolveCacheDir(m.ws.Root, m.cfg), m.ws.Root)
-}
-
 // HeldLocks reports the workspace project locks with readable owner records.
 func (m *Magus) HeldLocks() []daemon.Lock {
 	return lock.Held(resolveCacheDir(m.ws.Root, m.cfg), m.ws.Root)

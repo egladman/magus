@@ -576,7 +576,7 @@ func denyUnboundedBackground(command string, background bool, d Dialect, ceiling
 		return denial{}
 	}
 	bound := fmt.Sprintf("%dm", int(ceiling.Minutes()))
-	say := fmt.Sprintf("magus workspace: `%s` runs in the background unbounded; bound it at the ceiling: `magus job exec --timeout %s -- <command>`.", program, bound)
+	say := fmt.Sprintf("magus workspace: %#q runs in the background unbounded; bound it at the ceiling: `magus job exec --timeout %s -- <command>`.", program, bound)
 	if wait := hostedRunWait(command, d, ceiling); wait != "" {
 		say += " " + wait
 	}
