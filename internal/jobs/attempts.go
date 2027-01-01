@@ -98,8 +98,8 @@ func classifyAttempt(p job.Attempt, earlier []job.Attempt) job.RetryVerdict {
 			return job.RetryVerdict{Change: job.RetryAfterWidening, Reason: v}
 		}
 	}
-	if n := len(earlier); n > 0 {
-		before := earlier[n-1]
+	if len(earlier) > 0 {
+		before := earlier[len(earlier)-1]
 		for _, postcondition := range p.Status.Unmet {
 			if slices.ContainsFunc(before.Status.Unmet, func(g job.VerificationStatus) bool { return g.ID == postcondition.ID }) {
 				return job.RetryVerdict{Change: job.RetryAfterPerson,

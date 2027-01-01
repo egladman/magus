@@ -101,5 +101,5 @@ func HolderState(workspace string, row jobtypes.Job, now time.Time) string {
 }
 
 func (w holderWait) String() string {
-	return fmt.Sprintf("`%s` until %s", w.Command, w.Deadline.UTC().Format(time.RFC3339))
+	return fmt.Sprintf("%#q until %s", w.Command, w.Deadline.UTC().Format(time.RFC3339))
 }

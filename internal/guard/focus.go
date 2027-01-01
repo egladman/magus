@@ -169,7 +169,7 @@ func focusVerdict(focus project.Focus, declared []string, leaseID, root, dir str
 		return focusGrade{
 			Decision: verdict.Advise,
 			Rel:      rel,
-			Context: fmt.Sprintf("magus workspace: %s belongs to project %s, outside this session's focus (%s); `%s` shows what owns it.",
+			Context: fmt.Sprintf("magus workspace: %s belongs to project %s, outside this session's focus (%s); %#q shows what owns it.",
 				rel, owner, strings.Join(focus.Seeds, ", "), hint.DescribeFile.With(rel)),
 			Why: fmt.Sprintf("The focus is %s and what each depends on, plus the workspace-root files every project resolves through. "+
 				"A sibling project is not an input to this work, so how it is written is not evidence about how this one should be.",

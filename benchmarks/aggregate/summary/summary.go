@@ -457,7 +457,7 @@ func Summarize(stdout, stderr io.Writer, resultsDir string) error {
 					r.runs,
 				)
 				notes = append(notes, fmt.Sprintf(
-					"`%s` (daemon %s) exited %d in %d of %d runs; timings withheld.",
+					"%#q (daemon %s) exited %d in %d of %d runs; timings withheld.",
 					r.key.tool, daemon, r.failExit, r.failCount, r.runs,
 				))
 				continue

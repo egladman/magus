@@ -35,7 +35,7 @@ func RefusesTheGate(ctx context.Context, root string, row jobtypes.Job, env Env)
 		return nil
 	}
 	fix := fmt.Sprintf(" The gate runs ONCE, in the forking session's tree, after every job lands."+
-		" Give this job the narrowest target covering its paths (`%s` decomposes what the gate chains) with `%s`, then ask for the terms again.",
+		" Give this job the narrowest target covering its paths (%#q decomposes what the gate chains) with %#q, then ask for the terms again.",
 		hint.DescribeTarget.With(types.TargetCI+" <project>"), hint.JobFork)
 
 	if source, owns := guard.LeaseGateSource(row); owns {

@@ -111,7 +111,7 @@ func denyWorkerBackgroundRun(run workerRun, call shellCall) denial {
 		why += fmt.Sprintf(" A foreground call may wait up to %s; a check that needs longer is one to report to the orchestrator for a narrower check.", call.foregroundMax)
 	}
 	return denial{
-		Say: fmt.Sprintf("magus workspace: lease %s runs `%s` in the background; run it in the foreground with a timeout that covers it.", run.lease.ID, run.runs[0].target),
+		Say: fmt.Sprintf("magus workspace: lease %s runs %#q in the background; run it in the foreground with a timeout that covers it.", run.lease.ID, run.runs[0].target),
 		Why: why,
 	}
 }
@@ -154,14 +154,14 @@ func adviseCheckTimeout(ctx context.Context, at location, run workerRun, call sh
 		timeout := min(bound, call.foregroundMax)
 		if last > call.foregroundMax || timeout <= limit {
 			return advice{
-				Say: fmt.Sprintf("magus workspace: `%s` last ran %s here and needs %s with room, past the %s a foreground call may wait; run it bounded in the background: `%s`.",
+				Say: fmt.Sprintf("magus workspace: %#q last ran %s here and needs %s with room, past the %s a foreground call may wait; run it bounded in the background: %#q.",
 					r.target, last.Round(time.Second), need.Round(time.Second), call.foregroundMax, execBounded(r, bound)),
 				Why: fmt.Sprintf("%s\nRun it in the background and end your turn: its completion notice is the wait. `magus job exec --timeout` stops the run at its deadline, so it is the form a worker may leave in the background and still hear from: the host's completion notice wakes you with the result, and your stop is not refused while it runs.", why),
 				Key: key,
 			}
 		}
 		return advice{
-			Say: fmt.Sprintf("magus workspace: `%s` last ran %s here and this call waits %s; give it a timeout of %s (%d ms) and wait for it in the foreground.",
+			Say: fmt.Sprintf("magus workspace: %#q last ran %s here and this call waits %s; give it a timeout of %s (%d ms) and wait for it in the foreground.",
 				r.target, last.Round(time.Second), limit, timeout, timeout.Milliseconds()),
 			Why: why,
 			Key: key,

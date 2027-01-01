@@ -74,7 +74,7 @@ func (s *Store) confirmAside(ctx context.Context, p workPlace, reason string) er
 		Source:   asideSource,
 		Where:    p.Job,
 		Lease:    s.Actor().Lease,
-		Message: fmt.Sprintf("setting %s aside forgets its work at %s, which reads %s and no base holds; a person runs the same apply (`%s`), which disposes this request",
+		Message: fmt.Sprintf("setting %s aside forgets its work at %s, which reads %s and no base holds; a person runs the same apply (%#q), which disposes this request",
 			p.Job, where, p.Place, hint.JobApply.With("--stdin")),
 	}
 	id := sessions.RequestID(asideSource, open)
@@ -499,7 +499,7 @@ func (s *Store) confirmEnd(ctx context.Context, ids []string, holding []descenda
 		Where:    strings.Join(ending, " "),
 		Lease:    s.Actor().Lease,
 		Files:    files,
-		Message: fmt.Sprintf("ending %s also ends %s, which hold uncommitted work or a running check; a person disposes this request (`%s`) to confirm, and the same end then proceeds",
+		Message: fmt.Sprintf("ending %s also ends %s, which hold uncommitted work or a running check; a person disposes this request (%#q) to confirm, and the same end then proceeds",
 			strings.Join(ending, " "), strings.Join(held, " "), hint.SessionAnswer.With("<request>", "<text>")),
 	}
 	id := sessions.RequestID(endSource, open)
@@ -698,7 +698,7 @@ func (s *Store) releaseEnded(rows []job.Job) {
 // why it stays: this call runs in it, a live job uses it, or it holds work.
 func endCheckout(ctx context.Context, rows []job.Job, here string, row job.Job, wt job.Worktree, written WrittenPaths) string {
 	if here != "" && within(here, wt.Root) {
-		return fmt.Sprintf("this call runs in it; `%s` from another checkout removes it", hint.JobReap.With(row.ID))
+		return fmt.Sprintf("this call runs in it; %#q from another checkout removes it", hint.JobReap.With(row.ID))
 	}
 	for _, other := range rows {
 		if other.State.Live() && samePath(heldCheckout(other), wt.Root) {

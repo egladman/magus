@@ -280,11 +280,11 @@ func (m *Magus) installGap(dir, name string, inst spells.Install) string {
 	}
 	shown, fix := m.displayDir(dir), m.installCommand(dir, name)
 	if _, err := os.Stat(filepath.Join(dir, inst.Dir)); err != nil {
-		return fmt.Sprintf("no %s in %s: run `%s`", inst.Dir, shown, fix)
+		return fmt.Sprintf("no %s in %s: run %#q", inst.Dir, shown, fix)
 	}
 	for _, stamp := range inst.Stamps {
 		if _, err := os.Stat(filepath.Join(dir, stamp)); err != nil {
-			return fmt.Sprintf("the install in %s never finished (%s is missing): run `%s`", shown, stamp, fix)
+			return fmt.Sprintf("the install in %s never finished (%s is missing): run %#q", shown, stamp, fix)
 		}
 	}
 	return ""

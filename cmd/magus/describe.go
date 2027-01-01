@@ -97,7 +97,7 @@ func describeCommand(ctx context.Context, root string, args []string) error {
 	default:
 		if noun == "knowledge" {
 			// Removed noun: the knowledge-graph export moved to the graph home.
-			slog.ErrorContext(ctx, fmt.Sprintf("`describe knowledge` moved to `%s`", hint.GraphExport),
+			slog.ErrorContext(ctx, fmt.Sprintf("`describe knowledge` moved to %#q", hint.GraphExport),
 				attr.Notice(""), attr.Component("magus describe"))
 			return exit.Reported(exit.Usage)
 		}
@@ -607,7 +607,7 @@ func describeTargetCache(ctx context.Context, root string, pos []string, against
 		return exit.Reported(exit.Usage)
 	}
 	if against != "" && len(evaluated) > 1 {
-		slog.ErrorContext(ctx, fmt.Sprintf("%q resolves to %d projects; --against compares ONE step; name the project (e.g. `%s`)",
+		slog.ErrorContext(ctx, fmt.Sprintf("%q resolves to %d projects; --against compares ONE step; name the project (e.g. %#q)",
 			pos[0], len(evaluated), hint.DescribeTarget.With(pos[0], evaluated[0].Project, "--cache", "--against", against)),
 			attr.Notice(""), attr.Component("magus describe target --cache"))
 		return exit.Reported(exit.Usage)
@@ -1284,7 +1284,7 @@ func describeRules(ctx context.Context, args []string) error {
 		if near := hint.Nearest(names[0], guard.RuleNames()); near != "" {
 			slog.InfoContext(ctx, fmt.Sprintf("did you mean %q?", near), attr.Notice(""))
 		}
-		slog.InfoContext(ctx, fmt.Sprintf("`%s` lists every rule this workspace enforces", hint.DescribeRules), attr.Notice(""))
+		slog.InfoContext(ctx, fmt.Sprintf("%#q lists every rule this workspace enforces", hint.DescribeRules), attr.Notice(""))
 		return exit.Reported(exit.Usage)
 	}
 	doc.Workspace = declared[doc.Name]

@@ -97,5 +97,5 @@ func (g *Graph) publicAPIGap(dir string) string {
 			return ""
 		}
 	}
-	return fmt.Sprintf("the graph holds no %s symbols for %s; `%s` indexes them", lang, dir, hint.GraphBuild)
+	return fmt.Sprintf("the graph holds no %s symbols for %s; %#q indexes them", lang, dir, hint.GraphBuild)
 }

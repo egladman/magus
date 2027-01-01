@@ -737,7 +737,7 @@ func (r *applyRun) requiredChecks(ctx context.Context, c types.Change, tip strin
 			return nil, false, err
 		}
 		if carried {
-			return nil, true, r.kick(ctx, c, types.Kick{Code: types.CodeKickRed, Report: fmt.Sprintf("The merge queue cannot merge this change at `%s`: its required checks %s failed there, and it already carries `%s` at `%s`, so they failed on what it would merge onto.\n\nFix them and push.\n", short(c.Head), joinPaths(failing), r.plan.Base, short(tip))})
+			return nil, true, r.kick(ctx, c, types.Kick{Code: types.CodeKickRed, Report: fmt.Sprintf("The merge queue cannot merge this change at %#q: its required checks %s failed there, and it already carries %#q at %#q, so they failed on what it would merge onto.\n\nFix them and push.\n", short(c.Head), joinPaths(failing), r.plan.Base, short(tip))})
 		}
 		return failing, false, nil
 	case len(running) > 0:
@@ -1286,7 +1286,7 @@ func (r *applyRun) handOver(ctx context.Context, rd *ready) (string, error) {
 		}
 	}
 	if len(src) > 0 {
-		return "", &types.RefusedError{Paths: src, Reason: fmt.Sprintf("validated at `%s`, but merging it the way the provider would differs from what was validated in %s", short(c.Head), joinPaths(src)), Remedy: fmt.Sprintf("Rebase it onto `%s`.", r.plan.Base)}
+		return "", &types.RefusedError{Paths: src, Reason: fmt.Sprintf("validated at %#q, but merging it the way the provider would differs from what was validated in %s", short(c.Head), joinPaths(src)), Remedy: fmt.Sprintf("Rebase it onto %#q.", r.plan.Base)}
 	}
 	outputs, err := r.vcs.DiffTrees(ctx, root, reviewed, rd.tree)
 	if err != nil {
@@ -1296,7 +1296,7 @@ func (r *applyRun) handOver(ctx context.Context, rd *ready) (string, error) {
 		return slices.ContainsFunc(resolved, func(s settledSource) bool { return s.path == p })
 	})
 	if len(resolved) > 0 && c.Method == types.MethodRebase {
-		return "", &types.RefusedError{Paths: resolvedPaths(resolved), Reason: fmt.Sprintf("its merge onto `%s` %s, and a rebase replays its commits onto `%s`, where they still conflict", r.plan.Base, resolvedNote(resolved), r.plan.Base), Remedy: fmt.Sprintf("Pick another merge method, or rebase it onto `%s`.", r.plan.Base)}
+		return "", &types.RefusedError{Paths: resolvedPaths(resolved), Reason: fmt.Sprintf("its merge onto %#q %s, and a rebase replays its commits onto %#q, where they still conflict", r.plan.Base, resolvedNote(resolved), r.plan.Base), Remedy: fmt.Sprintf("Pick another merge method, or rebase it onto %#q.", r.plan.Base)}
 	}
 	// A taken candidate differs from this job's merge in declared outputs alone, if at
 	// all, and its gate's drift check held those to their generators.
@@ -1305,10 +1305,10 @@ func (r *applyRun) handOver(ctx context.Context, rd *ready) (string, error) {
 			return "", err
 		}
 	}
-	needs, remedy := fmt.Sprintf("its merge onto `%s` needs an update commit", r.plan.Base), r.mergeBaseIn()
+	needs, remedy := fmt.Sprintf("its merge onto %#q needs an update commit", r.plan.Base), r.mergeBaseIn()
 	if onlyStale {
-		needs = fmt.Sprintf("its required checks %s failed on an older `%s`, and running them again needs an update commit carrying it", joinPaths(rd.stale), r.plan.Base)
-		remedy = fmt.Sprintf("Merge `%s` in and push, which runs them again.", r.plan.Base)
+		needs = fmt.Sprintf("its required checks %s failed on an older %#q, and running them again needs an update commit carrying it", joinPaths(rd.stale), r.plan.Base)
+		remedy = fmt.Sprintf("Merge %#q in and push, which runs them again.", r.plan.Base)
 	}
 	switch {
 	case c.Branch == "":
@@ -1332,7 +1332,7 @@ The merge queue %s.`, resolvedNote(resolved))
 	case c.Method == types.MethodRebase && onlyStale:
 		// A commit on the head holding the base would be replayed as the change's own.
 		return "", &types.RefusedError{Reason: needs + ", and a change merged by rebase takes the base only by rebasing its commits, which the queue leaves to its author",
-			Remedy: fmt.Sprintf("Rebase it onto `%s` and push, which runs them again.", r.plan.Base)}
+			Remedy: fmt.Sprintf("Rebase it onto %#q and push, which runs them again.", r.plan.Base)}
 	case c.Method == types.MethodRebase:
 		// The provider replays the head's commits and then this one, whose tree is the
 		// validated one.
@@ -1347,7 +1347,7 @@ The merge queue %s.`, resolvedNote(resolved))
 			if err != nil {
 				return "", err
 			}
-			return "", &types.RefusedError{Reason: fmt.Sprintf("its merge onto `%s` needs its branch restacked onto it, which would replace the commits #%s is stacked on", r.plan.Base, above), Remedy: fmt.Sprintf("Restack the stack onto `%s`.", r.plan.Base)}
+			return "", &types.RefusedError{Reason: fmt.Sprintf("its merge onto %#q needs its branch restacked onto it, which would replace the commits #%s is stacked on", r.plan.Base, above), Remedy: fmt.Sprintf("Restack the stack onto %#q.", r.plan.Base)}
 		}
 		parents = []string{rd.tip}
 		msg = fmt.Sprintf(`restack #%s onto %s
@@ -1374,7 +1374,7 @@ func (r *applyRun) pushUpdate(ctx context.Context, c types.Change, update string
 	case errors.Is(err, magustypes.ErrStaleLease):
 		return &waitError{code: types.CodeWaitBranchMoved, reason: "its branch moved or was deleted since validation"}
 	case errors.As(err, &rejected):
-		return &types.RefusedError{Reason: fmt.Sprintf("its merge onto `%s` needs an update commit, and its branch refused it: %s", r.plan.Base, types.CodeSpan(rejected.Reason)),
+		return &types.RefusedError{Reason: fmt.Sprintf("its merge onto %#q needs an update commit, and its branch refused it: %s", r.plan.Base, types.CodeSpan(rejected.Reason)),
 			Remedy: r.mergeBaseIn()}
 	case err != nil:
 		// The push may have landed before its reply was lost. Never push twice.
@@ -1708,7 +1708,7 @@ func refusal(r *types.RefusedError) types.Kick {
 
 // mergeBaseIn is the remedy for what only the author can regenerate.
 func (r *applyRun) mergeBaseIn() string {
-	return fmt.Sprintf("Merge `%s` in, regenerate, and push.", r.plan.Base)
+	return fmt.Sprintf("Merge %#q in, regenerate, and push.", r.plan.Base)
 }
 
 // kick kicks c back for its head. A head pushed since the kick was decided gets a

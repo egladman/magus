@@ -45,11 +45,11 @@ type unknownArgv struct {
 func (u unknownArgv) cause() string {
 	switch {
 	case u.flag:
-		return fmt.Sprintf("no flag `%s` on `magus %s`", u.typed, u.nearest)
+		return fmt.Sprintf("no flag %#q on `magus %s`", u.typed, u.nearest)
 	case u.nearest != "":
-		return fmt.Sprintf("no command `%s`; the nearest is `magus %s`", u.typed, u.nearest)
+		return fmt.Sprintf("no command %#q; the nearest is `magus %s`", u.typed, u.nearest)
 	}
-	return fmt.Sprintf("no command `%s`", u.typed)
+	return fmt.Sprintf("no command %#q", u.typed)
 }
 
 // unknownMagusArgv refuses a magus call the judging binary's command tree
@@ -66,7 +66,7 @@ func unknownMagusArgv(deps Dependencies, work []hint.Invocation) (ShellVerdict, 
 		}
 		bad := v.refusal
 		bin := hint.BinaryName()
-		deny := fmt.Sprintf("%s (%s) has no command or flag `%s`",
+		deny := fmt.Sprintf("%s (%s) has no command or flag %#q",
 			cmp.Or(deps.Binary, "this magus"), cmp.Or(deps.BinaryVersion, "an unknown version"), bad.typed)
 		if bad.nearest != "" {
 			deny += fmt.Sprintf("; the nearest is `%s %s`", bin, bad.nearest)

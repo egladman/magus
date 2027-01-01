@@ -39,7 +39,7 @@ func guardUnverified(deps Dependencies) coverage.Reader {
 		checkout, noWorkspace, ok := unverifiedCheckout(deps, dir)
 		checkout.Recorded = jobRowRuns(ctx)
 		if !ok {
-			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the coverage store of the repository holding `%s` cannot be located", dir)}, nil
+			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the coverage store of the repository holding %#q cannot be located", dir)}, nil
 		}
 		key := [2]string{checkout.Workspace, revision}
 		mu.Lock()

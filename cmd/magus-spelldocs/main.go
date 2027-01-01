@@ -560,21 +560,21 @@ func describeCharm(c spells.Charm, args []string) string {
 		switch p.Op {
 		case "add":
 			if strings.HasSuffix(p.Path, "/-") {
-				parts = append(parts, fmt.Sprintf("appends `%s`", p.Value))
+				parts = append(parts, fmt.Sprintf("appends %#q", p.Value))
 			} else {
-				parts = append(parts, fmt.Sprintf("inserts `%s`", p.Value))
+				parts = append(parts, fmt.Sprintf("inserts %#q", p.Value))
 			}
 		case "remove":
 			if orig := argAt(args, p.Path); orig != "" {
-				parts = append(parts, fmt.Sprintf("drops `%s`", orig))
+				parts = append(parts, fmt.Sprintf("drops %#q", orig))
 			} else {
 				parts = append(parts, "drops an argument")
 			}
 		case "replace":
 			if orig := argAt(args, p.Path); orig != "" {
-				parts = append(parts, fmt.Sprintf("replaces `%s` with `%s`", orig, p.Value))
+				parts = append(parts, fmt.Sprintf("replaces %#q with %#q", orig, p.Value))
 			} else {
-				parts = append(parts, fmt.Sprintf("sets an argument to `%s`", p.Value))
+				parts = append(parts, fmt.Sprintf("sets an argument to %#q", p.Value))
 			}
 		case "move":
 			parts = append(parts, "moves an argument")
@@ -648,7 +648,7 @@ func readExample(spell, op string) string {
 func codeList(items []string) string {
 	out := make([]string, len(items))
 	for i, s := range items {
-		out[i] = fmt.Sprintf("`%s`", s)
+		out[i] = fmt.Sprintf("%#q", s)
 	}
 	return strings.Join(out, ", ")
 }

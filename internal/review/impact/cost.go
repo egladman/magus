@@ -88,7 +88,7 @@ func costLines(c *costEstimate) []string {
 	if c == nil {
 		return []string{
 			"COST: no run history yet, so there is nothing to estimate from",
-			fmt.Sprintf("      Run `%s` once and the next impact can price this.", hint.Affected.With("ci")),
+			fmt.Sprintf("      Run %#q once and the next impact can price this.", hint.Affected.With("ci")),
 		}
 	}
 	out := []string{fmt.Sprintf(

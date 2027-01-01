@@ -95,7 +95,7 @@ func FailedGlue(root string, r io.Reader, named bool, cause error) (answer Unjud
 	}
 	answer, reason = UnjudgedEvent(root, event, fmt.Errorf("its hook glue stopped before it answered: %w", cause))
 	if reason != "" && !errors.Is(cause, ErrEmbeddedHookImport) {
-		reason += fmt.Sprintf("\nRebuild magus, or reinstall the hooks with `%s` from your own terminal.", hint.AgentHarnessInstall)
+		reason += fmt.Sprintf("\nRebuild magus, or reinstall the hooks with %#q from your own terminal.", hint.AgentHarnessInstall)
 	}
 	return answer, reason, true
 }
@@ -172,7 +172,7 @@ func UnjudgedEvent(root, event string, cause error) (answer Unjudged, reason str
 	}
 	quoted := make([]string, len(lines))
 	for i, l := range lines {
-		quoted[i] = fmt.Sprintf("`%s`", l)
+		quoted[i] = fmt.Sprintf("%#q", l)
 	}
 	repair := fmt.Sprintf("Until a magus loads this workspace only its repair runs, alone on its line: %s",
 		strings.Join(quoted, " or "))
@@ -188,7 +188,7 @@ func UnjudgedEvent(root, event string, cause error) (answer Unjudged, reason str
 func embeddedHookRepair(root string) string {
 	const why = "Reinstalling hook files cannot change the hook inside the binary. "
 	if root != "" && ownSourceRoot(root) {
-		return why + fmt.Sprintf("If you trust this checkout, rebuild without Buzz from your own terminal using `%s`. "+
+		return why + fmt.Sprintf("If you trust this checkout, rebuild without Buzz from your own terminal using %#q. "+
 			"If the import still fails, fix the hook source and regenerate the embedded files before rebuilding.", ward.RelinkAt(root))
 	}
 	return why + "From your own terminal, replace the magus executable used by the hook with a known-good build compatible with this workspace."

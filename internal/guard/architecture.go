@@ -130,7 +130,7 @@ func denyArchitectureWithoutSkill(facts, skills hint.Gate, observesSkillLoads bo
 	const carries = "The knowledge graph answers imports, cycles, layering and coupling from the workspace's own edges; reading files does not."
 	if newDir != "" {
 		return denyUntilSkillLoaded(skills, observesSkillLoads, workspace, architectureSkill,
-			fmt.Sprintf("creating the new directory `%s`", newDir), carries)
+			fmt.Sprintf("creating the new directory %#q", newDir), carries)
 	}
 	if !facts.AlreadyFired(topicArchitecture) {
 		return ""

@@ -56,7 +56,7 @@ func ungradableClaimProblems(ctx context.Context, store *Store, row job.Job) typ
 			literal := strings.TrimSpace(entry)
 			if _, err := os.Lstat(filepath.Join(store.root, filepath.FromSlash(literal))); err == nil {
 				refuse(field, list.label+fmt.Sprintf("%q is a path in this tree and also reads as a claim on %q, since an unescaped # starts a claimed declaration", entry, p),
-					fmt.Sprintf("spell the path `./%s` or `%s`", literal, strings.ReplaceAll(literal, "#", `\#`)))
+					fmt.Sprintf("spell the path `./%s` or %#q", literal, strings.ReplaceAll(literal, "#", `\#`)))
 				continue
 			}
 			switch {
@@ -260,7 +260,7 @@ func driverPattern(p string) string {
 	if ext := path.Ext(p); ext != "" {
 		return fmt.Sprintf("`*%s`", ext)
 	}
-	return fmt.Sprintf("`%s`", path.Base(p))
+	return fmt.Sprintf("%#q", path.Base(p))
 }
 
 // unorderedFileShareProblems is every write path of row that would hand one claimable file
@@ -666,9 +666,9 @@ func ambiguousClaimProblem(file, claim string, matched, all []string) (message, 
 	shown := matched[:min(len(matched), 3)]
 	alternatives := make([]string, 0, len(shown))
 	for _, d := range shown {
-		alternatives = append(alternatives, fmt.Sprintf("`%s`", claimWord(d, all)))
+		alternatives = append(alternatives, fmt.Sprintf("%#q", claimWord(d, all)))
 	}
-	message = fmt.Sprintf("%q names %d declarations of %s (such as `%s`), and a claim guards exactly one",
+	message = fmt.Sprintf("%q names %d declarations of %s (such as %#q), and a claim guards exactly one",
 		fmt.Sprintf("%s#%s", file, claim), len(matched), file, strings.TrimSpace(matched[0]))
 	return message, "use a word only one of them has, such as " + strings.Join(alternatives, ", ")
 }

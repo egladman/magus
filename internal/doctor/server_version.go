@@ -51,7 +51,7 @@ func (r *runner) checkServerVersion() check.Check {
 		details = append(details, "it is serving "+ws.Root)
 	}
 	details = append(details,
-		fmt.Sprintf("restart it to pick up this build: `%s` then `%s`", hint.ServerStop, hint.ServerStart),
+		fmt.Sprintf("restart it to pick up this build: %#q then %#q", hint.ServerStop, hint.ServerStart),
 		"it may be serving other workspaces, which stop for them too",
 	)
 	return check.Check{
