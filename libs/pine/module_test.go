@@ -589,6 +589,20 @@ func (s *ProgramSuite) TestLoaderInputKeydownCarriesTheKey() {
 	s.Contains(s.rec.HTML("app"), `value="coat"`)
 }
 
+func (s *ProgramSuite) TestAListenErrorSaysWhetherTryingAgainCanHelp() {
+	source := strings.Replace(voiceSource, `got.error?.message ?? "{`, `if (got.error -> e) "{e.message} {if (event.never) "for good" else "for now"}" else "{`, 1)
+	hears := func(cause error) string {
+		s.mount(source)
+		s.hit("act-stage-Ask", Event{})
+		s.Require().NoError(s.rec.EndSpeech(nil))
+		s.Require().NoError(s.rec.Deafen(cause))
+		return s.rec.HTML("app")
+	}
+	s.Contains(hears(&device.Failure{Says: "no words for Welsh", Never: true}), "no words for Welsh for good")
+	s.Contains(hears(&device.Failure{Says: "Welsh is still to download"}), "Welsh is still to download for now")
+	s.Contains(hears(device.Device{Platform: "Linux"}.Missing("the microphone")), "the microphone is not available on Linux for good")
+}
+
 func (s *ProgramSuite) TestWhatAPlatformThrewIsReportedAndNeverShown() {
 	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
 	s.hit("act-stage-Ask", Event{})
@@ -1929,6 +1943,21 @@ func (s *ProgramSuite) TestTheTimeHasADate() {
 			s.Require().Contains(s.rec.HTML("app"), at.Format("2006-1-2,"))
 		}
 	}
+}
+
+func (s *ProgramSuite) TestAnAppHandsOverChangesItKeptItself() {
+	s.mount(strings.Replace(peopleSource, `.ann -> { model.who = "Ann"; model.staged = []; },`, `.ann -> {
+		model.who = "Ann";
+		model.staged = if (model.tosses > 0) [] else [pine\Change{ row = "a", name = "A dozen", field = "price", kind = pine\Kind.number, was = "4", now = "6" }];
+		model.tosses = 1;
+	},`, 1))
+	s.hit("act--Ann", Event{})
+	s.Contains(s.page(), "1 change not applied")
+	s.Len(s.rec.kept, 1)
+	s.hit("act--Leave", Event{})
+	s.hit("act--Ann", Event{})
+	s.Contains(s.page(), "Brought back 1 change you had not applied.", "the device has it from then on")
+	s.Empty(s.rec.Errors())
 }
 
 func (s *ProgramSuite) TestNamesOfPinesOwnAreRefused() {

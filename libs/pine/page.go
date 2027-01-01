@@ -45,7 +45,7 @@ func onPage[E Element[E]](dom DOM[E]) showing {
 			value, ok := flags[key]
 			return value, ok
 		},
-		open: func(hear func(delivery)) (painter, error) {
+		open: func(hear func(delivery), _ []draw.Command) (painter, error) {
 			root, _, err := dom.Root(rootID)
 			if err != nil {
 				return nil, err

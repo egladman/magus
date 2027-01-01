@@ -31,6 +31,8 @@ type tile struct {
 	desk   *desk
 	app    App
 	name   string
+	menus  []draw.Command
+	can    []string
 	send   func(draw.Event)
 	sign   string
 	status string
@@ -47,7 +49,7 @@ type tile struct {
 }
 
 func (t *tile) Open(first draw.Start, send func(draw.Event)) error {
-	t.name, t.send = first.Name, send
+	t.name, t.menus, t.send = first.Name, first.Commands, send
 	return t.Draw(first.Screen)
 }
 
@@ -62,7 +64,7 @@ func (t *tile) Broken(says string) error {
 }
 
 func (t *tile) Draw(s draw.Screen) error {
-	t.sign, t.focus, t.status, t.waits = s.Microphone, s.Focus, s.Status.Says, s.Status.Waiting
+	t.sign, t.focus, t.status, t.waits, t.can = s.Microphone, s.Focus, s.Status.Says, s.Status.Waiting, s.Can
 	t.draws++
 	// A toolkit that tells of its own changes as if a person made them.
 	if t.draws > 1 {
@@ -107,7 +109,7 @@ func (t *tile) press(label string) {
 
 // show runs source in a new tile, in a session of its own.
 func (d *desk) show(source string, w Window) (*tile, error) {
-	t := &tile{desk: d, lists: source == postSource || source == gallerySource}
+	t := &tile{desk: d, lists: source == postSource || source == gallerySource || strings.Contains(source, `title = "Eggs"`)}
 	w.Renderer, w.Report = t, func(err error) { d.errs = append(d.errs, err) }
 	return t, start(source, WindowModule(w, d.rec.Device(), WithMounted(func(_ string, a App) { t.app = a })))
 }
@@ -228,6 +230,66 @@ func (s *WindowSuite) TestTypedTextIsReplacedOnlyByPine() {
 	s.Equal("70", ask().Value)
 	s.Equal(1, ask().Set)
 	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestACommandDoesWhatItsButtonDoes() {
+	t, err := s.desk.show(commanded(`[
+		pine\command("Thin", does: Msg.ask, asks: true, key: "t"),
+		pine\command("Ann", does: Msg.ann, key: "t", shift: true),
+		pine\command("Stop", does: Msg.stop),
+	]`), Window{})
+	s.Require().NoError(err)
+	s.Require().Empty(t.broken)
+	s.Equal([]draw.Command{
+		{ID: "command-0", Label: "Thin…", Key: "t"},
+		{ID: "command-1", Label: "Ann", Key: "t", Shift: true},
+		{ID: "command-2", Label: "Stop"},
+	}, t.menus)
+	s.Equal([]string{"command-0", "command-1"}, t.can, "no button on screen stops anything")
+
+	t.send(draw.Event{ID: "command-0"})
+	s.Empty(t.can, "a sheet covers the buttons")
+	t.send(draw.Event{ID: "command-2"})
+	s.Empty(t.can, "one that cannot be used does nothing")
+	t.send(draw.Event{ID: "leave"})
+	s.Equal([]string{"command-0", "command-1"}, t.can)
+	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestACommandNeedsOneButtonThatCanBeUsed() {
+	source := commanded(`[pine\command("Ann", does: Msg.ann)]`)
+	button := `pine\action("Ann", does: Msg.ann),`
+	can := func(buttons string) []string {
+		t, err := s.desk.show(strings.Replace(source, button, buttons, 1), Window{})
+		s.Require().NoError(err)
+		s.Require().Empty(t.broken)
+		return t.can
+	}
+	s.Empty(can(`pine\Action{ label = "Ann", does = Msg.ann, enabled = false },`))
+	s.Empty(can(button+`pine\Action{ label = "Ann Again", does = Msg.ann, with = "b" },`), "they are about two things")
+	s.Equal([]string{"command-0"}, can(button+`pine\action("Ann Again", does: Msg.ann),`))
+}
+
+func (s *WindowSuite) TestAWrongCommandIsRefused() {
+	says := func(commands string) string {
+		t, err := s.desk.show(commanded(commands), Window{})
+		s.Require().NoError(err)
+		return t.broken
+	}
+	s.Contains(says(`[pine\command("", does: Msg.ann)]`), "has no label")
+	s.Contains(says(`[pine\command("Ann…", does: Msg.ann)]`), "say asks: true")
+	s.Contains(says(`[pine\command("Ann", does: "ann")]`), "not one of this app's messages")
+	s.Contains(says(`[pine\command("Ann", does: Msg.ann), pine\command("Her", does: Msg.ann)]`), "does what another one does")
+	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "F5")]`), "A key is one character")
+	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "N")]`), "Write n and say shift: true")
+	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "c")]`), "the platform uses already")
+	s.Contains(says(`[pine\command("Ann", does: Msg.ann, key: "n"), pine\command("Nora", does: Msg.nora, key: "n")]`), "which another one has")
+	s.Contains(says(`[pine\command("Thin", does: Msg.ask)]`), "only one says that it asks")
+}
+
+// commanded is people.buzz with commands in its menus.
+func commanded(commands string) string {
+	return strings.Replace(peopleSource, "view: view);", "view: view, commands: "+commands+");", 1)
 }
 
 func (s *WindowSuite) TestClosingKeepsARoundOfEdits() {

@@ -14,6 +14,7 @@ import (
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/pine/device"
+	"github.com/egladman/magus/libs/pine/draw"
 	"github.com/egladman/magus/libs/result"
 )
 
@@ -142,7 +143,7 @@ type showing struct {
 	// given is what the host tells the program under key.
 	given func(key string) (string, bool)
 	// open makes the painter. hear takes what it hears from then on.
-	open func(hear func(delivery)) (painter, error)
+	open func(hear func(delivery), commands []draw.Command) (painter, error)
 }
 
 // painter puts a program's view in front of a person and hears what they use.
@@ -287,6 +288,8 @@ type delivery struct {
 	// failure is for a person, and raw what the platform said about it.
 	failure string
 	raw     error
+	// never says that trying again cannot help.
+	never bool
 	// at and time are when the page got the event, before any wait in the
 	// queue.
 	at   int
@@ -305,7 +308,7 @@ func (d *delivery) fail(err error) {
 	if !errors.As(err, &told) {
 		told = &device.Failure{Says: "something on this device did not work", Raw: err}
 	}
-	d.failure, d.raw = told.Says, told.Raw
+	d.failure, d.raw, d.never = told.Says, told.Raw, told.Never
 }
 
 // failed is why the work has no good answer, or "".
@@ -338,12 +341,22 @@ func given(to showing, args []vm.Value) (vm.Value, error) {
 	return vm.StringValue(value), nil
 }
 
-// mount backs PineRun(model, start, render, step, run, stop). It fails when the page
+// commands is what the menus hold. An ID is the place in all, as pine.buzz has it.
+func commands(all vm.Value) []draw.Command {
+	var out []draw.Command
+	for i, c := range all.ListItems() {
+		f := fields(c)
+		out = append(out, draw.Command{ID: fmt.Sprintf("command-%d", i), Label: f["label"].AsString(), Key: f["key"].AsString(), Shift: f["shift"].AsBool()})
+	}
+	return out
+}
+
+// mount backs PineRun(model, start, render, step, run, stop, commands). It fails when the page
 // cannot hold the program, when model cannot change, and with whatever the
 // first view raises.
 func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, set settings, args []vm.Value) error {
-	if len(args) != 6 {
-		return errors.New("pine: PineRun takes (model, start, render, step, run, stop)")
+	if len(args) != 7 {
+		return errors.New("pine: PineRun takes (model, start, render, step, run, stop, commands)")
 	}
 	if model := args[0]; !model.IsMutableObject() {
 		name := cmp.Or(model.ObjectTypeName(), "Model")
@@ -364,7 +377,7 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 		listening: map[string]bool{},
 		cancel:    cancel,
 	}
-	shown, err := to.open(func(d delivery) { a.deliver(ctx, d) })
+	shown, err := to.open(func(d delivery) { a.deliver(ctx, d) }, commands(args[6]))
 	if err != nil {
 		cancel()
 		return fmt.Errorf("pine: %w", err)
@@ -793,6 +806,7 @@ func (a *app) answer(ctx context.Context, d delivery) error {
 		vm.BoolValue(d.event.Command),
 		vm.BoolValue(d.recalled),
 		confidence,
+		vm.BoolValue(d.never),
 	})
 	if err != nil {
 		return fmt.Errorf("pine: update: %w", err)

@@ -54,10 +54,20 @@ type Views interface {
 	Stage(g Stage) error
 }
 
+// Command is an entry in the menus. Key is one character, or "" for none. It is
+// pressed with Command on a Mac and Control elsewhere, and with Shift too when
+// that is set. Send ID when it is used.
+type Command struct {
+	ID, Label, Key string
+	Shift          bool
+}
+
 // Start is what is known before a screen opens.
 type Start struct {
 	Name   string
 	Screen Screen
+	// Commands never change. Screen.Can says which can be used.
+	Commands []Command
 
 	// Fetch gets a Picture's bytes. It waits, so a renderer calls it away from
 	// the thread that draws and brings the answer back with Post.

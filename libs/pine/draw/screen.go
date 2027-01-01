@@ -31,6 +31,8 @@ type Screen struct {
 	Enter      string
 	Leave      string
 	Open       bool
+	// Can is the ID of each Command that can be used now.
+	Can []string
 }
 
 // Symbol is a meaning. Each renderer has its own picture for it.

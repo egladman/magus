@@ -59,6 +59,7 @@ export object DrawScreen {
     enter: str = "",
     leave: str = "",
     open: bool = false,
+    can: [str] = [],
 }
 
 export object DrawPlaces {

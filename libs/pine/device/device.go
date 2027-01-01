@@ -9,10 +9,12 @@ import (
 )
 
 // Failure is an error a person can read. Says tells them what it means for
-// them. Raw is what the platform said, or nil, and is never shown.
+// them. Raw is what the platform said, or nil, and is never shown. Never says
+// that trying again on this device cannot help.
 type Failure struct {
-	Says string
-	Raw  error
+	Says  string
+	Raw   error
+	Never bool
 }
 
 func (f *Failure) Error() string { return f.Says }
@@ -38,7 +40,7 @@ type Device struct {
 
 // Missing is the error for an ability d lacks, such as "the clipboard".
 func (d Device) Missing(ability string) error {
-	return &Failure{Says: fmt.Sprintf("%s is not available on %s", ability, d.Platform)}
+	return &Failure{Says: fmt.Sprintf("%s is not available on %s", ability, d.Platform), Never: true}
 }
 
 // Net sends requests to the server the app came from.

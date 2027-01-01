@@ -365,7 +365,7 @@ func (b *browser) Focus(root browserElement, ids []string) {
 func (b *browser) Copy(_ context.Context, text string) error {
 	clipboard := js.Global().Get("navigator").Get("clipboard")
 	if !clipboard.Truthy() {
-		return &device.Failure{Says: "this page may not use the clipboard"}
+		return &device.Failure{Says: "this page may not use the clipboard", Never: true}
 	}
 	if _, err := settled(clipboard.Call("writeText", text)); err != nil {
 		return &device.Failure{Says: "nothing was copied, because this browser did not allow it", Raw: err}
@@ -568,7 +568,7 @@ func refusal(from js.Value) error {
 func (b *browser) Hold(ctx context.Context) error {
 	lock := js.Global().Get("navigator").Get("wakeLock")
 	if !lock.Truthy() {
-		return &device.Failure{Says: "this browser cannot keep the screen on, so it may go dark"}
+		return &device.Failure{Says: "this browser cannot keep the screen on, so it may go dark", Never: true}
 	}
 	for {
 		if !b.seen(ctx) {
@@ -647,7 +647,7 @@ func (b *browser) language() (tag, name string) {
 	return tag, js.Global().Get("Intl").Get("DisplayNames").New([]any{"en"}, kind).Call("of", base).String()
 }
 
-var errAway = &device.Failure{Says: "this browser cannot turn speech into words without sending the sound away"}
+var errAway = &device.Failure{Says: "this browser cannot turn speech into words without sending the sound away", Never: true}
 
 // Hear uses only recognition the browser promises to do on the device.
 func (b *browser) Hear(ctx context.Context, now func(device.Hearing), heard func(device.Phrase)) (err error) {
@@ -700,7 +700,7 @@ func installed(maker js.Value, tag, name string) error {
 	case "available":
 		return nil
 	case "unavailable":
-		return &device.Failure{Says: fmt.Sprintf("this browser cannot turn %s into words without sending the sound away", name)}
+		return &device.Failure{Says: fmt.Sprintf("this browser cannot turn %s into words without sending the sound away", name), Never: true}
 	}
 	done, err := settled(maker.Call("install", which))
 	if err != nil && strings.HasPrefix(err.Error(), "NotAllowedError") {
@@ -770,7 +770,7 @@ func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now 
 	if says == "" {
 		return nil
 	}
-	return &device.Failure{Says: says, Raw: errors.New(code)}
+	return &device.Failure{Says: says, Raw: errors.New(code), Never: says == errAway.Says}
 }
 
 // Speak uses only a voice the browser says is on the device.
@@ -783,7 +783,7 @@ func (b *browser) Speak(ctx context.Context, words string) (err error) {
 	}()
 	mouth := js.Global().Get("speechSynthesis")
 	if !mouth.Truthy() {
-		return &device.Failure{Says: "this browser cannot speak"}
+		return &device.Failure{Says: "this browser cannot speak", Never: true}
 	}
 	if !b.takeVoice(ctx) {
 		return nil

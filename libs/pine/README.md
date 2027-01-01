@@ -82,7 +82,8 @@ starts each one when a view first lists it and ends it when a view leaves it out
 While the microphone is on, pine says "Listening" over everything and in the
 page's title. Neither sends anything off the device: where a browser cannot
 promise that, `event.error` says so once, and the app needs another way to
-answer. Chrome and Firefox on a computer say they can promise it for `listen`.
+answer. `event.never` is true when trying again cannot help, so take the button
+away. It is false for what may pass, such as a language still to download. Chrome and Firefox on a computer say they can promise it for `listen`.
 Safari and Android browsers cannot. `event.confidence` is how sure the recognizer was, between 0 and 1, or null when
 nobody knows. Chrome never says for speech it hears on the device, so an app that
 needs a sure answer has to ask another way there. In a Go test, `Recorder.Say` is the person and
@@ -125,6 +126,11 @@ A Go host outside a browser shows the same program with `WindowModule` and a
 An app with a loop of its own opens one for each program, side by side, and ends one
 with `App.Close`. An app without one also needs a `draw.Looper`. pine has no
 Renderer of its own yet.
+
+`run` takes `commands: [pine\command("New Item", does: Msg.add, asks: true, key: "n")]`
+for the menus of such an app. A command does what the button on screen with the
+same message does, and can be used only while that button can. In a browser,
+commands do nothing, so every one needs its button anyway.
 
 A page no Screen fits can draw its own HTML. Its `view` returns a Node from
 `import "pine/element"` to the same `run`, as the

@@ -36,6 +36,23 @@ export object Action {
     rows: [str]? = null,
 }
 
+// Command is an action a person also finds in the menus, where the platform has
+// them. It can be used while a button on screen does the same.
+export object Command {
+    label: str,
+    does: any,
+    asks: bool = false,
+    key: str = "",
+    shift: bool = false,
+}
+
+// command gives does a place in the menus. key is one character, pressed with
+// Command on a Mac and Control elsewhere, and with Shift when shift is true.
+// asks is as on the button.
+export fun command(label: str, does: any, asks: bool = false, key: str = "", shift: bool = false) > Command {
+    return Command{ label = label, does = does, asks = asks, key = key, shift = shift };
+}
+
 // action is an ordinary action. asks says it opens a sheet before it
 // finishes, and pine then ends its label with an ellipsis. Actions that do
 // the same thing start with the same word. rows is the part of the selection
@@ -630,6 +647,9 @@ export object Event {
     response: Response? = null,
     // error says why the work has no answer, such as no network.
     error: result\Diagnostic? = null,
+    // never is true when error will come again however often this is tried. It
+    // is false when that is not known.
+    never: bool = false,
     // confidence is how sure the microphone was of value, between 0 and 1. It is
     // null when that is not known, so never read null as sure.
     confidence: double? = null,
@@ -828,7 +848,7 @@ export fun focus(ids: [str]) > Work { return Work{ kind = WorkKind.focus, ids = 
 extern fun PineGiven(key: str) > str?;
 
 /// @private
-extern fun PineRun(model: any, start: any, render: any, step: any, run: any, stop: any) > void;
+extern fun PineRun(model: any, start: any, render: any, step: any, run: any, stop: any, commands: any) > void;
 
 // given is what the page was given under key, in its root's data- attributes,
 // or null. Read it to make the first model.
@@ -857,6 +877,7 @@ object Came {
 // Held is what the page knows and the program does not.
 object Held {
     messages: any,
+    commands: [Command] = [],
     screen: Screen,
     // node is what view returned in place of a Screen.
     node: any = null,
@@ -2338,6 +2359,54 @@ fun entered(c: draw\DrawCard) > str {
     return if (c.next == null or c.next!.disabled) "" else c.next!.id;
 }
 
+// THEIRS is every key the platform has a use for already.
+final THEIRS = ["a", "c", "h", "m", "q", "v", "w", "x", "z", ",", " "];
+
+fun refuseCommands(held: Held) > str {
+    final seen = mut {<str: bool>};
+    final does = mut [<any>];
+    foreach (c in held.commands) {
+        if (c.label == "") { return "A command has no label."; }
+        if (c.label.endsWith("…")) { return "The command {c.label} ends in …. Leave it out and say asks: true."; }
+        if (!known(held, msg: c.does)) { return "The command {c.label} sends {c.does}, which is not one of this app's messages."; }
+        foreach (each in does) { if (each == c.does) { return "The command {c.label} does what another one does."; } }
+        does.append(c.does);
+        if (c.key == "") { continue; }
+        if (c.key.len() != 1) { return "The command {c.label} has the key {c.key}. A key is one character."; }
+        if (c.key != c.key.lower()) { return "The command {c.label} has the key {c.key}. Write {c.key.lower()} and say shift: true."; }
+        if (has(THEIRS, id: c.key)) { return "The command {c.label} has the key \"{c.key}\", which the platform uses already."; }
+        final pressed = "{c.key} {c.shift}";
+        if (seen[pressed] != null) { return "The command {c.label} has the key {c.key}, which another one has."; }
+        seen[pressed] = true;
+    }
+    return "";
+}
+
+fun commandId(at: int) > str { return "command-{at}"; }
+
+// usable is every command a button on screen stands for now. Each gets that
+// button's Wire. One that two buttons stand for, about two things, is left out.
+fun usable(held: Held) > [str] {
+    final can = mut [<str>];
+    if (held.commands.len() == 0 or asking(held) != null or held.reviewing or held.places) { return can; }
+    final buttons = mut [<Wire>];
+    foreach (_, w in held.uses) { if (w.did == Did.acted and w.act!.enabled) { buttons.append(w); } }
+    foreach (i, c in held.commands) {
+        var found: Wire? = null;
+        var one = true;
+        foreach (w in buttons) {
+            if (w.act!.does != c.does) { continue; }
+            if (found != null and found!.act!.with != w.act!.with) { one = false; }
+            found = w;
+        }
+        if (found == null or !one) { continue; }
+        if (asks(found!.act!) != c.asks) { held.broken = "The command {c.label} and the button {found!.act!.label} do the same, and only one says that it asks."; }
+        held.uses[commandId(i)] = found!;
+        can.append(commandId(i));
+    }
+    return can;
+}
+
 // toScreen is what is on screen now, with what each id on it does kept in uses.
 fun toScreen(held: Held) > draw\DrawScreen {
     final s = held.screen;
@@ -2354,7 +2423,7 @@ fun toScreen(held: Held) > draw\DrawScreen {
     final review = if (sheet == null and held.reviewing) toReview(held, s: s) else null;
     var enter = "";
     if (sheet != null) { enter = sheet!.answer?.id ?? ""; } else if (review != null) { enter = ""; } else if (guide != null) { enter = guide!.next.id; } else if (home != null) { enter = home!.next?.id ?? ""; } else if (stage?.ask -> a) { if (a.answers.len() == 1) { enter = a.answers[0].id; } } else if (stage?.stack?.open -> c) { enter = entered(c); }
-    return draw\DrawScreen{
+    final shown = draw\DrawScreen{
         title = if (held.selecting) "{listed(s).selected.len()} Selected" else s.title,
         tally = if ((s.waiting?.count ?? 0) > 0) "{s.waiting!.count} waiting" else "",
         places = toPlaces(held, s: s),
@@ -2375,7 +2444,9 @@ fun toScreen(held: Held) > draw\DrawScreen {
         enter = enter,
         leave = leave,
         open = held.open,
+        can = usable(held),
     };
+    return if (held.broken == "") shown else toScreen(held);
 }
 
 // The checker never passes a generic of G as one of any, so these cast.
@@ -2384,7 +2455,7 @@ fun carry(page: Event, with: any = null, rows: [str] = [], place: str = "", fiel
     return Event{
         with = with, rows = rows, place = place, fields = fields, ticked = ticked, files = files, shot = shot, pictures = pictures, staged = staged, step = step,
         value = page.value, key = page.key, checked = page.checked, shift = page.shift, command = page.command,
-        loaded = page.loaded, total = page.total, response = page.response, error = page.error, confidence = page.confidence, at = page.at, time = page.time, file = page.file,
+        loaded = page.loaded, total = page.total, response = page.response, error = page.error, never = page.never, confidence = page.confidence, at = page.at, time = page.time, file = page.file,
     };
 }
 
@@ -3363,12 +3434,21 @@ object Drawn {
     during: [Lasting],
 }
 
+// menus is every command with its label as a menu shows it.
+fun menus(commands: [Command]) > [Command] {
+    final all = mut [<Command>];
+    foreach (c in commands) { all.append(Command{ label = if (c.asks) "{c.label}…" else c.label, does = c.does, key = c.key, shift = c.shift }); }
+    return all;
+}
+
 // run runs the program for as long as it is open. messages is the enum its
 // messages are in. update changes model in place. It may return Work, and may
 // leave out event. view answers a Screen, and is called after every update.
-// first is the work to do at the start. What it recalls comes before any view.
-export fun run(model: any, messages: any, update: any, view: any, first: [Work] = []) > void {
-    final held = mut Held{ messages = messages, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
+// first is done at the start. What it recalls comes before any view.
+// commands fill the menus.
+export fun run(model: any, messages: any, update: any, view: any, first: [Work] = [], commands: [Command] = []) > void {
+    final held = mut Held{ messages = messages, commands = commands, screen = Screen{ title = "" }, uses = mut {<str: Wire>} };
+    held.broken = refuseCommands(held);
     final opening = vet(held, sent: first);
     held.opening = recalls(opening);
     PineRun(
@@ -3409,6 +3489,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             command: bool,
             recalled: bool,
             sure: double?,
+            never: bool,
         ) > [Work] {
             final early = held.opening > 0;
             if (early and recalled) { held.opening = held.opening - 1; }
@@ -3419,7 +3500,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 loaded = loaded, total = total, at = at, time = Time{ milliseconds = milliseconds, zone = zone }, file = if (files.len() > 0) files[0] else null,
                 response = if (status == 0) null else Response{ status = status, body = body, headers = headers },
                 error = if (failure == "") null else result\Diagnostic{ message = failure },
-                confidence = sure,
+                confidence = sure, never = never,
             };
             final tell = Tell{
                 send = fun (sent: any, about: Event) > [Work] {
@@ -3478,5 +3559,6 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             });
         },
         stop: fun (work: Work) > void { if (work.runner as? StoppableWork -> s) { s.stop(); } },
+        commands: menus(commands),
     );
 }
