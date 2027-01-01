@@ -457,6 +457,9 @@ export const measure = ({ touch }) => {
     for (const el of all("h1").filter(shown)) if (bright(colour(getComputedStyle(el).color)) >= ink) say("room", `the title ${title(el)} is as bright as the words`);
   }
 
+  // A press never leaves a keyboard with nowhere to go on from
+  if (window.pressed && (!window.openedOn || window.openedOn === document.body)) say("focus", "a press left the keyboard focus on nothing");
+
   // A sheet takes the focus when it opens, so a keyboard is never left under it
   for (const sheet of all(".sheet").filter(shown)) {
     if (window.openedOn && !sheet.contains(window.openedOn)) say("focus", "the sheet opened and the keyboard focus is not in it");
@@ -620,6 +623,7 @@ export const breaks = [
   { rule: "room", on: "loading in a dark room", css: "pine-loading { color: #fff !important; }" },
   { rule: "room", on: "loading in a dark room", js: `document.querySelector("pine-loading").shadowRoot.querySelector("i").style.background = "linear-gradient(#2f9e6e, #1b6b4a)"` },
   { rule: "contrast", on: "loading in a dark room", css: "pine-loading { color: #4a4036 !important; }" },
+  { rule: "focus", on: "a closed sheet whose button went", js: `document.activeElement.blur()` },
   { rule: "focus", on: "a sheet from another", js: `document.activeElement.blur()` },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "overlap", on: "ticking several", phone: true, css: ".option { flex-wrap: nowrap; } .option .label { flex: 1; }" },

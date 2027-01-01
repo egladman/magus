@@ -239,7 +239,8 @@ func (s *ProgramSuite) scans(codes string) {
 
 // open is the name of the card that is open.
 func (s *ProgramSuite) open() string {
-	_, after, _ := strings.Cut(s.rec.HTML("app"), `tabindex="-1">`)
+	_, card, _ := strings.Cut(s.rec.HTML("app"), `<h2`)
+	_, after, _ := strings.Cut(card, `tabindex="-1">`)
 	name, _, _ := strings.Cut(after, "</h2>")
 	return name
 }
@@ -1472,6 +1473,22 @@ func (s *ProgramSuite) TestAViewMayAskWhatThePageWasGiven() {
 	s.Contains(s.rec.HTML("app"), "The log")
 }
 
+func (s *ProgramSuite) TestFocusEndsBesideAButtonThatWent() {
+	source := strings.Replace(sheetsSource, `controls = [pine\action("Open", does: Msg.log, asks: true)]`,
+		`controls = if (model.at < 0) [pine\action("Before", does: Msg.back)] else [pine\action("Before", does: Msg.back), pine\action("Open", does: Msg.log, asks: true)]`, 1)
+	source = strings.Replace(source, ".back -> model.at - 1", ".back -> -1", 1)
+	source = strings.Replace(source, "if (model.at == 0) null", "if (model.at < 1) null", 1)
+	s.mount(source)
+	s.hit("act-stage-Open", Event{})
+	s.hit("cancel", Event{})
+	s.NotContains(s.rec.HTML("app"), "act-stage-Open")
+	s.Equal("act-stage-Open", s.rec.Focused()[0])
+	others := s.rec.FocusedElse()
+	s.Equal("act-stage-Before", others[0], "what was beside it")
+	s.Equal("title", others[len(others)-1], "and never nothing")
+	s.Contains(s.rec.HTML("app"), `id="title"`)
+}
+
 func (s *ProgramSuite) TestViewsRefuseAnUnaskedSheet() {
 	source := strings.Replace(gallerySource, "does: Do.other, asks: true", "does: Do.other", 1)
 	s.Require().NotEqual(gallerySource, source)
@@ -1636,9 +1653,9 @@ func (s *ProgramSuite) TestGalleryHomeOpensWhatNeedsAPerson() {
 	s.Contains(s.page(), "2 things sold and need packing.")
 	s.NotContains(s.page(), `class="detail"`)
 	s.hit("home-supplies-Padded envelope, 6 x 9", Event{})
-	s.Contains(s.page(), `<h1 class="">Supplies</h1>`)
+	s.Contains(s.page(), `<h1 class="" id="title" tabindex="-1">Supplies</h1>`)
 	s.hit("return", Event{})
-	s.Contains(s.page(), `<h1 class="">Home</h1>`)
+	s.Contains(s.page(), `<h1 class="" id="title" tabindex="-1">Home</h1>`)
 	s.Equal("home-supplies-Padded envelope, 6 x 9", s.rec.Focused()[0])
 	s.hit("act-needed", Event{})
 	s.Equal([]string{"K7Q2"}, s.selected())

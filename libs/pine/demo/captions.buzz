@@ -3,7 +3,7 @@
 import "pine";
 import "std";
 
-enum Msg { ticked, toggled, jumped, typed, back, on, picked, closed, erasing, erased }
+enum Msg { ticked, toggled, jumped, nearing, typed, back, on, picked, closed, erasing, erased }
 
 final LINES = [
     "We should have left before the rain.",
@@ -22,6 +22,11 @@ object Model {
     film: [pine\Line] = [],
     word: str = "",
     chosen: str = "",
+    // asks shows the whole film before it goes to a line, and last ends there.
+    asks: bool = false,
+    last: bool = false,
+    // over is the end of the film, with nothing left to press.
+    over: bool = false,
 }
 
 fun move(model: Model, to: int) > void {
@@ -35,7 +40,13 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
         .toggled -> { model.playing = !model.playing; },
         .picked -> { model.chosen = (event.with as? str)!; model.film = []; },
         .erasing -> { model.word = "maple"; },
-        .closed, .erased -> { model.film = []; model.word = ""; },
+        .nearing -> { model.film = film(90); },
+        .closed, .erased -> {
+            model.film = [];
+            model.word = "";
+            model.typed = "";
+            model.over = model.last;
+        },
         .typed -> { model.typed = event.value; },
         .jumped -> {
             foreach (i, _ in LINES) { if ("{i}" == event.with) { move(model, to: i); } }
@@ -54,7 +65,7 @@ fun asked(model: Model) > pine\Ask {
     final found = mut [<pine\Action>];
     if (model.typed.len() > 1) {
         foreach (i, text in LINES) {
-            if (text.lower().indexOf(model.typed.lower()) != null) { found.append(pine\action(text, does: Msg.jumped, with: "{i}")); }
+            if (text.lower().indexOf(model.typed.lower()) != null) { found.append(if (model.asks) pine\action("Go to Line {i + 1}", does: Msg.nearing, asks: true) else pine\action(text, does: Msg.jumped, with: "{i}")); }
         }
     }
     return pine\Ask{
@@ -100,6 +111,7 @@ fun film(count: int) > [pine\Line] {
 }
 
 fun view(model: Model) > pine\Screen {
+    if (model.over) { return pine\Screen{ title = "Captions", stage = pine\Stage{ says = "The End" } }; }
     return pine\Screen{
         title = "Captions",
         stage = pine\Stage{
@@ -126,5 +138,5 @@ fun view(model: Model) > pine\Screen {
 
 fun main() > void {
     final count = std\parseInt(pine\given("film") ?? "") ?? 0;
-    pine\run(mut Model{ film = film(count), word = pine\given("word") ?? "" }, messages: Msg, update: update, view: view);
+    pine\run(mut Model{ film = film(count), word = pine\given("word") ?? "", asks = pine\given("asks") != null, last = pine\given("asks") == "last" }, messages: Msg, update: update, view: view);
 }

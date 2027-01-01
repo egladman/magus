@@ -65,7 +65,7 @@ func onPage[E Element[E]](dom DOM[E]) showing {
 	}
 }
 
-func (p *page[E]) paint(v vm.Value, over sign, focus []string) ([]binding, error) {
+func (p *page[E]) paint(v vm.Value, over sign, focus, others []string) ([]binding, error) {
 	start := time.Now()
 	p.snap.sign = over
 	next, handlers, err := p.snap.tree(v)
@@ -80,7 +80,7 @@ func (p *page[E]) paint(v vm.Value, over sign, focus []string) ([]binding, error
 	timed(p.DOM, "patch", start)
 	p.tree, p.handlers, p.keys = next, handlers, p.snap.keys
 	if len(focus) > 0 {
-		p.Focus(p.root, focus)
+		p.Focus(p.root, focus, others)
 	}
 	return p.snap.hosted, nil
 }

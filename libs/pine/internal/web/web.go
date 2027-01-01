@@ -185,7 +185,7 @@ func top(s draw.Screen) *Node {
 	if p := s.Places; p != nil && len(p.All) > 0 {
 		drawn = append(drawn, sign(p.Menu, "b sq menu", "drawer", Attr{"aria-expanded", yes(p.Open)}))
 	}
-	drawn = append(drawn, words("h1", "", s.Title))
+	drawn = append(drawn, node("h1", "", []*Node{text(s.Title)}, Attr{"id", "title"}, Attr{"tabindex", "-1"}))
 	if p := s.Period; p != nil {
 		drawn = append(drawn, node("div", "period", []*Node{
 			sign(p.Earlier, "b sq", "back"),

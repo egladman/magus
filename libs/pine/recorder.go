@@ -28,6 +28,7 @@ type Recorder struct {
 	fronts    []func(front bool)
 	announced []Announcement
 	focused   []string
+	others    []string
 	copied    []string
 	now       int
 	started   time.Time
@@ -406,7 +407,11 @@ func (r *Recorder) Announce(name, detail string) {
 	}
 }
 
-func (r *Recorder) Focus(_ *recorded, ids []string) { r.focused = ids }
+func (r *Recorder) Focus(_ *recorded, ids, others []string) { r.focused, r.others = ids, others }
+
+// FocusedElse returns where the last focus effect goes when none of Focused
+// can take it and what had the focus is gone.
+func (r *Recorder) FocusedElse() []string { return slices.Clone(r.others) }
 
 // Focused returns the ids the last focus effect named, first choice first. A
 // recorder has no layout, so it cannot say which of them took the focus.

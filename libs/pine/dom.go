@@ -40,8 +40,9 @@ type DOM[E Element[E]] interface {
 	// was out of sight.
 	ListenFront(fn func(front bool))
 	// Focus moves the keyboard focus to the first element named in ids that
-	// can take it. When none can, focus stays put.
-	Focus(root E, ids []string)
+	// can take it. When none can, focus stays put, or goes to the first of
+	// others that can take it if nothing in root has it.
+	Focus(root E, ids, others []string)
 	// Sign puts words before the page's title, in place of the last ones. ""
 	// takes them away.
 	Sign(words string)

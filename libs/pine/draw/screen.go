@@ -12,6 +12,9 @@ type Screen struct {
 	// Focus is set when the keyboard focus has to move, to the first of these
 	// ids that can take it. Only pine sets it.
 	Focus []string
+	// FocusElse is where the focus goes when none of Focus can take it and the
+	// control that had it is gone. Its last is always "title", the Title.
+	FocusElse []string
 	// Microphone is what the sign over everything says, and is empty while it
 	// is off. Only pine sets it.
 	Microphone string

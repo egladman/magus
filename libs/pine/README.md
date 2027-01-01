@@ -176,6 +176,10 @@ or it is white until the program starts, and the console says that. The loading
 screen follows that line too, with dim words and a dim tree. A code to
 scan keeps its white, because a camera has to read it.
 
+A press never loses the keyboard focus. It goes where pine says, such as into a
+sheet or back to the button that opened it. When that button has gone, it goes to
+what was beside it, or to the screen's title.
+
 Every Place has a `symbol`, drawn beside its name. One without is refused.
 
 A place that is no list is a `Home`. It says in one sentence what needs a

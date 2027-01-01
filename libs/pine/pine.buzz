@@ -748,6 +748,9 @@ export object Work {
     event: str = "",
     detail: str = "",
     ids: [str] = [],
+    // others is where the focus goes when none of ids can take it and what
+    // held it has gone. pine fills it in.
+    others: [str] = [],
     runner: Runner? = null,
     name: str = "",
     // texts is what to keep on the device, by name.
@@ -947,6 +950,8 @@ object Held {
     sure: Action? = null,
     // asked is the button a sheet came from.
     asked: str = "",
+    // beside is what was nearest to the last button pressed outside a sheet.
+    beside: [str] = [],
     // within is the button in one sheet that another came from.
     within: str = "",
     said: str = "",
@@ -2924,6 +2929,34 @@ fun stays(s: Screen, both: Clash) > str {
     return "Kept your change to {called(s, id: both.mine.field)} of {both.mine.name}, to {said(both.mine)}. An older one, to {said(both.other)}, was left out.";
 }
 
+// near is what was on screen around id, nearest first.
+fun near(held: Held, id: str) > [str] {
+    final ids = mut [<str>];
+    var at = -1;
+    foreach (one, _ in held.uses) {
+        if (one == id) { at = ids.len(); }
+        ids.append(one);
+    }
+    final all = mut [<str>];
+    if (at < 0) { return all; }
+    foreach (by in 1..9) {
+        if (at - by >= 0) { all.append(ids[at - by]); }
+        if (at + by < ids.len()) { all.append(ids[at + by]); }
+    }
+    return all;
+}
+
+// landed gives every move of the focus somewhere to end: beside what was
+// pressed, or on the screen's title.
+fun landed(held: Held, work: [Work]) > [Work] {
+    return work.map(fun (_: int, w: Work) > Work {
+        if (w.kind != WorkKind.focus) { return w; }
+        final others = held.beside.cloneMutable();
+        others.append("title");
+        return Work{ kind = w.kind, ids = w.ids, others = others };
+    });
+}
+
 // rest ends every step. It puts back a change the program replaced and has the
 // device keep what waits. saves hears once it does.
 fun rest(held: Held, tell: Tell, sends: [Work], page: Event, last: bool) > [Work] {
@@ -3693,12 +3726,13 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             if (msg as? draw\DrawEvent -> used) {
                 if (held.uses[used.id] -> wire) {
                     final was = held.screen.stage;
+                    if (asking(held) == null) { held.beside = near(held, id: used.id); }
                     final sends = caught(held, tell: tell, sent: answer(held, tell: tell, wire: wire, used: used, page: event), page: event);
                     if (wire.did != Did.asking and IN_A_CARD.indexOf(wire.did) == null) {
                         held.heard = changed(was, now: held.screen.stage);
                         held.heardAt = at;
                     }
-                    return rest(held, tell: tell, sends: sends, page: event, last: false);
+                    return landed(held, work: rest(held, tell: tell, sends: sends, page: event, last: false));
                 }
                 return [];
             }
@@ -3708,7 +3742,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             }
             if (msg as? Wire -> wire) {
                 final sends = answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event);
-                return rest(held, tell: tell, sends: sends, page: event, last: wire.did == Did.closing);
+                return landed(held, work: rest(held, tell: tell, sends: sends, page: event, last: wire.did == Did.closing));
             }
             if (!known(held, msg: msg)) {
                 held.broken = "The page sent {msg}, which is not one of this app's messages.";
@@ -3716,7 +3750,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             }
             final was = held.screen.sheet;
             final sends = turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
-            return rest(held, tell: tell, sends: sends, page: event, last: false);
+            return landed(held, work: rest(held, tell: tell, sends: sends, page: event, last: false));
         },
         run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {
             work.runner!.run(fun (got: result\Result::<str>) > void {

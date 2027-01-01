@@ -159,8 +159,8 @@ type standing struct {
 type painter interface {
 	Page
 	// paint shows v, with over on top, and returns the outside events v
-	// answers. The keyboard focus moves to the first of focus that can take it.
-	paint(v vm.Value, over sign, focus []string) ([]binding, error)
+	// answers. The keyboard focus moves as it does for Focus of a DOM.
+	paint(v vm.Value, over sign, focus, others []string) ([]binding, error)
 	// listen starts hearing a person, once the first view is up. front hears
 	// each time they come back or leave.
 	listen(front func(front bool))
@@ -249,8 +249,9 @@ type app struct {
 	lasts    map[string]*lasting
 	queue    []delivery
 	draining bool
-	// focus is where the focus goes once the next view is on the page.
-	focus []string
+	// focus is where the focus goes once the next view is on the page. others
+	// is for when none of those can take it and nothing has it.
+	focus, others []string
 	// shown hears that the first view is on the page, and is nil after that.
 	shown func(err error)
 }
@@ -904,6 +905,10 @@ func (a *app) start(ctx context.Context, work vm.Value) error {
 		for _, id := range f["ids"].ListItems() {
 			a.focus = append(a.focus, id.AsString())
 		}
+		a.others = nil
+		for _, id := range f["others"].ListItems() {
+			a.others = append(a.others, id.AsString())
+		}
 	case "copy":
 		text := f["detail"].AsString()
 		a.await(ctx, work, func() (delivery, error) {
@@ -1197,7 +1202,7 @@ func (a *app) draw(ctx context.Context) error {
 		return a.painter.opening()
 	}
 	a.timed("view", start)
-	hosted, err := a.painter.paint(v, a.signed, a.focus)
+	hosted, err := a.painter.paint(v, a.signed, a.focus, a.others)
 	if err != nil {
 		return err
 	}

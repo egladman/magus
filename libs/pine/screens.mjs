@@ -8,6 +8,7 @@
 // a folder to write each screen's HTML there, to compare with another build's,
 // and PINE_PICTURES to one to write a picture of each screen there.
 // A screen with says is not measured. It passes once the page shows that text.
+// A screen with focus has the keyboard focus on that id once its steps are done.
 // A screen with loading is measured before its program starts: waits never
 // finishes the download, and fails breaks it.
 // An error or warning in the console fails a screen, unless it holds one of the
@@ -188,7 +189,8 @@ const hand = ({ send, logged, held }, address, found) => {
         for (let i = 0; i < 60 && !at; i++) { await new Promise((done) => setTimeout(done, 30)); at = find(); }
         if (!at) return document.querySelector("[role=alert]")?.textContent ?? "";
         const typed = ${JSON.stringify(typed ?? null)};
-        if (typed === null) at.click();
+        // A person presses what has the focus.
+        if (typed === null) { at.focus(); at.click(); window.pressed = true; }
         else { at.focus(); at.value = typed; for (const type of ["input", "change"]) at.dispatchEvent(new Event(type, { bubbles: true })); }
         await new Promise((done) => setTimeout(done, 60));
         return true;
@@ -305,6 +307,10 @@ const main = async () => {
         writeFileSync(join(pictures, `${screen.name} at ${size.width} ${scheme}.png`), Buffer.from(taken.data, "base64"));
       }
       await walk();
+      if (screen.focus) {
+        const on = await run("window.openedOn?.id || window.openedOn?.localName");
+        if (on.value !== screen.focus) note({ where, rule: "focus", says: `the keyboard focus is on ${on.value ?? on.failed}, not ${screen.focus}` });
+      }
       for (const scheme of ["light", "dark"]) {
         await light(scheme);
         for (const fault of await judge(`${where}, ${scheme}`, size.touch)) note(fault);

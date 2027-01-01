@@ -42,6 +42,7 @@ export object DrawScreen {
     broken: str = "",
     opening: bool = false,
     focus: [str] = [],
+    focusElse: [str] = [],
     microphone: str = "",
     hears: str = "",
     title: str = "",

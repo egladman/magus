@@ -347,7 +347,19 @@ func (b *browser) file(id int) (js.Value, error) {
 	return b.files[id], nil
 }
 
-func (b *browser) Focus(root browserElement, ids []string) {
+func (b *browser) Focus(root browserElement, ids, others []string) {
+	if b.take(root, ids) {
+		return
+	}
+	at := b.doc.Get("activeElement")
+	if !at.Truthy() || at.Equal(b.doc.Get("body")) || !root.v.Call("contains", at).Bool() {
+		b.take(root, others)
+	}
+}
+
+// take gives the focus to the first of ids that keeps it, and reports whether
+// one did.
+func (b *browser) take(root browserElement, ids []string) bool {
 	for _, id := range ids {
 		el := b.doc.Call("getElementById", id)
 		if !el.Truthy() || !root.v.Call("contains", el).Bool() {
@@ -356,9 +368,10 @@ func (b *browser) Focus(root browserElement, ids []string) {
 		// A hidden, inert or disabled element ignores focus.
 		el.Call("focus")
 		if b.doc.Get("activeElement").Equal(el) {
-			return
+			return true
 		}
 	}
+	return false
 }
 
 // Copy cannot be called back once it has started, so it outlives its ctx.

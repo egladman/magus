@@ -125,7 +125,7 @@ func (w *window) failed() {
 	}
 }
 
-func (w *window) paint(v vm.Value, over sign, focus []string) ([]binding, error) {
+func (w *window) paint(v vm.Value, over sign, focus, others []string) ([]binding, error) {
 	f := fields(v)
 	if _, ok := f["screen"]; !ok {
 		return nil, errors.New("pine: a window shows a Screen, and this view is elements for a page")
@@ -143,6 +143,9 @@ func (w *window) paint(v vm.Value, over sign, focus []string) ([]binding, error)
 		if id != "" {
 			screen.Focus = append(screen.Focus, id)
 		}
+	}
+	if len(screen.Focus) > 0 {
+		screen.FocusElse = others
 	}
 	boxes := map[string]box{}
 	w.fill(reflect.ValueOf(&screen), boxes)
