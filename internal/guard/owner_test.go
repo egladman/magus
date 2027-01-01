@@ -269,6 +269,11 @@ func (s *OtherRepositorySuite) TestAPullRequestNamingAnotherRepositoryIsRefused(
 	}
 }
 
+func (s *OtherRepositorySuite) TestAMisplacedPullRequestIsNamedBeforeAnyOtherRefusal() {
+	line := fmt.Sprintf("cd %s && git add -A && gh pr create --repo example/ours --title Update --body b", s.theirs.Root())
+	s.Equal(string(denyRulePullRequestCheckout), s.judge(line).Rule)
+}
+
 func (s *OtherRepositorySuite) TestAPullRequestNamingARemoteOfItsCheckoutPasses() {
 	s.theirs.Git("remote", "add", "upstream", "https://github.com/upstream/theirs")
 	cd := fmt.Sprintf("cd %s && ", s.theirs.Root())

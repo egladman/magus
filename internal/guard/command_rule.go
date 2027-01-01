@@ -75,11 +75,6 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
-	if d := pullRequestElsewhere(deps, in, at); d.refused() {
-		judged.Decision, judged.Context = verdict.Deny, ""
-		judged.Reason, judged.Rule = d.full(), string(denyRulePullRequestCheckout)
-		return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin}
-	}
 	owners := placeOwners(deps, in, at)
 	if !deps.judgesCommands() && len(owners.others) == 0 {
 		return judged, workspaceRuleRecord{}

@@ -1362,8 +1362,12 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				whys[v.Context] = v.Why
 			}
 		}
-		// Whatever else refused the line, the person's settings are the reason to name: no
-		// rewording of it reaches them.
+		// Whatever else refused the line, a pull request in the wrong checkout has to move
+		// first, and no rewording reaches the person's settings.
+		if d := pullRequestElsewhere(deps, commandRuleInput{command: input, dialect: shellD}, location); d.refused() {
+			refuseWith(denyRulePullRequestCheckout, d)
+			remedy = ShellVerdict{}
+		}
 		if d := denyConsentCommand(env, readOnlyTool, location, callDir, input, shellD); d.refused() {
 			refuseWith(denyRuleConsentIsAPersons, d)
 			remedy = ShellVerdict{}
