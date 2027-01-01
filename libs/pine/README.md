@@ -221,7 +221,8 @@ gives that `place` instead of a heading, so the two always share a name.
 A `Period` puts the month on a Screen, with a button each way. Both send `moves`,
 with `earlier` or `later` as the month to show. A Sheet can
 ask for `several` options, a `secret` or a `file`, and show a long `text` to
-read first. When one question follows another, give each Sheet its `progress`,
+read first. Nothing in a sheet is cut while the window has room. One that cannot
+fit scrolls whole, and an arrow says there is more. When one question follows another, give each Sheet its `progress`,
 and `backs` to return. Keep the earlier answers in the model and pass them in
 again. A secret is never shown back.
 
@@ -264,7 +265,9 @@ that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 
 `./magus run screens libs/pine` measures every gallery screen in Chrome. Set
 `PINE_ONLY=reviewing` to measure only the screens whose names hold that word, and
-`PINE_PICTURES` to a folder to get a picture of each.
+`PINE_PICTURES` to a folder to get a picture of each, at both text sizes. For an
+app, name the folder its pages are in and its own list of screens:
+`./magus run screens libs/pine -- <pages> <list>`.
 It also opens [device.buzz](demo/device.buzz), which copies, waits, sends and
 uploads, and [lasting.buzz](demo/lasting.buzz), which keeps text, opens a file
 and holds the screen on. It reads how each one ended.

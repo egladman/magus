@@ -247,10 +247,30 @@ export const measure = ({ touch }) => {
     if (words.getBoundingClientRect().left - b.getBoundingClientRect().left > 1.25 * rem) say("found", `${title(b)} is a line to read and does not start at its left`);
   }
 
+  // Words are cut or scrolled only once their sheet fills the window. The
+  // panes scroll by nature, and a field holds what the person typed. News of
+  // what was scanned ends in an ellipsis and opens, so a camera keeps its place.
+  const spare = (sheet) => innerHeight - (document.querySelector(".ear")?.getBoundingClientRect().height ?? 0) - sheet.getBoundingClientRect().height;
+  for (const el of all("body *").filter((el) => el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1)) {
+    if (getComputedStyle(el).overflowY === "visible" || el.matches(".list, .detail, .places, .strip, .cards, .heard, .tell summary, input, textarea, select") || !shown(el)) continue;
+    if (el.clientHeight >= innerHeight - 1 && getComputedStyle(el).overflowY !== "hidden") continue;
+    const sheet = el.closest(".sheet");
+    const goes = `${title(el) || el.localName} needs ${px(el.scrollHeight)} and shows ${px(el.clientHeight)}`;
+    if (!sheet || (el !== sheet && !el.matches(".lines"))) say("room", `${goes}; words are never cut or scrolled in a box of their own`);
+    else if (spare(sheet) > 2 * rem + 1) say("room", `${goes} while the window has ${px(spare(sheet))} to spare`);
+  }
+
   // A sheet that goes on below its answers shows it
   for (const el of all(".sheet").filter((el) => shown(el) && el.scrollHeight - el.clientHeight > 1 && el.scrollTop < 1)) {
     const fade = getComputedStyle(el.querySelector(".answers"), "::before");
+    const arrow = getComputedStyle(el.querySelector(".answers"), "::after");
     if (!(parseFloat(fade.height) >= 1.5 * rem && (fade.opacity === "1" || fade.animationName === "below") && fade.content !== "none" && fade.backgroundImage.includes("gradient"))) say("below", `the sheet goes on under ${title(el.querySelector(".answers"))} and does not show it`);
+    else if (arrow.content === "none" || !arrow.maskImage.includes("url") || arrow.animationName !== "below") say("below", `the sheet goes on under ${title(el.querySelector(".answers"))} and no arrow says so`);
+  }
+
+  for (const el of all(".lines").filter((el) => shown(el) && el.scrollHeight - el.clientHeight - el.scrollTop > 1)) {
+    const fade = getComputedStyle(el, "::after");
+    if (fade.content === "none" || fade.animationName !== "below" || parseFloat(fade.height) < 1.5 * rem) say("below", `${title(el)} goes on below and does not show it`);
   }
 
   // Every place has a picture beside its name
@@ -394,7 +414,7 @@ export const measure = ({ touch }) => {
     for (const pane of [scene.parentElement, ...all(".cards", scene)]) pane.scrollTop = 0;
     const tell = scene.querySelector(".tell");
     const two = 2 * parseFloat(getComputedStyle(tell).lineHeight);
-    if (tell.offsetHeight < two - 1 || tell.offsetHeight > two + 8) say("scene", `the news has ${px(tell.offsetHeight)} of room; it is two lines, ${px(two)}, with words or without`);
+    if (tell.offsetHeight < two - 1 || (tell.offsetHeight > two + 8 && !tell.matches(".due"))) say("scene", `the news has ${px(tell.offsetHeight)} of room; it is two lines, ${px(two)}, with words or without`);
     const view = scene.querySelector("canvas")?.getBoundingClientRect();
     const name = scene.querySelector(".scanned h2")?.getBoundingClientRect();
     if (view && view.height > innerHeight * 0.62) say("scene", `the picture is ${px(view.height)} high in a window of ${innerHeight}, which leaves no room for what it reads`);
@@ -610,6 +630,12 @@ export const breaks = [
   { rule: "air", on: "what was paid for", css: ".line * { padding-block: 0 !important; }" },
   { rule: "room", on: "what was paid for", css: ".group { grid-template-columns: 6.5rem minmax(0, 1fr) auto !important; }" },
   { rule: "below", on: "connecting a phone", phone: true, css: ".answers::before { content: none !important; }" },
+  { rule: "below", on: "connecting a phone", phone: true, css: ".answers::after { content: none !important; }" },
+  { rule: "below", on: "a line picked from a film", phone: true, css: ".lines::after { content: none !important; }" },
+  { rule: "room", on: "a text to agree to", phone: true, css: ".text { max-height: 6rem; overflow: auto; }" },
+  { rule: "room", on: "a text to agree to", phone: true, css: ".sheet { max-height: 50dvh; }" },
+  { rule: "room", on: "a line picked from a film", css: ".sheet > .lines { max-height: 10rem; }" },
+  { rule: "room", on: "scanned cards with long words", phone: true, css: ".tell.due { max-height: 2.8em; overflow: hidden; }" },
   { rule: "symbol", on: "the list", css: ".place .ic { mask-image: none; }" },
   { rule: "ring", on: "pictures to take", css: ".b:has(input:focus-visible) { outline: none; }" },
   { rule: "edge", on: "an empty list", css: ".why { padding-inline: 0; }" },

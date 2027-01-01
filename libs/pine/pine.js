@@ -97,6 +97,7 @@ i{position:absolute;left:-40px;width:80px;height:48px;transform-origin:50% 0;cli
 @keyframes a{0%{transform:translateX(-120px)}to{transform:translateX(120px)}}
 p{margin:0;max-width:18rem}
 button{font:inherit;padding:.5rem 1.25rem;margin-top:1rem}
+:host([data-failed]){overflow:auto;place-content:safe center;touch-action:auto}
 :host([data-room=dark]){background:#12100e;color:#cdbfac}
 :host([data-room=dark]) i{background:linear-gradient(90deg,#35432a 50%,#232c1c 0)}
 :host([data-room=dark]) .mine{background:linear-gradient(90deg,#4d3a22 50%,#352817 0)}

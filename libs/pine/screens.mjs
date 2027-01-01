@@ -27,6 +27,7 @@ const SIZES = [
   { width: 1200, height: 740, touch: false },
   { width: 900, height: 800, touch: true },
   { width: 390, height: 800, touch: true },
+  { width: 375, height: 667, touch: true },
 ];
 // BROWSERS is how many screens are measured at once. Tabs of one browser
 // would wait for each other, because it only paints the one in front.
@@ -68,7 +69,7 @@ const serve = (root) => new Promise((done) => {
   const server = createServer((req, res) => {
     // A browser asks for this by itself.
     if (req.url === "/favicon.ico") return res.writeHead(204).end();
-    const file = resolve(root, "." + new URL(req.url, "http://localhost").pathname);
+    const file = resolve(root, "." + new URL(req.url, "http://localhost").pathname.replace(/\/$/, "/index.html"));
     if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end();
     // Cached, the program is compiled once in each browser and not once a screen.
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "text/plain", "cache-control": "max-age=3600" }).end(readFileSync(file));
@@ -327,11 +328,11 @@ const main = async () => {
         if (html.failed) return found.push(`${where}: its HTML could not be read: ${html.failed}`);
         writeFileSync(join(keep, `${screen.name} at ${size.width}.html`), html.value);
       }
-      for (const scheme of pictures && text === 1 ? ["light", "dark"] : []) {
+      for (const scheme of pictures ? ["light", "dark"] : []) {
         await light(scheme);
         const taken = await picture();
         if (taken.failed) return found.push(`${where}: no picture could be taken: ${taken.failed}`);
-        writeFileSync(join(pictures, `${screen.name} at ${size.width} ${scheme}.png`), Buffer.from(taken.data, "base64"));
+        writeFileSync(join(pictures, `${screen.name} at ${size.width}${text === 1 ? "" : " large"} ${scheme}.png`), Buffer.from(taken.data, "base64"));
       }
       for (const [id, text] of Object.entries(screen.holds ?? {})) {
         const now = await run(`document.getElementById(${JSON.stringify(id)})?.value`);

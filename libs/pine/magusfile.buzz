@@ -137,7 +137,9 @@ export fun test(ctx: magus\Context, args: [str]) > void !> any {
 export fun screens(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(build);
     ctx.readsFiles(["screens.mjs", "measure.mjs", "demo/gallery.screens.mjs"]);
-    _ = proc\exec("node", ["screens.mjs", "gen", "demo/gallery.screens.mjs"], ".");
+    if (args.len() != 0 and args.len() != 2) { throw "screens takes an app's folder of pages and its list of screens, or nothing for the gallery"; }
+    final what = if (args.len() == 2) args else ["gen", "demo/gallery.screens.mjs"];
+    _ = proc\exec("node", ["screens.mjs", what[0], what[1]], ".");
 }
 
 // ci formats, then runs lint, test and build over the formatted tree.

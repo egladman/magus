@@ -38,14 +38,15 @@ func ask(a draw.Ask) *Node {
 // brief is the most letters that surely fit the two lines a strip has.
 const brief = 60
 
-// told is the strip for g's news. Words too long for it open when pressed.
+// told is the strip for g's news. Words too long for it open when pressed, but
+// a problem is shown whole, since its end says what to do.
 func told(g draw.Stage) *Node {
 	says, class := g.Said, "tell"
 	if g.Problem != "" {
 		says, class = g.Problem, "tell due"
 	}
 	drawn := text(says)
-	if utf8.RuneCountInString(says) > brief {
+	if g.Problem == "" && utf8.RuneCountInString(says) > brief {
 		drawn = &Node{Tag: "details", Children: []*Node{{Tag: "summary", Children: []*Node{drawn}}}}
 	}
 	return node("div", class, []*Node{drawn}, Attr{"role", "status"})
