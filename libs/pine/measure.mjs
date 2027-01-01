@@ -12,7 +12,7 @@ export const measure = ({ touch }) => {
   const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status");
   const paneName = (pane) => PANES[Object.keys(PANES).find((name) => pane.classList.contains(name))];
   // A scrolled strip or a sticky bar covers what passes under it, so those are apart.
-  const layer = (el) => el.closest(".strip, .lead, .answers, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
+  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
   const NEAR = 8;
   const EDGE = 16;
 
@@ -87,7 +87,7 @@ export const measure = ({ touch }) => {
   };
   const root = getComputedStyle(document.documentElement);
   const high = parseFloat(root.getPropertyValue("--hit")) * parseFloat(root.fontSize);
-  for (const b of controls.filter((el) => el.matches(".b, .undo, .code, .close, .mode") && !wraps(el))) {
+  for (const b of controls.filter((el) => el.matches(".b, .undo, .code, .close, .mode") && !el.closest(".reach") && !wraps(el))) {
     if (Math.abs(b.offsetHeight - high) > 1) say("height", `${title(b)} is ${b.offsetHeight} high in ${paneName(paneOf(b))}; every button is ${px(high)}`);
   }
   for (const bar of all(".top, .status, .answers, .lead, .places").filter(shown)) {
@@ -321,6 +321,32 @@ export const measure = ({ touch }) => {
     if (pane.scrollWidth > pane.clientWidth + 1) say("cut", `${paneName(pane)} is ${pane.scrollWidth} wide in a space of ${pane.clientWidth}`);
   }
 
+  // A stage is read from across a room, and its buttons never leave the window
+  for (const stage of all(".glance").filter(shown)) {
+    // Tabbing to a button scrolls it into view, so look from the top again.
+    const pane = stage.parentElement;
+    const scrolled = pane.scrollTop;
+    pane.scrollTop = 0;
+    const words = stage.querySelector(".says.short");
+    // A narrow stage has room for words a fifth as high as it is wide.
+    const least = Math.min(4.5 * parseFloat(root.fontSize), stage.clientWidth / 5);
+    if (words && parseFloat(getComputedStyle(words).fontSize) < least) say("stage", `${title(words)} is ${px(parseFloat(getComputedStyle(words).fontSize))} high, too small to read from across a room; at least ${px(least)}`);
+    const buttons = all(".reach .b", stage);
+    const held = buttons.length > 0 && getComputedStyle(stage.querySelector(".reach")).position === "sticky";
+    const tallest = Math.max(...buttons.map((b) => b.offsetHeight));
+    for (const b of buttons) {
+      const box = b.getBoundingClientRect();
+      if (held && (box.bottom > innerHeight + 0.5 || box.top < 0)) say("stage", `${title(b)} is out of the window`);
+      if (held && words && box.top < words.getBoundingClientRect().bottom && box.bottom < innerHeight / 2) say("stage", `${title(b)} is above ${title(words)}, out of a thumb's reach`);
+      if (b.offsetHeight < 1.25 * high || (!wraps(b) && tallest - b.offsetHeight > 1 && !buttons.some(wraps))) say("stage", `${title(b)} is ${b.offsetHeight} high; a stage's buttons are all ${px(1.3 * high)} or more`);
+    }
+    const bar = stage.querySelector(".reach")?.getBoundingClientRect();
+    for (const b of all(".question .b", stage)) {
+      if (held && b.getBoundingClientRect().bottom > bar.top + 0.5) say("stage", `${title(b)} is behind the stage's buttons`);
+    }
+    pane.scrollTop = scrolled;
+  }
+
   const page = document.documentElement;
   if (page.scrollHeight > page.clientHeight + 1) say("cut", `the page is ${page.scrollHeight} high in a window of ${page.clientHeight}, so all of it scrolls`);
 
@@ -352,6 +378,11 @@ export const breaks = [
   { rule: "gap", on: "one item", css: ".group { margin-inline-end: -14px; }" },
   { rule: "gap", on: "one item", css: ".bar { gap: 2px; }" },
   { rule: "width", on: "one item", css: ".line .b { justify-self: end; }" },
+  { rule: "stage", on: "a counter", css: ".says.short { font-size: 2rem; }" },
+  { rule: "stage", on: "a player", phone: true, css: ".reach { transform: translateY(30rem); }" },
+  { rule: "stage", on: "a player", css: ".reach .b { min-height: var(--hit); }" },
+  { rule: "stage", on: "a counter", phone: true, css: ".reach { grid-row: 1; }" },
+  { rule: "stage", on: "a line found by its words", phone: true, css: ".nears { display: grid !important; }" },
   { rule: "height", on: "one item", css: ".top .b { min-height: 0; height: 20px; }" },
   { rule: "height", on: "a deleted item", css: ".undo { min-height: 0; height: 18px; }" },
   { rule: "height", on: "the packing sheet", css: ".answers .b { min-height: 0; height: 18px; }" },

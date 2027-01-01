@@ -12,10 +12,10 @@ fun update(model: Model, msg: Msg) > void {
 }
 
 fun view(model: Model) > pine\Screen {
-    return pine\Screen{
-        title = "Counter", home = pine\Home{ says = "{model.count}" },
-        actions = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
-    };
+    return pine\Screen{ title = "Counter", stage = pine\Stage{
+        says = "{model.count}",
+        controls = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
+    } };
 }
 
 fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

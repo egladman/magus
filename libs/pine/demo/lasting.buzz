@@ -1,0 +1,57 @@
+// lasting.buzz proves three things in a real browser. Lasting work starts and
+// stops. Text outlives the run that kept it. A picked file is read.
+import "pine";
+
+enum Msg { keep, kept, recall, recalled, forgot, gone, ticked, returned, screen, open, opened }
+
+object Model {
+    said: {str: str},
+    ticks: int = 0,
+    screen: str = "",
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .keep -> { return [pine\keep("note", text: "eggs", then: Msg.kept)]; },
+        .kept -> { return [pine\announce("kept", detail: event.text().error?.message ?? "")]; },
+        .recall -> { return [pine\recall("note", then: Msg.recalled)]; },
+        .recalled -> {
+            model.said["kept"] = event.text().error?.message ?? event.value;
+            return [pine\keep("note", text: "", then: Msg.forgot)];
+        },
+        .forgot -> { return [pine\recall("note", then: Msg.gone)]; },
+        .gone -> { model.said["forgot"] = if (event.value == "") "yes" else "no"; },
+        .ticked -> { model.ticks = model.ticks + 1; },
+        .returned -> { model.said["front"] = "yes"; },
+        .screen -> { model.screen = "{model.screen} {event.value}"; },
+        .open -> { return [pine\open(atMost: 1000, then: Msg.opened)]; },
+        .opened -> {
+            final got = event.text();
+            if (got.error -> err) { model.said["refused"] = err.message; } else { model.said["opened"] = "{got.value!} from {event.file!.name}"; }
+        },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    final lines = mut [<str>];
+    foreach (what in ["front", "kept", "forgot", "refused", "opened"]) {
+        if (model.said[what] -> says) { lines.append("{what}: {says}"); }
+    }
+    lines.append("screen:{model.screen}");
+    final counting = model.ticks < 5;
+    return pine\Screen{
+        title = "Lasting",
+        stage = pine\Stage{
+            says = "{model.ticks}",
+            note = lines.join("; "),
+            controls = [pine\action("Keep", does: Msg.keep), pine\action("Open", does: Msg.open)],
+        },
+        hosted = [pine\hosted("recall", msg: Msg.recall), pine\hosted("screen", msg: Msg.screen)],
+        during = if (counting) [pine\every(20, then: Msg.ticked), pine\awake(), pine\front(Msg.returned)] else [pine\front(Msg.returned)],
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{ said = mut {<str: str>} }, messages: Msg, update: update, view: view);
+}

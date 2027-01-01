@@ -33,6 +33,9 @@ type DOM[E Element[E]] interface {
 	// data-on-keydown element under root answered. When fn reports it used
 	// the press, the browser's own handling of it is cancelled.
 	ListenKeys(root E, fn func(press KeyPress) bool)
+	// ListenFront calls fn each time a person comes back to the page after it
+	// was out of sight.
+	ListenFront(fn func())
 	// Focus moves the keyboard focus to the first element named in ids that
 	// can take it. When none can, focus stays put.
 	Focus(root E, ids []string)

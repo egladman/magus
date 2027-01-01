@@ -17,8 +17,17 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-//go:embed testdata/counter.buzz
+//go:embed demo/counter.buzz
 var counterSource string
+
+//go:embed demo/player.buzz
+var playerSource string
+
+//go:embed demo/captions.buzz
+var captionsSource string
+
+//go:embed testdata/lasting.buzz
+var lastingSource string
 
 //go:embed testdata/buttons.buzz
 var buttonsSource string
@@ -142,11 +151,12 @@ fun main() > void { pine\run(mut Odd{}, messages: Msg, update: update, view: vie
 
 func (s *ProgramSuite) TestTheCounterCounts() {
 	s.mount(counterSource)
-	s.hit("act-top-More", Event{})
-	s.hit("act-top-More", Event{})
-	s.Contains(s.rec.HTML("app"), ">2<")
-	s.hit("act-top-Fewer", Event{})
-	s.Contains(s.rec.HTML("app"), ">1<")
+	s.hit("act-stage-More", Event{})
+	s.hit("act-stage-More", Event{})
+	s.Contains(s.rec.HTML("app"), `<p class="says short">2</p>`)
+	s.hit("act-stage-Fewer", Event{})
+	s.Contains(s.rec.HTML("app"), `<p class="says short">1</p>`)
+	s.Contains(s.rec.HTML("app"), `<p class="heard" role="status">1</p>`)
 }
 
 // other is a message of an enum the programs in these tests do not run with.
@@ -654,6 +664,159 @@ func (s *ProgramSuite) page() string {
 	_, html, found := strings.Cut(s.rec.HTML("app"), "</style>")
 	s.Require().True(found)
 	return html
+}
+
+func (s *ProgramSuite) TestAPlayersClockRunsOnlyWhileItPlays() {
+	s.mount(playerSource)
+	s.rec.Advance(5000)
+	s.Contains(s.rec.HTML("app"), ">21:24<")
+
+	s.hit("act-stage-Play", Event{})
+	s.rec.Advance(3000)
+	s.Contains(s.rec.HTML("app"), ">21:27<")
+
+	s.hit("act-stage-Pause", Event{})
+	s.rec.Advance(5000)
+	s.Contains(s.rec.HTML("app"), ">21:27<")
+	s.Contains(s.rec.HTML("app"), `<progress value="1287" max="3661" aria-label="How far through">`)
+}
+
+func (s *ProgramSuite) TestAPressIsReadOutAndAClockIsNot() {
+	s.mount(playerSource)
+	s.hit("act-stage-Louder", Event{})
+	s.Contains(s.rec.HTML("app"), `<p class="heard" role="status">Volume 7 of 10.</p>`)
+
+	s.hit("act-stage-Play", Event{})
+	s.rec.Advance(3000)
+	s.Contains(s.rec.HTML("app"), `<p class="heard" role="status"></p>`)
+}
+
+func (s *ProgramSuite) TestASheetHasSeveralAnswers() {
+	s.mount(playerSource)
+	s.hit("act-stage-Sleep Timer", Event{})
+	s.hit("act-sheet-30 Minutes", Event{})
+	s.NotContains(s.rec.HTML("app"), `class="sheet"`)
+	s.Contains(s.rec.HTML("app"), "Stops in 30 minutes.")
+
+	s.hit("act-stage-Sleep Timer", Event{})
+	s.hit("act-sheet-End of Episode", Event{})
+	s.Contains(s.rec.HTML("app"), "Stops when the episode ends.")
+}
+
+func (s *ProgramSuite) TestALineIsPickedOrFoundByItsWords() {
+	s.mount(captionsSource)
+	s.Contains(s.rec.HTML("app"), `aria-label="Go to: There is no kettle."`)
+	s.hit("line-5", Event{})
+	s.Contains(s.rec.HTML("app"), "Line 6 of 6")
+
+	s.change("ask", "rain")
+	s.Contains(s.rec.HTML("app"), `<p class="soft" role="status">1 line</p>`)
+	s.True(s.press(KeyPress{Key: "Enter", Typing: true, Area: "ask"}))
+	s.Contains(s.rec.HTML("app"), "Line 1 of 6")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestTheScreenStaysOnOnlyWhileAScreenAsks() {
+	s.mount(captionsSource)
+	s.False(s.rec.Awake())
+	s.hit("act-stage-Play", Event{})
+	s.True(s.rec.Awake())
+	s.hit("act-stage-Pause", Event{})
+	s.False(s.rec.Awake())
+}
+
+func (s *ProgramSuite) TestTextIsKeptRecalledAndForgotten() {
+	s.rec.Keep("note", "eggs")
+	s.mount(lastingSource)
+	s.Contains(s.rec.HTML("app"), ">eggs<")
+
+	s.hit("act-stage-Keep", Event{})
+	s.Equal("milk", s.rec.Kept("note"))
+	s.hit("act-stage-Forget", Event{})
+	s.Empty(s.rec.Kept("note"))
+}
+
+func (s *ProgramSuite) TestWorkNobodyAskedAboutSaysWhyItFailed() {
+	s.mount(lastingSource)
+	s.rec.Fill(errors.New("the disk is full"))
+	s.hit("act-stage-Keep", Event{})
+	s.Contains(s.rec.HTML("app"), "The disk is full.")
+	s.hit("act-stage-Copy", Event{})
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestAPickedFileArrivesWithItsText() {
+	s.mount(lastingSource)
+	s.hit("act-stage-Open", Event{})
+	s.Require().NoError(s.rec.PickFile(device.Opened{File: device.File{ID: 1, Name: "list.txt", Size: 4}, Text: "tea."}))
+	s.Contains(s.rec.HTML("app"), ">list.txt: tea.<")
+
+	s.hit("act-stage-Open", Event{})
+	s.Require().NoError(s.rec.PickFile(device.Opened{File: device.File{ID: 2, Name: "film.srt", Size: 11}}))
+	s.Contains(s.rec.HTML("app"), ">film.srt: film.srt is larger than 10 bytes<")
+}
+
+func (s *ProgramSuite) TestAClosedPickerSendsNothing() {
+	s.mount(lastingSource)
+	before := s.rec.HTML("app")
+	s.hit("act-stage-Open", Event{})
+	s.Require().NoError(s.rec.ClosePicker())
+	s.Equal(before, s.rec.HTML("app"))
+}
+
+func (s *ProgramSuite) TestComingBackToTheAppAnswers() {
+	s.mount(lastingSource)
+	s.rec.Return()
+	s.Contains(s.rec.HTML("app"), ">back<")
+}
+
+func (s *ProgramSuite) TestAStopperAnswersUntilTheScreenDropsIt() {
+	s.mount(lastingSource)
+	s.hit("act-stage-Start", Event{})
+	s.Contains(s.rec.HTML("app"), ">ringing twice<")
+	s.hit("act-stage-Stop", Event{})
+	// The view that dropped the bell was drawn before the bell stopped.
+	s.rec.Return()
+	s.Contains(s.rec.HTML("app"), "the bell stopped 1 time")
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestLastingAndEndingWorkAreToldApart() {
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\after(20, then: Msg.one)],`), "The work to after ends by itself, so return it from update and leave it out of during.")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\every(0, then: Msg.one)],`), "every 0 leaves no time between two answers.")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\awake(), pine\awake()],`), "during lists awake twice")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\every(20, then: `+other+`)],`), "The work to every in during sends Tone.quiet,")
+}
+
+func (s *ProgramSuite) TestUpdateMayNotReturnLastingWork() {
+	s.mount(strings.Replace(lastingSource, `pine\copy("milk")`, `pine\awake()`, 1))
+	s.hit("act-stage-Copy", Event{})
+	s.Contains(s.rec.HTML("app"), "The work to awake goes on until it is stopped, so list it in the Screen's during.")
+}
+
+// onStage is what pine shows for a stage with these fields.
+func (s *ProgramSuite) onStage(fields string) string {
+	s.mount(`import "pine";
+enum Msg { one }
+object Model {}
+fun update(_: Model, _: Msg) > void {}
+fun act(label: str) > pine\Action { return pine\action(label, does: Msg.one); }
+fun view(_: Model) > pine\Screen { return pine\Screen{ title = "Post", stage = pine\Stage{ ` + fields + ` } }; }
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }`)
+	return s.rec.HTML("app")
+}
+
+func (s *ProgramSuite) TestViewsRefuseAStageThatCannotBeUsed() {
+	s.Contains(s.onStage(`says = ""`), "The stage of Post says nothing.")
+	s.Contains(s.onStage(`says = "1", controls = [act("A"), act("B"), act("C"), act("D"), act("E"), act("F"), act("G")]`), "A stage has room for six controls, and this one has 7.")
+	s.Contains(s.onStage(`says = "1", length = -1`), "has 0 passed of -1")
+	s.Contains(s.onStage(`says = "1", id = "a", picks = Msg.one`), "can be picked and nothing says what that means")
+	s.Contains(s.onStage(`says = "1", id = "a", after = [pine\Line{ id = "a", text = "2" }]`), "Two lines on the stage of Post have the id a.")
+	s.Contains(s.onStage(`says = "1", ask = pine\Ask{ label = "Day", value = "", kind = pine\Kind.secret, types = Msg.one }`), "Day is answered as it is typed, so its kind is words, number or code.")
+}
+
+func (s *ProgramSuite) TestAShownThingIsOneOfThree() {
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", stage = pine\Stage{ says = "1" },`), "shows one of a list, a home and a stage, and it has 2 of them.")
 }
 
 func (s *ProgramSuite) hit(id string, ev Event) {

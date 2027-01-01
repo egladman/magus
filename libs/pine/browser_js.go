@@ -175,6 +175,15 @@ func (b *browser) ListenKeys(root browserElement, fn func(press KeyPress) bool) 
 	}))
 }
 
+func (b *browser) ListenFront(fn func()) {
+	b.doc.Call("addEventListener", "visibilitychange", js.FuncOf(func(js.Value, []js.Value) any {
+		if !b.hidden() {
+			fn()
+		}
+		return nil
+	}))
+}
+
 func (b *browser) ListenPage(name string, fn func(detail string)) {
 	b.doc.Call("addEventListener", name, js.FuncOf(func(_ js.Value, args []js.Value) any {
 		detail := ""

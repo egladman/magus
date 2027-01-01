@@ -1,0 +1,78 @@
+// player.buzz is a Stage with everything a player at a bedside needs.
+import "pine";
+
+enum Msg { back, on, toggled, quieter, louder, ticked, ask, slept, ended, closed }
+
+final LENGTH = 3661;
+
+object Model {
+    at: int = 1284,
+    playing: bool = false,
+    loud: int = 6,
+    asking: bool = false,
+    sleep: str = "",
+    long: bool = false,
+}
+
+fun two(n: int) > str { return if (n < 10) "0{n}" else "{n}"; }
+
+fun clock(seconds: int) > str {
+    final minutes = (seconds % 3600) / 60;
+    if (seconds >= 3600) { return "{seconds / 3600}:{two(minutes)}:{two(seconds % 60)}"; }
+    return "{minutes}:{two(seconds % 60)}";
+}
+
+fun within(n: int, least: int, most: int) > int { return if (n < least) least else if (n > most) most else n; }
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .back -> { model.at = within(model.at - 10, least: 0, most: LENGTH); },
+        .on -> { model.at = within(model.at + 30, least: 0, most: LENGTH); },
+        .toggled -> { model.playing = !model.playing; },
+        .quieter -> { model.loud = within(model.loud - 1, least: 0, most: 10); },
+        .louder -> { model.loud = within(model.loud + 1, least: 0, most: 10); },
+        .ticked -> { model.at = within(model.at + 1, least: 0, most: LENGTH); },
+        .ask -> { model.asking = true; },
+        .slept -> { model.asking = false; model.sleep = " Stops in {event.with} minutes."; },
+        .ended -> { model.asking = false; model.sleep = " Stops when the episode ends."; },
+        .closed -> { model.asking = false; },
+    }
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Nightcap",
+        stage = pine\Stage{
+            name = if (model.long) "The One About the Lighthouse Keeper Who Would Not Come Down, and What the Harbor Town Did Next" else "The Lighthouse Keeper",
+            about = "Slow Stories",
+            says = clock(model.at),
+            passed = model.at,
+            length = LENGTH,
+            note = "Volume {model.loud} of 10.{model.sleep}",
+            controls = [
+                pine\action("Back 10 s", does: Msg.back, spoken: "Back 10 seconds"),
+                pine\action(if (model.playing) "Pause" else "Play", does: Msg.toggled),
+                pine\action("On 30 s", does: Msg.on, spoken: "On 30 seconds"),
+                pine\action("Quieter", does: Msg.quieter),
+                pine\action("Louder", does: Msg.louder),
+                pine\action("Sleep Timer", does: Msg.ask, asks: true),
+            ],
+        },
+        during = if (model.playing) [pine\every(1000, then: Msg.ticked)] else [],
+        sheet = if (!model.asking) null else pine\Sheet{
+            id = "sleep",
+            title = "Sleep Timer",
+            about = "The sound fades before it stops.",
+            answers = [
+                pine\action("15 Minutes", does: Msg.slept, with: "15"),
+                pine\action("30 Minutes", does: Msg.slept, with: "30"),
+            ],
+            answer = pine\action("End of Episode", does: Msg.ended),
+            cancels = Msg.closed,
+        },
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{ playing = pine\given("playing") != null, long = pine\given("words") == "long" }, messages: Msg, update: update, view: view);
+}

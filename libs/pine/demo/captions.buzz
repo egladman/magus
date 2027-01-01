@@ -1,0 +1,84 @@
+// captions.buzz is a Stage whose words are one line of several, with a question
+// that finds the line by what a person types.
+import "pine";
+
+enum Msg { ticked, toggled, jumped, typed, back, on }
+
+final LINES = [
+    "We should have left before the rain.",
+    "You said that an hour ago.",
+    "And I was right an hour ago.",
+    "The road is under water past the mill, so nobody is going anywhere tonight.",
+    "Then put the kettle on.",
+    "There is no kettle.",
+];
+
+object Model {
+    at: int = 3,
+    playing: bool = false,
+    typed: str = "",
+}
+
+fun move(model: Model, to: int) > void {
+    if (to >= 0 and to < LINES.len()) { model.at = to; }
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .ticked, .on -> { move(model, to: model.at + 1); },
+        .back -> { move(model, to: model.at - 1); },
+        .toggled -> { model.playing = !model.playing; },
+        .typed -> { model.typed = event.value; },
+        .jumped -> {
+            foreach (i, _ in LINES) { if ("{i}" == event.with) { move(model, to: i); } }
+            model.typed = "";
+        },
+    }
+}
+
+fun lines(first: int, to: int) > [pine\Line] {
+    final some = mut [<pine\Line>];
+    foreach (i, text in LINES) { if (i >= first and i < to) { some.append(pine\Line{ id = "{i}", text = text }); } }
+    return some;
+}
+
+fun asked(model: Model) > pine\Ask {
+    final found = mut [<pine\Action>];
+    if (model.typed.len() > 1) {
+        foreach (i, text in LINES) {
+            if (text.lower().indexOf(model.typed.lower()) != null) { found.append(pine\action(text, does: Msg.jumped, with: "{i}")); }
+        }
+    }
+    return pine\Ask{
+        label = "Words just spoken",
+        value = model.typed,
+        types = Msg.typed,
+        says = if (model.typed.len() < 2) "" else if (found.len() == 1) "1 line" else "{found.len()} lines",
+        answers = found,
+    };
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Captions",
+        stage = pine\Stage{
+            name = "The Mill Road",
+            before = lines(model.at - 2, to: model.at),
+            says = LINES[model.at],
+            id = "{model.at}",
+            after = lines(model.at + 1, to: model.at + 3),
+            picks = Msg.jumped,
+            picking = "Go to",
+            note = "Line {model.at + 1} of {LINES.len()}",
+            controls = [
+                pine\action("Last Line", does: Msg.back),
+                pine\action(if (model.playing) "Pause" else "Play", does: Msg.toggled),
+                pine\action("Next Line", does: Msg.on),
+            ],
+            ask = asked(model),
+        },
+        during = if (model.playing) [pine\every(2000, then: Msg.ticked), pine\awake()] else [],
+    };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

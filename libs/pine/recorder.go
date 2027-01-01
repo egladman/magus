@@ -23,6 +23,7 @@ type Recorder struct {
 	listeners map[*recorded]map[string]func(string, Event)
 	keys      map[*recorded]func(KeyPress) bool
 	page      map[string][]func(detail string)
+	fronts    []func()
 	announced []Announcement
 	focused   []string
 	copied    []string
@@ -322,6 +323,15 @@ func (r *Recorder) Listen(root *recorded, event string, fn func(key string, ev E
 
 func (r *Recorder) ListenKeys(root *recorded, fn func(press KeyPress) bool) {
 	r.keys[root] = fn
+}
+
+func (r *Recorder) ListenFront(fn func()) { r.fronts = append(r.fronts, fn) }
+
+// Return brings a person back to the page after it was out of sight.
+func (r *Recorder) Return() {
+	for _, fn := range r.fronts {
+		fn()
+	}
 }
 
 func (r *Recorder) ListenPage(name string, fn func(detail string)) {

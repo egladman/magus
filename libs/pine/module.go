@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -151,6 +152,7 @@ type app[E Element[E]] struct {
 	render   vm.Value
 	step     vm.Value
 	runner   vm.Value
+	stopper  vm.Value
 	tree     *node[E]
 	snap     snapshotter[E]
 	handlers map[string]message
@@ -162,9 +164,15 @@ type app[E Element[E]] struct {
 	listening map[string]bool
 	// view pins what the handlers, keys and hosted events came from, which only
 	// this struct holds between events.
-	view     *vm.Pin
+	view *vm.Pin
+	// during is the lasting work the view lists, and lasts what runs of it.
+	during   []vm.Value
+	lasts    map[string]*lasting
 	queue    []delivery
 	draining bool
+	// drawing is true while the page changes. A browser reports some of those
+	// changes as if a person had made them.
+	drawing bool
 	// focus is where the focus goes once the next view is on the page.
 	focus []string
 	// touched is the handler key of the control a person last changed. The
@@ -232,12 +240,12 @@ func given[E Element[E]](dom DOM[E], args []vm.Value) (vm.Value, error) {
 	return vm.StringValue(value), nil
 }
 
-// mount backs PineRun(model, start, render, step, run). It fails when the page
+// mount backs PineRun(model, start, render, step, run, stop). It fails when the page
 // cannot hold the program, when model cannot change, and with whatever the
 // first view raises.
 func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev device.Device, set settings, args []vm.Value) error {
-	if len(args) != 5 {
-		return errors.New("pine: PineRun takes (model, start, render, step, run)")
+	if len(args) != 6 {
+		return errors.New("pine: PineRun takes (model, start, render, step, run, stop)")
 	}
 	if model := args[0]; !model.IsMutableObject() {
 		name := cmp.Or(model.ObjectTypeName(), "Model")
@@ -258,6 +266,8 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		render:    args[2],
 		step:      args[3],
 		runner:    args[4],
+		stopper:   args[5],
+		lasts:     map[string]*lasting{},
 		listening: map[string]bool{},
 	}
 	a.hear = func(name, value string) bool {
@@ -273,12 +283,13 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 	s.Pin(a.render)
 	s.Pin(a.step)
 	s.Pin(a.runner)
+	s.Pin(a.stopper)
 	if err := a.draw(ctx); err != nil {
 		return err
 	}
 	for _, event := range events {
 		dom.Listen(root, event, func(key string, ev Event) {
-			if msg, ok := a.handlers[fmt.Sprintf("%s %s", event, key)]; ok {
+			if msg, ok := a.handlers[fmt.Sprintf("%s %s", event, key)]; ok && !a.drawing {
 				if event == "change" {
 					a.touched = key
 				}
@@ -287,6 +298,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 		})
 	}
 	dom.ListenKeys(root, func(p KeyPress) bool { return a.press(ctx, p) })
+	dom.ListenFront(func() { a.returned(ctx) })
 	first, err := s.CallValue(ctx, args[1], nil)
 	if err != nil {
 		return fmt.Errorf("pine: start: %w", err)
@@ -300,6 +312,10 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 			return err
 		}
 	}
+	a.draining = true
+	a.follow(ctx)
+	a.draining = false
+	a.drain(ctx)
 	if set.mounted != nil {
 		set.mounted(rootID, App{hear: a.hear})
 	}
@@ -329,32 +345,159 @@ func (a *app[E]) deliver(ctx context.Context, d delivery) {
 	d.at = a.dev.Clock.Now()
 	d.hold = a.sess.Pin(d.msg)
 	a.queue = append(a.queue, d)
-	if a.draining {
-		return
+	if !a.draining {
+		a.drain(ctx)
 	}
+}
+
+// drain answers what is queued, redraws and follows the new view, until
+// nothing is left.
+func (a *app[E]) drain(ctx context.Context) {
 	a.draining = true
 	defer func() { a.draining = false }()
-	stale := false
 	for len(a.queue) > 0 {
-		next := a.queue[0]
-		a.queue = a.queue[1:]
-		err := a.answer(ctx, next)
-		next.hold.Release()
+		stale := false
+		for len(a.queue) > 0 {
+			next := a.queue[0]
+			a.queue = a.queue[1:]
+			err := a.answer(ctx, next)
+			next.hold.Release()
+			if err != nil {
+				a.dom.Report(err)
+			}
+			stale = err != nil
+		}
+		if stale {
+			return
+		}
+		if err := a.draw(a.limited(ctx)); err != nil {
+			a.dom.Report(err)
+			return
+		}
+		if ids := a.focus; ids != nil {
+			a.focus = nil
+			a.dom.Focus(a.root, ids)
+		}
+		a.follow(ctx)
+	}
+}
+
+// lasting is work that goes on for as long as the view lists it.
+type lasting struct {
+	end func()
+	// front is the message for coming back to the app, where it asks for one.
+	front *delivery
+}
+
+// follow ends the lasting work the view has dropped and starts what is
+// new. Call it only while draining, since work may answer at once.
+func (a *app[E]) follow(ctx context.Context) {
+	listed := map[string]vm.Value{}
+	for _, one := range a.during {
+		f := fields(one)
+		listed[f["key"].AsString()] = f["work"]
+	}
+	for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
+		if _, ok := listed[key]; !ok {
+			a.lasts[key].end()
+			delete(a.lasts, key)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(listed)) {
+		if a.lasts[key] != nil {
+			continue
+		}
+		begun, err := a.last(ctx, listed[key])
 		if err != nil {
 			a.dom.Report(err)
+			continue
 		}
-		stale = err != nil
+		a.lasts[key] = begun
 	}
-	if stale {
-		return
+}
+
+// last starts one piece of lasting work. life ends when the work does, while
+// ctx outlives it, because an answer may start work of its own.
+func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
+	f := fields(work)
+	_, kind, _ := f["kind"].EnumCase()
+	reply := delivery{msg: f["then"], with: f["with"].AsString()}
+	life, cancel := context.WithCancel(ctx)
+	held := a.sess.Pin(work)
+	begun := &lasting{end: func() { cancel(); held.Release() }}
+	switch kind {
+	case "every":
+		a.every(ctx, life, time.Duration(f["delay"].AsInt())*time.Millisecond, reply)
+	case "awake":
+		a.begin(func() {
+			err := a.awake(life)
+			a.dom.Post(func() {
+				if err == nil || life.Err() != nil {
+					return
+				}
+				reply.failure = err.Error()
+				a.deliver(ctx, reply)
+			})
+		})
+	case "front":
+		begun.front = &reply
+	case "start":
+		begun.end = func() {
+			cancel()
+			if _, err := a.sess.CallValue(a.limited(ctx), a.stopper, []vm.Value{work}); err != nil {
+				a.dom.Report(fmt.Errorf("pine: stop: %w", err))
+			}
+			held.Release()
+		}
+		a.ask(ctx, work, func(value, failure string) {
+			if life.Err() != nil {
+				return
+			}
+			step := reply
+			step.event.Value, step.failure = value, failure
+			a.deliver(ctx, step)
+		})
+	default:
+		begun.end()
+		return nil, fmt.Errorf("pine: a screen lists the work %q in during", kind)
 	}
-	if err := a.draw(a.limited(ctx)); err != nil {
-		a.dom.Report(err)
-		return
+	return begun, nil
+}
+
+// every delivers reply each time d has passed, until life ends. The next wait
+// begins once the last answer is on the page, so answers never pile up.
+func (a *app[E]) every(ctx, life context.Context, d time.Duration, reply delivery) {
+	a.begin(func() {
+		err := a.dev.Clock.Wait(life, d)
+		a.dom.Post(func() {
+			if life.Err() != nil {
+				return
+			}
+			if err != nil {
+				a.dom.Report(err)
+				return
+			}
+			a.deliver(ctx, reply)
+			if life.Err() == nil {
+				a.every(ctx, life, d, reply)
+			}
+		})
+	})
+}
+
+func (a *app[E]) awake(life context.Context) error {
+	if a.dev.Wake == nil {
+		return a.dev.Missing("keeping the screen on")
 	}
-	if ids := a.focus; ids != nil {
-		a.focus = nil
-		a.dom.Focus(a.root, ids)
+	return a.dev.Wake.Hold(life)
+}
+
+// returned answers a person who came back to the app.
+func (a *app[E]) returned(ctx context.Context) {
+	for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
+		if one := a.lasts[key]; one != nil && one.front != nil {
+			a.deliver(ctx, *one.front)
+		}
 	}
 }
 
@@ -438,7 +581,7 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 	case "send":
 		return a.send(ctx, work, f, reply)
 	case "start":
-		return a.run(ctx, work, reply)
+		a.run(ctx, work, reply)
 	case "after":
 		delay := time.Duration(f["delay"].AsInt()) * time.Millisecond
 		a.await(ctx, work, func() (delivery, error) {
@@ -455,6 +598,27 @@ func (a *app[E]) start(ctx context.Context, work vm.Value) error {
 		text := f["detail"].AsString()
 		a.await(ctx, work, func() (delivery, error) {
 			if err := a.copy(ctx, text); err != nil {
+				reply.failure = err.Error()
+			}
+			return reply, nil
+		})
+	case "open":
+		atMost := int(f["atMost"].AsInt())
+		a.await(ctx, work, func() (delivery, error) { return a.open(ctx, atMost, reply), nil })
+	case "recall":
+		name := f["name"].AsString()
+		a.await(ctx, work, func() (delivery, error) {
+			text, err := a.recall(ctx, name)
+			if err != nil {
+				reply.failure = err.Error()
+			}
+			reply.event.Value = text
+			return reply, nil
+		})
+	case "keep":
+		name, text := f["name"].AsString(), f["detail"].AsString()
+		a.await(ctx, work, func() (delivery, error) {
+			if err := a.keep(ctx, name, text); err != nil {
 				reply.failure = err.Error()
 			}
 			return reply, nil
@@ -510,6 +674,42 @@ func (a *app[E]) begin(work func()) {
 	<-started
 }
 
+// open answers with the file a person picked, or with no message when they
+// picked none.
+func (a *app[E]) open(ctx context.Context, atMost int, reply delivery) delivery {
+	if a.dev.Files == nil {
+		reply.failure = a.dev.Missing("opening a file").Error()
+		return reply
+	}
+	got, err := a.dev.Files.Open(ctx, atMost)
+	if errors.Is(err, device.ErrClosed) {
+		reply.msg = vm.Null
+		return reply
+	}
+	if err != nil {
+		reply.failure = err.Error()
+	}
+	if got.File.Name != "" {
+		reply.event.Files = []device.File{got.File}
+	}
+	reply.event.Value = got.Text
+	return reply
+}
+
+func (a *app[E]) recall(ctx context.Context, name string) (string, error) {
+	if a.dev.Kept == nil {
+		return "", a.dev.Missing("kept text")
+	}
+	return a.dev.Kept.Read(ctx, name)
+}
+
+func (a *app[E]) keep(ctx context.Context, name, text string) error {
+	if a.dev.Kept == nil {
+		return a.dev.Missing("kept text")
+	}
+	return a.dev.Kept.Write(ctx, name, text)
+}
+
 func (a *app[E]) copy(ctx context.Context, text string) error {
 	if a.dev.Clipboard == nil {
 		return a.dev.Missing("the clipboard")
@@ -535,10 +735,10 @@ func (a *app[E]) transfer(ctx context.Context, req device.Request, progress deli
 
 // run runs the Runner work carries. Its answer may come during the call or
 // long after it. Only the first counts.
-func (a *app[E]) run(ctx context.Context, work vm.Value, reply delivery) error {
+func (a *app[E]) run(ctx context.Context, work vm.Value, reply delivery) {
 	held := a.sess.Pin(work)
 	settled := false
-	settle := func(value, failure string) {
+	a.ask(ctx, work, func(value, failure string) {
 		if settled {
 			return
 		}
@@ -546,27 +746,31 @@ func (a *app[E]) run(ctx context.Context, work vm.Value, reply delivery) error {
 		reply.event.Value, reply.failure = value, failure
 		a.deliver(ctx, reply)
 		held.Release()
-	}
+	})
+}
+
+// ask calls the Runner work carries. answer hears each answer it gives. One
+// that raised gives that as an answer, or has it reported after its first.
+func (a *app[E]) ask(ctx context.Context, work vm.Value, answer func(value, failure string)) {
+	gave := false
 	answered := vm.DirectValue("pine.answered", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		if len(args) != 3 {
 			return vm.Null, errors.New("pine: a Runner answers with (value, failed, why)")
 		}
+		gave = true
 		if args[1].AsBool() {
-			settle("", cmp.Or(args[2].AsString(), "the work failed and gave no reason"))
+			answer("", cmp.Or(args[2].AsString(), "the work failed and gave no reason"))
 			return vm.Null, nil
 		}
-		settle(args[0].AsString(), "")
+		answer(args[0].AsString(), "")
 		return vm.Null, nil
 	})
 	_, err := a.sess.CallValue(a.limited(ctx), a.runner, []vm.Value{work, answered})
-	if err == nil {
-		return nil
+	if err != nil && gave {
+		a.dom.Report(fmt.Errorf("pine: run: %w", err))
+	} else if err != nil {
+		answer("", err.Error())
 	}
-	if settled {
-		return fmt.Errorf("pine: run: %w", err)
-	}
-	settle("", err.Error())
-	return nil
 }
 
 // send sends the request f describes. Any response is an answer, a 404 or 500
@@ -658,7 +862,9 @@ func (a *app[E]) draw(ctx context.Context) error {
 		return err
 	}
 	start = a.timed("snapshot", start)
+	a.drawing = true
 	a.patch(a.root, 0, a.tree, next)
+	a.drawing = false
 	a.touched = ""
 	a.timed("patch", start)
 	a.tree = next
@@ -668,6 +874,11 @@ func (a *app[E]) draw(ctx context.Context) error {
 	}
 	a.view = a.sess.Pin(v)
 	a.keys, a.hosted = a.snap.keys, a.snap.hosted
+	a.during = nil
+	// A Node a view answers has none.
+	if during, ok := fields(v)["during"]; ok {
+		a.during = during.ListItems()
+	}
 	for _, h := range a.hosted {
 		if a.listening[h.name] {
 			continue

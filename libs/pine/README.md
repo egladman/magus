@@ -20,8 +20,11 @@ fun update(model: Model, msg: Msg) > void {
 
 fun view(model: Model) > pine\Screen {
     return pine\Screen{
-        title = "Counter", home = pine\Home{ says = "{model.count}" },
-        actions = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
+        title = "Counter",
+        stage = pine\Stage{
+            says = "{model.count}",
+            controls = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
+        },
     };
 }
 
@@ -59,16 +62,27 @@ program writes `import "feed";`.
 `pine\after` sends a message once some milliseconds have passed, and every
 event carries the page's clock as `event.at`.
 
+A Screen lists the work that goes on for as long as it is shown in `during`:
+`pine\every(1000, then: Msg.ticked)` for a clock, `pine\awake()` to keep the
+screen on, `pine\front(Msg.returned)` for a person coming back to the app. pine
+starts each one when a view first lists it and ends it when a view leaves it out.
+
+`pine\keep("note", text: text)` keeps text on the device, and
+`pine\recall("note", then: Msg.recalled)` reads it the next time the program
+runs. `pine\open(atMost: 1000000, then: Msg.opened)` lets a person pick a file.
+`event.text()` is then what the file says and `event.file` its name. Work with no
+`then` needs no answer, and pine tells the person itself when it fails.
+
 A Screen lists the outside events it answers in `hosted`. A script on the
 page sends one with `document.dispatchEvent(new CustomEvent(name, { detail }))`.
 A Go host sends one with `App.Deliver`, which it gets from `WithMounted`.
 `pine\announce` dispatches a custom event the other way.
 
-Work that is not pine's, such as keeping text on the device, comes from another
-package. The package declares an `object<pine\Runner>` for each thing it can do,
+Work that is not pine's, such as making a sound, comes from another package. The package declares an `object<pine\Runner>` for each thing it can do,
 and its `run` calls `answer` once with a `Result`. The program returns
 `pine\start(runner, then: ...)` and reads the answer with `event.text()`. Pine
-never learns what the work was. A package
+never learns what the work was. A Runner that goes on until it is stopped is an
+`object<pine\Runner, pine\Stopper>`, and a Screen lists it in `during`. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
 fixed set of modules. [shelf.buzz](testdata/shelf.buzz) is a small one.
@@ -145,9 +159,11 @@ gallery starts with changes waiting at `?selected=G5ZK&staged=two`, with a value
 that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 
 `./magus run screens libs/pine` measures every gallery screen in Chrome. Set
-`PINE_ONLY=reviewing` to measure only the screens whose names hold that word.
+`PINE_ONLY=reviewing` to measure only the screens whose names hold that word, and
+`PINE_PICTURES` to a folder to get a picture of each.
 It also opens [device.buzz](demo/device.buzz), which copies, waits, sends and
-uploads, and reads how each one ended.
+uploads, and [lasting.buzz](demo/lasting.buzz), which keeps text, opens a file
+and holds the screen on. It reads how each one ended.
 
 For a change to event handling, start with [module_test.go](module_test.go).
 The [recorder](recorder.go) lets a test dispatch events, answer requests,

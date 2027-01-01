@@ -24,6 +24,9 @@ func Screen(s draw.Screen, look string) (*Node, error) {
 	if s.Home != nil {
 		panes = append(panes, home(s, *s.Home))
 	}
+	if s.Stage != nil {
+		panes = append(panes, stage(s, *s.Stage))
+	}
 	if s.List != nil {
 		panes = append(panes, list(s, *s.List))
 	}
@@ -82,6 +85,8 @@ func Keys(s draw.Screen) []Key {
 			area = "sheet"
 		} else if s.Guide != nil {
 			area = "guide"
+		} else if s.Stage != nil {
+			area = "ask"
 		}
 		all = append(all, Key{Name: "Enter", ID: s.Enter, Typing: true, Area: area})
 	}

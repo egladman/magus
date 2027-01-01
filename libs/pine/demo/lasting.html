@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work that lasts</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
+const press = (label) => document.getElementById(`act-stage-${label}`).click();
+const inside = window !== parent;
+
+// A script cannot open the file picker. This one is closed once, then given a
+// file that is too large, then one that fits.
+Object.defineProperty(navigator, "userActivation", { value: { isActive: true } });
+const picks = [null, new File(["a".repeat(1001)], "film.srt"), new File(["milk"], "list.txt")];
+HTMLInputElement.prototype.click = function () {
+  const file = picks.shift();
+  setTimeout(() => {
+    if (!file) return this.dispatchEvent(new Event("cancel"));
+    const picked = new DataTransfer();
+    picked.items.add(file);
+    this.files = picked.files;
+    this.dispatchEvent(new Event("change"));
+  });
+};
+
+// The real lock, which says when it is taken and let go.
+const request = navigator.wakeLock.request.bind(navigator.wakeLock);
+navigator.wakeLock.request = async (kind) => {
+  const lock = await request(kind);
+  tell("screen", "held");
+  lock.addEventListener("release", () => tell("screen", "let go"));
+  return lock;
+};
+
+// A copy of this page inside it keeps the text, and is gone before this one
+// reads it.
+document.addEventListener("pine:started", () => {
+  if (inside) {
+    document.addEventListener("kept", () => parent.postMessage("kept", location.origin));
+    return press("Keep");
+  }
+  document.dispatchEvent(new Event("visibilitychange"));
+  for (let i = 0; i < 3; i++) press("Open");
+  const copy = document.createElement("iframe");
+  copy.hidden = true;
+  copy.src = location.href;
+  addEventListener("message", () => {
+    copy.remove();
+    tell("recall", "");
+  });
+  document.body.append(copy);
+});
+</script>
+<script type="text/buzz" src="lasting.buzz"></script>
+</body>
+</html>

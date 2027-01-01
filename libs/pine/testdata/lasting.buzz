@@ -1,0 +1,62 @@
+import "pine";
+import "result";
+
+enum Msg { recalled, keep, forget, copy, open, opened, returned, start, stop, rang }
+
+// Bell answers twice and goes on until it is stopped.
+object<pine\Runner, pine\Stopper> Bell {
+    stops: {str: int},
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        answer(result\ok::<str>("once"));
+        answer(result\ok::<str>("twice"));
+    }
+
+    fun stop() > void { this.stops["bell"] = (this.stops["bell"] ?? 0) + 1; }
+}
+
+object Model {
+    says: str = "nothing",
+    ringing: bool = false,
+    stops: {str: int},
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .recalled -> { if (event.value != "") { model.says = event.value; } },
+        .keep -> { return [pine\keep("note", text: "milk")]; },
+        .forget -> { return [pine\keep("note", text: "")]; },
+        .copy -> { return [pine\copy("milk")]; },
+        .open -> { return [pine\open(atMost: 10, then: Msg.opened)]; },
+        .opened -> { model.says = "{event.file!.name}: {event.text().error?.message ?? event.value}"; },
+        .returned -> { model.says = "back"; },
+        .start -> { model.ringing = true; },
+        .stop -> { model.ringing = false; },
+        .rang -> { model.says = "ringing {event.value}"; },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    final during = mut [pine\front(Msg.returned)];
+    if (model.ringing) { during.append(pine\start(Bell{ stops = model.stops }, then: Msg.rang)); }
+    return pine\Screen{
+        title = "Lasting",
+        stage = pine\Stage{
+            says = model.says,
+            note = "the bell stopped {model.stops["bell"] ?? 0} time",
+            controls = [
+                pine\action("Keep", does: Msg.keep),
+                pine\action("Forget", does: Msg.forget),
+                pine\action("Copy", does: Msg.copy),
+                pine\action("Open", does: Msg.open),
+                if (model.ringing) pine\action("Stop", does: Msg.stop) else pine\action("Start", does: Msg.start),
+            ],
+        },
+        during = during,
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{ stops = mut {<str: int>} }, messages: Msg, update: update, view: view, first: [pine\recall("note", then: Msg.recalled)]);
+}

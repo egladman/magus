@@ -233,7 +233,8 @@ func sheet(s draw.Sheet) *Node {
 		drawn = append(drawn, node("div", "text", told,
 			Attr{"id", "sheet-text"}, Attr{"tabindex", "0"}, Attr{"role", "region"}, Attr{"aria-label", s.Title}))
 	}
-	answers := append(append(maybe(s.Cancel), maybe(s.Back)...), act(s.Answer))
+	answers := append(append(maybe(s.Cancel), maybe(s.Back)...), acted(s.Answers)...)
+	answers = append(answers, act(s.Answer))
 	drawn = append(drawn,
 		node("div", "blocks", asked(s.Blocks), Attr{"data-keys", "sheet"}),
 		problem(s.Problem),
