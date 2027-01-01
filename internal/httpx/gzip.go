@@ -3,7 +3,6 @@ package httpx
 import (
 	"compress/gzip"
 	"net/http"
-	"strings"
 )
 
 // Gzip wraps next so a response BODY is gzip-compressed when the client advertises
@@ -14,7 +13,7 @@ import (
 // it: the tag is computed over the uncompressed body and is identical for both encodings.
 func Gzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !acceptsGzip(r) {
+		if codingWeight(r, "gzip") <= 0 {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -64,17 +63,4 @@ func (g *gzipResponseWriter) close() error {
 		return g.gz.Close()
 	}
 	return nil
-}
-
-// acceptsGzip reports whether the request accepts a gzip-encoded response, parsing the
-// comma-separated Accept-Encoding value and ignoring any ;q= quality suffix.
-func acceptsGzip(r *http.Request) bool {
-	for _, v := range r.Header.Values("Accept-Encoding") {
-		for _, tok := range strings.Split(v, ",") {
-			if coding, _, _ := strings.Cut(tok, ";"); strings.TrimSpace(coding) == "gzip" {
-				return true
-			}
-		}
-	}
-	return false
 }

@@ -115,7 +115,8 @@ var HTTP = Module{
 				"the LONGEST matching prefix, so \"/console/\" wins over \"/\" for a /console/ path and the matched prefix " +
 				"is stripped before the file lookup. Exactly one of dir or mounts is required. port (int, optional) binds " +
 				"that port; 0 (the default) scans upward from 8080 and binds the first available one. Unknown keys are " +
-				"rejected. Serves localhost only, refusing a request whose Host or Origin names another host (DNS rebinding), " +
+				"rejected. A file with a .br or .gz copy beside it is sent as that copy when the client accepts the encoding " +
+				"and the copy is no older than the file; nothing is compressed on request. Serves localhost only, refusing a request whose Host or Origin names another host (DNS rebinding), " +
 				"and runs until the process exits, so pair it with a blocking call like fs.watch.",
 			Args: []Arg{
 				{Name: "opts", Object: "ServerOptions"},
@@ -270,7 +271,7 @@ func HTTPServe(ctx context.Context, opts types.HTTPServerOptions) (int, error) {
 		// Resolve dir against the run's working directory (the project dir), the same
 		// way fs/io/os do, since the magusfile runner sets a context cwd instead of
 		// chdir-ing the process.
-		handler = http.FileServer(http.Dir(resolvePath(ctx, dir)))
+		handler = httpx.FileServer(http.Dir(resolvePath(ctx, dir)))
 	}
 
 	ln, err := httpListen(port)
@@ -324,7 +325,7 @@ func mountsHandler(ctx context.Context, mounts map[string]string) http.Handler {
 	}
 	routes := make([]mount, 0, len(mounts))
 	for prefix, dir := range mounts {
-		fs := http.FileServer(http.Dir(resolvePath(ctx, dir)))
+		fs := httpx.FileServer(http.Dir(resolvePath(ctx, dir)))
 		// Strip the prefix without its trailing slash so "/console/" strips to "/"
 		// (StripPrefix leaves an empty path otherwise) and "/" strips to nothing.
 		routes = append(routes, mount{
