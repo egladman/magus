@@ -230,12 +230,15 @@ export object Change {
     problem: str = "",
 }
 
-// Edits is how a person's changes reach the program. Keep Event.staged when
-// stages arrives, somewhere that outlives the page.
+// Edits is how a person's changes reach the program. Put Event.staged in the
+// model when stages arrives. pine keeps it on the device and sends it again
+// the next time the app opens.
 // When applies arrives, write each change and drop it from staged once value
-// answers its now. One that fails stays, with its problem. A change that
-// leaves staged any other way is an error.
+// answers its now. One that fails stays, with its problem.
 export object Edits {
+    // who is the person signed in, or "" where nobody signs in. Leave edits
+    // null until who and the records are known.
+    who: str,
     staged: [Change],
     stages: any,
     applies: any,
@@ -674,7 +677,7 @@ export protocol StoppableWork {
     fun stop() > void;
 }
 
-export enum<str> WorkKind { send = "send", start = "start", after = "after", announce = "announce", focus = "focus", copy = "copy", preview = "preview", open = "open", keep = "keep", recall = "recall", every = "every", awake = "awake", front = "front", listen = "listen", speak = "speak" }
+export enum<str> WorkKind { send = "send", start = "start", after = "after", announce = "announce", focus = "focus", copy = "copy", preview = "preview", open = "open", keep = "keep", recall = "recall", gather = "gather", every = "every", awake = "awake", front = "front", listen = "listen", speak = "speak" }
 
 // Work is anything slow or outside the app. update returns it, or a Screen
 // lists it in during, and pine does it. Build one with the functions below.
@@ -697,6 +700,8 @@ export object Work {
     ids: [str] = [],
     runner: Runner? = null,
     name: str = "",
+    // texts is what to keep on the device, by name.
+    texts: {str: str} = {},
     atMost: int = 0,
 }
 
@@ -747,7 +752,7 @@ export fun open(atMost: int, then: any, with: any = null) > Work {
 // keep puts text on this device under name, where recall finds it the next
 // time the app runs. An empty text forgets name.
 export fun keep(name: str, text: str, then: any = null, with: any = null) > Work {
-    return Work{ kind = WorkKind.keep, name = name, detail = text, then = then, with = with };
+    return Work{ kind = WorkKind.keep, name = name, texts = { name: text }, then = then, with = with };
 }
 
 // recall reads what keep put under name. event.text holds it, or "" when there
@@ -806,7 +811,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, pickedLine, movedLine }
+enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, pickedLine, movedLine, found, saved }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -847,6 +852,14 @@ object Held {
     raw: bool = false,
     // keeping is true while the program is handed the changes to keep.
     keeping: bool = false,
+    // whose is who the device's changes were last read for. away is true while
+    // the Screen has no edits.
+    whose: str? = null,
+    away: bool = true,
+    // saved is what the device has of them, by name. saving is true until it
+    // answers.
+    saved: {str: str} = {},
+    saving: bool = false,
     dropped: [Change]? = null,
     trail: [Came] = [],
     selecting: bool = false,
@@ -1078,6 +1091,8 @@ fun same(a: [Change], b: [Change]) > bool {
 // lost answers which change left the waiting ones without being applied, or
 // was applied and not written to the History on screen.
 fun lost(before: Screen, after: Screen) > str {
+    // The device still has the changes of a person who has left.
+    if (after.edits == null or after.edits!.who != before.edits?.who) { return ""; }
     foreach (c in waiting(before)) {
         if (findStaged(waiting(after), row: c.row, field: c.field) >= 0) { continue; }
         final holds = after.edits?.value(c.row, field: c.field);
@@ -2000,7 +2015,7 @@ fun ownEllipsis(label: str) > bool {
 final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multiple", "Select All", "Done", "Put Back", "Back", "Next", "Skip", "Finish", "Leave for Now", "Continue", "Use This"];
 
 // SLOW is the work that ends by itself.
-final SLOW = [WorkKind.send, WorkKind.after, WorkKind.announce, WorkKind.focus, WorkKind.copy, WorkKind.preview, WorkKind.open, WorkKind.keep, WorkKind.recall];
+final SLOW = [WorkKind.send, WorkKind.after, WorkKind.announce, WorkKind.focus, WorkKind.copy, WorkKind.preview, WorkKind.open, WorkKind.keep, WorkKind.recall, WorkKind.gather];
 
 // LASTS is the work that goes on for as long as a Screen lists it.
 final LASTS = [WorkKind.every, WorkKind.awake, WorkKind.front, WorkKind.listen, WorkKind.speak];
@@ -2612,6 +2627,14 @@ fun rowName(s: Screen, id: str) > str {
 
 // finish stages this round of edits, over every selected row.
 fun finish(held: Held, tell: Tell, page: Event) > [Work] {
+    final next = folded(held);
+    held.typed = {};
+    held.editing = false;
+    return stage(held, tell: tell, next: next, page: page);
+}
+
+// folded is every waiting change, with what a person has typed so far.
+fun folded(held: Held) > [Change] {
     final s = held.screen;
     final next = waiting(s).cloneMutable();
     foreach (b in inDetail(s)) {
@@ -2626,9 +2649,119 @@ fun finish(held: Held, tell: Tell, page: Event) > [Work] {
                 wasShown = if (choice) optionLabel(b.options, id: holds!) else "", nowShown = if (choice) optionLabel(b.options, id: now) else "" }, holds: holds!);
         }
     }
-    held.typed = {};
-    held.editing = false;
-    return stage(held, tell: tell, next: next, page: page);
+    return next;
+}
+
+// KINDS is how text on the device names the kind of a change.
+final KINDS: {str: Kind} = { "words": Kind.words, "number": Kind.number, "lines": Kind.lines, "choice": Kind.choice };
+
+// shelf begins the name of every change the device has for this person. The
+// quotes end who, so no person's shelf begins another's.
+fun shelf(who: str) > str { return "pine:waiting:{serialize\jsonEncode(who)}:"; }
+
+fun slot(who: str, row: str, field: str) > str { return "{shelf(who)}{serialize\jsonEncode(row)}:{serialize\jsonEncode(field)}"; }
+
+fun written(c: Change) > str {
+    var kind = "";
+    foreach (name, k in KINDS) { if (k == c.kind) { kind = name; } }
+    final all: {str: str} = { "row": c.row, "name": c.name, "field": c.field, "kind": kind, "was": c.was, "now": c.now, "wasShown": c.wasShown, "nowShown": c.nowShown };
+    return serialize\jsonEncode(all);
+}
+
+// unwritten is the change in a text from the device, or null when it has none.
+fun unwritten(text: str) > Change? {
+    var boxed: serialize\Boxed? = null;
+    try { boxed = serialize\jsonDecode(text); } catch (_: serialize\JsonParseError) { return null; }
+    final all = mut {<str: str>};
+    foreach (key in ["row", "name", "field", "kind", "was", "now", "wasShown", "nowShown"]) {
+        final value = boxed!.map()?[key]?.string();
+        if (value == null) { return null; }
+        all[key] = value!;
+    }
+    final kind = KINDS[all["kind"]!];
+    if (kind == null) { return null; }
+    return Change{ row = all["row"]!, name = all["name"]!, field = all["field"]!, kind = kind!, was = all["was"]!, now = all["now"]!, wasShown = all["wasShown"]!, nowShown = all["nowShown"]! };
+}
+
+// saving has the device keep each change not applied yet, typed ones too, and
+// reads them once edits appear or are someone else's. Each has its own name,
+// so two windows never undo each other's.
+fun saving(held: Held, last: bool) > [Work] {
+    if (held.node != null or !held.seen or held.broken != "") { return []; }
+    final e = held.screen.edits;
+    if (e == null) {
+        held.away = true;
+        return [];
+    }
+    final who = e!.who;
+    final work = mut [<Work>];
+    if (held.away or held.whose != who) {
+        if (held.whose != null and held.whose != who) {
+            if (waiting(held.screen).len() > 0) {
+                held.broken = "The Edits are for someone else and still have {plural(waiting(held.screen).len(), word: "change")} of the last person's. Empty staged when who changes.";
+                return [];
+            }
+            held.typed = {};
+            held.editing = false;
+            held.dropped = null;
+        }
+        held.whose = who;
+        held.away = false;
+        held.saved = {};
+        work.append(Work{ kind = WorkKind.gather, name = shelf(who), then = Wire{ did = Did.found, id = who } });
+    }
+    if (held.saving and !last) { return work; }
+    final want = mut {<str: str>};
+    final texts = mut {<str: str>};
+    foreach (c in folded(held)) {
+        final name = slot(who, row: c.row, field: c.field);
+        final text = written(c);
+        want[name] = text;
+        if (held.saved[name] != text) { texts[name] = text; }
+    }
+    foreach (name, _ in held.saved) { if (want[name] == null) { texts[name] = ""; } }
+    if (texts.size() == 0) { return work; }
+    held.saved = want;
+    held.saving = true;
+    work.append(Work{ kind = WorkKind.keep, texts = texts, then = Wire{ did = Did.saved } });
+    return work;
+}
+
+// found hands the program the changes the device had, to wait as they did.
+// One the record already holds is done, and one made here since is newer.
+fun found(held: Held, tell: Tell, who: str, page: Event) > [Work] {
+    if (held.away or held.whose != who) { return []; }
+    final got = page.text();
+    if (got.error -> err) {
+        held.said = sentence(err.message);
+        return [];
+    }
+    final here = folded(held);
+    final next = waiting(held.screen).cloneMutable();
+    final saved = held.saved.cloneMutable();
+    final odd = mut [<str>];
+    var back = 0;
+    foreach (text in got.value!.split("\n")) {
+        if (text == "") { continue; }
+        final c = unwritten(text);
+        if (c == null) {
+            odd.append("A change kept on this device could not be read.");
+            continue;
+        }
+        if (called(held.screen, id: c!.field) == "") {
+            odd.append("A change to {c!.name} from {c!.was} to {c!.now} is on this device and has no place in this app.");
+            continue;
+        }
+        final name = slot(who, row: c!.row, field: c!.field);
+        if (saved[name] == null) { saved[name] = text; }
+        if (findStaged(here, row: c!.row, field: c!.field) >= 0 or held.screen.edits!.value(c!.row, field: c!.field) == c!.now) { continue; }
+        next.append(c!);
+        back = back + 1;
+    }
+    held.saved = saved;
+    final sent = stage(held, tell: tell, next: next, page: page);
+    if (odd.len() > 0) { held.said = odd.join(" "); } else if (back > 0) { held.said = "Brought back {plural(back, word: "change")} you had not applied."; }
+    return sent;
 }
 
 // putBack stages the values an entry replaced. Nothing is applied.
@@ -2798,8 +2931,8 @@ fun back(held: Held) > [Work] {
 // STAYS is what a person does without leaving the fields they are editing.
 // IN_A_CARD leave the open card and its text as they are, and NOTICED are not
 // presses at all.
-final IN_A_CARD = [Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
-final NOTICED = [Did.entered, Did.exited, Did.hidden, Did.closing];
+final IN_A_CARD = [Did.found, Did.saved, Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
+final NOTICED = [Did.entered, Did.exited, Did.hidden, Did.closing, Did.found, Did.saved];
 
 // adopt draws the card the program opened. It waits while a person types in
 // another, or has text there that keeps has not had.
@@ -2868,7 +3001,7 @@ fun fill(held: Held, wire: Wire, value: str) > void {
     }
 }
 
-final STAYS = [Did.movedLine, Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
+final STAYS = [Did.found, Did.saved, Did.movedLine, Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
 
 // answer keeps an unfinished round of edits when a person goes elsewhere.
 fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
@@ -2989,6 +3122,11 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
         .unheard, .hidden, .closing -> {},
+        .found -> { return found(held, tell: tell, who: wire.id, page: page); },
+        .saved -> {
+            held.saving = false;
+            if (page.text().error -> err) { held.said = sentence(err.message); }
+        },
         .entered -> { if (wire.row == held.card) { held.inField = wire.id; } },
         .exited -> {
             if (wire.row != held.card or wire.id != held.inField) { return []; }
@@ -3120,6 +3258,14 @@ fun vet(held: Held, sent: any) > [Work] {
                 return [];
             }
         }
+        final names = [w.name].cloneMutable();
+        foreach (name, _ in w.texts) { names.append(name); }
+        foreach (name in names) {
+            if (name.startsWith("pine:")) {
+                held.broken = "The work to {w.kind.value} uses the name {name}. Names that start with pine: are for pine.";
+                return [];
+            }
+        }
         if (LASTS.indexOf(w.kind) != null) {
             held.broken = "The work to {w.kind.value} goes on until it is stopped, so list it in the Screen's during.";
             return [];
@@ -3144,7 +3290,7 @@ fun reported(w: Work) > Work {
     if (w.then != null or w.kind == WorkKind.announce or w.kind == WorkKind.focus) { return w; }
     return Work{
         kind = w.kind, then = Wire{ did = Did.unheard }, with = w.with, progress = w.progress, method = w.method, url = w.url, query = w.query, json = w.json, file = w.file,
-        field = w.field, delay = w.delay, event = w.event, detail = w.detail, ids = w.ids, runner = w.runner, name = w.name, atMost = w.atMost,
+        field = w.field, delay = w.delay, event = w.event, detail = w.detail, ids = w.ids, runner = w.runner, name = w.name, texts = w.texts, atMost = w.atMost,
     };
 }
 
@@ -3198,7 +3344,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
     held.opening = recalls(opening);
     PineRun(
         model,
-        start: fun () > [Work] => heard(held, work: if (held.screen.sheet == null) opening else opened(held, sent: opening)),
+        start: fun () > [Work] => both(heard(held, work: if (held.screen.sheet == null) opening else opened(held, sent: opening)), second: saving(held, last: false)),
         render: fun () > any {
             if (held.opening > 0 and held.broken == "") { return null; }
             if (!held.seen) { see(held, drawn: view(model)); }
@@ -3277,7 +3423,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                         held.heard = changed(was, now: held.screen.stage);
                         held.heardAt = at;
                     }
-                    return sends;
+                    return both(sends, second: saving(held, last: false));
                 }
                 return [];
             }
@@ -3285,13 +3431,17 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 if (event.text().error -> err) { held.said = sentence(err.message); }
                 return [];
             }
-            if (msg as? Wire -> wire) { return answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event); }
+            if (msg as? Wire -> wire) {
+                final sends = answer(held, tell: tell, wire: wire, used: draw\DrawEvent{ id = "" }, page: event);
+                return both(sends, second: saving(held, last: wire.did == Did.closing));
+            }
             if (!known(held, msg: msg)) {
                 held.broken = "The page sent {msg}, which is not one of this app's messages.";
                 return [];
             }
             final was = held.screen.sheet;
-            return turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
+            final sends = turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
+            return both(sends, second: saving(held, last: false));
         },
         run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {
             work.runner!.run(fun (got: result\Result::<str>) > void {

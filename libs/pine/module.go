@@ -856,10 +856,23 @@ func (a *app) start(ctx context.Context, work vm.Value) error {
 			reply.event.Value = text
 			return reply, nil
 		})
-	case "keep":
-		name, text := f["name"].AsString(), f["detail"].AsString()
+	case "gather":
+		prefix := f["name"].AsString()
 		a.await(ctx, work, func() (delivery, error) {
-			if err := a.keep(ctx, name, text); err != nil {
+			texts, err := a.gather(ctx, prefix)
+			if err != nil {
+				reply.fail(err)
+			}
+			reply.event.Value = strings.Join(texts, "\n")
+			return reply, nil
+		})
+	case "keep":
+		texts := map[string]string{}
+		for i, name := range f["texts"].MapKeys() {
+			texts[name] = f["texts"].MapValues()[i].AsString()
+		}
+		a.await(ctx, work, func() (delivery, error) {
+			if err := a.keep(ctx, texts); err != nil {
 				reply.fail(err)
 			}
 			return reply, nil
@@ -944,12 +957,19 @@ func (a *app) recall(ctx context.Context, name string) (string, error) {
 	return a.dev.Kept.Read(ctx, name)
 }
 
-func (a *app) keep(ctx context.Context, name, text string) error {
+func (a *app) gather(ctx context.Context, prefix string) ([]string, error) {
+	if a.dev.Kept == nil {
+		return nil, a.dev.Missing("kept text")
+	}
+	return a.dev.Kept.ReadAll(ctx, prefix)
+}
+
+func (a *app) keep(ctx context.Context, texts map[string]string) error {
 	if a.dev.Kept == nil {
 		return a.dev.Missing("kept text")
 	}
 	// Text on its way to the device is written even when the program ends.
-	return a.dev.Kept.Write(context.WithoutCancel(ctx), name, text)
+	return a.dev.Kept.Write(context.WithoutCancel(ctx), texts)
 }
 
 func (a *app) copy(ctx context.Context, text string) error {

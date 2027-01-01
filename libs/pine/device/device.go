@@ -87,9 +87,13 @@ type Opened struct {
 type Kept interface {
 	// Read answers "" when nothing is kept under name.
 	Read(ctx context.Context, name string) (string, error)
-	// Write returns once text would outlive the app. An empty text forgets
-	// name.
-	Write(ctx context.Context, name, text string) error
+	// ReadAll answers every text whose name starts with prefix, in the order
+	// of their names.
+	ReadAll(ctx context.Context, prefix string) ([]string, error)
+	// Write keeps each text under its name, and returns once they would
+	// outlive the app. An empty text forgets its name. A failed Write changes
+	// nothing.
+	Write(ctx context.Context, texts map[string]string) error
 }
 
 // Wake keeps the screen on.

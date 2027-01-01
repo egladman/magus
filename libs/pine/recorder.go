@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"strconv"
@@ -426,16 +427,29 @@ func (r *Recorder) Fill(cause error) { r.full = cause }
 
 func (r *Recorder) Read(_ context.Context, name string) (string, error) { return r.kept[name], nil }
 
-func (r *Recorder) Write(_ context.Context, name, text string) error {
+func (r *Recorder) Write(_ context.Context, texts map[string]string) error {
 	if r.full != nil {
 		return r.full
 	}
-	if text == "" {
-		delete(r.kept, name)
-		return nil
+	for name, text := range texts {
+		if text == "" {
+			delete(r.kept, name)
+			continue
+		}
+		r.kept[name] = text
 	}
-	r.kept[name] = text
 	return nil
+}
+
+// ReadAll is the kept text whose name starts with prefix.
+func (r *Recorder) ReadAll(_ context.Context, prefix string) ([]string, error) {
+	var texts []string
+	for _, name := range slices.Sorted(maps.Keys(r.kept)) {
+		if strings.HasPrefix(name, prefix) {
+			texts = append(texts, r.kept[name])
+		}
+	}
+	return texts, nil
 }
 
 func (r *Recorder) Open(_ context.Context, atMost int) (device.Opened, error) {

@@ -190,9 +190,18 @@ canvas whose id is `camera`, which stays through every redraw.
 
 A detail is plain text until a person presses Edit. Give the Screen an `Edits`
 and pine draws the fields, the waiting changes, Review and History. The program
-keeps two things. It keeps `Event.staged` when `stages` arrives, somewhere that
-outlives the page, because pine stores nothing. It writes the changes when
-`applies` arrives, and leaves a failed one in `staged` with its `problem`. The
+puts `Event.staged` in its model when `stages` arrives. It writes the changes when
+`applies` arrives, and leaves a failed one in `staged` with its `problem`.
+
+pine keeps the waiting changes on the device, also what a person is still typing.
+When the app opens again they arrive through `stages` and wait as they did. None
+is applied by itself: Review asks about a value that moved, and says when a record
+is gone. Applying, undoing or discarding a change forgets it.
+
+`Edits.who` is the person signed in, or `""` where nobody signs in. Each person
+gets only their own changes back. Leave `edits` null until `who` and the records
+are known, and empty `staged` when `who` changes. Two windows keep each other's
+changes, and the last one typed wins where both changed one value. The
 gallery starts with changes waiting at `?selected=G5ZK&staged=two`, with a value
 that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 

@@ -465,20 +465,43 @@ func (b *browser) hold(f js.Value) device.File {
 const shelf = "kept"
 
 func (b *browser) Read(_ context.Context, name string) (string, error) {
-	return b.kept("readonly", func(table js.Value) js.Value { return table.Call("get", name) })
+	got, err := b.kept("readonly", func(table js.Value) js.Value { return table.Call("get", name) })
+	if err != nil || got.Type() != js.TypeString {
+		return "", err
+	}
+	return got.String(), nil
 }
 
-func (b *browser) Write(_ context.Context, name, text string) error {
+func (b *browser) ReadAll(_ context.Context, prefix string) ([]string, error) {
+	got, err := b.kept("readonly", func(table js.Value) js.Value {
+		return table.Call("getAll", js.Global().Get("IDBKeyRange").Call("bound", prefix, prefix+"\uffff"))
+	})
+	if err != nil {
+		return nil, err
+	}
+	texts := make([]string, got.Length())
+	for i := range texts {
+		texts[i] = got.Index(i).String()
+	}
+	return texts, nil
+}
+
+func (b *browser) Write(_ context.Context, texts map[string]string) error {
 	_, err := b.kept("readwrite", func(table js.Value) js.Value {
-		if text == "" {
-			return table.Call("delete", name)
-		}
 		// A browser clears other text first when it runs low. A refusal changes
 		// nothing.
 		if stores := js.Global().Get("navigator").Get("storage"); stores.Truthy() && stores.Get("persist").Truthy() {
 			stores.Call("persist")
 		}
-		return table.Call("put", text, name)
+		var last js.Value
+		for name, text := range texts {
+			if text == "" {
+				last = table.Call("delete", name)
+				continue
+			}
+			last = table.Call("put", text, name)
+		}
+		return last
 	})
 	return err
 }
@@ -486,7 +509,7 @@ func (b *browser) Write(_ context.Context, name, text string) error {
 // kept does one thing to this page's own database. Other apps can share the
 // address, so the page's path is in the name. A browser opens one database in
 // the order it was asked to, which keeps writes in order.
-func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text string, err error) {
+func (b *browser) kept(mode string, do func(table js.Value) js.Value) (got js.Value, err error) {
 	// syscall/js panics with whatever a browser throws, as it does where a
 	// person turned storage off.
 	defer func() {
@@ -506,7 +529,7 @@ func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text stri
 	funcs.on(opening, "success", func() { ended <- nil })
 	funcs.on(opening, "error", func() { ended <- refusal(opening) })
 	if err := <-ended; err != nil {
-		return "", err
+		return js.Undefined(), err
 	}
 	db := opening.Get("result")
 	defer db.Call("close")
@@ -516,12 +539,9 @@ func (b *browser) kept(mode string, do func(table js.Value) js.Value) (text stri
 	funcs.on(work, "abort", func() { ended <- refusal(work) })
 	asked := do(work.Call("objectStore", shelf))
 	if err := <-ended; err != nil {
-		return "", err
+		return js.Undefined(), err
 	}
-	if got := asked.Get("result"); got.Type() == js.TypeString {
-		return got.String(), nil
-	}
-	return "", nil
+	return asked.Get("result"), nil
 }
 
 // unkept tells a person what it means that reading or writing kept text failed.

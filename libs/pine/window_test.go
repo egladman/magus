@@ -241,6 +241,38 @@ func (s *WindowSuite) TestClosingKeepsARoundOfEdits() {
 	s.Empty(s.desk.errs)
 }
 
+func (s *WindowSuite) TestAWindowBringsBackAnUnfinishedEdit() {
+	open := Window{Given: map[string]string{"selected": "G5ZK"}}
+	t, err := s.desk.show(gallerySource, open)
+	s.Require().NoError(err)
+	t.send(draw.Event{ID: "change"})
+	t.send(draw.Event{ID: "field-ask", Value: "129"})
+	t.app.Close()
+	again, err := s.desk.show(gallerySource, open)
+	s.Require().NoError(err)
+	s.Equal("1 change not applied", again.waits)
+	s.Equal("Brought back 1 change you had not applied.", again.status)
+	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestTwoWindowsKeepEachOthersChanges() {
+	open := Window{Given: map[string]string{"selected": "G5ZK"}}
+	one, err := s.desk.show(gallerySource, open)
+	s.Require().NoError(err)
+	two, err := s.desk.show(gallerySource, open)
+	s.Require().NoError(err)
+	one.send(draw.Event{ID: "change"})
+	two.send(draw.Event{ID: "change"})
+	one.send(draw.Event{ID: "field-ask", Value: "129"})
+	two.send(draw.Event{ID: "field-title", Value: "Work jacket"})
+	one.app.Close()
+	two.app.Close()
+	s.Len(s.desk.rec.kept, 2)
+	again, err := s.desk.show(gallerySource, open)
+	s.Require().NoError(err)
+	s.Equal("2 changes not applied", again.waits)
+}
+
 func (s *WindowSuite) TestPickedFilesReachTheProgram() {
 	var got delivery
 	w := &window{hear: func(d delivery) { got = d }}
@@ -253,7 +285,9 @@ type slow struct{ begun, let, wrote chan error }
 
 func (k slow) Read(context.Context, string) (string, error) { return "", nil }
 
-func (k slow) Write(ctx context.Context, _, _ string) error {
+func (k slow) ReadAll(context.Context, string) ([]string, error) { return nil, nil }
+
+func (k slow) Write(ctx context.Context, _ map[string]string) error {
 	k.begun <- nil
 	<-k.let
 	k.wrote <- ctx.Err()

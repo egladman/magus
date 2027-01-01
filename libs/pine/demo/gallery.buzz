@@ -46,6 +46,7 @@ object Model {
     setup: int = 0,
     shop: str = "",
     sends: [str] = [],
+    who: str = "",
     staged: [pine\Change] = [],
     log: {str: [pine\Entry]} = {},
     // phone is what the sheet that connects one shows: "wait" or "joined".
@@ -149,7 +150,7 @@ fun opening() > Model {
     final at = pine\given("at") ?? "all";
     final asked = pine\given("selected") ?? (if (at == "money") "Nora" else if (at != "all" or kept.len() == 0) "" else if (left == "") "D2VJ" else kept[0].code);
     return mut Model{ items = kept, at = at, guide = (std\parseInt(pine\given("guide") ?? "0") ?? 0) - 1, guideOpen = pine\given("left") == null, selected = if (asked == "" or at == "home") [] else asked.split(","), packing = pine\given("sheet") == "pack", phone = pine\given("phone") ?? "", shots = taken(pine\given("shots") ?? ""), refused = pine\given("camera") == "refused",
-        staged = started(pine\given("staged") ?? ""), log = past(), fails = pine\given("write") == "fails" };
+        who = pine\given("who") ?? "", staged = started(pine\given("staged") ?? ""), log = past(), fails = pine\given("write") == "fails" };
 }
 
 // labels name every field and column, once.
@@ -928,6 +929,7 @@ fun view(model: Model) > pine\Screen {
         ],
         labels = labels,
         edits = pine\Edits{
+            who = model.who,
             staged = model.staged, stages = Do.stage, applies = Do.apply,
             value = fun (row: str, field: str) > str? => value(model, code: row, field: field),
             goes = fun (row: str, fields: [str]) > str => goes(model, code: row, fields: fields),

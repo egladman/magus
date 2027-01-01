@@ -1,0 +1,53 @@
+import "pine";
+
+enum Msg { pick, stage, apply, ann, nora, leave, take, mine }
+
+object Model {
+    who: str? = null,
+    price: str = "4",
+    staged: [pine\Change] = [],
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .pick -> {},
+        .stage -> { model.staged = event.staged; },
+        .apply -> { model.price = event.staged[0].now; model.staged = []; },
+        .ann -> { model.who = "Ann"; model.staged = []; },
+        .nora -> { model.who = "Nora"; model.staged = []; },
+        .leave -> { model.who = null; model.staged = []; },
+        // The last person's changes stay, which pine refuses.
+        .take -> { model.who = "Nora"; },
+        .mine -> { return [pine\keep("pine:waiting", text: "no")]; },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Eggs", labels = { "name": "Name", "price": "Price" },
+        edits = if (model.who -> who) pine\Edits{
+            who = who, staged = model.staged, stages = Msg.stage, applies = Msg.apply,
+            value = fun (_: str, field: str) > str? => if (field == "price") model.price else null,
+        } else null,
+        list = pine\List{
+            headings = pine\Headings{ name = "name" },
+            parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "A dozen" }] }],
+            selected = ["a"],
+            selects = Msg.pick,
+            detail = pine\Detail{
+                name = "A dozen",
+                groups = [pine\Group{ heading = "", blocks = [pine\field("price", value: model.price)] }],
+                actions = [
+                    pine\action("Ann", does: Msg.ann),
+                    pine\action("Nora", does: Msg.nora),
+                    pine\action("Leave", does: Msg.leave),
+                    pine\action("Take", does: Msg.take),
+                    pine\action("Mine", does: Msg.mine),
+                ],
+            },
+        },
+    };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

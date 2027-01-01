@@ -104,22 +104,27 @@ const hand = (send, address, found) => {
     if (sized.failed) return sized.failed;
     await send("Emulation.setTimezoneOverride", { timezoneId: screen.zone ? "UTC" : "" });
     await send("Page.navigate", { url: "about:blank" });
-    await send("Page.navigate", { url: `${address}/${screen.path}` });
-    const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(".app, [role=alert]") ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
-    for (let i = 0; i < 3; i++) {
-      const drawn = await run(ready);
-      if (drawn.value) break;
-      if (i === 2) return `never drew: ${drawn.failed ?? "no app after 15 seconds"}`;
-      await sleep(200);
-    }
+    // What one screen keeps on the device is not there for the next.
+    const cleared = await send("Storage.clearDataForOrigin", { origin: address, storageTypes: "indexeddb" });
+    if (cleared.failed) return cleared.failed;
+    const first = await visit(screen.path);
+    if (first) return first;
     if (screen.zone) {
       const arrived = await send("Emulation.setTimezoneOverride", { timezoneId: screen.zone });
       if (arrived.failed) return arrived.failed;
     }
     for (const step of screen.steps ?? []) {
       const [ids, typed] = step.split("=");
+      // reload closes the page and opens it again, for who when it names one.
+      if (ids === "reload") {
+        const again = await visit(typed ? `${screen.path}&who=${typed}` : screen.path);
+        if (again) return again;
+        continue;
+      }
       const pressed = await run(`(async () => {
-        const at = ${JSON.stringify(ids.split("|"))}.map((id) => document.getElementById(id)).find((el) => el?.checkVisibility({ visibilityProperty: true }));
+        const find = () => ${JSON.stringify(ids.split("|"))}.map((id) => document.getElementById(id)).find((el) => el?.checkVisibility({ visibilityProperty: true }));
+        let at = find();
+        for (let i = 0; i < 60 && !at; i++) { await new Promise((done) => setTimeout(done, 30)); at = find(); }
         if (!at) return document.querySelector("[role=alert]")?.textContent ?? "";
         const typed = ${JSON.stringify(typed ?? null)};
         if (typed === null) at.click();
@@ -128,6 +133,20 @@ const hand = (send, address, found) => {
         return true;
       })()`);
       if (pressed.value !== true) return `has no ${step} to press: ${pressed.failed ?? pressed.value}`;
+    }
+    return "";
+  };
+
+  // visit opens a page and answers why it drew nothing, or "".
+  const visit = async (path) => {
+    await send("Page.navigate", { url: "about:blank" });
+    await send("Page.navigate", { url: `${address}/${path}` });
+    const ready = `new Promise((done) => { const from = Date.now(); const look = () => document.querySelector(".app, [role=alert]") ? done(true) : Date.now() - from > 15000 ? done(false) : setTimeout(look, 30); look(); })`;
+    for (let i = 0; i < 3; i++) {
+      const drawn = await run(ready);
+      if (drawn.value) break;
+      if (i === 2) return `never drew: ${drawn.failed ?? "no app after 15 seconds"}`;
+      await sleep(200);
     }
     return "";
   };
@@ -196,6 +215,7 @@ const main = async () => {
       if (screen.says) {
         const shown = await run(`new Promise((done) => { const from = Date.now(); const look = () => { const now = document.body.innerText; now.includes(${JSON.stringify(screen.says)}) || Date.now() - from > 10000 ? done(now) : setTimeout(look, 30); }; look(); })`);
         if (!shown.value?.includes(screen.says)) found.push(`${where}: does not say "${screen.says}": ${shown.failed ?? shown.value}`);
+        else if (screen.lacks && shown.value.includes(screen.lacks)) found.push(`${where}: says "${screen.lacks}", which it must not`);
         return;
       }
       if (keep && text === 1) {

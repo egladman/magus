@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -52,6 +53,9 @@ var loaderSource string
 
 //go:embed testdata/rules.buzz
 var rulesSource string
+
+//go:embed testdata/people.buzz
+var peopleSource string
 
 //go:embed testdata/clock.buzz
 var clockSource string
@@ -1803,6 +1807,111 @@ func (s *ProgramSuite) TestGalleryAsksAboutAValueThatMoved() {
 	s.NotContains(s.page(), "after you changed it")
 	s.NotContains(s.page(), `id="apply" disabled`)
 	s.Contains(s.page(), "down $11, 8%")
+}
+
+// reopen closes the gallery and opens it again on the same device.
+func (s *ProgramSuite) reopen(flags map[string]string) {
+	kept := s.rec.kept
+	s.SetupTest()
+	for name, text := range kept {
+		s.rec.Keep(name, text)
+	}
+	s.mountGallery(flags)
+}
+
+func (s *ProgramSuite) TestGalleryBringsBackAnUnfinishedEdit() {
+	open := map[string]string{"selected": "G5ZK"}
+	s.mountGallery(open)
+	s.hit("change", Event{})
+	s.change("field-ask", "129")
+	s.reopen(open)
+	s.Contains(s.page(), "Brought back 1 change you had not applied.")
+	s.Contains(s.page(), "1 change not applied")
+	s.hit("review", Event{})
+	s.hit("apply", Event{})
+	s.Empty(s.rec.kept, "an applied change is forgotten")
+	s.reopen(open)
+	s.NotContains(s.page(), "not applied")
+}
+
+func (s *ProgramSuite) TestGalleryForgetsADiscardedChange() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.hit("change", Event{})
+	s.change("field-ask", "129")
+	s.hit("keep", Event{})
+	s.Len(s.rec.kept, 1)
+	s.hit("review", Event{})
+	s.hit("discard", Event{})
+	s.Empty(s.rec.kept)
+}
+
+func (s *ProgramSuite) TestGalleryKeepsEachPersonsChangesApart() {
+	s.mountGallery(map[string]string{"selected": "G5ZK", "who": "Ann"})
+	s.hit("change", Event{})
+	s.change("field-ask", "129")
+	s.reopen(map[string]string{"selected": "G5ZK", "who": "Nora"})
+	s.NotContains(s.page(), "not applied")
+	s.Len(s.rec.kept, 1)
+	s.reopen(map[string]string{"selected": "G5ZK", "who": "Ann"})
+	s.Contains(s.page(), "1 change not applied")
+}
+
+func (s *ProgramSuite) TestGalleryShowsAKeptChangeThatNoLongerFits() {
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.hit("change", Event{})
+	s.change("field-ask", "129")
+	s.Require().Len(s.rec.kept, 1)
+	for name, text := range maps.Clone(s.rec.kept) {
+		s.rec.Keep(name, strings.Replace(text, "$140", "$150", 1))
+		s.rec.Keep(strings.Replace(name, "G5ZK", "GONE", 1), strings.Replace(text, "G5ZK", "GONE", 1))
+	}
+	s.reopen(map[string]string{"selected": "G5ZK"})
+	s.hit("review", Event{})
+	s.Contains(s.page(), "Asking became $140 after you changed it.")
+	s.Contains(s.page(), "Asking can no longer be changed here.")
+	s.Contains(s.page(), `id="apply" disabled`)
+}
+
+func (s *ProgramSuite) TestChangesFollowWhoIsSignedIn() {
+	s.mount(peopleSource)
+	s.NotContains(s.page(), `id="change"`, "nobody is known yet")
+	s.hit("act--Ann", Event{})
+	s.hit("change", Event{})
+	s.change("field-price", "5")
+	s.hit("keep", Event{})
+	s.hit("act--Leave", Event{})
+	s.NotContains(s.page(), "not applied")
+	s.hit("act--Nora", Event{})
+	s.NotContains(s.page(), "not applied")
+	s.hit("act--Ann", Event{})
+	s.Contains(s.page(), "Brought back 1 change you had not applied.")
+	s.hit("act--Take", Event{})
+	s.Contains(s.rec.HTML("app"), "The Edits are for someone else and still have 1 change of the last person's.")
+	s.Len(s.rec.kept, 1)
+}
+
+func (s *ProgramSuite) TestNamesOfPinesOwnAreRefused() {
+	s.mount(peopleSource)
+	s.hit("act--Mine", Event{})
+	s.Contains(s.rec.HTML("app"), "Names that start with pine: are for pine.")
+	s.Empty(s.rec.kept)
+}
+
+func (s *ProgramSuite) TestAFullDeviceSaysAChangeWasNotKept() {
+	s.mount(peopleSource)
+	s.hit("act--Ann", Event{})
+	s.rec.Fill(&device.Failure{Says: "the disk is full"})
+	s.hit("change", Event{})
+	s.change("field-price", "5")
+	s.Contains(s.page(), "The disk is full.")
+	s.Contains(s.page(), `value="5"`)
+}
+
+func (s *ProgramSuite) TestGallerySaysWhatItCannotBringBack() {
+	s.rec.Keep(`pine:waiting:"":"G5ZK":"ask"`, "{")
+	s.mountGallery(map[string]string{"selected": "G5ZK"})
+	s.Contains(s.page(), "A change kept on this device could not be read.")
+	s.NotContains(s.page(), "not applied")
 }
 
 func (s *ProgramSuite) TestGalleryPutBackStagesTheOldValue() {
