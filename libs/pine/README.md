@@ -119,6 +119,12 @@ An update that raises, or that runs past the host's `WithEventLimit`, is
 reported and not drawn. The last view stays on the page and the next event is
 answered.
 
+A Go host outside a browser shows the same program with `WindowModule` and a
+`draw.Renderer`, which draws one program's Screen and sends back what a person uses.
+An app with a loop of its own opens one for each program, side by side, and ends one
+with `App.Close`. An app without one also needs a `draw.Looper`. pine has no
+Renderer of its own yet.
+
 A page no Screen fits can draw its own HTML. Its `view` returns a Node from
 `import "pine/element"` to the same `run`, as the
 [photo capture demo](demo/capture.buzz) does. pine checks such a page's messages

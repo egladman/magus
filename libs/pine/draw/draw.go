@@ -6,25 +6,38 @@ import (
 	"fmt"
 )
 
-// Renderer puts one window in front of a person and reports what they use.
+// Renderer shows one program's screen and reports what a person uses. A host
+// may show several programs, each on a Renderer of its own. All but Post
+// belongs to the one thread that draws.
 type Renderer interface {
 	Views
 
-	// Run shows first and blocks until the person closes the window or ctx
-	// ends. It owns the thread it is called on. send may only be called there,
-	// and returns after any Draw it causes. An event sent while Draw is
-	// running is dropped, since it is the renderer hearing its own change.
-	Run(ctx context.Context, first Start, send func(Event)) error
+	// Open shows first and returns at once. send may only be called on the
+	// thread that draws, and returns after any Draw it causes. An event sent
+	// while Open or Draw is running is dropped, since it is the renderer
+	// hearing its own change.
+	Open(first Start, send func(Event)) error
 
 	// Draw replaces what is on screen. An id that is still there is the same
 	// thing and keeps its focus, scroll and typed text. Draw never waits for
 	// the person: a Sheet is opened, not run.
 	Draw(s Screen) error
 
-	// Post queues fn for Run's thread and returns at once. Any thread may call
-	// it, Run's included. fn must not wait. Once Run has returned, fn is
+	// Post queues fn for the thread that draws and returns at once. Any thread
+	// may call it, that one included. fn must not wait. After Close, fn is
 	// dropped.
 	Post(fn func())
+
+	// Close takes the screen away. Nothing is drawn or sent after it.
+	Close()
+}
+
+// Looper is the thread that draws, for an app that has none of its own. An
+// editor, say, already has one, and runs there what its Renderers are posted.
+type Looper interface {
+	// Loop owns the thread it is called on. It blocks until the person closes
+	// the last window or ctx ends.
+	Loop(ctx context.Context) error
 }
 
 // Views is one method for each kind of screen. A renderer that has no way to
@@ -37,13 +50,13 @@ type Views interface {
 	Stage(g Stage) error
 }
 
-// Start is what is known before a window opens.
+// Start is what is known before a screen opens.
 type Start struct {
 	Name   string
 	Screen Screen
 
 	// Fetch gets a Picture's bytes. It waits, so a renderer calls it away from
-	// Run's thread and brings the answer back with Post.
+	// the thread that draws and brings the answer back with Post.
 	Fetch func(ctx context.Context, source string) ([]byte, error)
 }
 

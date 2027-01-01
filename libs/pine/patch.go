@@ -87,8 +87,8 @@ func (l *layout) of(v vm.Value, names ...string) ([]int, bool) {
 // "<event> <path>", path being its node's position from the root. The
 // node's element carries data-on-<event>=<path> for Listen to report.
 type snapshotter[E Element[E]] struct {
-	nodeAt, attrAt, handlerAt, pageAt layout
-	handlers                          map[string]message
+	nodeAt, attrAt, handlerAt layout
+	handlers                  map[string]message
 	// keys is what the keyboard does, and hosted what the page hears.
 	keys, hosted []binding
 	read         reader
@@ -190,10 +190,10 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 }
 
 // build creates next's element and everything under it.
-func (a *app[E]) build(next *node[E]) E {
-	a.steps = next.steps(append(a.steps[:0], '['))
-	a.steps[len(a.steps)-1] = ']'
-	next.el, next.found = a.dom.Build(string(a.steps)), true
+func (p *page[E]) build(next *node[E]) E {
+	p.steps = next.steps(append(p.steps[:0], '['))
+	p.steps[len(p.steps)-1] = ']'
+	next.el, next.found = p.Build(string(p.steps)), true
 	fill(next)
 	return next.el
 }
@@ -256,9 +256,9 @@ func sameControl[E Element[E]](old, next *node[E]) bool {
 }
 
 // holder is the element next is drawn in.
-func (a *app[E]) holder(next *node[E]) E {
+func (p *page[E]) holder(next *node[E]) E {
 	if next.parent == nil {
-		return a.root
+		return p.root
 	}
 	return next.parent.element()
 }
@@ -266,13 +266,13 @@ func (a *app[E]) holder(next *node[E]) E {
 // patch makes what is on the page at next's place match it, given old was
 // drawn there. Nodes are matched by position: an element whose tag is
 // unchanged is kept, so a focused input survives a redraw.
-func (a *app[E]) patch(old, next *node[E]) {
+func (p *page[E]) patch(old, next *node[E]) {
 	if old == nil {
-		a.holder(next).Append(a.build(next))
+		p.holder(next).Append(p.build(next))
 		return
 	}
 	if old.text != next.text || old.tag != next.tag || !sameControl(old, next) {
-		a.holder(next).ReplaceChild(next.index, a.build(next))
+		p.holder(next).ReplaceChild(next.index, p.build(next))
 		return
 	}
 	next.el, next.found = old.el, old.found
@@ -294,10 +294,10 @@ func (a *app[E]) patch(old, next *node[E]) {
 	}
 	shared := min(len(old.children), len(next.children))
 	for i := range shared {
-		a.patch(old.children[i], next.children[i])
+		p.patch(old.children[i], next.children[i])
 	}
 	for i := shared; i < len(next.children); i++ {
-		a.patch(nil, next.children[i])
+		p.patch(nil, next.children[i])
 	}
 	for i := len(old.children) - 1; i >= len(next.children); i-- {
 		next.element().RemoveChild(i)
@@ -305,7 +305,7 @@ func (a *app[E]) patch(old, next *node[E]) {
 	// The page may show what a person chose where the view kept its value.
 	key, changed := next.attr("data-on-change")
 	value, ok := next.attr("value")
-	if ok && (next.tag == "select" || (changed && key == a.touched)) {
+	if ok && (next.tag == "select" || (changed && key == p.touched)) {
 		next.element().SetAttr("value", value)
 	}
 }

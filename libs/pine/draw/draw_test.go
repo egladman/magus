@@ -19,6 +19,7 @@ import (
 type text struct {
 	in   io.Reader
 	out  io.Writer
+	send func(Event)
 	ids  []string
 	wake chan struct{}
 
@@ -27,19 +28,24 @@ type text struct {
 	closed bool
 }
 
-var _ Renderer = (*text)(nil)
+var (
+	_ Renderer = (*text)(nil)
+	_ Looper   = (*text)(nil)
+)
 
 func newText(in io.Reader, out io.Writer) *text {
 	return &text{in: in, out: out, wake: make(chan struct{}, 1)}
 }
 
-func (t *text) Run(ctx context.Context, first Start, send func(Event)) error {
+func (t *text) Open(first Start, send func(Event)) error {
+	t.send = send
+	return t.Draw(first.Screen)
+}
+
+func (t *text) Loop(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer t.close()
-	if err := t.Draw(first.Screen); err != nil {
-		return err
-	}
+	defer t.Close()
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
@@ -68,7 +74,7 @@ func (t *text) Run(ctx context.Context, first Start, send func(Event)) error {
 				fmt.Fprintln(t.out, "Type one of the numbers.")
 				continue
 			}
-			send(Event{ID: t.ids[n-1]})
+			t.send(Event{ID: t.ids[n-1]})
 		}
 	}
 }
@@ -94,7 +100,7 @@ func (t *text) posted() []func() {
 	return fns
 }
 
-func (t *text) close() {
+func (t *text) Close() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.posts, t.closed = nil, true
@@ -171,11 +177,11 @@ func (s *RendererSuite) TestARendererSendsBackWhatWasUsed() {
 	var out bytes.Buffer
 	var used []Event
 	t := newText(strings.NewReader("1\nx\n2\n"), &out)
-	err := t.Run(context.Background(), Start{Name: "Shop", Screen: home("One waits.")}, func(e Event) {
+	s.Require().NoError(t.Open(Start{Name: "Shop", Screen: home("One waits.")}, func(e Event) {
 		used = append(used, e)
 		s.NoError(t.Draw(home("None wait.")))
-	})
-	s.Require().NoError(err)
+	}))
+	s.Require().NoError(t.Loop(context.Background()))
 	s.Equal([]Event{{ID: "row-3"}, {ID: "next"}}, used)
 	s.Equal("Shop\nOne waits.\n1. Chair\n2. Begin\nShop\nNone wait.\n1. Chair\n2. Begin\nType one of the numbers.\nShop\nNone wait.\n1. Chair\n2. Begin\n", out.String())
 }
@@ -186,7 +192,8 @@ func (s *RendererSuite) TestPostRunsUntilTheWindowCloses() {
 	t.Post(func() {
 		t.Post(func() { s.NoError(typed.Close()) })
 	})
-	s.Require().NoError(t.Run(context.Background(), Start{Screen: home("One waits.")}, func(Event) {}))
+	s.Require().NoError(t.Open(Start{Screen: home("One waits.")}, func(Event) {}))
+	s.Require().NoError(t.Loop(context.Background()))
 	t.Post(func() { s.Fail("ran after the window closed") })
 	s.Empty(t.posted())
 }

@@ -4,15 +4,112 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
+	"github.com/egladman/magus/libs/pine/draw"
+	"github.com/egladman/magus/libs/pine/internal/web"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/egladman/magus/libs/gopherbuzz/vm"
-	"github.com/egladman/magus/libs/pine/draw"
-	"github.com/egladman/magus/libs/pine/internal/web"
+	"time"
 )
+
+// page is a program shown in a browser's document, as elements.
+type page[E Element[E]] struct {
+	DOM[E]
+	hear     func(delivery)
+	root     E
+	tree     *node[E]
+	snap     snapshotter[E]
+	handlers map[string]message
+	keys     []binding
+	// steps is kept between builds, so a long list allocates it once.
+	steps []byte
+	// drawing is true while the page changes. A browser reports some of those
+	// changes as if a person had made them.
+	drawing bool
+	// touched is the handler key of the control a person last changed. The
+	// page may show what they chose while the view still says otherwise.
+	touched string
+}
+
+// onPage shows a program in dom. A page with no root gives nothing, and the
+// run that follows says it has none.
+func onPage[E Element[E]](dom DOM[E]) showing {
+	return showing{
+		given: func(key string) (string, bool) {
+			_, flags, err := dom.Root(rootID)
+			if err != nil {
+				return "", false
+			}
+			value, ok := flags[key]
+			return value, ok
+		},
+		open: func(hear func(delivery)) (painter, error) {
+			root, _, err := dom.Root(rootID)
+			if err != nil {
+				return nil, err
+			}
+			return &page[E]{DOM: dom, root: root, hear: hear}, nil
+		},
+	}
+}
+
+func (p *page[E]) paint(v vm.Value, sign string) ([]binding, error) {
+	start := time.Now()
+	p.snap.sign = sign
+	next, handlers, err := p.snap.tree(v)
+	if err != nil {
+		return nil, err
+	}
+	start = timed(p.DOM, "snapshot", start)
+	p.drawing = true
+	p.patch(p.tree, next)
+	p.drawing = false
+	p.touched = ""
+	timed(p.DOM, "patch", start)
+	p.tree, p.handlers, p.keys = next, handlers, p.snap.keys
+	return p.snap.hosted, nil
+}
+
+func (p *page[E]) listen(front func(front bool)) {
+	for _, event := range events {
+		p.Listen(p.root, event, func(key string, ev Event) {
+			if msg, ok := p.handlers[fmt.Sprintf("%s %s", event, key)]; ok && !p.drawing {
+				if event == "change" {
+					p.touched = key
+				}
+				p.hear(delivery{msg: msg.value, with: msg.with, made: msg.made, id: msg.id, event: ev})
+			}
+		})
+	}
+	p.ListenKeys(p.root, p.press)
+	p.ListenFront(front)
+}
+
+// press delivers the message of the first key binding k matches, and
+// reports whether there was one.
+func (p *page[E]) press(k KeyPress) bool {
+	for _, b := range p.keys {
+		if b.matches(k) {
+			p.hear(delivery{msg: b.msg.value, with: b.msg.with, made: b.msg.made, id: b.msg.id, event: Event{Key: k.Key, Shift: k.Shift, Command: k.Command}})
+			return true
+		}
+	}
+	return false
+}
+
+func (p *page[E]) focus(ids []string) { p.Focus(p.root, ids) }
+
+func (p *page[E]) under() any { return p.DOM }
+
+// Close takes the program's elements off the page.
+func (p *page[E]) Close() {
+	if p.tree != nil {
+		p.root.RemoveChild(p.tree.index)
+	}
+	p.tree, p.handlers, p.keys = nil, nil, nil
+}
 
 // message is what an event sends the program: value itself, or, when made, what
 // the function value answers for the element with id.
@@ -25,7 +122,7 @@ type message struct {
 }
 
 // message is what d sends the program's update.
-func (a *app[E]) message(ctx context.Context, d delivery) (vm.Value, error) {
+func (a *app) message(ctx context.Context, d delivery) (vm.Value, error) {
 	if !d.made {
 		return d.msg, nil
 	}
@@ -40,15 +137,9 @@ func (a *app[E]) message(ctx context.Context, d delivery) (vm.Value, error) {
 
 // page draws the screen v, a Drawn, holds, with the keys it answers.
 func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
-	at, ok := s.pageAt.of(v, "screen", "used")
-	if !ok {
-		return nil, errors.New("pine: a page holds no way to say what a person used")
-	}
-	held, _ := v.ObjectFieldAt(at[0])
-	used, _ := v.ObjectFieldAt(at[1])
-	var screen draw.Screen
-	if err := s.read.into(held, reflect.ValueOf(&screen).Elem()); err != nil {
-		return nil, fmt.Errorf("reading the screen: %w", err)
+	screen, used, err := s.read.screen(v)
+	if err != nil {
+		return nil, err
 	}
 	screen.Microphone = s.sign
 	drawn, err := web.Screen(screen, look)
@@ -96,7 +187,26 @@ func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
 
 // reader copies Buzz objects into the Go structs their types were generated
 // from. It finds where each field sits once for each struct type.
-type reader struct{ at map[reflect.Type][]int }
+type reader struct {
+	at      map[reflect.Type][]int
+	drawnAt layout
+}
+
+// screen is the screen v, a Drawn, holds, and what makes the message for each
+// thing a person uses on it.
+func (r *reader) screen(v vm.Value) (draw.Screen, vm.Value, error) {
+	var screen draw.Screen
+	at, ok := r.drawnAt.of(v, "screen", "used")
+	if !ok {
+		return screen, vm.Null, errors.New("pine: a page holds no way to say what a person used")
+	}
+	held, _ := v.ObjectFieldAt(at[0])
+	used, _ := v.ObjectFieldAt(at[1])
+	if err := r.into(held, reflect.ValueOf(&screen).Elem()); err != nil {
+		return screen, vm.Null, fmt.Errorf("reading the screen: %w", err)
+	}
+	return screen, used, nil
+}
 
 // into copies v to to, which has to be settable. A null leaves a pointer nil.
 // A value of another shape is an error that names the field.
