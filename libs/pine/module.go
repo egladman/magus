@@ -156,8 +156,10 @@ type app[E Element[E]] struct {
 	tree     *node[E]
 	snap     snapshotter[E]
 	handlers map[string]message
-	keys     []binding
-	hosted   []binding
+	// steps is kept between builds, so a long list allocates it once.
+	steps  []byte
+	keys   []binding
+	hosted []binding
 	// hear answers a hosted event for the life of the page.
 	hear func(name, value string) bool
 	// listening names the custom events the page is already subscribed to.
@@ -885,7 +887,7 @@ func (a *app[E]) draw(ctx context.Context) error {
 	}
 	start = a.timed("snapshot", start)
 	a.drawing = true
-	a.patch(a.root, 0, a.tree, next)
+	a.patch(a.tree, next)
 	a.drawing = false
 	a.touched = ""
 	a.timed("patch", start)

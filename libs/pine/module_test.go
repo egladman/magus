@@ -35,6 +35,9 @@ var buttonsSource string
 //go:embed testdata/form.buzz
 var formSource string
 
+//go:embed demo/words.buzz
+var wordsSource string
+
 //go:embed demo/capture.buzz
 var captureSource string
 
@@ -215,6 +218,19 @@ fun unused(model: Model, msg: Msg) > void {`, 1)
 	s.click("button[1]")
 	s.Require().Len(s.rec.Errors(), 2)
 	s.ErrorContains(s.rec.Errors()[1], "a request to /a names the form field photo and carries no File")
+}
+
+func (s *ProgramSuite) TestWordsThatLookLikeMarkupStayWords() {
+	s.rec.AddRoot("app", map[string]string{"odd": `["<script>run()</script>","a \"b\" & \\ \n\u0001"]`})
+	s.Require().NoError(s.run(wordsSource))
+	s.Contains(s.rec.HTML("app"), `<p title="&lt;script&gt;run()&lt;/script&gt;">&lt;script&gt;run()&lt;/script&gt;&lt;script&gt;run()&lt;/script&gt;0</p>`)
+	s.Contains(s.rec.HTML("app"), "<p title=\"a &quot;b&quot; &amp; \\ \n\u0001\">")
+
+	s.rec.Ops()
+	s.click("button[0]")
+	s.Contains(s.rec.HTML("app"), `&lt;/script&gt;1</h2>`)
+	s.Contains(s.rec.HTML("app"), "\n\u00011</p>")
+	s.Empty(s.rec.Errors())
 }
 
 func (s *ProgramSuite) TestWithSaysWhatAnActionIsAbout() {

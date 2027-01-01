@@ -117,12 +117,10 @@ func (b *browser) Root(id string) (browserElement, map[string]string, error) {
 	return browserElement{el}, flags, nil
 }
 
-func (b *browser) CreateElement(tag string) browserElement {
-	return browserElement{b.doc.Call("createElement", tag)}
-}
-
-func (b *browser) CreateText(content string) browserElement {
-	return browserElement{b.doc.Call("createTextNode", content)}
+// Build calls into JavaScript once, because each call costs more than the
+// element it would make.
+func (b *browser) Build(steps string) browserElement {
+	return browserElement{js.Global().Call("pineBuild", steps)}
 }
 
 func (b *browser) Listen(root browserElement, event string, fn func(key string, ev Event)) {
@@ -629,6 +627,10 @@ func (e browserElement) RemoveAttr(name string) {
 }
 
 func (e browserElement) SetText(content string) { e.v.Set("nodeValue", content) }
+
+func (e browserElement) Child(index int) browserElement {
+	return browserElement{e.v.Get("childNodes").Index(index)}
+}
 
 func (e browserElement) Append(child browserElement) {
 	e.v.Call("appendChild", child.v)

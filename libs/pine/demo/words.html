@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Words that stay words</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const ODD = [
+  "<b>bold</b>", "</style><script>window.ran = true<\/script>", `"quoted" 'twice' & &amp; done`, "<!-- hidden", "",
+  "\nafter a line break", `<img src="x" onerror="window.ran = true">`, "back\\slash \u0001 tab\t", "Zoë 🧥 \u2028 end",
+];
+document.getElementById("app").dataset.odd = JSON.stringify(ODD);
+
+const at = (id) => document.getElementById(id);
+const wrong = [];
+const check = (turn) => {
+  const say = (what, now, want) => { if (now !== want) wrong.push(`turn ${turn}, ${what}: ${JSON.stringify(now)}`); };
+  const rows = [...at("rows").children];
+  say("rows", rows.length, ODD.length + (turn > 1 ? 1 : 0));
+  ODD.forEach((word, i) => {
+    say(`title ${i}`, rows[i].title, word);
+    say(`parts ${i}`, rows[i].childNodes.length, 3);
+    say(`words ${i}`, rows[i].textContent, `${word}${word}${turn}`);
+    say(`elements ${i}`, rows[i].children.length, 0);
+  });
+  say("note", at("note").value, "\nsecond line");
+  say("chosen", at("chosen").value, "b");
+  say("ticked", at("ticked").checked, true);
+  say("table", at("table").firstChild.nodeName + at("table").textContent, `TR${turn}`);
+};
+document.addEventListener("pine:started", () => {
+  check(0);
+  const typed = at("typed");
+  typed.focus();
+  typed.value = "half a wo";
+  for (const turn of [1, 2, 3]) {
+    at("again").click();
+    check(turn);
+  }
+  if (document.activeElement !== typed || at("typed") !== typed || typed.value !== "half a wo") wrong.push("the field lost its focus or its words");
+  // A picture that runs a script would do so a moment after it is drawn.
+  setTimeout(() => {
+    if (window.ran) wrong.push("a script ran");
+    document.dispatchEvent(new CustomEvent("proved", { detail: wrong.join("; ") || "every word stayed a word" }));
+  }, 200);
+});
+</script>
+<script type="text/buzz" src="words.buzz"></script>
+</body>
+</html>

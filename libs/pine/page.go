@@ -82,7 +82,7 @@ func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
 	for i, c := range from.Children {
 		mark := len(s.path)
 		s.path = strconv.AppendInt(append(s.path, '.'), int64(i), 10)
-		n.children = append(n.children, s.drawn(c, used))
+		n.add(s.drawn(c, used))
 		s.path = s.path[:mark]
 	}
 	return n

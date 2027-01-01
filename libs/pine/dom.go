@@ -23,8 +23,10 @@ type DOM[E Element[E]] interface {
 	// Root finds the element a program mounts into. flags holds its data-
 	// attributes, keyed without the prefix. A missing element is an error.
 	Root(id string) (root E, flags map[string]string, err error)
-	CreateElement(tag string) E
-	CreateText(content string) E
+	// Build makes a new part of the page from steps, a JSON list. An element
+	// is its tag, how many attributes it has, each name and value, how many
+	// children it has, and each child. A text is "" and what it says.
+	Build(steps string) E
 	// Listen calls fn for each event of that name under root. key is the
 	// data-on-<event> value of the nearest element at or above the target;
 	// an event with no such element is dropped.
@@ -49,6 +51,7 @@ type DOM[E Element[E]] interface {
 // Element is one node of the page, taking children of its own type E. Child
 // indexes count every child node.
 type Element[E any] interface {
+	Child(index int) E
 	SetAttr(name, value string)
 	RemoveAttr(name string)
 	SetText(content string)

@@ -14,6 +14,7 @@ export const screens = [
     only: [1200],
     says: "front: yes; kept: eggs; forgot: yes; refused: film.srt is larger than 1 KB; opened: milk from list.txt; screen: held let go",
   },
+  { name: "words that look like markup", path: "words.html", only: [1200], says: "every word stayed a word" },
   { name: "a counter", path: "counter.html", steps: ["act-stage-More", "act-stage-More", "act-stage-Fewer"] },
   { name: "a player", path: "player.html" },
   { name: "a player with a long name", path: "player.html?words=long", steps: ["act-stage-Play"] },

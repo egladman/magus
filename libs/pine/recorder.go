@@ -2,6 +2,7 @@ package pine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime"
@@ -306,12 +307,40 @@ func (r *Recorder) Root(id string) (*recorded, map[string]string, error) {
 	return root, r.flags[id], nil
 }
 
-func (r *Recorder) CreateElement(tag string) *recorded {
-	return &recorded{rec: r, tag: tag}
-}
-
-func (r *Recorder) CreateText(content string) *recorded {
-	return &recorded{rec: r, text: true, content: content}
+// Build makes what pine.js would from the same steps.
+func (r *Recorder) Build(steps string) *recorded {
+	var all []any
+	if err := json.Unmarshal([]byte(steps), &all); err != nil {
+		r.Report(fmt.Errorf("pine: a new part of the page: %w", err))
+	}
+	next := func() any {
+		if len(all) == 0 {
+			return nil
+		}
+		v := all[0]
+		all = all[1:]
+		return v
+	}
+	word := func() string { s, _ := next().(string); return s }
+	count := func() int { n, _ := next().(float64); return int(n) }
+	var build func() *recorded
+	build = func() *recorded {
+		n := &recorded{rec: r, tag: word()}
+		if n.tag == "" {
+			n.text, n.content = true, word()
+			return n
+		}
+		for range count() {
+			n.attrs = append(n.attrs, pair{word(), word()})
+		}
+		for range count() {
+			child := build()
+			child.parent = n
+			n.children = append(n.children, child)
+		}
+		return n
+	}
+	return build()
 }
 
 func (r *Recorder) Listen(root *recorded, event string, fn func(key string, ev Event)) {
@@ -544,6 +573,8 @@ func (n *recorded) SetText(content string) {
 	n.log("text = %q", content)
 	n.content = content
 }
+
+func (n *recorded) Child(index int) *recorded { return n.children[index] }
 
 func (n *recorded) Append(child *recorded) {
 	n.log("%s append %s", n.name(), child.name())

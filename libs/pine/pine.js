@@ -1,3 +1,18 @@
+// pineBuild makes a new part of the page from the steps Go wrote.
+globalThis.pineBuild = (json) => {
+  const steps = JSON.parse(json);
+  let at = 0;
+  const build = () => {
+    const tag = steps[at++];
+    if (tag === "") return document.createTextNode(steps[at++]);
+    const el = document.createElement(tag);
+    for (let n = steps[at++]; n > 0; n--) el.setAttribute(steps[at++], steps[at++]);
+    for (let n = steps[at++]; n > 0; n--) el.append(build());
+    return el;
+  };
+  return build();
+};
+
 // Loads a pine page's runtime. While that takes, a tree gains a tier for each
 // fifth downloaded, and a tap drops one more on it. A page cannot change this.
 (() => {

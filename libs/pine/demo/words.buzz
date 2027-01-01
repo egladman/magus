@@ -1,0 +1,49 @@
+// words.buzz draws words that a browser would take for something else, and
+// changes them, so the page around it can check that they stay words.
+import "pine";
+import "pine/element";
+import "serialize";
+
+enum Msg { again, proved }
+
+object Model {
+    odd: [str],
+    turn: int = 0,
+    says: str = "",
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .again -> { model.turn = model.turn + 1; },
+        .proved -> { model.says = event.value; },
+    }
+}
+
+fun id(name: str) > element\Attr { return element\attr("id", value: name); }
+
+fun view(model: Model) > element\Node {
+    final rows = mut [<element\Node>];
+    foreach (i, word in model.odd) {
+        // The first changes its tag each time, so what is inside it is made again.
+        rows.append(element\element(if (i == 0 and model.turn % 2 == 1) "h2" else "p", attrs: [element\attr("title", value: word)], children: [element\text(word), element\text(""), element\text("{word}{model.turn}")]));
+    }
+    if (model.turn > 1) { rows.append(element\element("p", attrs: [], children: [element\text("one more")])); }
+    final options = mut [<element\Node>];
+    foreach (v in ["a", "b"]) { options.append(element\element("option", attrs: [element\attr("value", value: v)], children: [element\text(v)])); }
+    return element\page(element\div([element\attr("class", value: "app")], children: [
+        element\button([id("again")], click: Msg.again, children: [element\text("Again")]),
+        element\element("input", attrs: [id("typed")], children: []),
+        element\element("input", attrs: [id("ticked"), element\attr("type", value: "checkbox"), element\attr("checked", value: "")], children: []),
+        element\element("textarea", attrs: [id("note"), element\attr("value", value: "\nsecond line")], children: []),
+        element\element("select", attrs: [id("chosen"), element\attr("value", value: "b")], children: options),
+        element\element("table", attrs: [id("table")], children: [element\element("tr", attrs: [], children: [element\element("td", attrs: [], children: [element\text("{model.turn}")])])]),
+        element\div([id("rows")], children: rows),
+        element\status([element\text(model.says)]),
+    ]), hosted: [pine\hosted("proved", msg: Msg.proved)]);
+}
+
+fun main() > void {
+    final odd = mut [<str>];
+    foreach (word in (serialize\jsonDecode(pine\given("odd") ?? "[]") catch serialize\Boxed{}).listValue()) { odd.append(word.stringValue()); }
+    pine\run(mut Model{ odd = odd }, messages: Msg, update: update, view: view);
+}
