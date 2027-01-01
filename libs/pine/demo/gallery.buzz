@@ -419,12 +419,7 @@ fun update(model: Model, msg: Do, event: pine\Event) > [pine\Work] {
         },
         .begin -> {
             model.at = "all";
-            foreach (i in model.items) {
-                if (i.next == "To pack") {
-                    model.selected = [i.code];
-                    break;
-                }
-            }
+            if (event.with as? str -> code) { model.selected = [code]; }
         },
         .step -> {
             model.person = event.fields["person"] ?? model.person;
@@ -773,23 +768,28 @@ fun guide(model: Model) > pine\Guide? {
 }
 
 fun waits(i: Item) > pine\Row {
-    return pine\Row{ id = i.code, place = "all", name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), next = i.next, due = i.group == "To Ship", value = money(i.ask) };
+    return pine\Row{ id = i.code, place = "all", name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), next = i.next, value = money(i.ask) };
+}
+
+fun sends(i: Item) > pine\Job {
+    return pine\Job{
+        id = i.code, name = i.title, place = "all", row = i.code, picture = if (i.shots == 0) "" else picture(i.code, turn: 0),
+        why = if (i.next == "To pack") "It sold for {money(i.ask)} and has to be packed." else "It is packed and has to go out.",
+        act = pine\action(if (i.next == "To pack") "Pack" else "Send", does: Do.begin, with: i.code),
+    };
 }
 
 fun home(model: Model) > pine\Home {
-    final sold = mut [<pine\Row>];
+    final sold = mut [<pine\Job>];
     final ready = mut [<pine\Row>];
-    var pack = 0;
     foreach (i in model.items) {
-        if (i.next == "To pack") { pack = pack + 1; }
-        if (i.group == "To Ship" and i.next != "Shipped") { sold.append(waits(i)); }
+        if (i.group == "To Ship" and i.next != "Shipped") { sold.append(sends(i)); }
         if (i.group == "Getting Ready") { ready.append(waits(i)); }
     }
     return pine\Home{
-        says = if (pack == 1) "One thing sold and needs packing." else if (pack > 1) "{pack} things sold and need packing." else if (sold.len() > 0) "What sold is packed and has to go out." else "Nothing needs you now.",
-        next = if (pack > 0) pine\needed("Start Packing", does: Do.begin) else null,
+        says = "Nothing needs you now.",
+        jobs = sold,
         parts = [
-            pine\Part{ place = "ship", rows = sold },
             pine\Part{ place = "ready", rows = ready },
             pine\Part{ heading = "Running Low", rows = if (sold.len() == 0) [] else [pine\Row{ id = boxes[1].id, place = "supplies", name = boxes[1].label, next = "{boxes[1].note}, buy more" }] },
         ],

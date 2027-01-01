@@ -485,6 +485,17 @@ export const measure = ({ touch }) => {
     for (const el of all("h1").filter(shown)) if (bright(colour(getComputedStyle(el).color)) >= ink) say("room", `the title ${title(el)} is as bright as the words`);
   }
 
+  // A thing to do is a card with its name, why and button, and only one on the page leads
+  for (const job of all(".job").filter(shown)) {
+    const name = job.querySelector("h3")?.textContent ?? "";
+    if (!name || !job.querySelector(".reason")?.textContent) say("job", "a thing to do has no name or does not say why");
+    const buttons = [...job.querySelectorAll(".does .b")];
+    if (buttons.length < 1 || buttons.length > 2) say("job", `${name} has ${buttons.length} buttons`);
+    for (const b of buttons) if (!b.getAttribute("aria-label")?.includes(name)) say("job", `${b.textContent} does not tell a screen reader it is for ${name}`);
+  }
+  if (all(".home .b.main").filter(shown).length > 1) say("job", "more than one button on Home is the main one");
+  if (all(".job").length > 4 && document.getElementById("jobs-more")?.textContent !== "Show Fewer") say("job", "more than four things to do are shown before anybody asked");
+
   // A press never leaves a keyboard with nowhere to go on from
   if (window.pressed && (!window.openedOn || window.openedOn === document.body)) say("focus", "a press left the keyboard focus on nothing");
 
@@ -664,6 +675,9 @@ export const breaks = [
   { rule: "focus", on: "a closed sheet whose button went", js: `document.activeElement.blur()` },
   { rule: "focus", on: "a sheet from another", js: `document.activeElement.blur()` },
   { rule: "focus", on: "arrivals: a lost connection while typing", js: `document.getElementById("cancel").focus()` },
+  { rule: "job", on: "jobs: three", js: `document.querySelector(".job .b:not(.main)").classList.add("main")` },
+  { rule: "job", on: "jobs: three", js: `document.querySelector(".job .b").removeAttribute("aria-label")` },
+  { rule: "job", on: "jobs: many, all shown", js: `document.getElementById("jobs-more").remove()` },
   { rule: "overlap", on: "one item", css: ".about { margin-bottom: -60px; }" },
   { rule: "overlap", on: "ticking several", phone: true, css: ".option { flex-wrap: nowrap; } .option .label { flex: 1; }" },
   { rule: "touch", on: "one item", phone: true, css: ".b { min-height: 30px; }" },

@@ -90,6 +90,21 @@ func leading(r draw.Row) *Node {
 	})
 }
 
+func job(j draw.Job) *Node {
+	name := text(j.Name)
+	if j.Opens != "" {
+		name = press(j.Opens, "link", []*Node{text(j.Name)})
+	}
+	drawn := []*Node{
+		node("div", "about", []*Node{node("h3", "", []*Node{name}), words("p", "reason", j.Why), problem(j.Problem)}),
+		node("div", "does", append([]*Node{act(j.Act)}, maybe(j.Other)...)),
+	}
+	if j.Picture != nil {
+		drawn = append([]*Node{picture(j.Picture)}, drawn...)
+	}
+	return node("li", "job", drawn)
+}
+
 func home(s draw.Screen, h draw.Home) *Node {
 	first := []*Node{words("h2", "title why", h.Says)}
 	if len(h.Blocks) > 0 {
@@ -106,6 +121,15 @@ func home(s draw.Screen, h draw.Home) *Node {
 			lines = append(lines, leading(r))
 		}
 		parts = append(parts, node("div", "part", lines))
+	}
+	if len(h.Jobs) > 0 {
+		cards := make([]*Node, 0, len(h.Jobs))
+		for _, j := range h.Jobs {
+			cards = append(cards, job(j))
+		}
+		drawn = append(drawn, node("div", "todo", append([]*Node{
+			node("ul", "jobs", cards, Attr{"role", "list"}),
+		}, maybe(h.More)...)))
 	}
 	if len(parts) > 0 {
 		drawn = append(drawn, node("div", either(h.Pictured, "table", "table bare"), parts))

@@ -203,9 +203,23 @@ In a Go test, `Recorder.Act` is a person who scrolls or presses a key, and
 
 Every Place has a `symbol`, drawn beside its name. One without is refused.
 
-A place that is no list is a `Home`. It says in one sentence what needs a
-person now, offers one thing to do first, and lists rows that each open their
-own record. A row that does not say what it needs is refused. A `Guide` takes
+A place that is no list is a `Home`. What waits on a person goes in its `jobs`,
+most urgent first, and pine draws each `Job` as a card: what it is about, why it
+needs them now, and the button that ends it. Use one when somebody else waits, or
+leaving it makes things worse. pine writes how many there are, fills the first
+card's button alone, and shows three until the person asks for the rest. `says`
+is what Home says when there are none. Its rows are for what happened or is under
+way. A Home among places that offers a thing to do any other way is refused.
+
+Leave a Job out once it is done, and the focus goes to the next card. Set its
+`problem` when it failed, and it stays. A card can go while a person is on it: pine
+says so and moves them to the next. A card that comes never takes the focus. A
+press within half a second of its card moving does nothing, and pine says to
+press again, since it may have been meant for the card that was there.
+[jobs.buzz](demo/jobs.buzz) shows each.
+
+A Home that is a page for one job, such as typing a code, has `blocks` and a
+`next` that sends them. A `Guide` takes
 Home's space with numbered steps, one thing to do in each. A person can leave
 it at any step, and Home then offers to continue. The program keeps the step.
 

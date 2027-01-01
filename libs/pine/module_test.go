@@ -39,6 +39,9 @@ var buttonsSource string
 //go:embed testdata/form.buzz
 var formSource string
 
+//go:embed demo/jobs.buzz
+var jobsSource string
+
 //go:embed demo/arrivals.buzz
 var arrivalsSource string
 
@@ -1795,17 +1798,137 @@ func (s *ProgramSuite) TestViewsRefuseAPageWithNoWebAddress() {
 
 func (s *ProgramSuite) TestGalleryHomeOpensWhatNeedsAPerson() {
 	s.mountGallery(map[string]string{"at": "home"})
-	s.Contains(s.page(), "2 things sold and need packing.")
+	s.Contains(s.page(), "things to do")
 	s.NotContains(s.page(), `class="detail"`)
 	s.hit("home-supplies-Padded envelope, 6 x 9", Event{})
 	s.Contains(s.page(), `<h1 class="" id="title" tabindex="-1">Supplies</h1>`)
 	s.hit("return", Event{})
 	s.Contains(s.page(), `<h1 class="" id="title" tabindex="-1">Home</h1>`)
 	s.Equal("home-supplies-Padded envelope, 6 x 9", s.rec.Focused()[0])
-	s.hit("act-needed", Event{})
+	s.hit("job-K7Q2-act", Event{})
 	s.Equal([]string{"K7Q2"}, s.selected())
 	s.hit("return", Event{})
-	s.Equal("act-needed", s.rec.Focused()[0])
+	s.Equal("job-K7Q2-act", s.rec.Focused()[0])
+}
+
+// todo mounts the demo of things to do with flags.
+func (s *ProgramSuite) todo(flags map[string]string) { s.mountWith(jobsSource, flags) }
+
+// cards is how many things to do are on the page.
+func (s *ProgramSuite) cards() int { return strings.Count(s.page(), `<li class="job">`) }
+
+func (s *ProgramSuite) TestAThingToDoIsACardWithOneMainButton() {
+	s.todo(map[string]string{"show": "three"})
+	s.Equal(3, s.cards())
+	s.Contains(s.page(), ">3 things to do</h2>")
+	s.Equal(1, strings.Count(s.page(), `class="b main"`), "only the first leads")
+	s.Contains(s.page(), `aria-label="Take Down from Depop, J.Crew cashmere crewneck sweater"`)
+	s.False(s.press(KeyPress{Key: "Enter"}), "Enter on the page does none of them")
+}
+
+func (s *ProgramSuite) TestHomeWithNothingToDoSaysSo() {
+	s.todo(map[string]string{"show": "none"})
+	s.Zero(s.cards())
+	s.Contains(s.page(), "Nothing needs you now.")
+}
+
+func (s *ProgramSuite) TestManyThingsToDoShowThreeUntilAsked() {
+	s.todo(map[string]string{"show": "many"})
+	s.Equal(3, s.cards())
+	s.Contains(s.page(), ">9 things to do</h2>")
+	s.Contains(s.page(), ">Show 6 More<")
+	s.hit("jobs-more", Event{})
+	s.Equal(9, s.cards())
+	s.Equal("job-ship-M3TX-name", s.focus())
+	s.hit("jobs-more", Event{})
+	s.Equal(3, s.cards())
+	s.Equal("jobs-more", s.focus())
+}
+
+func (s *ProgramSuite) TestAThingDoneMovesTheFocusToTheNext() {
+	s.todo(nil)
+	s.hit("job-down-K7Q2-act", Event{})
+	s.rec.Advance(700)
+	s.Equal(2, s.cards())
+	s.Contains(s.page(), "Taken down.")
+	s.Equal("job-sign-poshmark-act", s.focus())
+
+	s.hit("job-sign-poshmark-act", Event{})
+	s.Equal(2, s.cards(), "a second press on its way does not do the next one")
+	s.Contains(s.page(), "The list moved just then. Press again.")
+	s.rec.Advance(500)
+	s.hit("job-sign-poshmark-act", Event{})
+	s.Equal(1, s.cards())
+	s.Equal("job-ship-K7Q2-act", s.focus())
+}
+
+func (s *ProgramSuite) TestTheLastThingDoneLeavesTheFocusOnTheTitle() {
+	s.todo(map[string]string{"show": "one"})
+	s.hit("job-down-K7Q2-act", Event{})
+	s.rec.Advance(700)
+	s.Zero(s.cards())
+	s.Equal("title", s.focus())
+}
+
+func (s *ProgramSuite) TestAThingThatFailedStaysAndSaysWhy() {
+	s.todo(map[string]string{"fails": "yes"})
+	s.hit("job-down-K7Q2-act", Event{})
+	s.rec.Advance(700)
+	s.Equal(3, s.cards())
+	s.Contains(s.page(), `role="status">Depop did not answer, so it may still be up.</p>`)
+	s.Equal("job-down-K7Q2-act", s.focus())
+	s.hit("job-down-K7Q2-act", Event{})
+	s.rec.Advance(700)
+	s.Equal(2, s.cards())
+}
+
+func (s *ProgramSuite) TestAThingNotNeededAnyMorePassesTheFocusOn() {
+	s.todo(map[string]string{"turns": "sold"})
+	s.rec.active = "job-down-K7Q2-act"
+	s.rec.Advance(1500)
+	s.Equal("job-sign-poshmark-act", s.focus())
+	s.Contains(s.page(), "J.Crew cashmere crewneck sweater is off the list.")
+}
+
+func (s *ProgramSuite) TestANewThingToDoIsToldAndTakesNoFocus() {
+	s.todo(map[string]string{"turns": "new"})
+	s.rec.active = "job-ship-K7Q2-act"
+	s.rec.Advance(1500)
+	s.Equal(4, s.cards())
+	s.Equal("job-ship-K7Q2-act", s.focus())
+	s.Contains(s.page(), "New to do: Filson tote.")
+	s.hit("job-ship-K7Q2-act", Event{})
+	s.Equal(4, s.cards(), "it slid under the press")
+}
+
+func (s *ProgramSuite) TestTheCardAPersonIsOnStaysShown() {
+	s.todo(map[string]string{"show": "many", "turns": "new"})
+	s.rec.active = "job-ship-K7Q2-act"
+	s.rec.Advance(1500)
+	s.Equal(4, s.cards())
+	s.Equal("job-ship-K7Q2-act", s.focus())
+}
+
+// refusesTodo mounts the demo with one line of it changed, and wants says in
+// place of the page.
+func (s *ProgramSuite) refusesTodo(line, changed, says string) {
+	s.Require().Contains(jobsSource, line)
+	s.mount(strings.Replace(jobsSource, line, changed, 1))
+	s.Contains(s.rec.HTML("app"), says)
+}
+
+func (s *ProgramSuite) TestAThingToDoIsShownNoOtherWay() {
+	s.refusesTodo(`jobs = model.needs.map(job),`, `next = pine\action("Pack", does: Msg.ship),`, "Pack is a thing to do on Home. Make it a Job")
+	s.refusesTodo(`said = model.said,`, `said = model.said, actions = [pine\needed("Pack", does: Msg.ship)],`, "Pack is a thing to do on Home. Make it a Job")
+	s.refusesTodo(`next = "Sold on eBay",`, `next = "Has to be sent", due = true,`, "The row Woolrich wool blanket on Home waits on a person. Make it a Job")
+}
+
+func (s *ProgramSuite) TestAThingToDoIsWhole() {
+	s.refusesTodo(`jobs = model.needs.map(job),`, `jobs = model.needs.map(job), next = pine\action("Pack", does: Msg.ship),`, "Home has things to do and something else")
+	s.refusesTodo(`act = pine\action(n.label`, `act = pine\needed(n.label`, "pine picks the main button among things to do")
+	s.refusesTodo(`why = n.why, problem`, `why = "", problem`, "does not say why it needs a person now")
+	s.refusesTodo("        id = n.id, name", "        id = \"one\", name", "Two Jobs on Home have the id one.")
+	s.refusesTodo(`place = n.place,`, `place = "attic",`, "opens attic, which is not one of this Screen")
 }
 
 func (s *ProgramSuite) TestGalleryGuideIsLeftAndPickedUpAgain() {
@@ -1840,14 +1963,14 @@ func (s *ProgramSuite) onHome(home string) string {
 	start, end := strings.Index(rulesSource, "        list = "), strings.LastIndex(rulesSource, "        },\n    };")
 	s.Require().Positive(start)
 	s.Require().Greater(end, start)
-	placed := strings.Replace(rulesSource[:start], `pine\Row{ `, `pine\Row{ place = "all", `, 1)
+	placed := strings.NewReplacer(`pine\Row{ `, `pine\Row{ place = "all", `, ", due = true", "").Replace(rulesSource[:start])
 	s.mount(placed + "        home = pine\\Home{ " + home + rulesSource[end+len("        "):])
 	return s.rec.HTML("app")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAHomeRowThatNeedsNothing() {
 	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "b", name = "Bill", next = "To pay" }, row] }] `), "The row Bill on Home has no place to open.")
-	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "Bill", place = "all" }, row] }] `), "The row Bill is on Home and does not say what it needs.")
+	s.Contains(s.onHome(`says = "Hello.", parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "Bill", place = "all" }, row] }] `), "The row Bill is on Home and does not say why.")
 }
 
 func (s *ProgramSuite) TestViewsRefuseAGuideStepWithTwoThingsToDo() {
@@ -1991,7 +2114,7 @@ func (s *ProgramSuite) TestGalleryTakesOnePersonAtATime() {
 
 func (s *ProgramSuite) TestGalleryNamesHomesGroupsAfterTheirPlaces() {
 	s.mountGallery(map[string]string{"at": "home"})
-	s.Contains(s.page(), `<h3 class="grp">To Ship</h3>`)
+	s.Contains(s.page(), `<h3 class="grp">Getting Ready</h3>`)
 	s.NotContains(s.page(), `<h3 class="grp">Sold</h3>`)
 }
 

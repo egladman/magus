@@ -441,6 +441,22 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 /* A Home has no detail beside it, and its lines stay narrow enough to read across. */
 .home { display: grid; align-content: start; gap: var(--s5); max-width: 40em; container-type: inline-size; }
 .home .none { padding-block: var(--s3) 0; }
+/* A card stands out by its ground alone, so a page of them has no lines. */
+.todo { display: grid; justify-items: start; gap: var(--s3); margin-inline: var(--s3); }
+.jobs { justify-self: stretch; display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.job { --pic: 3.5rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); padding: var(--s4); border-radius: var(--corner); background: var(--box); }
+.job .about { overflow-wrap: anywhere; }
+.job h3 { margin: 0; font-size: inherit; font-weight: 600; }
+.job .link { color: var(--ink); text-decoration-color: var(--soft); }
+.job .does { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--s3); }
+.job:not(:has(> .pic)) { grid-template-columns: minmax(0, 1fr); }
+.job:not(:has(> .pic)) .does { grid-column: 1; }
+@container (min-width: 36em) {
+  .job { grid-template-columns: auto minmax(0, 1fr) fit-content(45%); align-items: center; }
+  .job .does { grid-column: auto; justify-content: end; }
+  .job:not(:has(> .pic)) { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+  .job:not(:has(> .pic)) .does { grid-column: auto; }
+}
 .none > :is(.blocks, .problem) { justify-self: stretch; margin-inline: var(--s3); }
 .resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-inline: var(--s3); padding: var(--s4); border-radius: var(--corner); background: var(--box); }
 .guide { padding: var(--s3); }

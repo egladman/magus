@@ -187,12 +187,26 @@ type Paused struct {
 // Home is where a person starts: what waits on them, and the way on.
 type Home struct {
 	Says     string `draw:"needed"`
+	Jobs     []Job
+	More     *Action
 	Blocks   []Block
 	Problem  string
 	Next     *Action
 	Paused   *Paused
 	Parts    []Part
 	Pictured bool
+}
+
+// Job is one thing that waits on a person, drawn as a card. Opens is the ID to
+// send when Name is pressed, or "". Problem is why the last try failed.
+type Job struct {
+	Name    string `draw:"needed"`
+	Opens   string
+	Picture *Picture
+	Why     string `draw:"needed"`
+	Problem string
+	Act     Action `draw:"needed"`
+	Other   *Action
 }
 
 // Progress is a run of steps, of which Steps[At] is the current one. Needed

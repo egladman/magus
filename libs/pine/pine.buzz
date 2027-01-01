@@ -459,17 +459,35 @@ export object List {
     one: bool = false,
 }
 
-// Home is a place that is no list. It answers what needs a person now: says
-// in one sentence, next as the one thing to do first. Each row of parts
-// says what it needs in next, and opens its own record. next arrives with
-// what the blocks hold, and problem says why that would not do.
+// Home is a place that is no list. jobs is what waits on a person, most urgent
+// first, and says is shown when there are none. Each row of parts says in next
+// what happened, and opens its record. On a page for one job, next arrives
+// with what the blocks hold, and problem says why it failed.
 export object Home {
     says: str,
+    jobs: [Job] = [],
     next: Action? = null,
     blocks: [Block] = [],
     problem: str = "",
     parts: [Part] = [],
     guide: Guide? = null,
+}
+
+// Job is one thing that waits on a person, drawn as a card on Home. Use it when
+// somebody else waits, or leaving it makes things worse. act ends it, or opens
+// where it ends. why says what has to happen and why now. problem is why the
+// last try failed. place and row open name.
+export object Job {
+    id: str,
+    name: str,
+    why: str,
+    act: Action,
+    other: Action? = null,
+    picture: str? = null,
+    person: str = "",
+    place: str = "",
+    row: str = "",
+    problem: str = "",
 }
 
 // Guide is numbered steps, shown one at a time in Home's own space.
@@ -868,7 +886,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, settled, opens, pickedLine, movedLine, found, saved }
+enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, settled, opens, moreJobs, pickedLine, movedLine, found, saved }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -954,6 +972,10 @@ object Held {
     sure: Action? = null,
     // asked is the button a sheet came from.
     asked: str = "",
+    // allJobs is true once a person asked for every thing to do. slid is when
+    // each last came or moved.
+    allJobs: bool = false,
+    slid: {str: int} = {},
     // later is true while the program's sheet waits for a person to open it.
     // coming is while it is shown and takes no answer yet, and timing while
     // pine waits to see whether the person has stopped.
@@ -1352,13 +1374,13 @@ fun buttonId(a: Action, within: str) > str {
 
 // act is an action as it is drawn. sends is what it does in a sheet, where the
 // answer is not the action's own message.
-fun act(held: Held, a: Action, within: str = "", filled: bool = false, sends: Wire? = null) > draw\DrawAction {
-    final id = buttonId(a, within: within);
+fun act(held: Held, a: Action, within: str = "", filled: bool = false, sends: Wire? = null, named: str = "", about: str = "") > draw\DrawAction {
+    final id = if (named != "") named else buttonId(a, within: within);
     final bad = a.tone == Tone.destructive;
     return draw\DrawAction{
         id = gives(held, id: id, wire: sends ?? Wire{ did = Did.acted, id = id, act = a }),
         label = if (asks(a) and sends == null) "{a.label}…" else a.label,
-        spoken = a.spoken,
+        spoken = if (a.spoken == "" and about != "") "{a.label}, {about}" else a.spoken,
         symbol = if (bad) draw\DrawSymbol.none else draw\DrawSymbol(a.symbol.value)!,
         filled = !bad and (filled or a.tone == Tone.needed),
         destructive = bad,
@@ -1446,7 +1468,42 @@ fun toList(held: Held, s: Screen) > draw\DrawList {
     };
 }
 
+// FIRST_JOBS is how many things to do are shown before a person asks for the
+// rest. One more is shown in place of a button for it.
+final FIRST_JOBS = 3;
+
+fun jobs(s: Screen) > [Job] { return if (guiding(s) != null) [<Job>] else s.home?.jobs ?? [<Job>]; }
+
+// jobAt is which thing to do the button id belongs to, or -1.
+fun jobAt(all: [Job], id: str) > int {
+    foreach (i, j in all) { foreach (part in ["act", "other", "name"]) { if (id == "job-{j.id}-{part}") { return i; } } }
+    return -1;
+}
+
+// jobsShown is how many are on the page. The one a person is on stays on it.
+fun jobsShown(held: Held, all: [Job]) > int {
+    if (held.allJobs or all.len() <= FIRST_JOBS + 1) { return all.len(); }
+    final on = jobAt(all, id: held.on);
+    return if (on >= FIRST_JOBS) on + 1 else FIRST_JOBS;
+}
+
+fun toJob(held: Held, j: Job, first: bool) > draw\DrawJob {
+    return draw\DrawJob{
+        name = j.name,
+        opens = if (j.place == "") "" else gives(held, id: "job-{j.id}-name", wire: Wire{ did = Did.linked, id = j.place, row = j.row, act = Action{ label = "job-{j.id}-name", does = 0 } }),
+        picture = if (j.person != "") face(j.person) else if (j.picture -> source) draw\DrawPicture{ source = source } else null,
+        why = j.why,
+        problem = j.problem,
+        act = act(held, a: j.act, filled: first, named: "job-{j.id}-act", about: j.name),
+        other = if (j.other -> a) act(held, a: a, named: "job-{j.id}-other", about: j.name) else null,
+    };
+}
+
 fun toHome(held: Held, h: Home) > draw\DrawHome {
+    final some = jobsShown(held, all: h.jobs);
+    final cards = mut [<draw\DrawJob>];
+    foreach (i, j in h.jobs) { if (i < some) { cards.append(toJob(held, j: j, first: i == 0)); } }
+    final more = if (h.jobs.len() <= FIRST_JOBS + 1) null else if (held.allJobs) own(held, id: "jobs-more", label: "Show Fewer", did: Did.moreJobs, spoken: "Show Fewer things to do") else if (some == h.jobs.len()) null else own(held, id: "jobs-more", label: "Show {h.jobs.len() - some} More", did: Did.moreJobs, spoken: "Show {h.jobs.len() - some} More things to do");
     final parts = mut [<draw\DrawPart>];
     foreach (part in h.parts) {
         if (part.rows.len() == 0) { continue; }
@@ -1461,7 +1518,9 @@ fun toHome(held: Held, h: Home) > draw\DrawHome {
         parts.append(draw\DrawPart{ heading = heading(held.screen, part: part), rows = rows });
     }
     return draw\DrawHome{
-        says = h.says,
+        says = if (h.jobs.len() == 0) h.says else "{plural(h.jobs.len(), word: "thing")} to do",
+        jobs = cards,
+        more = more,
         blocks = asked(held, blocks: h.blocks, within: "home"),
         problem = h.problem,
         next = if (h.next -> a) act(held, a: a, within: "home") else null,
@@ -2235,6 +2294,23 @@ fun refuseBlock(b: Block) > str {
 // refuseHome answers which rule a Home breaks, or "".
 fun refuseHome(s: Screen, h: Home) > str {
     if (h.says == "") { return "Home does not say what needs a person now."; }
+    if (h.jobs.len() > 0 and (h.next != null or h.blocks.len() > 0 or h.problem != "")) { return "Home has things to do and something else to fill in or press. Make each a Job, or ask on a page of its own."; }
+    if (s.places.len() > 0 and h.blocks.len() == 0) { if (h.next -> a) { return "{a.label} is a thing to do on Home. Make it a Job, which says what it is about and why now."; } }
+    if (s.places.len() > 0) { foreach (a in s.actions) { if (a.tone == Tone.needed) { return "{a.label} is a thing to do on Home. Make it a Job, which says what it is about and why now."; } } }
+    final ids = mut {<str: bool>};
+    foreach (j in h.jobs) {
+        if (j.id == "" or j.name == "") { return "A Job on Home has no id or no name."; }
+        if (ids[j.id] != null) { return "Two Jobs on Home have the id {j.id}."; }
+        ids[j.id] = true;
+        if (j.why == "") { return "The Job {j.name} does not say why it needs a person now."; }
+        if (j.person != "" and j.picture != null) { return "The Job {j.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
+        if (j.place != "") {
+            var found = false;
+            foreach (p in s.places) { if (p.id == j.place) { found = true; } }
+            if (!found) { return "The Job {j.name} opens {j.place}, which is not one of this Screen's places."; }
+        }
+        foreach (a in [j.act, j.other ?? j.act]) { if (a.tone == Tone.needed) { return "pine picks the main button among things to do, so make {a.label} with action."; } }
+    }
     if (h.next == null) { foreach (b in h.blocks) { if (fills(b)) { return "Home asks for {titled(s, b: b)} and has no next to send it with."; } } }
     final seen = mut {<str: bool>};
     foreach (part in h.parts) {
@@ -2242,7 +2318,8 @@ fun refuseHome(s: Screen, h: Home) > str {
         if (wrong != "") { return wrong; }
         foreach (r in part.rows) {
             if (r.place == "") { return "The row {r.name} on Home has no place to open."; }
-            if (r.next == "") { return "The row {r.name} is on Home and does not say what it needs."; }
+            if (r.next == "") { return "The row {r.name} is on Home and does not say why."; }
+            if (r.due) { return "The row {r.name} on Home waits on a person. Make it a Job, and leave rows for what happened or is under way."; }
             if (r.person != "" and r.picture != null) { return "The row {r.name} has a picture and a person. pine draws a person itself, so leave the picture out."; }
             if (seen["{r.place} {r.id}"] != null) { return "The row {r.name} is on Home twice."; }
             seen["{r.place} {r.id}"] = true;
@@ -2280,6 +2357,15 @@ fun refuse(s: Screen) > str {
         if (wrong != "") { return wrong; }
         final first = if (guiding(s) -> g) g.act else h.next;
         if (first -> a) { acts.append(a); }
+        // Two cards may share a word, since each button is named after its card.
+        final words = mut {<str: bool>};
+        foreach (j in jobs(s)) {
+            if (j.other?.label == j.act.label) { return "The action {j.act.label} is on the Job {j.name} twice."; }
+            foreach (a in [j.act, j.other ?? j.act]) {
+                if (words[a.label] == null) { acts.append(a); }
+                words[a.label] = true;
+            }
+        }
     } else if (rowIds(listed(s)).len() == 0) {
         if (listed(s).empty == null or listed(s).empty!.why == "") { return "The list {s.title} is empty and does not say why. Give it an Empty."; }
         if (listed(s).empty!.act -> a) { acts.append(a); }
@@ -3019,12 +3105,21 @@ fun stays(s: Screen, both: Clash) > str {
 // order they are shown.
 fun near(held: Held, id: str) > [str] {
     final ids = mut [<str>];
+    final todo = jobs(held.screen);
+    final job = jobAt(todo, id: id);
     var at = -1;
     foreach (one, _ in held.uses) {
         if (one == id) { at = ids.len(); }
         ids.append(one);
     }
     final all = mut [<str>];
+    // What is left of the same card comes first, then the next and the last.
+    if (job >= 0) {
+        foreach (part in ["act", "name"]) { all.append("job-{todo[job].id}-{part}"); }
+        foreach (i, j in todo) { if (i > job) { all.append("job-{j.id}-act"); } }
+        foreach (i, _ in todo) { if (i < job) { all.append("job-{todo[job - 1 - i].id}-act"); } }
+        return all;
+    }
     if (at < 0) { return all; }
     // All of a question's answers can go at once, and its field stays.
     if (id.indexOf("act-ask-") == 0) { all.append("ask"); }
@@ -3033,6 +3128,32 @@ fun near(held: Held, id: str) > [str] {
         if (at + by < ids.len()) { all.append(ids[at + by]); }
     }
     return all;
+}
+
+// slide notes when each thing to do came or moved, since a press aimed at the
+// one before it may be on its way.
+fun slide(held: Held, before: Screen, at: int) > void {
+    if (before.home == null) { return; }
+    final was = jobs(before);
+    final slid = held.slid.cloneMutable();
+    foreach (i, j in jobs(held.screen)) { if (i >= was.len() or was[i].id != j.id) { slid[j.id] = at; } }
+    held.slid = slid;
+}
+
+// byThemselves tells of things to do that came or went by themselves. The focus moves
+// on from one that went while a person was on it.
+fun byThemselves(held: Held, before: Screen, beside: [str], sent: [Work]) > [Work] {
+    if (before.home == null or held.screen.home == null or asking(held) != null) { return sent; }
+    final was = jobs(before);
+    final now = jobs(held.screen);
+    final told = held.said == "" and (held.screen.said == "" or held.screen.said == before.said);
+    final came = now.filter(fun (_: int, j: Job) > bool => jobAt(was, id: "job-{j.id}-act") < 0);
+    if (told and came.len() > 0) { held.said = if (came.len() == 1) "New to do: {came[0].name}." else "{came.len()} new things to do."; }
+    final on = jobAt(was, id: held.on);
+    if (on < 0 or jobAt(now, id: "job-{was[on].id}-act") >= 0) { return sent; }
+    if (told and came.len() == 0) { held.said = "{was[on].name} is off the list."; }
+    held.beside = beside;
+    return joined(focus(beside), rest: sent);
 }
 
 // landed gives every move of the focus somewhere to end: beside what was
@@ -3401,6 +3522,12 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
     match (wire.did) {
         .acted -> {
             final a = wire.act!;
+            final todo = jobs(held.screen);
+            final job = jobAt(todo, id: wire.id);
+            if (job >= 0 and page.at - (held.slid[todo[job].id] ?? -SETTLES) < SETTLES) {
+                held.said = "The list moved just then. Press again.";
+                return [];
+            }
             if (a.tone == Tone.destructive and a.undo == null) {
                 held.sure = a;
                 held.asked = wire.id;
@@ -3423,6 +3550,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
             held.dropped = null;
             held.history = false;
             held.trail = [];
+            held.allJobs = false;
             if (held.screen.went == null) { return []; }
             return joined(focus(["place-{wire.id}", "places-open", "places-more"]), rest: tell.send(held.screen.went, event: carry(page, place: wire.id)));
         },
@@ -3486,6 +3614,12 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
             return joined(focus(["guide-step"]), rest: tell.send(held.screen.home!.guide!.returns, event: carry(page)));
         },
         .back -> { return back(held); },
+        .moreJobs -> {
+            held.allJobs = !held.allJobs;
+            if (!held.allJobs) { return [focus(["jobs-more"])]; }
+            final next = jobs(held.screen)[FIRST_JOBS].id;
+            return [focus(["job-{next}-name", "job-{next}-act"])];
+        },
         .shown -> { held.shown = wire.at; },
         .typed -> {
             if (answersNow(held)) { held.answers = with(held.answers, id: wire.id, value: used.value); } else if (held.editing) { held.typed = with(held.typed, id: wire.id, value: used.value); }
@@ -3594,6 +3728,10 @@ fun senders(s: Screen) > [Sender] {
         all.append(Sender{ by = "Apply", msg = e.applies });
     }
     if (s.home -> h) {
+        foreach (j in h.jobs) {
+            acts.append(j.act);
+            if (j.other -> a) { acts.append(a); }
+        }
         if (h.next -> a) { acts.append(a); }
         foreach (b in h.blocks) { blocks.append(b); }
         if (h.guide -> g) {
@@ -3818,6 +3956,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                     if (held.node != null) { held.seen = false; return sends; }
                     final waited = held.wants;
                     see(held, drawn: view(model));
+                    slide(held, before: before, at: at);
                     if (!early) { meet(held, before: before, now: Moment{ at = at, by = by, pressed = msg as? draw\DrawEvent != null }); }
                     if (!held.keeping and !held.telling and msg as? draw\DrawEvent == null and msg as? Wire == null) { noticed(held, before: before); }
                     if (held.wants != "" and held.wants != waited) {
@@ -3857,7 +3996,9 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
                 return [];
             }
             final was = facing(held);
-            final sends = turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event));
+            final before = held.screen;
+            final beside = near(held, id: held.on);
+            final sends = byThemselves(held, before: before, beside: beside, sent: turned(held, was: was, sent: caught(held, tell: tell, sent: tell.send(msg, event: event), page: event)));
             return landed(held, work: rest(held, tell: tell, sends: sends, page: event, last: false));
         },
         run: fun (work: Work, answered: fun (value: str, failed: bool, why: str) > void) > void {

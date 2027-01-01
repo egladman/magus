@@ -361,12 +361,24 @@ export object DrawStored {
 
 export object DrawHome {
     says: str,
+    jobs: [DrawJob] = [],
+    more: DrawAction? = null,
     blocks: [DrawBlock] = [],
     problem: str = "",
     next: DrawAction? = null,
     paused: DrawPaused? = null,
     parts: [DrawPart] = [],
     pictured: bool = false,
+}
+
+export object DrawJob {
+    name: str,
+    opens: str = "",
+    picture: DrawPicture? = null,
+    why: str,
+    problem: str = "",
+    act: DrawAction,
+    other: DrawAction? = null,
 }
 
 export object DrawPaused {

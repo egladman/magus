@@ -1,0 +1,111 @@
+// jobs.buzz is a shop's Home with none, one, three or many things to do. One
+// can be refused, and one can stop being needed by itself.
+import "pine";
+
+enum Msg { down, ship, sale, unsold, sign, went, came, sold }
+
+object Need {
+    id: str,
+    name: str,
+    why: str,
+    label: str,
+    does: Msg,
+    shade: str = "",
+    person: str = "",
+    place: str = "items",
+    problem: str = "",
+}
+
+object Model {
+    needs: [Need],
+    at: str = "home",
+    said: str = "",
+    // fails makes the marketplace refuse the first time.
+    fails: bool = false,
+    // turns is what happens by itself: sold elsewhere, or a new sale.
+    turns: str = "",
+}
+
+final all = [
+    Need{ id = "down-K7Q2", name = "J.Crew cashmere crewneck sweater", why = "It sold on eBay today. It is still up on Depop, where somebody else can buy it.", label = "Take Down from Depop", does = Msg.down, shade = "9a6b4f" },
+    Need{ id = "sign-poshmark", name = "Poshmark", why = "It signed you out on Tuesday, so sales there are not seen.", label = "Sign In", does = Msg.sign, place = "connections" },
+    Need{ id = "ship-K7Q2", name = "J.Crew cashmere crewneck sweater", why = "It sold today for $48 and has to be sent.", label = "Pack", does = Msg.ship, shade = "9a6b4f" },
+    Need{ id = "ship-M3TX", name = "Levi's 501 jeans, 32 x 30", why = "It sold 2 days ago for $62 and has to be sent.", label = "Pack", does = Msg.ship, shade = "4a6d94" },
+    Need{ id = "sale-P9RD", name = "Coach Willis bag", why = "It looks sold on eBay. What Nora is owed waits on the amounts.", label = "Enter the Sale", does = Msg.sale, shade = "7a3b36" },
+    Need{ id = "pay-nora", name = "Nora", why = "$99 is owed for December and not paid.", label = "Mark as Paid", does = Msg.sale, person = "Nora", place = "people" },
+    Need{ id = "down-H2WC", name = "Patagonia Synchilla fleece, medium, with the chest pocket and the blue trim", why = "You stopped selling it. It is still up on eBay.", label = "Take Down from eBay", does = Msg.down, shade = "5f7d5a" },
+    Need{ id = "ship-B6LN", name = "Frye Campus boots", why = "They sold 4 days ago for $120 and have to be sent.", label = "Pack", does = Msg.ship, shade = "6b4a2e" },
+    Need{ id = "down-T4VS", name = "Pendleton board shirt", why = "You stopped selling it. It is still up on Depop.", label = "Take Down from Depop", does = Msg.down, shade = "8f3f46" },
+];
+
+fun without(needs: [Need], id: str) > [Need] { return needs.filter(fun (_: int, n: Need) > bool => n.id != id); }
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    final id = if (event.with as? str -> one) one else "";
+    model.said = "";
+    match (msg) {
+        .down -> { return [pine\after(700, then: Msg.came, with: id)]; },
+        .came -> {
+            if (model.fails) {
+                model.fails = false;
+                model.needs = model.needs.map(fun (_: int, n: Need) > Need => if (n.id != id) n else Need{ id = n.id, name = n.name, why = n.why, label = n.label, does = n.does, shade = n.shade, problem = "Depop did not answer, so it may still be up." });
+                return null;
+            }
+            model.needs = without(model.needs, id: id);
+            model.said = "Taken down.";
+        },
+        .ship, .sale, .unsold, .sign -> { model.needs = without(model.needs, id: id); },
+        .went -> { model.at = event.place; },
+        .sold -> {
+            if (model.turns == "new") { model.needs = [Need{ id = "down-Z8YA", name = "Filson tote", why = "It sold on eBay just now. It is still up on Depop, where somebody else can buy it.", label = "Take Down from Depop", does = Msg.down, shade = "7d7a52" }] + model.needs; } else { model.needs = without(model.needs, id: model.needs[0].id); }
+        },
+    }
+    return null;
+}
+
+fun cloth(shade: str) > str? {
+    return if (shade == "") null else "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' fill='%23e4ddd0'/%3E%3Cpath d='M14 9l-7 5 3 8 3-2v9h10v-9l3 2 3-8-7-5-4 2z' fill='%23{shade}'/%3E%3C/svg%3E";
+}
+
+fun job(_: int, n: Need) > pine\Job {
+    return pine\Job{
+        id = n.id, name = n.name, why = n.why, problem = n.problem,
+        picture = cloth(n.shade), person = n.person, place = n.place, row = n.name,
+        act = pine\action(n.label, does: n.does, with: n.id),
+        other = if (n.does == Msg.sale and n.person == "") pine\action("It Did Not Sell", does: Msg.unsold, with: n.id) else null,
+    };
+}
+
+fun view(model: Model) > pine\Screen {
+    final places = [
+        pine\Place{ id = "home", title = "Home", symbol = pine\Symbol.home },
+        pine\Place{ id = "items", title = "Items", symbol = pine\Symbol.tag },
+        pine\Place{ id = "people", title = "People", symbol = pine\Symbol.people },
+        pine\Place{ id = "connections", title = "Connections", symbol = pine\Symbol.plug },
+    ];
+    if (model.at != "home") {
+        return pine\Screen{ title = "Elsewhere", places = places, at = model.at, went = Msg.went, home = pine\Home{ says = "This example shows only Home." } };
+    }
+    return pine\Screen{
+        title = "Home", places = places, at = "home", went = Msg.went, said = model.said,
+        home = pine\Home{
+            says = "Nothing needs you now.",
+            jobs = model.needs.map(job),
+            parts = [pine\Part{ heading = "Since You Were Last Here", rows = [
+                pine\Row{ id = "W5", place = "items", name = "Woolrich wool blanket", next = "Sold on eBay", value = "$85", picture = cloth("8c5a3c") },
+                pine\Row{ id = "C1", place = "items", name = "Carhartt Detroit jacket", next = "6 new pictures", value = "$110", picture = cloth("8a6a3a") },
+            ] }],
+        },
+    };
+}
+
+fun main() > void {
+    final show = pine\given("show") ?? "three";
+    final count = match (show) { "none" -> 0, "one" -> 1, "many" -> all.len(), else -> 3 };
+    final turns = pine\given("turns") ?? "";
+    pine\run(
+        mut Model{ needs = all.sub(0, len: count), fails = pine\given("fails") != null, turns = turns },
+        messages: Msg, update: update, view: view,
+        first: if (turns == "") [<pine\Work>] else [pine\after(1500, then: Msg.sold)],
+    );
+}
