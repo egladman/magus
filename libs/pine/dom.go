@@ -41,6 +41,9 @@ type DOM[E Element[E]] interface {
 	// Focus moves the keyboard focus to the first element named in ids that
 	// can take it. When none can, focus stays put.
 	Focus(root E, ids []string)
+	// Sign puts words before the page's title, in place of the last ones. ""
+	// takes them away.
+	Sign(words string)
 	// PreviewURL returns an address an img can load the file from.
 	PreviewURL(fileID int) (string, error)
 	// Report shows the person operating the page an error the program

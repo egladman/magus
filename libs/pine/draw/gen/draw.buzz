@@ -40,6 +40,7 @@ export enum<str> DrawSide {
 
 export object DrawScreen {
     broken: str = "",
+    microphone: str = "",
     title: str = "",
     tally: str = "",
     places: DrawPlaces? = null,

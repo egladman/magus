@@ -19,11 +19,11 @@ import (
 // registered for the life of the page.
 func Browser() (DOM[browserElement], device.Device) {
 	doc := js.Global().Get("document")
-	b := &browser{doc: doc, measure: doc.Get("documentElement").Call("hasAttribute", "data-pine-measure").Bool()}
+	b := &browser{doc: doc, voice: make(chan struct{}, 1), measure: doc.Get("documentElement").Call("hasAttribute", "data-pine-measure").Bool()}
 	if b.measure {
 		js.Global().Set("pineMemStats", js.FuncOf(memStats))
 	}
-	return b, device.Device{Platform: "a web page", Net: b, Clock: b, Clipboard: b, Files: b, Kept: b, Wake: b}
+	return b, device.Device{Platform: "a web page", Net: b, Clock: b, Clipboard: b, Files: b, Kept: b, Wake: b, Microphone: b, Sound: b}
 }
 
 // memStats answers the page's pineMemStats() with the Go heap's size in
@@ -95,6 +95,10 @@ type browser struct {
 	measure bool
 	// files holds each picked File object; a File's ID is its index.
 	files []js.Value
+	// voice is full while the page listens or speaks.
+	voice chan struct{}
+	// signed is what Sign last put before the title.
+	signed string
 }
 
 type browserElement struct{ v js.Value }
@@ -372,8 +376,13 @@ type heard []js.Func
 
 // on calls fn for each event of that name on target.
 func (h *heard) on(target js.Value, event string, fn func()) {
-	cb := js.FuncOf(func(js.Value, []js.Value) any {
-		fn()
+	h.told(target, event, func(js.Value) { fn() })
+}
+
+// told is on for a fn that reads the event.
+func (h *heard) told(target js.Value, event string, fn func(e js.Value)) {
+	cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		fn(args[0])
 		return nil
 	})
 	*h = append(*h, cb)
@@ -537,6 +546,266 @@ func takenBack(ctx context.Context, held js.Value) bool {
 		<-gone
 		return false
 	}
+}
+
+// Sign leaves what the page itself calls its title alone.
+func (b *browser) Sign(words string) {
+	title := b.doc.Get("title").String()
+	if b.signed != "" {
+		title = strings.TrimPrefix(title, b.signed+": ")
+	}
+	if words != "" {
+		title = words + ": " + title
+	}
+	b.signed = words
+	b.doc.Set("title", title)
+}
+
+// takeVoice waits for what is being said or heard to end, and answers false
+// once ctx has ended.
+func (b *browser) takeVoice(ctx context.Context) bool {
+	select {
+	case b.voice <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	if ctx.Err() != nil {
+		<-b.voice
+		return false
+	}
+	return true
+}
+
+// quiet is how long a browser gets to say that it has stopped.
+const quiet = time.Second
+
+// language is the page's own, or the browser's where the page names none, and
+// its name in English.
+func (b *browser) language() (tag, name string) {
+	tag = b.doc.Get("documentElement").Get("lang").String()
+	if tag == "" {
+		tag = js.Global().Get("navigator").Get("language").String()
+	}
+	kind := map[string]any{"type": "language"}
+	base, _, _ := strings.Cut(tag, "-")
+	return tag, js.Global().Get("Intl").Get("DisplayNames").New([]any{"en"}, kind).Call("of", base).String()
+}
+
+var errAway = errors.New("this browser cannot turn speech into words without sending the sound away")
+
+// Hear uses only recognition the browser promises to do on the device.
+func (b *browser) Hear(ctx context.Context, now func(device.Hearing), heard func(phrase string)) (err error) {
+	// syscall/js panics with whatever a browser throws.
+	defer func() {
+		if thrown := recover(); thrown != nil {
+			err = fmt.Errorf("this browser cannot listen: %v", thrown)
+		}
+	}()
+	if !b.takeVoice(ctx) {
+		return nil
+	}
+	defer func() { <-b.voice }()
+	maker := js.Global().Get("SpeechRecognition")
+	if !maker.Truthy() {
+		maker = js.Global().Get("webkitSpeechRecognition")
+	}
+	// A browser without the switch ignores it and may use a server.
+	if !maker.Truthy() || !js.Global().Get("Reflect").Call("has", maker.Get("prototype"), "processLocally").Bool() ||
+		maker.Get("available").Type() != js.TypeFunction || maker.Get("install").Type() != js.TypeFunction {
+		return errAway
+	}
+	tag, name := b.language()
+	now(device.Preparing)
+	if err := installed(maker, tag, name); err != nil {
+		return err
+	}
+	for ctx.Err() == nil {
+		began := b.Now()
+		if err := b.hearOnce(ctx, maker, tag, now, heard); err != nil {
+			return err
+		}
+		// One that ends at once would otherwise start again without a pause.
+		if b.Now()-began < int(quiet.Milliseconds()) {
+			_ = b.Wait(ctx, quiet/4)
+		}
+	}
+	return nil
+}
+
+// installed gets the words of a language onto the device. A browser hides
+// that they are there already until a page has asked to install them.
+func installed(maker js.Value, tag, name string) error {
+	which := map[string]any{"langs": []any{tag}, "processLocally": true}
+	has, err := settled(maker.Call("available", which))
+	if err != nil {
+		return fmt.Errorf("this browser cannot listen: %w", err)
+	}
+	switch has.String() {
+	case "available":
+		return nil
+	case "unavailable":
+		return fmt.Errorf("this browser cannot turn %s into words without sending the sound away", name)
+	}
+	done, err := settled(maker.Call("install", which))
+	if err != nil && strings.HasPrefix(err.Error(), "NotAllowedError") {
+		return fmt.Errorf("this browser has to download %s first; press something on the page and try again", name)
+	}
+	if err != nil || !done.Bool() {
+		return fmt.Errorf("this browser could not download %s for listening", name)
+	}
+	return nil
+}
+
+// deafness is what each of a recognizer's errors means. Silence is not one.
+var deafness = map[string]string{
+	"":                       "",
+	"no-speech":              "",
+	"not-allowed":            "the microphone was refused; allow it for this page in the browser's settings",
+	"audio-capture":          "no microphone was found",
+	"aborted":                "something else took the microphone",
+	"service-not-allowed":    errAway.Error(),
+	"language-not-supported": errAway.Error(),
+}
+
+// hearOnce listens until the browser stops by itself or ctx ends.
+func (b *browser) hearOnce(ctx context.Context, maker js.Value, tag string, now func(device.Hearing), said func(phrase string)) error {
+	ear := maker.New()
+	ear.Set("lang", tag)
+	ear.Set("continuous", true)
+	ear.Set("processLocally", true)
+	if !ear.Get("processLocally").Bool() {
+		return errAway
+	}
+	var funcs heard
+	defer funcs.release()
+	code := ""
+	over := make(chan struct{}, 1)
+	funcs.on(ear, "start", func() { now(device.Listening) })
+	funcs.told(ear, "error", func(e js.Value) { code = e.Get("error").String() })
+	funcs.on(ear, "end", func() { over <- struct{}{} })
+	funcs.told(ear, "result", func(e js.Value) {
+		results := e.Get("results")
+		for i := e.Get("resultIndex").Int(); i < results.Length(); i++ {
+			phrase := strings.TrimSpace(results.Index(i).Index(0).Get("transcript").String())
+			if results.Index(i).Get("isFinal").Bool() && phrase != "" {
+				said(phrase)
+			}
+		}
+	})
+	ear.Call("start")
+	select {
+	case <-over:
+	case <-ctx.Done():
+		ear.Call("abort")
+		select {
+		case <-over:
+		case <-time.After(quiet):
+		}
+		return nil
+	}
+	says, known := deafness[code]
+	if !known {
+		says = "this browser stopped listening: " + code
+	}
+	if says == "" {
+		return nil
+	}
+	return errors.New(says)
+}
+
+// Speak uses only a voice the browser says is on the device.
+func (b *browser) Speak(ctx context.Context, words string) (err error) {
+	// syscall/js panics with whatever a browser throws.
+	defer func() {
+		if thrown := recover(); thrown != nil {
+			err = fmt.Errorf("this browser cannot speak: %v", thrown)
+		}
+	}()
+	mouth := js.Global().Get("speechSynthesis")
+	if !mouth.Truthy() {
+		return errors.New("this browser cannot speak")
+	}
+	if !b.takeVoice(ctx) {
+		return nil
+	}
+	defer func() { <-b.voice }()
+	tag, name := b.language()
+	voice := b.localVoice(ctx, mouth, tag)
+	if ctx.Err() != nil {
+		return nil
+	}
+	if !voice.Truthy() {
+		return fmt.Errorf("this browser cannot speak %s without sending the words away", name)
+	}
+	said := js.Global().Get("SpeechSynthesisUtterance").New(words)
+	said.Set("voice", voice)
+	said.Set("lang", voice.Get("lang"))
+	var funcs heard
+	defer funcs.release()
+	over := make(chan string, 2)
+	funcs.on(said, "end", func() { over <- "" })
+	funcs.told(said, "error", func(e js.Value) { over <- e.Get("error").String() })
+	mouth.Call("speak", said)
+	select {
+	case code := <-over:
+		switch code {
+		case "":
+			return nil
+		case "not-allowed":
+			return errors.New("this browser speaks only after something on the page is pressed")
+		}
+		return fmt.Errorf("this browser stopped speaking: %s", code)
+	case <-ctx.Done():
+		mouth.Call("cancel")
+		select {
+		case <-over:
+		case <-time.After(quiet):
+		}
+		return nil
+	}
+}
+
+// localVoice is a voice on the device for the language tag, or undefined. A
+// browser may list its voices only some time after it is first asked.
+func (b *browser) localVoice(ctx context.Context, mouth js.Value, tag string) js.Value {
+	var funcs heard
+	defer funcs.release()
+	listed := make(chan struct{}, 1)
+	funcs.on(mouth, "voiceschanged", func() {
+		select {
+		case listed <- struct{}{}:
+		default:
+		}
+	})
+	if mouth.Call("getVoices").Length() == 0 {
+		select {
+		case <-listed:
+		case <-ctx.Done():
+		case <-time.After(2 * quiet):
+		}
+	}
+	base, _, _ := strings.Cut(strings.ToLower(tag), "-")
+	best, rank := js.Undefined(), 0
+	voices := mouth.Call("getVoices")
+	for i := range voices.Length() {
+		voice := voices.Index(i)
+		// Android writes en_US.
+		speaks := strings.ReplaceAll(strings.ToLower(voice.Get("lang").String()), "_", "-")
+		if first, _, _ := strings.Cut(speaks, "-"); !voice.Get("localService").Bool() || first != base {
+			continue
+		}
+		score := 1
+		if speaks == strings.ToLower(tag) {
+			score += 1
+		}
+		if voice.Get("default").Bool() {
+			score += 2
+		}
+		if score > rank {
+			best, rank = voice, score
+		}
+	}
+	return best
 }
 
 func (b *browser) hidden() bool { return b.doc.Get("visibilityState").String() == "hidden" }

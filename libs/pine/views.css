@@ -67,7 +67,11 @@ p { overflow-wrap: anywhere; }
 .b:disabled { opacity: .45; }
 
 /* A phone, or any window too small for two panes: one pane at a time, places at the bottom. */
-.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status" "foot"; }
+/* The sign that the microphone is on takes its own room at the top, and everything else starts under it. */
+.screen { --ear: 0rem; }
+.hearing { --ear: var(--hit); }
+.ear { position: fixed; inset: 0 0 auto; z-index: 6; display: grid; place-items: center; height: var(--ear); overflow: hidden; background: var(--ink); color: var(--back); font-weight: 650; white-space: nowrap; }
+.app { height: calc(100dvh - var(--ear)); margin-top: var(--ear); display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); grid-template-areas: "top" "list" "status" "foot"; }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s5) var(--s5) var(--s3); }
 .top h1 { flex: 1 1 100%; font-size: var(--big); }
 .lone h1 { flex: 1 1 auto; }
@@ -166,7 +170,7 @@ p { overflow-wrap: anywhere; }
   .ten .far { display: grid; }
   .ten .more { display: none; }
 }
-.places.all { position: fixed; inset: auto 0 0; z-index: 4; display: block; max-height: 100dvh; overflow: auto; padding: var(--s5); border-radius: var(--outer) var(--outer) 0 0; box-shadow: 0 0 0 100vmax #0006; }
+.places.all { position: fixed; inset: auto 0 0; z-index: 4; display: block; max-height: calc(100dvh - var(--ear)); overflow: auto; padding: var(--s5); border-radius: var(--outer) var(--outer) 0 0; box-shadow: 0 0 0 100vmax #0006; }
 .places.all .place.more { display: none; }
 .all .cap { display: block; padding: var(--s4) var(--s3) var(--s2); color: var(--soft); font-size: var(--small); font-weight: 650; }
 .places.all .place { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: max(2rem, var(--hit)); padding: 0 var(--s3); color: var(--ink); font-size: inherit; text-align: start; }
@@ -276,8 +280,8 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .line .wants { border-color: var(--due); }
 .line .wants::placeholder { color: var(--due); }
 
-.veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: end stretch; background: #0006; }
-.sheet { display: grid; gap: var(--s5); max-height: 100dvh; overflow: auto; padding: var(--s5) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); border-radius: var(--outer) var(--outer) 0 0; background: var(--back); box-shadow: 0 20px 60px #0006; }
+.veil { position: fixed; inset: var(--ear) 0 0; z-index: 5; display: grid; place-items: end stretch; background: #0006; }
+.sheet { display: grid; gap: var(--s5); max-height: calc(100dvh - var(--ear)); overflow: auto; padding: var(--s5) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); border-radius: var(--outer) var(--outer) 0 0; background: var(--back); box-shadow: 0 20px 60px #0006; }
 .waits { display: grid; gap: var(--s5); }
 .waits .line + .line, label.line { margin-top: var(--s3); }
 .whose { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); --pic: 2.625rem; }
@@ -362,7 +366,7 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
   .top h1 { flex: 1 1 auto; font-size: var(--head); }
   .top .menu { display: inline-flex; }
   .places:not(.all) { display: none; }
-  .places.all { inset: 0 auto 0 0; width: 16rem; border-radius: 0; }
+  .places.all { inset: var(--ear) auto 0 0; width: 16rem; border-radius: 0; }
   .places.all .close { width: fit-content; min-height: var(--hit); border: 1px solid var(--rim); background: var(--button); }
   .row[aria-selected="true"] { background: var(--pick); }
   .detail, .open .detail { grid-area: detail; position: static; display: grid; border-inline-start: 1px solid var(--line); }
@@ -373,7 +377,7 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
   .app .acts:has(.lead > *) { display: flex; }
   .lead { order: 0; position: static; margin: 0; padding: 0; background: none; }
   .veil { place-items: center; }
-  .sheet { width: 24rem; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem); border-radius: var(--outer); }
+  .sheet { width: 24rem; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem - var(--ear)); border-radius: var(--outer); }
   .sheet.wide { width: 34rem; }
 }
 

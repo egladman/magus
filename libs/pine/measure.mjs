@@ -8,11 +8,11 @@ export const measure = ({ touch }) => {
   const clipped = (el) => getComputedStyle(el).clipPath !== "none";
   const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest("[inert]") && !clipped(el);
   const title = (el) => (el.getAttribute("aria-label") || el.closest("label")?.querySelector(".of")?.textContent || el.textContent || el.id).trim().slice(0, 40);
-  const PANES = { top: "the header", detail: "the detail", sheet: "the sheet", list: "the list", places: "the places", status: "the status line" };
-  const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status");
+  const PANES = { top: "the header", detail: "the detail", sheet: "the sheet", list: "the list", places: "the places", status: "the status line", ear: "the microphone's sign", app: "the page" };
+  const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status, .ear");
   const paneName = (pane) => PANES[Object.keys(PANES).find((name) => pane.classList.contains(name))];
   // A scrolled strip or a sticky bar covers what passes under it, so those are apart.
-  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .cards, .lines, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
+  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .cards, .lines, .grp, .cols, .sheet, .detail, .top, .list, .places, .status, .ear");
   const NEAR = 8;
   const EDGE = 16;
 
@@ -315,7 +315,7 @@ export const measure = ({ touch }) => {
     texts.push({ el, says: nodes.currentNode.data.trim().slice(0, 40), rects: [...range.getClientRects()] });
   }
   for (const t of texts) {
-    const holder = t.el.closest("button, .option, .sheet, .detail, .top, .status, .places, .list");
+    const holder = t.el.closest("button, .option, .sheet, .detail, .top, .status, .places, .list, .ear");
     const box = holder.getBoundingClientRect();
     const trimmed = t.el.closest(".row");
     for (const r of trimmed ? [] : t.rects) {
@@ -406,6 +406,16 @@ export const measure = ({ touch }) => {
     if (Number(getComputedStyle(marked).fontWeight) < 600) say("lines", `only colour marks ${title(marked)}`);
   }
 
+  // The sign that the microphone is on covers nothing, and nothing covers it
+  for (const ear of all(".ear")) {
+    const box = ear.getBoundingClientRect();
+    const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (over !== ear || box.top < 0 || box.width < innerWidth - 1) say("ear", "the microphone is on, and its sign is covered or out of view");
+    if (ear.scrollWidth > ear.clientWidth || ear.scrollHeight > ear.clientHeight + 1) say("ear", "the microphone's sign is cut");
+    for (const el of all(".app, .sheet")) if (el.getBoundingClientRect().top < box.bottom - 0.5) say("ear", `the microphone's sign covers ${paneName(el)}`);
+    if (!document.title.startsWith(`${ear.textContent}: `)) say("ear", `the title is ${document.title}, and another tab would not show that the microphone is on`);
+  }
+
   // The foot takes room only for words
   for (const foot of all(".status")) {
     if (!foot.innerText.trim() && foot.offsetHeight > 0) say("foot", `the status line says nothing and is ${foot.offsetHeight} high`);
@@ -465,6 +475,9 @@ export const breaks = [
   { rule: "lines", on: "a line picked from a film", js: `document.querySelector(".lines").scrollTop = 0` },
   { rule: "lines", on: "a line picked from a film", js: `for (const line of document.querySelectorAll(".lines .pick")) line.tabIndex = 0` },
   { rule: "lines", on: "a line picked from a film", css: ".lines .pick[aria-current] { font-weight: 400; }" },
+  { rule: "ear", on: "the microphone is on under a sheet", css: ".ear { z-index: 1; } .veil { inset: 0; }" },
+  { rule: "ear", on: "the microphone is on", css: ".app { margin-top: 0; }" },
+  { rule: "ear", on: "the microphone is on", js: `Object.defineProperty(document, "title", { get: () => "Questions", set() {} })` },
   { rule: "foot", on: "many scanned cards", css: ".status { min-height: 1.9rem !important; }" },
   { rule: "ring", on: "many scanned cards", css: "h2:focus-visible { outline: 2px solid !important; }" },
   { rule: "cut", on: "many scanned cards", phone: true, css: ".top .b { white-space: nowrap; width: 5rem; }" },

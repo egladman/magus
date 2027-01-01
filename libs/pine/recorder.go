@@ -36,6 +36,10 @@ type Recorder struct {
 	full      error
 	picking   chan opened
 	holds     []context.Context
+	title     string
+	hearing   *hearing
+	speaking  *speaking
+	spoken    []string
 	requests  []device.Request
 	answers   map[int]chan answer
 	routes    map[string]device.Response
@@ -64,6 +68,19 @@ type opened struct {
 type Announcement struct {
 	Name   string
 	Detail string
+}
+
+// hearing is a microphone in use, until ctx ends or a test ends it with over.
+type hearing struct {
+	ctx   context.Context
+	heard func(phrase string)
+	over  chan error
+}
+
+// speaking is words being said, until ctx ends or a test ends them with over.
+type speaking struct {
+	ctx  context.Context
+	over chan error
 }
 
 type timer struct {
@@ -104,7 +121,7 @@ func NewRecorder() *Recorder {
 // Device is the rest of the recorder's platform. Only a mounted program may
 // call it. A call waits until the test answers it and ignores its ctx.
 func (r *Recorder) Device() device.Device {
-	return device.Device{Platform: "a recorder", Net: r, Clock: r, Clipboard: r, Files: r, Kept: r, Wake: r}
+	return device.Device{Platform: "a recorder", Net: r, Clock: r, Clipboard: r, Files: r, Kept: r, Wake: r, Microphone: r, Sound: r}
 }
 
 // begin runs work until it waits or ends, then whatever it posted.
@@ -461,6 +478,79 @@ func (r *Recorder) Hold(ctx context.Context) error {
 	<-ctx.Done()
 	// The test's goroutine goes on without waiting for this one.
 	runtime.Goexit()
+	return nil
+}
+
+func (r *Recorder) Sign(words string) { r.title = words }
+
+// Signed returns what the page's title says before its own words, or "".
+func (r *Recorder) Signed() string { return r.title }
+
+func (r *Recorder) Hear(ctx context.Context, now func(device.Hearing), heard func(phrase string)) error {
+	now(device.Preparing)
+	now(device.Listening)
+	h := &hearing{ctx: ctx, heard: heard, over: make(chan error)}
+	r.hearing = h
+	r.idle <- struct{}{}
+	return outcome(ctx, h.over)
+}
+
+// outcome answers what over holds. The test's goroutine goes on without waiting
+// for this one once ctx has ended.
+func outcome(ctx context.Context, over chan error) error {
+	select {
+	case err := <-over:
+		return err
+	case <-ctx.Done():
+		runtime.Goexit()
+		return nil
+	}
+}
+
+// Say says phrase to the program. It fails when nothing listens.
+func (r *Recorder) Say(phrase string) error {
+	if r.hearing == nil || r.hearing.ctx.Err() != nil {
+		return errors.New("pine: nothing is listening")
+	}
+	r.hearing.heard(phrase)
+	r.runPosts()
+	return nil
+}
+
+// Deafen ends listening with cause, as a refused microphone would. It fails
+// when nothing listens.
+func (r *Recorder) Deafen(cause error) error {
+	h := r.hearing
+	if h == nil || h.ctx.Err() != nil {
+		return errors.New("pine: nothing is listening")
+	}
+	r.hearing = nil
+	h.over <- cause
+	r.settle()
+	return nil
+}
+
+func (r *Recorder) Speak(ctx context.Context, words string) error {
+	r.spoken = append(r.spoken, words)
+	s := &speaking{ctx: ctx, over: make(chan error)}
+	r.speaking = s
+	r.idle <- struct{}{}
+	return outcome(ctx, s.over)
+}
+
+// Spoken returns everything the program began to say, in order.
+func (r *Recorder) Spoken() []string { return slices.Clone(r.spoken) }
+
+// EndSpeech ends what is being said: with its last word for nil, or else with
+// cause. It fails when nothing is being said.
+func (r *Recorder) EndSpeech(cause error) error {
+	s := r.speaking
+	if s == nil || s.ctx.Err() != nil {
+		return errors.New("pine: nothing is being said")
+	}
+	r.speaking = nil
+	s.over <- cause
+	r.settle()
 	return nil
 }
 

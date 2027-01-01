@@ -5,23 +5,26 @@ package draw
 // keys mean. Open says the detail is what a narrow window shows. Tally counts
 // what has not been sent yet. Broken replaces everything.
 type Screen struct {
-	Broken  string
-	Title   string
-	Tally   string
-	Places  *Places
-	Actions []Action
-	Period  *Period
-	List    *List
-	Detail  *Detail
-	Home    *Home
-	Guide   *Guide
-	Stage   *Stage
-	Status  Status
-	Sheet   *Sheet
-	Review  *Review
-	Enter   string
-	Leave   string
-	Open    bool
+	Broken string
+	// Microphone is what the sign over everything says, and is empty while it
+	// is off. Only pine sets it.
+	Microphone string
+	Title      string
+	Tally      string
+	Places     *Places
+	Actions    []Action
+	Period     *Period
+	List       *List
+	Detail     *Detail
+	Home       *Home
+	Guide      *Guide
+	Stage      *Stage
+	Status     Status
+	Sheet      *Sheet
+	Review     *Review
+	Enter      string
+	Leave      string
+	Open       bool
 }
 
 // Symbol is a meaning. Each renderer has its own picture for it.

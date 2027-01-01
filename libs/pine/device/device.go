@@ -13,13 +13,15 @@ import (
 // early when its ctx does, so make it away from the thread that draws.
 type Device struct {
 	// Platform names the platform in an error, as in "Linux".
-	Platform  string
-	Net       Net
-	Clock     Clock
-	Clipboard Clipboard
-	Files     Files
-	Kept      Kept
-	Wake      Wake
+	Platform   string
+	Net        Net
+	Clock      Clock
+	Clipboard  Clipboard
+	Files      Files
+	Kept       Kept
+	Wake       Wake
+	Microphone Microphone
+	Sound      Sound
 }
 
 // Missing is the error for an ability d lacks, such as "the clipboard".
@@ -83,6 +85,32 @@ type Wake interface {
 	// Hold keeps the screen on until ctx ends, and then answers nil. An error
 	// says why the screen may go off sooner.
 	Hold(ctx context.Context) error
+}
+
+// Hearing is how far a Microphone has got.
+type Hearing int
+
+const (
+	// Preparing comes before the microphone is on.
+	Preparing Hearing = iota
+	// Listening is from when the microphone is on.
+	Listening
+)
+
+// Microphone turns speech into words on the device. It never sends the sound
+// anywhere, and fails where it cannot promise that.
+type Microphone interface {
+	// Hear calls now as it gets ready and as the microphone turns on, and
+	// heard with each finished phrase, from any goroutine. It answers nil when
+	// ctx ends. An error says why it stopped sooner, such as a refusal.
+	Hear(ctx context.Context, now func(Hearing), heard func(phrase string)) error
+}
+
+// Sound speaks with a voice on the device. It never sends the words anywhere,
+// and fails where it cannot promise that.
+type Sound interface {
+	// Speak returns nil once words are said, and stops when ctx ends.
+	Speak(ctx context.Context, words string) error
 }
 
 // File names a file a person picked. ID is the platform's handle for it.

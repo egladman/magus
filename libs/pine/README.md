@@ -75,6 +75,16 @@ A Screen lists the work that goes on for as long as it is shown in `during`:
 screen on, `pine\front(Msg.returned)` for a person coming back to the app. pine
 starts each one when a view first lists it and ends it when a view leaves it out.
 
+`pine\speak("What is a maple?", then: Msg.spoken)` says words, and
+`pine\listen(then: Msg.heard)` answers each phrase a person says, in
+`event.value`. Both go in `during`, one at a time, so an app never hears itself.
+While the microphone is on, pine says "Listening" over everything and in the
+page's title. Neither sends anything off the device: where a browser cannot
+promise that, `event.error` says so once, and the app needs another way to
+answer. Chrome and Firefox on a computer say they can promise it for `listen`.
+Safari and Android browsers cannot. In a Go test, `Recorder.Say` is the person and
+`Recorder.EndSpeech` ends the voice.
+
 `pine\keep("note", text: text)` keeps text on the device, and
 `pine\recall("note", then: Msg.recalled)` reads it the next time the program
 runs. `pine\open(atMost: 1000000, then: Msg.opened)` lets a person pick a file.

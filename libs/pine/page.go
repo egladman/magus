@@ -50,6 +50,7 @@ func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
 	if err := s.read.into(held, reflect.ValueOf(&screen).Elem()); err != nil {
 		return nil, fmt.Errorf("reading the screen: %w", err)
 	}
+	screen.Microphone = s.sign
 	drawn, err := web.Screen(screen, look)
 	if err != nil {
 		return nil, err

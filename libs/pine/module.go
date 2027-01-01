@@ -230,6 +230,8 @@ type delivery struct {
 	// queue.
 	at   int
 	time time.Time
+	// redraw says there is no message, only something new to show.
+	redraw bool
 }
 
 // failed is why the work has no good answer, or "".
@@ -396,6 +398,9 @@ func (a *app[E]) drain(ctx context.Context) {
 		for len(a.queue) > 0 {
 			next := a.queue[0]
 			a.queue = a.queue[1:]
+			if next.redraw {
+				continue
+			}
 			err := a.answer(ctx, next)
 			next.hold.Release()
 			if err != nil {
@@ -482,6 +487,27 @@ func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 				a.deliver(ctx, reply)
 			})
 		})
+	case "listen":
+		begun.end = func() {
+			cancel()
+			held.Release()
+			a.sign(ctx, "")
+		}
+		a.listen(ctx, life, reply)
+	case "speak":
+		words := f["detail"].AsString()
+		a.begin(func() {
+			err := a.speak(life, words)
+			a.dom.Post(func() {
+				if life.Err() != nil {
+					return
+				}
+				if err != nil {
+					reply.failure = err.Error()
+				}
+				a.deliver(ctx, reply)
+			})
+		})
 	case "front":
 		begun.front = &reply
 	case "start":
@@ -506,6 +532,62 @@ func (a *app[E]) last(ctx context.Context, work vm.Value) (*lasting, error) {
 		return nil, fmt.Errorf("pine: a screen lists the work %q in during", kind)
 	}
 	return begun, nil
+}
+
+// signs is what the page says while the microphone is in use.
+var signs = map[device.Hearing]string{device.Preparing: "Getting Ready to Listen", device.Listening: "Listening"}
+
+// sign shows words over everything and in the title, or nothing for "".
+func (a *app[E]) sign(ctx context.Context, words string) {
+	if a.snap.sign == words {
+		return
+	}
+	a.snap.sign = words
+	a.dom.Sign(words)
+	a.queue = append(a.queue, delivery{redraw: true})
+	if !a.draining {
+		a.drain(ctx)
+	}
+}
+
+// listen delivers reply with each phrase heard, until life ends.
+func (a *app[E]) listen(ctx, life context.Context, reply delivery) {
+	// What was heard before life ended may arrive after it.
+	post := func(fn func()) {
+		a.dom.Post(func() {
+			if life.Err() == nil {
+				fn()
+			}
+		})
+	}
+	a.begin(func() {
+		err := a.dev.Missing("listening")
+		if a.dev.Microphone != nil {
+			err = a.dev.Microphone.Hear(life, func(h device.Hearing) {
+				post(func() { a.sign(ctx, signs[h]) })
+			}, func(phrase string) {
+				post(func() {
+					said := reply
+					said.event.Value = phrase
+					a.deliver(ctx, said)
+				})
+			})
+		}
+		post(func() {
+			a.sign(ctx, "")
+			if err != nil {
+				reply.failure = err.Error()
+				a.deliver(ctx, reply)
+			}
+		})
+	})
+}
+
+func (a *app[E]) speak(life context.Context, words string) error {
+	if a.dev.Sound == nil {
+		return a.dev.Missing("speaking")
+	}
+	return a.dev.Sound.Speak(life, words)
 }
 
 // every delivers reply each time d has passed, until life ends. The next wait

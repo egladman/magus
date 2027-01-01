@@ -26,6 +26,9 @@ var playerSource string
 //go:embed demo/captions.buzz
 var captionsSource string
 
+//go:embed demo/voice.buzz
+var voiceSource string
+
 //go:embed testdata/lasting.buzz
 var lastingSource string
 
@@ -969,6 +972,61 @@ func (s *ProgramSuite) TestStoppableWorkAnswersUntilTheScreenDropsIt() {
 	s.rec.Return()
 	s.Contains(s.rec.HTML("app"), "the bell stopped 1 time")
 	s.Empty(s.rec.Errors())
+}
+
+// mountVoice mounts the voice demo and asks its question.
+func (s *ProgramSuite) mountVoice() {
+	s.mount(voiceSource)
+	s.hit("act-stage-Ask", Event{})
+	s.Equal([]string{"What falls from a maple?"}, s.rec.Spoken())
+}
+
+func (s *ProgramSuite) TestAnAnswerIsHeardOnceTheQuestionIsSaid() {
+	s.mountVoice()
+	s.Error(s.rec.Say("too soon"))
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Error(s.rec.EndSpeech(nil))
+	s.Require().NoError(s.rec.Say("leaves"))
+	s.Contains(s.rec.HTML("app"), "asked; leaves")
+	s.Len(s.rec.Spoken(), 1)
+	s.Empty(s.rec.Errors())
+}
+
+func (s *ProgramSuite) TestThePageSaysWhileTheMicrophoneIsOn() {
+	s.mountVoice()
+	s.Empty(s.rec.Signed())
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Equal("Listening", s.rec.Signed())
+	s.Contains(s.rec.HTML("app"), `<p class="ear" role="status">Listening</p>`)
+	for range 6 {
+		s.Require().NoError(s.rec.Say("leaves"))
+	}
+	s.Error(s.rec.Say("more"))
+	s.Empty(s.rec.Signed())
+	s.NotContains(s.rec.HTML("app"), `class="ear"`)
+}
+
+func (s *ProgramSuite) TestARefusedMicrophoneAnswersOnceAndTakesTheSignAway() {
+	// The view goes on listing the same work.
+	s.mount(strings.Replace(voiceSource, ", with: model.turn", "", 1))
+	s.hit("act-stage-Ask", Event{})
+	s.Require().NoError(s.rec.EndSpeech(nil))
+	s.Require().NoError(s.rec.Deafen(errors.New("the microphone was refused")))
+	s.Contains(s.rec.HTML("app"), "asked; the microphone was refused")
+	s.Error(s.rec.Deafen(nil))
+	s.Empty(s.rec.Signed())
+}
+
+func (s *ProgramSuite) TestAVoiceThatFailsSaysWhy() {
+	s.mountVoice()
+	s.Require().NoError(s.rec.EndSpeech(errors.New("no voice")))
+	s.Contains(s.rec.HTML("app"), ">no voice<")
+	s.Empty(s.rec.Signed())
+}
+
+func (s *ProgramSuite) TestAnAppNeverHearsItself() {
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\speak("hello"), pine\listen(then: Msg.one)],`), "during lists speak and listen together. List one at a time, or the app would hear itself.")
+	s.Contains(s.broken(`title = "Post",`, `title = "Post", during = [pine\speak("")],`), "speak was given no words to say.")
 }
 
 func (s *ProgramSuite) TestLastingAndEndingWorkAreToldApart() {

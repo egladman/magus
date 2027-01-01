@@ -669,7 +669,7 @@ export protocol StoppableWork {
     fun stop() > void;
 }
 
-export enum<str> WorkKind { send = "send", start = "start", after = "after", announce = "announce", focus = "focus", copy = "copy", preview = "preview", open = "open", keep = "keep", recall = "recall", every = "every", awake = "awake", front = "front" }
+export enum<str> WorkKind { send = "send", start = "start", after = "after", announce = "announce", focus = "focus", copy = "copy", preview = "preview", open = "open", keep = "keep", recall = "recall", every = "every", awake = "awake", front = "front", listen = "listen", speak = "speak" }
 
 // Work is anything slow or outside the app. update returns it, or a Screen
 // lists it in during, and pine does it. Build one with the functions below.
@@ -760,6 +760,20 @@ export fun every(delay: int, then: any, with: any = null) > Work {
 
 // awake keeps the screen on for as long as a Screen lists it in during.
 export fun awake() > Work { return Work{ kind = WorkKind.awake }; }
+
+// listen answers each finished phrase a person says, for as long as a Screen
+// lists it in during. The sound never leaves the device, and pine shows that it
+// listens. Where it cannot, then arrives once with event.error.
+export fun listen(then: any, with: any = null) > Work {
+    return Work{ kind = WorkKind.listen, then = then, with = with };
+}
+
+// speak says words once, with a voice on the device, and answers when the last
+// one is said. A Screen lists it in during, and leaving it out stops the voice.
+// Saying the same words again takes a new with.
+export fun speak(words: str, then: any = null, with: any = null) > Work {
+    return Work{ kind = WorkKind.speak, detail = words, then = then, with = with };
+}
 
 // front answers each time a person comes back to the app, for as long as a
 // Screen lists it in during.
@@ -1958,16 +1972,22 @@ final OURS = ["Edit", "History", "Review", "Apply", "Discard All", "Select Multi
 final SLOW = [WorkKind.send, WorkKind.after, WorkKind.announce, WorkKind.focus, WorkKind.copy, WorkKind.preview, WorkKind.open, WorkKind.keep, WorkKind.recall];
 
 // LASTS is the work that goes on for as long as a Screen lists it.
-final LASTS = [WorkKind.every, WorkKind.awake, WorkKind.front];
+final LASTS = [WorkKind.every, WorkKind.awake, WorkKind.front, WorkKind.listen, WorkKind.speak];
 
 // lastingKey tells one piece of lasting work from another. A Runner made again
 // at each view is then still the one that runs.
-fun lastingKey(w: Work) > str { return "{w.kind.value} {w.delay} {w.then} {w.with}"; }
+fun lastingKey(w: Work) > str { return "{w.kind.value} {w.delay} {w.then} {w.with} {w.detail}"; }
 
 // refuseDuring answers which rule the lasting work of a Screen breaks, or "".
 fun refuseDuring(s: Screen) > str {
     final seen = mut {<str: bool>};
+    var voice: str? = null;
     foreach (w in s.during) {
+        if (w.kind == WorkKind.listen or w.kind == WorkKind.speak) {
+            if (voice -> other) { return "during lists {other} and {w.kind.value} together. List one at a time, or the app would hear itself."; }
+            voice = w.kind.value;
+        }
+        if (w.kind == WorkKind.speak and w.detail == "") { return "speak was given no words to say."; }
         if (SLOW.indexOf(w.kind) != null) { return "The work to {w.kind.value} ends by itself, so return it from update and leave it out of during."; }
         if (w.kind == WorkKind.start and (w.runner as? StoppableWork) == null) { return "A Runner in during has no stop, so it would never end. Declare it as an object<pine\\Runner, pine\\StoppableWork>."; }
         if (w.kind == WorkKind.every and w.delay < 1) { return "every {w.delay} leaves no time between two answers. Give it 1 or more."; }

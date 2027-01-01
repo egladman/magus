@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?show=listening keeps the microphone on, ?show=ready never gets that far and
+// ?show=sheet has a sheet open too. With none, each turn meets another browser.
+const show = new URLSearchParams(location.search).get("show") ?? "";
+document.getElementById("app").dataset.show = show;
+const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
+const soon = (fn) => setTimeout(fn, 10);
+
+// What a microphone does at each turn: a phrase, or the error it ends with.
+// The third has to download words first, and the fifth may not.
+const turns = show ? [] : ["leaves", "!not-allowed", "sap", "!audio-capture", "", "!network"];
+let turn = 0;
+let installs = 0;
+
+class Ear extends EventTarget {
+  static async available({ langs, processLocally }) {
+    if (!processLocally || langs[0] !== "en") throw new Error("asked for a server");
+    return show === "ready" || turn === 2 || turn === 4 ? "downloadable" : "available";
+  }
+  static install() {
+    installs++;
+    if (show === "ready") return new Promise(() => {});
+    if (turn === 4) { turn++; return Promise.reject(new DOMException("no press", "NotAllowedError")); }
+    return Promise.resolve(true);
+  }
+  #local = false;
+  get processLocally() { return this.#local; }
+  set processLocally(on) { this.#local = on; }
+  start() {
+    if (!this.#local) throw new Error("the sound would leave the device");
+    soon(() => {
+      this.dispatchEvent(new Event("start"));
+      if (show) return;
+      const does = turns[turn++];
+      soon(() => {
+        if (turn === 1) tell("titled", document.title);
+        if (does.startsWith("!")) {
+          this.dispatchEvent(Object.assign(new Event("error"), { error: does.slice(1) }));
+          return this.dispatchEvent(new Event("end"));
+        }
+        const final = Object.assign([{ transcript: ` ${does}` }], { isFinal: true });
+        this.dispatchEvent(Object.assign(new Event("result"), { resultIndex: 0, results: [final] }));
+      });
+    });
+  }
+  abort() { soon(() => this.dispatchEvent(new Event("end"))); }
+}
+Object.defineProperty(window, "SpeechRecognition", { value: Ear });
+
+// Two voices, and only the second is on the device.
+const voices = [{ lang: "en-US", localService: false, default: true }, { lang: "en-GB", localService: true, default: false }];
+const mouth = Object.assign(new EventTarget(), {
+  getVoices: () => voices,
+  cancel() {},
+  speak(said) {
+    soon(() => said.dispatchEvent(said.voice === voices[1] ? new Event("end") : Object.assign(new Event("error"), { error: "remote" })));
+  },
+});
+Object.defineProperty(window, "speechSynthesis", { value: mouth });
+window.SpeechSynthesisUtterance = class extends EventTarget {
+  constructor(text) { super(); this.text = text; }
+};
+
+document.addEventListener("pine:started", () => {
+  if (show) return;
+  document.getElementById("act-stage-Ask").click();
+  const wait = setInterval(() => {
+    if (turn < turns.length || document.title !== "Questions") return;
+    clearInterval(wait);
+    tell("titled", `${document.title} after ${installs} downloads`);
+  }, 20);
+});
+</script>
+<script type="text/buzz" src="voice.buzz"></script>
+</body>
+</html>

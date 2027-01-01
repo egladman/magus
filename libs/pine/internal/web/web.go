@@ -48,7 +48,14 @@ func Screen(s draw.Screen, look string) (*Node, error) {
 	if s.Review != nil {
 		parts = append(parts, review(*s.Review))
 	}
+	// It comes last, so that nothing before it moves when it goes.
+	if s.Microphone != "" {
+		parts = append(parts, node("p", "ear", []*Node{text(s.Microphone)}, Attr{"role", "status"}))
+	}
 	class := "screen"
+	if s.Microphone != "" {
+		class += " hearing"
+	}
 	if s.Status.News {
 		class += " telling"
 	}
