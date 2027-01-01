@@ -247,7 +247,7 @@ func (r *Ring) submitRead(fd int, buf []byte, userData uint64) error {
 	s.ioprio = 0
 	s.fd = int32(fd)
 	s.off = 0
-	s.addr = uint64(uintptr(unsafe.Pointer(&buf[0])))
+	s.addr = uint64(uintptr(unsafe.Pointer(unsafe.SliceData(buf))))
 	s.length = uint32(len(buf))
 	s.rwFlags = 0
 	s.userData = userData
