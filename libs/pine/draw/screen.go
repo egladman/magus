@@ -209,8 +209,8 @@ type Status struct {
 	News    bool
 }
 
-// Sheet is over the rest of the screen, which is then out of reach. Answer is
-// its filled one, and Answers are the others.
+// Sheet is over the rest of the screen, which is then out of reach. It has one
+// Answer, which is filled, or Answers that are equal and never are.
 type Sheet struct {
 	Title    string `draw:"needed"`
 	About    string
@@ -222,7 +222,7 @@ type Sheet struct {
 	Cancel   *Action
 	Back     *Action
 	Answers  []Action
-	Answer   Action `draw:"needed"`
+	Answer   *Action
 }
 
 // Waiting is one change not applied yet. Problem is why it could not be, and

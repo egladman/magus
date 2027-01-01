@@ -44,7 +44,7 @@ func (s *ScreenSuite) TestEveryControlSendsTheIDItCarries() {
 	drawn := s.draw(draw.Screen{
 		Places:  &draw.Places{},
 		Actions: []draw.Action{{ID: "scan", Label: "Scan"}},
-		Sheet: &draw.Sheet{Answer: draw.Action{ID: "save", Label: "Save"}, Blocks: []draw.Block{
+		Sheet: &draw.Sheet{Answer: &draw.Action{ID: "save", Label: "Save"}, Blocks: []draw.Block{
 			{Field: &draw.Field{ID: "price", Kind: draw.Number}},
 			{Field: &draw.Field{ID: "photo", Kind: draw.File}},
 			{Choice: &draw.Choice{Options: []draw.Option{{ID: "size-s", Value: "s"}}}},
