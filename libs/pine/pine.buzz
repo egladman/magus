@@ -806,7 +806,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, pickedLine, movedLine }
+enum Did { acted, went, places, row, chosen, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, closing, pickedLine, movedLine }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -2799,7 +2799,7 @@ fun back(held: Held) > [Work] {
 // IN_A_CARD leave the open card and its text as they are, and NOTICED are not
 // presses at all.
 final IN_A_CARD = [Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
-final NOTICED = [Did.entered, Did.exited, Did.hidden];
+final NOTICED = [Did.entered, Did.exited, Did.hidden, Did.closing];
 
 // adopt draws the card the program opened. It waits while a person types in
 // another, or has text there that keeps has not had.
@@ -2832,6 +2832,8 @@ fun hearing(held: Held) > [Hosted] {
     final all = mut [<Hosted>];
     foreach (h in held.screen.hosted) { all.append(h); }
     if (holdsAny(held.unsent)) { all.append(Hosted{ name = "pine:hidden", msg = Wire{ did = Did.hidden } }); }
+    // A round of edits that closes with the app is kept as waiting changes.
+    if (holdsAny(held.unsent) or held.editing) { all.append(Hosted{ name = "pine:closing", msg = Wire{ did = Did.closing } }); }
     return all;
 }
 
@@ -2986,7 +2988,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         },
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
-        .unheard, .hidden -> {},
+        .unheard, .hidden, .closing -> {},
         .entered -> { if (wire.row == held.card) { held.inField = wire.id; } },
         .exited -> {
             if (wire.row != held.card or wire.id != held.inField) { return []; }

@@ -45,6 +45,8 @@ type Looper interface {
 // Views is one method for each kind of screen. A renderer that has no way to
 // draw one returns Refuse.
 type Views interface {
+	// Opening is the platform's own sign that an app is on its way.
+	Opening() error
 	Broken(says string) error
 	List(l List, d Detail) error
 	Home(h Home) error
@@ -91,6 +93,8 @@ func (s Screen) Show(v Views) error {
 	switch {
 	case s.Broken != "":
 		return v.Broken(s.Broken)
+	case s.Opening:
+		return v.Opening()
 	case s.Guide != nil:
 		return v.Guide(*s.Guide)
 	case s.Home != nil:

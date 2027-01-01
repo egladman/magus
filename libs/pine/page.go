@@ -102,6 +102,11 @@ func (p *page[E]) press(k KeyPress) bool {
 	return false
 }
 
+// opening does nothing. The host keeps its own sign up until WithShown.
+func (p *page[E]) opening() error { return nil }
+
+func (p *page[E]) failed() {}
+
 func (p *page[E]) under() any { return p.DOM }
 
 // Close takes the program's elements off the page.

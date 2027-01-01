@@ -118,6 +118,11 @@ func (t *text) Draw(s Screen) error {
 	return s.Show(t)
 }
 
+func (t *text) Opening() error {
+	_, err := fmt.Fprintln(t.out, "Opening")
+	return err
+}
+
 func (t *text) Broken(says string) error {
 	_, err := fmt.Fprintln(t.out, says)
 	return err

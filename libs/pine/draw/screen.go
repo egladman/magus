@@ -6,6 +6,9 @@ package draw
 // what has not been sent yet. Broken replaces everything.
 type Screen struct {
 	Broken string
+	// Opening is true until the program has a first view. Nothing else is set
+	// then but Title, the app's own name.
+	Opening bool
 	// Focus is set when the keyboard focus has to move, to the first of these
 	// ids that can take it. Only pine sets it.
 	Focus []string

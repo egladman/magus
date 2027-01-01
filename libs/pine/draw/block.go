@@ -76,6 +76,9 @@ type Offer struct {
 // are the ids to send as a person comes into it and leaves, or "". Guards says
 // a sheet's answer waits for what is typed here.
 type Field struct {
+	// Set goes up when pine puts a Value here that a person did not type. What
+	// is in the box is replaced only then.
+	Set     int
 	ID      string `draw:"needed"`
 	Label   string `draw:"needed"`
 	Kind    Kind   `draw:"needed"`

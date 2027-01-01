@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
@@ -21,6 +24,9 @@ type Window struct {
 	Given map[string]string
 	// Fetch gets a picture's bytes. Without one, every picture fails.
 	Fetch func(ctx context.Context, source string) ([]byte, error)
+	// Picked gets the bytes of a file a person picked, by its ID, to show one
+	// before it is sent.
+	Picked func(ctx context.Context, fileID int) ([]byte, error)
 	// Report takes an error the program could not answer.
 	Report func(error)
 }
@@ -35,7 +41,7 @@ func WindowModule(w Window, dev device.Device, opts ...Option) buzz.Module {
 			return value, ok
 		},
 		open: func(hear func(delivery)) (painter, error) {
-			return &window{Renderer: w.Renderer, made: w, hear: hear}, nil
+			return &window{Renderer: w.Renderer, made: w, hear: hear, used: vm.Null}, nil
 		},
 	}
 	switch {
@@ -58,8 +64,64 @@ type window struct {
 	// drawing is true while the screen changes, when what the Renderer hears
 	// is its own doing.
 	opened, drawing bool
+	// boxes is what each field on screen holds, by id.
+	boxes map[string]box
 	// front hears each time a person comes back or leaves.
 	front func(front bool)
+}
+
+// box is what is in a field, and how often pine has replaced it.
+type box struct {
+	value string
+	set   int
+}
+
+// pickedFile starts the source of a picture that is a picked file.
+const pickedFile = "picked:"
+
+// fill sets Set on every Field under v, which is part of a screen about to be
+// drawn, and notes what each then holds.
+func (w *window) fill(v reflect.Value, next map[string]box) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if !v.IsNil() {
+			w.fill(v.Elem(), next)
+		}
+	case reflect.Slice:
+		// A long list has no fields in its rows.
+		if v.Type() == reflect.TypeFor[[]draw.Row]() {
+			return
+		}
+		for i := range v.Len() {
+			w.fill(v.Index(i), next)
+		}
+	case reflect.Struct:
+		if f, ok := v.Addr().Interface().(*draw.Field); ok {
+			b, known := w.boxes[f.ID]
+			if known && b.value != f.Value {
+				b.set++
+			}
+			b.value, f.Set = f.Value, b.set
+			next[f.ID] = b
+			return
+		}
+		for i := range v.NumField() {
+			w.fill(v.Field(i), next)
+		}
+	}
+}
+
+func (w *window) opening() error {
+	if w.opened {
+		return nil
+	}
+	return w.show(draw.Screen{Title: w.made.Name, Opening: true})
+}
+
+func (w *window) failed() {
+	if err := w.show(draw.Screen{Title: w.made.Name, Broken: "This app could not open."}); err != nil {
+		w.Report(err)
+	}
 }
 
 func (w *window) paint(v vm.Value, sign string, focus []string) ([]binding, error) {
@@ -81,10 +143,12 @@ func (w *window) paint(v vm.Value, sign string, focus []string) ([]binding, erro
 			screen.Focus = append(screen.Focus, id)
 		}
 	}
+	boxes := map[string]box{}
+	w.fill(reflect.ValueOf(&screen), boxes)
 	if err := w.show(screen); err != nil {
 		return nil, fmt.Errorf("drawing the screen: %w", err)
 	}
-	w.used = used
+	w.used, w.boxes = used, boxes
 	return hosted, nil
 }
 
@@ -111,10 +175,28 @@ func (w *window) send(e draw.Event) {
 		}
 		return
 	}
+	// Nothing can be used before there is a view.
+	if w.used.IsNull() {
+		return
+	}
+	if b, ok := w.boxes[e.ID]; ok {
+		b.value = e.Value
+		w.boxes[e.ID] = b
+	}
 	w.hear(delivery{msg: w.used, with: vm.Null, made: true, id: e.ID, rows: e.Rows, event: Event{Value: e.Value, Checked: e.On, Files: e.Files}})
 }
 
 func (w *window) fetch(ctx context.Context, source string) ([]byte, error) {
+	if number, ok := strings.CutPrefix(source, pickedFile); ok {
+		id, err := strconv.Atoi(number)
+		if err != nil {
+			return nil, fmt.Errorf("pine: %s names no picked file: %w", source, err)
+		}
+		if w.made.Picked == nil {
+			return nil, errors.New("pine: this Window has no Picked to get picked files with")
+		}
+		return w.made.Picked(ctx, id)
+	}
 	if w.made.Fetch == nil {
 		return nil, errors.New("pine: this Window has no Fetch to get pictures with")
 	}
@@ -133,8 +215,9 @@ func (w *window) Announce(name, _ string) {
 	w.Report(fmt.Errorf("pine: announce %s: a window has no page to hear it", name))
 }
 
-func (w *window) PreviewURL(int) (string, error) {
-	return "", errors.New("pine: a window has no address for a file")
+// PreviewURL is a source that fetch answers, since a window has no addresses.
+func (w *window) PreviewURL(fileID int) (string, error) {
+	return pickedFile + strconv.Itoa(fileID), nil
 }
 
 func (w *window) listen(front func(front bool)) { w.front = front }

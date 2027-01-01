@@ -26,6 +26,9 @@ var events = []string{"click", "input", "change", "keydown", "focusin", "focusou
 // hiddenEvent is the hosted event a page gets when it goes out of sight.
 const hiddenEvent = "pine:hidden"
 
+// closingEvent is the hosted event a program gets before it ends.
+const closingEvent = "pine:closing"
+
 // methods are the ones a request may have.
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 
@@ -152,6 +155,10 @@ type painter interface {
 	// listen starts hearing a person, once the first view is up. front hears
 	// each time they come back or leave.
 	listen(front func(front bool))
+	// opening shows that there is no view yet, and failed that there will be
+	// none.
+	opening() error
+	failed()
 	// under is what the host made, which may do more than it has to.
 	under() any
 	Post(fn func())
@@ -398,6 +405,7 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 	defer held.Release()
 	for _, work := range first.ListItems() {
 		if err := a.start(ctx, work); err != nil {
+			a.painter.failed()
 			cancel()
 			return err
 		}
@@ -417,12 +425,12 @@ func mount(ctx context.Context, s *buzz.Session, to showing, dev device.Device, 
 }
 
 // close ends the lasting work and takes the screen away. What is still on its
-// way is dropped when it arrives. What a person was typing is handed over first.
+// way is dropped when it arrives. Everything a person typed is handed over first.
 func (a *app) close(ctx context.Context) {
 	if a.closed {
 		return
 	}
-	a.hear(hiddenEvent, "")
+	a.hear(closingEvent, "")
 	a.closed = true
 	for _, key := range slices.Sorted(maps.Keys(a.lasts)) {
 		a.lasts[key].end()
@@ -502,6 +510,7 @@ func (a *app) drain(ctx context.Context) {
 		if err := a.draw(a.limited(ctx)); err != nil {
 			a.painter.Report(err)
 			if !a.painted {
+				a.painter.failed()
 				a.opened(err)
 			}
 			return
@@ -1095,7 +1104,7 @@ func (a *app) draw(ctx context.Context) error {
 	}
 	// The program is still opening.
 	if v.IsNull() {
-		return nil
+		return a.painter.opening()
 	}
 	a.timed("view", start)
 	hosted, err := a.painter.paint(v, a.signed, a.focus)

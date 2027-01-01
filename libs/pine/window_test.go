@@ -34,10 +34,13 @@ type tile struct {
 	send   func(draw.Event)
 	sign   string
 	status string
+	waits  string
 	stage  draw.Stage
 	list   draw.List
 	detail draw.Detail
 	lists  bool
+	broken string
+	begun  int
 	focus  []string
 	draws  int
 	closed bool
@@ -48,8 +51,18 @@ func (t *tile) Open(first draw.Start, send func(draw.Event)) error {
 	return t.Draw(first.Screen)
 }
 
+func (t *tile) Opening() error {
+	t.begun++
+	return nil
+}
+
+func (t *tile) Broken(says string) error {
+	t.broken = says
+	return nil
+}
+
 func (t *tile) Draw(s draw.Screen) error {
-	t.sign, t.focus, t.status = s.Microphone, s.Focus, s.Status.Says
+	t.sign, t.focus, t.status, t.waits = s.Microphone, s.Focus, s.Status.Says, s.Status.Waiting
 	t.draws++
 	// A toolkit that tells of its own changes as if a person made them.
 	if t.draws > 1 {
@@ -94,7 +107,7 @@ func (t *tile) press(label string) {
 
 // show runs source in a new tile, in a session of its own.
 func (d *desk) show(source string, w Window) (*tile, error) {
-	t := &tile{desk: d, lists: source == postSource}
+	t := &tile{desk: d, lists: source == postSource || source == gallerySource}
 	w.Renderer, w.Report = t, func(err error) { d.errs = append(d.errs, err) }
 	return t, start(source, WindowModule(w, d.rec.Device(), WithMounted(func(_ string, a App) { t.app = a })))
 }
@@ -185,6 +198,49 @@ func (s *WindowSuite) TestAToolkitSelectsRows() {
 	s.Empty(s.desk.errs)
 }
 
+func (s *WindowSuite) TestAWindowOpensBeforeTheFirstView() {
+	t, err := s.desk.show(lastingSource, Window{Name: "Lasting"})
+	s.Require().NoError(err)
+	s.Equal(1, t.begun)
+	s.Equal("nothing", t.stage.Says.Text)
+	s.Empty(t.broken)
+}
+
+func (s *WindowSuite) TestAWindowSaysItCouldNotOpen() {
+	source := strings.Replace(lastingSource, `ringing: bool = false,`, `ringing: bool = false, read: str? = null,`, 1)
+	t, err := s.desk.show(strings.Replace(source, `title = "Lasting",`, `title = "Lasting {model.read!}",`, 1), Window{})
+	s.Require().NoError(err)
+	s.Equal("This app could not open.", t.broken)
+	s.Require().NotEmpty(s.desk.errs)
+	s.ErrorContains(s.desk.errs[0], "force-unwrap of null")
+}
+
+func (s *WindowSuite) TestTypedTextIsReplacedOnlyByPine() {
+	t, err := s.desk.show(scannerSource, Window{Given: map[string]string{"found": "G5ZK"}})
+	s.Require().NoError(err)
+	ask := func() draw.Field { return *t.stage.Stack.Open.Blocks[0].Field }
+	t.send(draw.Event{ID: ask().Enters})
+	t.send(draw.Event{ID: ask().ID, Value: "70.50"})
+	s.Equal("70.50", ask().Value)
+	s.Zero(ask().Set, "a person typed it")
+	t.send(draw.Event{ID: t.stage.Stack.Open.Next.ID})
+	t.send(draw.Event{ID: ask().Exits})
+	s.Equal("70", ask().Value)
+	s.Equal(1, ask().Set)
+	s.Empty(s.desk.errs)
+}
+
+func (s *WindowSuite) TestClosingKeepsARoundOfEdits() {
+	t, err := s.desk.show(gallerySource, Window{Given: map[string]string{"selected": "G5ZK"}})
+	s.Require().NoError(err)
+	t.send(draw.Event{ID: "change"})
+	t.send(draw.Event{ID: "field-ask", Value: "129"})
+	s.NotContains(t.status, "not applied")
+	t.app.Close()
+	s.Equal("1 change not applied", t.waits)
+	s.Empty(s.desk.errs)
+}
+
 func (s *WindowSuite) TestPickedFilesReachTheProgram() {
 	var got delivery
 	w := &window{hear: func(d delivery) { got = d }}
@@ -258,5 +314,14 @@ func (s *WindowSuite) TestPicturesComeFromTheHost() {
 	gone := errors.New("gone")
 	w.made.Fetch = func(context.Context, string) ([]byte, error) { return nil, gone }
 	_, err = w.fetch(context.Background(), "a.png")
-	s.ErrorIs(err, gone)
+	s.Require().ErrorIs(err, gone)
+
+	picked, err := w.PreviewURL(3)
+	s.Require().NoError(err)
+	_, err = w.fetch(context.Background(), picked)
+	s.Require().ErrorContains(err, "no Picked")
+	w.made.Picked = func(_ context.Context, id int) ([]byte, error) { return []byte{byte(id)}, nil }
+	got, err := w.fetch(context.Background(), picked)
+	s.Require().NoError(err)
+	s.Equal([]byte{3}, got)
 }

@@ -40,6 +40,7 @@ export enum<str> DrawSide {
 
 export object DrawScreen {
     broken: str = "",
+    opening: bool = false,
     focus: [str] = [],
     microphone: str = "",
     title: str = "",
@@ -262,6 +263,7 @@ export object DrawPiece {
 }
 
 export object DrawField {
+    set: int = 0,
     id: str,
     label: str,
     kind: DrawKind,
