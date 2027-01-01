@@ -2284,10 +2284,7 @@ func FuzzJITMatchesInterpreter(f *testing.F) {
 		}
 		vmpackage.ResetJITStats()
 		gotV, gotErr := run(true)
-		// A fuzzer-built chunk is the likeliest source of a shape depths() lets
-		// through and codegen then panics on, so check the self-checks before the
-		// answers: both recover silently, and a differential comparison alone
-		// cannot see them.
+		// Both failures recover silently, so comparing the answers alone would miss them.
 		if n := vmpackage.JITCompileFailCount(); n != 0 {
 			t.Fatalf("JIT codegen panicked (%d) for:\n%s", n, src)
 		}
@@ -2309,20 +2306,8 @@ func FuzzJITMatchesInterpreter(f *testing.F) {
 	})
 }
 
-// TestImport_AsAliasExportedObjectType covers constructing an object type that came
-// from an ALIASED file import: `import "m" as m;` then `m\Thing{}`.
-//
-// Two things had to be true and neither was. The aliased path exec'd the file in an
-// isolated sub-session and returned before collectImportedModule, so the type was
-// never registered: the checker reported an undefined type. And `ns\Name{...}`
-// compiles to a construction of the BARE name (the parser resolves it that way
-// deliberately), which the VM looks up in the env, where an aliased import had bound
-// only the alias map, so once the checker was satisfied it failed at RUN time with
-// "unknown object type".
-//
-// The defaults assertion is the point of the second half: an unknown type still
-// constructs, silently, with only the fields the literal set. `n` coming back 7
-// rather than 0 is what proves the declaration itself was found.
+// An unknown object type still constructs, with only the fields its literal set. The
+// defaults coming back show that the aliased import found the declaration.
 func TestImport_AsAliasExportedObjectType(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "m.buzz"), []byte(
@@ -2344,20 +2329,8 @@ func TestImport_AsAliasExportedObjectType(t *testing.T) {
 	assert.Equal(t, "hi", l.String(), "string default must come from the imported declaration")
 }
 
-// TestImport_NamespaceRelativeToImporter covers resolving an import relative to the
-// importing file's OWN namespace, upstream's tests/behavior/common-namespace.buzz.
-//
-// A file declaring `namespace a\b` that imports `a\b\here` reaches it as `here\...`,
-// and a sibling at `a\other` as `other\...`. Only the FULL path was bound before, so
-// both spellings were undefined even though the modules loaded fine.
-//
-// Both shapes come from one importer because they exercise the same rule at different
-// depths: the child shares two segments, the sibling only one, and what binds is
-// whatever remains after the shared prefix.
-//
-// Asserted on the BINDINGS rather than on a variable the program computes: a namespaced
-// program stores its own globals under NUL-delimited module-scoped keys, and reaching
-// through that encoding would pin an internal detail this test does not care about.
+// An import binds under what is left after the prefix it shares with the importer's
+// namespace. The child shares two segments here and the sibling one.
 func TestImport_NamespaceRelativeToImporter(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "child.buzz"),
@@ -2389,17 +2362,8 @@ func TestImport_NamespaceRelativeToImporter(t *testing.T) {
 	assert.Equal(t, "from sibling", note.String())
 }
 
-// TestImport_ResolvesRelativeToImportingFile covers a nested import resolving against
-// the directory of the file that WRITES it, not the entry program's.
-//
-// Upstream's tests/behavior/mutual-import.buzz is the case: the entry file is in
-// tests/behavior and imports ../utils/import-b, which imports a bare `import-a` that
-// sits beside IT in tests/utils. Only the entry file's directory was searched, so the
-// inner import resolved against tests/behavior and was reported missing, which reads
-// as a circular-import failure and is plain path resolution.
-//
-// The cycle itself was never the problem: loadedPaths already guards that, and
-// TestCyclicImportTerminates covers it.
+// A nested import resolves beside the file that writes it, not beside the entry
+// program, as upstream's tests/behavior/mutual-import.buzz needs.
 func TestImport_ResolvesRelativeToImportingFile(t *testing.T) {
 	root := t.TempDir()
 	entry := filepath.Join(root, "entry")
@@ -2428,24 +2392,8 @@ func TestImport_ResolvesRelativeToImportingFile(t *testing.T) {
 	assert.Equal(t, "6", got.String(), "the nested bare import must resolve beside mid.buzz")
 }
 
-// txtar is the multi-file fixture format for import tests: a comment, then one
-// `-- path --` marker per file followed by its contents.
-//
-//	shared preamble, ignored
-//	-- main.buzz --
-//	import "lib/mod";
-//	-- lib/mod.buzz --
-//	export final answer = 42;
-//
-// The FORMAT is golang.org/x/tools' txtar; the reader below is gopherbuzz's own.
-// rogpeppe/go-internal (which provides one) is a dependency of the magus module,
-// not of gopherbuzz's, and gopherbuzz's module stays deliberately lean: a
-// twenty-line parser is cheaper than a dependency that only tests use.
-//
-// This does NOT replace the `@expect` fixtures under testdata/: those are also
-// round-tripped through the bytecode codec, which reads them in their own shape.
-// txtar is for the case @expect cannot express: a program spread over several
-// files, which is exactly where the interesting import behavior lives.
+// A txtar fixture holds a program spread over several files, which an @expect fixture
+// cannot. The reader is local because gopherbuzz takes no dependency for its tests.
 
 // txtarFile is one file in an archive.
 type txtarFile struct {
@@ -2495,9 +2443,7 @@ func txtarMarker(line string) (string, bool) {
 	return name, true
 }
 
-// writeTxtar materializes an archive into a fresh temp dir and returns its path,
-// so a test can declare a whole module tree where it reads it instead of in a run
-// of os.MkdirAll/os.WriteFile calls.
+// writeTxtar writes archive's files into a fresh temp dir and returns its path.
 func writeTxtar(t *testing.T, archive string) string {
 	t.Helper()
 	dir := t.TempDir()
