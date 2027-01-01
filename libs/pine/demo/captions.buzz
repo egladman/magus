@@ -71,7 +71,7 @@ fun view(model: Model) > pine\Screen {
             picking = "Go to",
             note = "Line {model.at + 1} of {LINES.len()}",
             controls = [
-                pine\action("Last Line", does: Msg.back),
+                pine\action("Previous Line", does: Msg.back),
                 pine\action(if (model.playing) "Pause" else "Play", does: Msg.toggled),
                 pine\action("Next Line", does: Msg.on),
             ],

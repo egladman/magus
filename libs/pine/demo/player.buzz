@@ -66,8 +66,9 @@ fun view(model: Model) > pine\Screen {
             answers = [
                 pine\action("15 Minutes", does: Msg.slept, with: "15"),
                 pine\action("30 Minutes", does: Msg.slept, with: "30"),
+                pine\action("60 Minutes", does: Msg.slept, with: "60"),
+                pine\action(if (model.long) "When This Episode Has Ended and the Keeper Is Back on Dry Land" else "End of Episode", does: Msg.ended),
             ],
-            answer = pine\action("End of Episode", does: Msg.ended),
             cancels = Msg.closed,
         },
     };

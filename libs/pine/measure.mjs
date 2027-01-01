@@ -226,6 +226,27 @@ export const measure = ({ touch }) => {
     if (el.getClientRects().length > 1) say("far", `the code ${title(el)} breaks over ${el.getClientRects().length} lines`);
   }
 
+  // Equal answers look equal, and stand apart from Cancel
+  for (const group of all(".equals").filter(shown)) {
+    const buttons = all(".b", group);
+    const [first] = buttons;
+    for (const b of buttons) {
+      const same = Math.abs(b.offsetWidth - first.offsetWidth) <= 1 && Math.abs(b.getBoundingClientRect().left - first.getBoundingClientRect().left) <= 1;
+      if (!same) say("equal", `${title(b)} is not drawn level with ${title(first)}, and they are equal answers`);
+      if (getComputedStyle(b).backgroundColor !== getComputedStyle(first).backgroundColor) say("equal", `${title(b)} stands out from ${title(first)}, and they are equal answers`);
+    }
+    const apart = group.parentElement.querySelector(".answers .b").getBoundingClientRect().top - buttons.at(-1).getBoundingClientRect().bottom;
+    const between = parseFloat(getComputedStyle(group).rowGap);
+    if (group.parentElement.scrollHeight <= group.parentElement.clientHeight + 1 && apart < 2 * between) say("equal", `Cancel is ${px(apart)} from the answers, which are ${px(between)} from each other`);
+  }
+
+  // What was found is read, so its words start where the question's do
+  for (const b of all(".question .acts .b").filter(shown)) {
+    const words = document.createRange();
+    words.selectNodeContents(b);
+    if (words.getBoundingClientRect().left - b.getBoundingClientRect().left > 1.25 * rem) say("found", `${title(b)} is a line to read and does not start at its left`);
+  }
+
   // A sheet that goes on below its answers shows it
   for (const el of all(".sheet").filter((el) => shown(el) && el.scrollHeight - el.clientHeight > 1 && el.scrollTop < 1)) {
     const fade = getComputedStyle(el.querySelector(".answers"), "::before");
@@ -383,6 +404,10 @@ export const breaks = [
   { rule: "stage", on: "a player", css: ".reach .b { min-height: var(--hit); }" },
   { rule: "stage", on: "a counter", phone: true, css: ".reach { grid-row: 1; }" },
   { rule: "stage", on: "a line found by its words", phone: true, css: ".nears { display: grid !important; }" },
+  { rule: "equal", on: "a sleep timer", phone: true, css: ".equals { display: flex; flex-wrap: wrap; }" },
+  { rule: "equal", on: "a sleep timer", css: ".equals .b:last-child { background: var(--fill); }" },
+  { rule: "equal", on: "a sleep timer", css: ".sheet { gap: 0; } .sheet .answers { padding-top: 8px; }" },
+  { rule: "found", on: "a line found by its words", css: ".question > .acts .b { justify-content: center; }" },
   { rule: "height", on: "one item", css: ".top .b { min-height: 0; height: 20px; }" },
   { rule: "height", on: "a deleted item", css: ".undo { min-height: 0; height: 18px; }" },
   { rule: "height", on: "the packing sheet", css: ".answers .b { min-height: 0; height: 18px; }" },

@@ -327,6 +327,8 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 [type="file"] { align-content: center; }
 ::file-selector-button { margin: 0 var(--s3) 0 0; padding: var(--s1) var(--s3); border: 1px solid var(--rim); border-radius: var(--inner); background: var(--button); color: inherit; font: inherit; font-weight: 500; }
 .answers { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s3); padding-block: var(--s3); background: var(--back); }
+/* Equal answers each have a row, so no number of them and no long one leaves one apart. */
+.equals { display: grid; gap: var(--s3); }
 /* The answers cover the sheet to its edges, so nothing passes beside or under them. */
 .sheet .answers { --end: max(var(--s5), env(safe-area-inset-bottom)); bottom: calc(-1 * var(--end)); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--end)); padding: var(--s3) var(--s5) var(--end); }
 /* Words fade out above the answers while there are more below, and stop at the end. */
@@ -430,6 +432,7 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .question { grid-row: 3; display: grid; gap: var(--s3); }
 /* What was found takes the room of the lines nearby, so the buttons never cover it. */
 .question > .acts { display: grid; }
+.question > .acts .b { justify-content: start; text-align: start; }
 .glance:has(> .question > .acts:not(:empty)) .nears { display: none; }
 .question .line { grid-template-columns: minmax(0, 1fr); row-gap: var(--s2); }
 .question .line > * { grid-column: 1; }
