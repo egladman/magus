@@ -1,8 +1,9 @@
 // captions.buzz is a Stage whose words are one line of several, with a question
 // that finds the line by what a person types.
 import "pine";
+import "std";
 
-enum Msg { ticked, toggled, jumped, typed, back, on }
+enum Msg { ticked, toggled, jumped, typed, back, on, picked, closed, erased }
 
 final LINES = [
     "We should have left before the rain.",
@@ -17,6 +18,10 @@ object Model {
     at: int = 3,
     playing: bool = false,
     typed: str = "",
+    // film is a whole film's lines, to pick one from.
+    film: [pine\Line] = [],
+    word: str = "",
+    chosen: str = "",
 }
 
 fun move(model: Model, to: int) > void {
@@ -28,6 +33,8 @@ fun update(model: Model, msg: Msg, event: pine\Event) > void {
         .ticked, .on -> { move(model, to: model.at + 1); },
         .back -> { move(model, to: model.at - 1); },
         .toggled -> { model.playing = !model.playing; },
+        .picked -> { model.chosen = (event.with as? str)!; model.film = []; },
+        .closed, .erased -> { model.film = []; model.word = ""; },
         .typed -> { model.typed = event.value; },
         .jumped -> {
             foreach (i, _ in LINES) { if ("{i}" == event.with) { move(model, to: i); } }
@@ -58,6 +65,37 @@ fun asked(model: Model) > pine\Ask {
     };
 }
 
+fun sheet(model: Model) > pine\Sheet? {
+    if (model.word != "") {
+        return pine\Sheet{
+            id = "erase",
+            title = "Erase These Captions?",
+            about = "Everyone who watches loses them. Type this word to go on.",
+            word = model.word,
+            blocks = [pine\field("typed", value: "")],
+            answer = pine\action("Erase", does: Msg.erased),
+            cancels = Msg.closed,
+        };
+    }
+    if (model.film.len() == 0) { return null; }
+    return pine\Sheet{
+        id = "film",
+        title = "Pick the Line They Are Saying",
+        about = "The film is near the marked line.",
+        lines = model.film,
+        at = model.film[model.film.len() / 2].id,
+        picks = Msg.picked,
+        answer = pine\action("Keep This Time", does: Msg.closed),
+    };
+}
+
+// film is as many lines as a film has, for a list that opens in its middle.
+fun film(count: int) > [pine\Line] {
+    final all = mut [<pine\Line>];
+    foreach (i in 0..count) { all.append(pine\Line{ id = "f{i}", text = "{i + 1}. {LINES[i % LINES.len()]}" }); }
+    return all;
+}
+
 fun view(model: Model) > pine\Screen {
     return pine\Screen{
         title = "Captions",
@@ -69,7 +107,7 @@ fun view(model: Model) > pine\Screen {
             after = lines(model.at + 1, to: model.at + 3),
             picks = Msg.jumped,
             picking = "Go to",
-            note = "Line {model.at + 1} of {LINES.len()}",
+            note = if (model.chosen == "") "Line {model.at + 1} of {LINES.len()}" else "Picked {model.chosen}",
             controls = [
                 pine\action("Previous Line", does: Msg.back),
                 pine\action(if (model.playing) "Pause" else "Play", does: Msg.toggled),
@@ -77,8 +115,13 @@ fun view(model: Model) > pine\Screen {
             ],
             ask = asked(model),
         },
+        labels = {"typed": "The word"},
+        sheet = sheet(model),
         during = if (model.playing) [pine\every(2000, then: Msg.ticked), pine\awake()] else [],
     };
 }
 
-fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+fun main() > void {
+    final count = std\parseInt(pine\given("film") ?? "") ?? 0;
+    pine\run(mut Model{ film = film(count), word = pine\given("word") ?? "" }, messages: Msg, update: update, view: view);
+}

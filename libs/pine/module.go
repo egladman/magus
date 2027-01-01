@@ -345,6 +345,7 @@ func mount[E Element[E]](ctx context.Context, s *buzz.Session, dom DOM[E], dev d
 			return err
 		}
 	}
+	a.refocus()
 	a.draining = true
 	a.follow(ctx)
 	a.draining = false
@@ -409,11 +410,16 @@ func (a *app[E]) drain(ctx context.Context) {
 			a.dom.Report(err)
 			return
 		}
-		if ids := a.focus; ids != nil {
-			a.focus = nil
-			a.dom.Focus(a.root, ids)
-		}
+		a.refocus()
 		a.follow(ctx)
+	}
+}
+
+// refocus moves the focus where the program last asked, if it has since.
+func (a *app[E]) refocus() {
+	if ids := a.focus; ids != nil {
+		a.focus = nil
+		a.dom.Focus(a.root, ids)
 	}
 }
 

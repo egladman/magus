@@ -231,6 +231,19 @@ func asked(blocks []draw.Block, keys ...Attr) []*Node {
 	return drawn
 }
 
+// pickable is lines of which Tab reaches one and the arrow keys the rest.
+func pickable(l draw.LineList, name string) *Node {
+	drawn := make([]*Node, 0, len(l.Lines))
+	for _, one := range l.Lines {
+		attrs := []Attr{{"tabindex", either(one.ID == l.Cursor, "0", "-1")}}
+		if one.ID == l.At {
+			attrs = append(attrs, Attr{"aria-current", "true"})
+		}
+		drawn = append(drawn, press(one.ID, "pick", []*Node{text(one.Text)}, attrs...))
+	}
+	return node("div", "lines", drawn, Attr{"role", "group"}, Attr{"aria-label", name}, Attr{"data-keys", "lines"})
+}
+
 func sheet(s draw.Sheet) *Node {
 	about := []*Node{words("h2", "title", s.Title)}
 	if s.About != "" {
@@ -238,6 +251,9 @@ func sheet(s draw.Sheet) *Node {
 	}
 	if s.Code != "" {
 		about = append(about, coded(s.Code, "mark"))
+	}
+	if s.Word != "" {
+		about = append(about, words("p", "mark word", s.Word))
 	}
 	var drawn []*Node
 	if s.Progress != nil {
@@ -252,11 +268,14 @@ func sheet(s draw.Sheet) *Node {
 		drawn = append(drawn, node("div", "text", told,
 			Attr{"id", "sheet-text"}, Attr{"tabindex", "0"}, Attr{"role", "region"}, Attr{"aria-label", s.Title}))
 	}
+	if s.Lines != nil {
+		drawn = append(drawn, pickable(*s.Lines, s.Title))
+	}
 	drawn = append(drawn, node("div", "blocks", asked(s.Blocks), Attr{"data-keys", "sheet"}), problem(s.Problem))
 	last := append(maybe(s.Cancel), maybe(s.Back)...)
-	if s.Answer == nil {
+	if s.Answer == nil && len(s.Answers) > 0 {
 		drawn = append(drawn, node("div", "equals", acted(s.Answers)))
-	} else {
+	} else if s.Answer != nil {
 		last = append(append(last, acted(s.Answers)...), act(*s.Answer))
 	}
 	drawn = append(drawn, node("div", "answers", last))

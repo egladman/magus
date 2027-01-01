@@ -136,7 +136,7 @@ const hand = (send, address, found) => {
   // click was, so it passes the end of the page once on the way.
   const walk = async () => {
     let ends = 0;
-    await run(`document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); 1`);
+    await run(`window.openedAt = document.querySelector(".lines")?.scrollTop; document.activeElement?.blur(); window.reached = new Set(); window.ringless = new Set(); 1`);
     for (let i = 0; i < 150; i++) {
       await key("Tab", 9);
       const next = await run(`(() => {

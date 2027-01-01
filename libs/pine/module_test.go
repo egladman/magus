@@ -999,6 +999,38 @@ func (s *ProgramSuite) TestEnterPressesTheLikelyAnswerAndNotTheOther() {
 	s.Contains(s.rec.HTML("app"), ">0:00<")
 }
 
+func (s *ProgramSuite) TestOneTapOnASheetsLineAnswersIt() {
+	s.mount(strings.Replace(captionsSource, `pine\given("film") ?? ""`, `"9"`, 1))
+	s.Contains(s.rec.HTML("app"), `id="pick-f4" tabindex="0" aria-current="true"`)
+	s.Require().NotEmpty(s.rec.Focused(), "a sheet on the first screen takes the focus")
+	s.Equal("pick-f4", s.rec.Focused()[0], "it opens at the marked line")
+
+	s.True(s.press(KeyPress{Key: "ArrowDown", Area: "lines"}))
+	s.Contains(s.rec.HTML("app"), `id="pick-f5" tabindex="0"`)
+	s.Contains(s.rec.HTML("app"), `id="pick-f4" tabindex="-1" aria-current="true"`, "the arrows leave the mark where it is")
+
+	s.hit("pick-f7", Event{})
+	s.NotContains(s.rec.HTML("app"), `role="dialog"`)
+	s.Contains(s.rec.HTML("app"), "Picked f7")
+}
+
+func (s *ProgramSuite) TestASheetsWordIsReadWhole() {
+	s.mount(strings.Replace(captionsSource, `pine\given("word") ?? ""`, `"maple"`, 1))
+	s.Contains(s.rec.HTML("app"), `<p class="mark word">maple</p>`)
+}
+
+func (s *ProgramSuite) TestViewsRefuseLinesNobodyCanPick() {
+	sheet := func(fields string) string {
+		return s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Lines", cancels = Msg.two, `+fields+` },`)
+	}
+	line := `pine\Line{ id = "a", text = "One" }`
+	s.Contains(sheet(`lines = [`+line+`]`), "The sheet Lines has lines and no picks to answer with.")
+	s.Contains(sheet(`picks = Msg.one, lines = [`+line+`, `+line+`]`), "Two lines in the sheet Lines have the id a.")
+	s.Contains(sheet(`picks = Msg.one, lines = [pine\Line{ id = "a", text = "" }]`), "A line in the sheet Lines has no words.")
+	s.Contains(sheet(`picks = Msg.one, at = "b", lines = [`+line+`]`), "The sheet Lines opens at b, which is not one of its lines.")
+	s.Contains(sheet(`word = "maple", code = "M4", answer = pine\action("One", does: Msg.one)`), "The sheet Lines has a word and a code. Give it one of them.")
+}
+
 func (s *ProgramSuite) TestViewsRefuseASheetWithNothingToAnswer() {
 	sheet := func(fields string) string {
 		return s.broken(`title = "Post",`, `title = "Post", sheet = pine\Sheet{ title = "Read", cancels = Msg.two, `+fields+` },`)

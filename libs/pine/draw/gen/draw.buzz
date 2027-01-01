@@ -436,7 +436,9 @@ export object DrawSheet {
     title: str,
     about: str = "",
     code: str = "",
+    word: str = "",
     text: str = "",
+    lines: DrawLineList? = null,
     blocks: [DrawBlock] = [],
     progress: DrawProgress? = null,
     problem: str = "",
@@ -444,6 +446,14 @@ export object DrawSheet {
     back: DrawAction? = null,
     answers: [DrawAction] = [],
     answer: DrawAction? = null,
+}
+
+export object DrawLineList {
+    lines: [DrawLine] = [],
+    at: str = "",
+    cursor: str = "",
+    down: str = "",
+    up: str = "",
 }
 
 export object DrawReview {

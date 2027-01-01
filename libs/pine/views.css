@@ -320,6 +320,10 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .live canvas { display: block; width: 100%; height: auto; border-radius: var(--corner); background: #000; }
 .seen { font-weight: 600; }
 .choices > .of { margin-bottom: var(--s2); color: var(--soft); }
+.word { font-family: inherit; overflow-wrap: anywhere; }
+.lines { display: grid; grid-auto-rows: max-content; gap: var(--s1); max-height: 50dvh; overflow: auto; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--corner); }
+.lines .pick { text-align: start; overflow-wrap: anywhere; }
+.lines .pick[aria-current] { background: var(--pick); font-weight: 600; }
 .text { display: grid; gap: var(--s3); max-height: 16rem; overflow: auto; padding: var(--s4); border-radius: var(--corner); background: var(--box); }
 .options { border-radius: var(--corner); background: var(--box); overflow: hidden; }
 .option { display: flex; align-items: center; gap: var(--s3); min-height: max(2.1rem, var(--hit)); padding: var(--s1) var(--s3); }

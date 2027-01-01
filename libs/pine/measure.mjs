@@ -12,7 +12,7 @@ export const measure = ({ touch }) => {
   const paneOf = (el) => el.closest(".sheet, .detail, .top, .list, .places, .status");
   const paneName = (pane) => PANES[Object.keys(PANES).find((name) => pane.classList.contains(name))];
   // A scrolled strip or a sticky bar covers what passes under it, so those are apart.
-  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .cards, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
+  const layer = (el) => el.closest(".strip, .lead, .answers, .reach, .cards, .lines, .grp, .cols, .sheet, .detail, .top, .list, .places, .status");
   const NEAR = 8;
   const EDGE = 16;
 
@@ -393,6 +393,19 @@ export const measure = ({ touch }) => {
     }
   }
 
+  // A long list opens at its marked line, and Tab stops in it once
+  for (const list of all(".lines").filter(shown)) {
+    const marked = list.querySelector("[aria-current]");
+    const stops = list.querySelectorAll("[tabindex='0']").length;
+    if (stops !== 1) say("lines", `Tab stops ${stops} times among the lines; once, and the arrow keys do the rest`);
+    if (!marked) continue;
+    // Tab has scrolled it since, so look where it opened
+    list.scrollTop = window.openedAt ?? list.scrollTop;
+    const [line, box] = [marked.getBoundingClientRect(), list.getBoundingClientRect()];
+    if (line.top < box.top - 1 || line.bottom > box.bottom + 1) say("lines", `${title(marked)} is marked and out of view`);
+    if (Number(getComputedStyle(marked).fontWeight) < 600) say("lines", `only colour marks ${title(marked)}`);
+  }
+
   // The foot takes room only for words
   for (const foot of all(".status")) {
     if (!foot.innerText.trim() && foot.offsetHeight > 0) say("foot", `the status line says nothing and is ${foot.offsetHeight} high`);
@@ -422,6 +435,7 @@ export const measure = ({ touch }) => {
     for (const el of controls) {
       if (el.disabled || window.reached.has(el)) continue;
       if (el.matches(".row") && all(".row").some((r) => window.reached.has(r))) continue;
+      if (el.matches(".lines .pick") && all(".lines .pick").some((l) => window.reached.has(l))) continue;
       if (el.type === "radio" && all("input[type=radio]").some((r) => r.name === el.name && window.reached.has(r))) continue;
       say("keyboard", `Tab never reaches ${title(el)}`);
     }
@@ -448,6 +462,9 @@ export const breaks = [
   { rule: "cards", on: "many scanned cards", phone: true, css: ".cards { grid-auto-rows: 2rem; }" },
   { rule: "cards", on: "many scanned cards", phone: true, css: ".cards { gap: 2px; }" },
   { rule: "cards", on: "many scanned cards", css: ".closed { border: 0; }" },
+  { rule: "lines", on: "a line picked from a film", js: `document.querySelector(".lines").scrollTop = 0` },
+  { rule: "lines", on: "a line picked from a film", js: `for (const line of document.querySelectorAll(".lines .pick")) line.tabIndex = 0` },
+  { rule: "lines", on: "a line picked from a film", css: ".lines .pick[aria-current] { font-weight: 400; }" },
   { rule: "foot", on: "many scanned cards", css: ".status { min-height: 1.9rem !important; }" },
   { rule: "ring", on: "many scanned cards", css: "h2:focus-visible { outline: 2px solid !important; }" },
   { rule: "cut", on: "many scanned cards", phone: true, css: ".top .b { white-space: nowrap; width: 5rem; }" },

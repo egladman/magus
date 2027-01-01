@@ -90,6 +90,9 @@ func Keys(s draw.Screen) []Key {
 		}
 		all = append(all, Key{Name: "Enter", ID: s.Enter, Typing: true, Area: area})
 	}
+	if s.Sheet != nil && s.Sheet.Lines != nil {
+		all = append(all, Key{Name: "ArrowDown", ID: s.Sheet.Lines.Down, Area: "lines"}, Key{Name: "ArrowUp", ID: s.Sheet.Lines.Up, Area: "lines"})
+	}
 	if s.Sheet != nil || s.Review != nil || s.List == nil {
 		return all
 	}

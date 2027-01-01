@@ -317,7 +317,7 @@ export object Progress {
     needed: bool = false,
 }
 
-// Line is one line of words on a Stage.
+// Line is one line of words on a Stage or in a Sheet.
 export object Line {
     id: str,
     text: str,
@@ -480,7 +480,14 @@ export object Sheet {
     title: str,
     about: str = "",
     code: str = "",
+    // word is one to type or say. A screen reader says it, and spells code.
+    word: str = "",
     text: str = "",
+    // lines are for picking one, and a pick answers the sheet. picks arrives
+    // with the line's id as event.with. at is the line it opens at, marked.
+    lines: [Line] = [],
+    at: str = "",
+    picks: any = null,
     blocks: [Block] = [],
     answer: Action? = null,
     answers: [Action] = [],
@@ -780,7 +787,7 @@ extern fun PineRun(model: any, start: any, render: any, step: any, run: any, sto
 // or null. Read it to make the first model.
 export fun given(key: str) > str? { return PineGiven(key); }
 
-enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden }
+enum Did { acted, went, places, row, moved, everything, selecting, edit, back, shown, added, typed, answering, answered, cancelled, undone, left, copy, copied, keep, drop, history, unhistory, plain, raw, putBack, review, unreview, unstage, mine, apply, discard, linked, returned, stepped, guideLeft, guideOpened, ticked, filed, backed, moment, took, untook, resent, line, asking, unheard, entered, exited, carded, offered, cardOpened, hidden, pickedLine, movedLine }
 
 // Wire is what a thing on screen does when a person uses it.
 object Wire {
@@ -828,6 +835,8 @@ object Held {
     // start opens a range, and cursor is the row the arrows leave.
     start: str = "",
     cursor: str = "",
+    // line is where the arrows are among a sheet's lines.
+    line: str = "",
     undo: any = null,
     undoWith: any = null,
     sure: Action? = null,
@@ -1875,6 +1884,29 @@ fun asked(held: Held, blocks: [Block], within: str) > [draw\DrawBlock] {
     return all;
 }
 
+// linePosition is where the arrows are among the lines of s: at first the marked one.
+fun linePosition(held: Held, s: Sheet) > int {
+    var marked = 0;
+    foreach (i, l in s.lines) {
+        if (l.id == held.line) { return i; }
+        if (l.id == s.at) { marked = i; }
+    }
+    return marked;
+}
+
+fun toLines(held: Held, s: Sheet) > draw\DrawLineList? {
+    if (s.lines.len() == 0) { return null; }
+    final all = mut [<draw\DrawLine>];
+    foreach (l in s.lines) { all.append(draw\DrawLine{ id = gives(held, id: "pick-{l.id}", wire: Wire{ did = Did.pickedLine, id = l.id }), text = l.text }); }
+    return draw\DrawLineList{
+        lines = all,
+        at = if (s.at == "") "" else "pick-{s.at}",
+        cursor = "pick-{s.lines[linePosition(held, s: s)].id}",
+        down = gives(held, id: "lines-down", wire: Wire{ did = Did.movedLine, at = 1 }),
+        up = gives(held, id: "lines-up", wire: Wire{ did = Did.movedLine, at = -1 }),
+    };
+}
+
 fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
     final answers = mut [<draw\DrawAction>];
     foreach (a in s.answers) { answers.append(act(held, a: a, within: "sheet", sends: Wire{ did = Did.answered, act = a })); }
@@ -1882,7 +1914,9 @@ fun toSheet(held: Held, s: Sheet) > draw\DrawSheet {
         title = s.title,
         about = s.about,
         code = s.code,
+        word = s.word,
         text = s.text,
+        lines = toLines(held, s: s),
         blocks = asked(held, blocks: s.blocks, within: "sheet"),
         progress = toProgress(s.progress),
         problem = s.problem,
@@ -2102,7 +2136,9 @@ fun refuse(s: Screen) > str {
     if (guiding(s) -> g) { foreach (b in g.blocks) { blocks.append(b); } } else if (s.home -> h) { foreach (b in h.blocks) { blocks.append(b); } }
     final behind = blocks.len();
     if (s.sheet -> sheet) {
-        if (sheet.answer == null and sheet.answers.len() < 2) { return "The sheet {sheet.title} has no answer. Give it an answer, or two or more equal answers."; }
+        final amiss = miscued(sheet);
+        if (amiss != "") { return amiss; }
+        if (sheet.answer == null and sheet.answers.len() < 2 and (sheet.lines.len() == 0 or sheet.answers.len() == 1)) { return "The sheet {sheet.title} has no answer. Give it an answer, two or more equal answers, or lines to pick from."; }
         final said = mut {<str: bool>};
         foreach (a in everyAnswer(sheet)) {
             acts.append(a);
@@ -2113,7 +2149,7 @@ fun refuse(s: Screen) > str {
             said[a.label] = true;
         }
         if (sheet.cancels == null) {
-            var asked = sheet.answer?.tone == Tone.destructive or sheet.backs != null or sheet.answers.len() > 0;
+            var asked = sheet.answer == null or sheet.answer?.tone == Tone.destructive or sheet.backs != null or sheet.answers.len() > 0;
             foreach (b in sheet.blocks) { asked = asked or fills(b) or b.kind == Kind.shots; }
             if (asked) { return "The sheet {sheet.title} asks something and cannot be cancelled. Give it a cancels."; }
         }
@@ -2177,6 +2213,20 @@ fun refuse(s: Screen) > str {
     }
     foreach (id in listed(s).selected) { if (rows[id] == null) { return "The selection holds {id}, which is no row."; } }
     return "";
+}
+
+// miscued says what is wrong with the word or the lines of s.
+fun miscued(s: Sheet) > str {
+    if (s.word != "" and s.code != "") { return "The sheet {s.title} has a word and a code. Give it one of them."; }
+    if (s.lines.len() == 0) { return ""; }
+    if (s.picks == null) { return "The sheet {s.title} has lines and no picks to answer with."; }
+    final seen = mut {<str: bool>};
+    foreach (l in s.lines) {
+        if (l.id == "" or l.text == "") { return "A line in the sheet {s.title} has no {if (l.id == "") "id" else "words"}."; }
+        if (seen[l.id] != null) { return "Two lines in the sheet {s.title} have the id {l.id}."; }
+        seen[l.id] = true;
+    }
+    return if (s.at == "" or seen[s.at] != null) "" else "The sheet {s.title} opens at {s.at}, which is not one of its lines.";
 }
 
 fun everyAnswer(s: Sheet) > [Action] {
@@ -2387,6 +2437,7 @@ fun snapped(held: Held, tell: Tell, shot: str, does: fun (all: Shots) > any, pag
 // focus inside it.
 fun opened(held: Held, sent: [Work]) > [Work] {
     held.answers = {};
+    held.line = "";
     return joined(focus(starts(held.screen.sheet!)), rest: sent);
 }
 
@@ -2404,6 +2455,7 @@ fun sameSheet(a: Sheet, b: Sheet) > bool { return a.id == b.id and (a.id != "" o
 
 fun starts(s: Sheet) > [str] {
     final ids = mut [<str>];
+    if (s.lines.len() > 0) { ids.append("pick-{if (s.at == "") s.lines[0].id else s.at}"); }
     foreach (b in s.blocks) {
         if (b.kind == Kind.several or (b.kind == Kind.choice and b.value == "")) { ids.append("option-sheet-{b.id}-{b.options[0].id}"); } else if (b.kind == Kind.choice) { ids.append("option-sheet-{b.id}-{b.value}"); } else if (fills(b)) { ids.append("field-sheet-{b.id}"); }
     }
@@ -2666,7 +2718,7 @@ fun back(held: Held) > [Work] {
 // STAYS is what a person does without leaving the fields they are editing.
 // IN_A_CARD leave the open card and its text as they are, and NOTICED are not
 // presses at all.
-final IN_A_CARD = [Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
+final IN_A_CARD = [Did.movedLine, Did.carded, Did.offered, Did.entered, Did.exited, Did.typed, Did.answering, Did.copy, Did.copied, Did.places];
 final NOTICED = [Did.entered, Did.exited, Did.hidden];
 
 // adopt draws the card the program opened. It waits while a person types in
@@ -2734,7 +2786,7 @@ fun fill(held: Held, wire: Wire, value: str) > void {
     }
 }
 
-final STAYS = [Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
+final STAYS = [Did.movedLine, Did.typed, Did.drop, Did.shown, Did.copy, Did.copied, Did.left, Did.places];
 
 // answer keeps an unfinished round of edits when a person goes elsewhere.
 fun answer(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) > [Work] {
@@ -2843,6 +2895,14 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         },
         .answering -> { held.answers = with(held.answers, id: wire.id, value: wire.row); },
         .answered -> { return answered(held, tell: tell, page: page, other: wire.act); },
+        .pickedLine -> { return answered(held, tell: tell, page: page, other: Action{ label = "A line", does = held.screen.sheet!.picks, with = wire.id }); },
+        .movedLine -> {
+            final s = held.screen.sheet!;
+            final to = linePosition(held, s: s) + wire.at;
+            if (to < 0 or to >= s.lines.len()) { return []; }
+            held.line = s.lines[to].id;
+            return [focus(["pick-{held.line}"])];
+        },
         .line -> { return tell.send(held.screen.stage!.picks, event: carry(page, with: wire.id)); },
         .asking -> { return tell.send(held.screen.stage!.ask!.types, event: carry(page)); },
         .unheard, .hidden -> {},
@@ -2931,6 +2991,7 @@ fun senders(s: Screen) > [Sender] {
     }
     if (s.sheet -> sheet) {
         foreach (a in everyAnswer(sheet)) { acts.append(a); }
+        maybe("A line in the sheet {sheet.title}", msg: sheet.picks);
         maybe("Cancel", msg: sheet.cancels);
         maybe("Back", msg: sheet.backs);
         foreach (b in sheet.blocks) { blocks.append(b); }
@@ -3047,7 +3108,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
     final opening = vet(held, sent: first);
     PineRun(
         model,
-        start: fun () > [Work] => heard(held, work: opening),
+        start: fun () > [Work] => heard(held, work: if (held.screen.sheet == null) opening else opened(held, sent: opening)),
         render: fun () > any {
             if (!held.seen) { see(held, drawn: view(model)); }
             if (held.node != null and held.broken == "") { return held.node; }

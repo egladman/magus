@@ -210,13 +210,26 @@ type Status struct {
 	News    bool
 }
 
+// LineList is lines to pick one from. At is the id of the marked one. Cursor is
+// the id of the line the arrow keys leave, and Down and Up are what those mean.
+type LineList struct {
+	Lines  []Line
+	At     string
+	Cursor string
+	Down   string
+	Up     string
+}
+
 // Sheet is over the rest of the screen, which is then out of reach. Answer is
-// its filled one. Answers stand beside it, or are equal where it is nil.
+// its filled one. Answers stand beside it, or are equal where it is nil. Word
+// is one to type or say, and is read aloud whole where Code is spelled.
 type Sheet struct {
 	Title    string `draw:"needed"`
 	About    string
 	Code     string
+	Word     string
 	Text     string
+	Lines    *LineList
 	Blocks   []Block
 	Progress *Progress
 	Problem  string

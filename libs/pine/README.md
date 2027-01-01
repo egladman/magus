@@ -121,7 +121,10 @@ have two names. A field or column with no label shows that in place of the page.
 A list that can have no rows takes an `Empty`, which says why it has none, and
 a `Part` says the same in `why`. A Sheet without `cancels` asks nothing: a
 person reads it and presses its answer. Give it a `code` when they copy one by
-hand. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
+hand, and a `word` when they type or say one, which a screen reader then says
+whole. To have them pick one of many lines, give a Sheet `lines` and `picks`,
+with the id of the line it opens at as `at`. One tap sends `picks` with the
+line's id as `event.with`. A Detail's `warnings` are sentences a person has to act on. A `Page` on a
 reading opens a web page outside the app.
 
 Every Place has a `symbol`, drawn beside its name. One without is refused.

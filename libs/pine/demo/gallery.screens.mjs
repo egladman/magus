@@ -34,6 +34,8 @@ export const screens = [
   { name: "a likely answer and another", path: "player.html?resuming=true" },
   { name: "captions", path: "captions.html", steps: ["act-stage-Next Line"] },
   { name: "a line found by its words", path: "captions.html", steps: ["ask=kettle"] },
+  { name: "a line picked from a film", path: "captions.html?film=90" },
+  { name: "a word to type", path: "captions.html?word=maple" },
   { name: "the list", path: "gallery.html" },
   { name: "one item", path: "gallery.html?selected=G5ZK", steps: ["row-G5ZK"] },
   { name: "an item to pack", path: "gallery.html?selected=K7Q2", steps: ["row-K7Q2"] },
