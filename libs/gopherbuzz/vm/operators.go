@@ -463,12 +463,19 @@ func builtinMethod(vm *VM, obj Value, name string) *directObj {
 	return nil
 }
 
+// boundBuiltin makes the value of a built-in method read off recv and not called.
+// It names recv, whose items the method reads through Go pointers no mark follows.
+func (vm *VM) boundBuiltin(method *directObj, recv Value) Value {
+	method.captures = []Value{recv}
+	return alloc(vm, tagDirect, method)
+}
+
 // getMember resolves obj.name.
 func getMember(vm *VM, obj Value, name string) (Value, error) {
 	switch obj.tag() {
 	case tagList, tagStr, tagFib, tagPat, tagRange:
 		if d := builtinMethod(vm, obj, name); d != nil {
-			return alloc(vm, tagDirect, d), nil
+			return vm.boundBuiltin(d, obj), nil
 		}
 		return Null, nil
 	case tagMap:
@@ -485,7 +492,7 @@ func getMember(vm *VM, obj Value, name string) (Value, error) {
 			return v, nil
 		}
 		if bm := mapMethod(vm, obj, name); bm != nil {
-			return alloc(vm, tagDirect, bm), nil
+			return vm.boundBuiltin(bm, obj), nil
 		}
 		return Null, nil
 	case tagObject:

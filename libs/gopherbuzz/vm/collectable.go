@@ -413,13 +413,16 @@ func appendIterEdges(stack []Value, is *iterStateObj, seen map[any]bool) []Value
 	return stack
 }
 
-// appendFibEdges pushes a fiber's cached result and what its own VM holds. The
+// appendFibEdges pushes a fiber's cached result or throw and what its own VM holds. The
 // program can still resume a suspended fiber, so its locals are live.
 func appendFibEdges(stack []Value, fb *fibObj, seen map[any]bool) []Value {
 	if fb == nil {
 		return stack
 	}
 	stack = pushOwnable(stack, fb.returnVal)
+	if thrown, ok := ThrownValue(fb.err); ok {
+		stack = pushOwnable(stack, thrown)
+	}
 	return appendVMEdges(stack, fb.vm, seen)
 }
 

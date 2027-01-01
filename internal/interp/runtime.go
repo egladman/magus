@@ -1376,7 +1376,8 @@ func runBuzz(ctx context.Context, src *Source, target string, extraArgs []string
 	}
 	slog.With(attr.Component("interp")).DebugContext(ctx, "run magusfile target", "target", target, "dir", workDir)
 
-	load, err := execBuzzSource(ctx, src, false)
+	// One target body can run for hours, so its session frees values as it runs.
+	load, err := execBuzzSource(ctx, src, false, buzz.WithCollection())
 	if err != nil {
 		return nil, err
 	}

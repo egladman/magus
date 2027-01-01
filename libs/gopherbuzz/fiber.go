@@ -38,7 +38,7 @@ import (
 // which also takes its callable as an argument.
 func (s *Session) ResumeFiber(ctx context.Context, fiber vmpackage.Value) (vmpackage.Value, error) {
 	result, err := s.builtinResume(ctx, []vmpackage.Value{fiber})
-	s.owner.HoldResult(ctx, result)
+	s.holdOutcome(ctx, result, err)
 	return result, err
 }
 
@@ -52,7 +52,9 @@ func (s *Session) ResumeFiber(ctx context.Context, fiber vmpackage.Value) (vmpac
 // fiber's `yield` runs even when the body threw. Idempotent on a completed fiber,
 // so finalizing one that already finished costs nothing and reports no error.
 func (s *Session) ResolveFiber(ctx context.Context, fiber vmpackage.Value) (vmpackage.Value, error) {
-	return s.builtinResolve(ctx, []vmpackage.Value{fiber})
+	result, err := s.builtinResolve(ctx, []vmpackage.Value{fiber})
+	s.holdOutcome(ctx, result, err)
+	return result, err
 }
 
 // ThrowIntoFiber resumes a suspended fiber by throwing err where it suspended, rather
@@ -74,7 +76,7 @@ func (s *Session) ThrowIntoFiber(ctx context.Context, fiber vmpackage.Value, err
 		fib.SetError(err)
 		return vmpackage.Null, err
 	}
-	return s.builtinResume(ctx, []vmpackage.Value{fiber})
+	return s.ResumeFiber(ctx, fiber)
 }
 
 // NewFiber builds a suspended fiber over fn, ready for ResumeFiber. It is CallValue's

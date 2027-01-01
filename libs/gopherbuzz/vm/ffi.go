@@ -165,7 +165,15 @@ func MakeCallback(ctx context.Context, fn Value, retName string, paramNames []st
 		}
 		params[i] = ct
 	}
-	return makeCallback(ctx, fn, ret, params)
+	addr, err := makeCallback(ctx, fn, ret, params)
+	if err != nil {
+		return 0, err
+	}
+	// C can call the address until the process exits, and nothing says it stopped.
+	if caller := FromContext(ctx); caller != nil {
+		caller.owner.Pin(fn)
+	}
+	return addr, nil
 }
 
 // callbackCType resolves a C type name for a callback signature, rejecting

@@ -981,18 +981,18 @@ func buildTargetContext(sess *buzz.Session, obs buzz.DirectObserver, targets map
 	// Chainable: ctx.withEnv({...}).withCwd(".."). Each returns a fresh Exec, so a
 	// derivation hoisted into a variable is never mutated by a later one.
 	derivations := func(env, cwd vm.Value) (withEnv, withCwd vm.Value) {
-		withEnv = directVal(obs, "ctx.withEnv", func(_ context.Context, args []vm.Value) (vm.Value, error) {
+		withEnv = vm.DirectClosure("ctx.withEnv", buzz.WrapDirect("ctx.withEnv", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 			if len(args) == 0 || !args[0].IsMap() {
 				return vm.Null, fmt.Errorf("ctx.withEnv: requires a {NAME: value} map")
 			}
 			return execCtx(args[0], cwd), nil
-		})
-		withCwd = directVal(obs, "ctx.withCwd", func(_ context.Context, args []vm.Value) (vm.Value, error) {
+		}, obs), cwd)
+		withCwd = vm.DirectClosure("ctx.withCwd", buzz.WrapDirect("ctx.withCwd", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 			if len(args) == 0 || !args[0].IsString() {
 				return vm.Null, fmt.Errorf("ctx.withCwd: requires a directory string")
 			}
 			return execCtx(env, args[0]), nil
-		})
+		}, obs), env)
 		return withEnv, withCwd
 	}
 	execCtx = func(env, cwd vm.Value) vm.Value {
