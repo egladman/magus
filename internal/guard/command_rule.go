@@ -20,7 +20,6 @@ import (
 	"github.com/egladman/magus/libs/safetyscissors/job"
 	"github.com/egladman/magus/libs/safetyscissors/verdict"
 	"github.com/egladman/magus/types"
-	"github.com/egladman/magus/vcs"
 )
 
 // workspaceCommandRule is the GuardJudgment.Rule an unnamed magus\guard.command answer carries, in the
@@ -66,6 +65,9 @@ type commandRuleInput struct {
 // A command magus itself served stays served: the rule's advice stands down on it as every
 // advisory does, while its deny still holds, like the other workspace-wide denies.
 //
+// A call that changes another repository is asked of that repository's rule instead, and
+// the session's guard.session rule is asked about every line.
+//
 // The cost and stall rules are graded first: they too only add, and they read the
 // verdict every compiled rule reached.
 func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdict.Judgment, in commandRuleInput, who hookAttribution, at location) (verdict.Judgment, workspaceRuleRecord) {
@@ -73,64 +75,80 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
-	other := pullRequestWorkspace(deps, in, at)
-	if deps.CommandRule == nil && deps.ApprovedCommandRule == nil && deps.LoadFailure == nil && other == "" {
+	if d := pullRequestElsewhere(deps, in, at); d.refused() {
+		judged.Decision, judged.Context = verdict.Deny, ""
+		judged.Reason, judged.Rule = d.full(), string(denyRulePullRequestCheckout)
+		return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin}
+	}
+	owners := placeOwners(deps, in, at)
+	if !deps.judgesCommands() && len(owners.others) == 0 {
 		return judged, workspaceRuleRecord{}
 	}
-	facts := hint.NewGate(at.cacheDir, who.factsKey())
+	facts, notes := hint.NewGate(at.cacheDir, who.factsKey()), hint.NewGate(at.cacheDir, who.callerKey())
 	req := commandRequest(ctx, in, who, at, facts)
 	req.OwnedCheckouts = ownedCheckouts(ctx, deps, at)
 	placeMovedCall(&req, in, at)
+	if deps.RulesOf != nil && ownerBeyond(req.Workspace, homeRoot(deps, at)) != "" {
+		req.Dir, req.Workspace = at.dir, at.workspace
+	}
 	if deps.CheckoutState != nil {
 		if site, ok := locateCheckout(in.command, in.dialect, cmp.Or(at.dir, at.workspace)); ok {
 			req.Checkout = deps.CheckoutState(ctx, site.dir)
 		}
 	}
-	req.Push = commandPush(ctx, deps, in, at)
-	req.OtherWorkspace = other
-	judged, record := askCommandRule(ctx, deps, judged, in, req, who, at, facts)
-	if other == "" || judged.Decision == verdict.Deny {
-		return judged, record
+	req.Push = commandPush(ctx, deps, in, at, nil)
+	var house *types.CommandRequest
+	if owners.home {
+		own := owners.houseRequest(ctx, deps, in, req, at)
+		house = &own
 	}
-	// The pull request is another repository's, so its own policy judges it too, and
-	// refuses it when that policy does not load.
-	theirs := deps.RulesOf(ctx, other)
-	site := locateHook(theirs, other)
-	if site.cacheDir == "" {
-		judged.Decision, judged.Context = verdict.Deny, ""
-		judged.Reason = fmt.Sprintf("the workspace at %s, whose policy judges this pull request, has no cache directory magus can find; `%s -C %s %s` names what is wrong",
-			other, hint.BinaryName(), shellQuoted(other), hint.Ls.Leaf())
-		judged.Rule = string(denyRulePolicyUnloaded)
-		return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin, failures: record.failures}
+	judged, record := askCommandRule(ctx, policySide{deps: deps, at: at, facts: facts, notes: notes}, judged, in, &types.SessionRequest{Command: &req}, house, who)
+	for _, o := range owners.others {
+		if judged.Decision == verdict.Deny {
+			return judged, record
+		}
+		side, sctx, err := ownerSide(ctx, deps, who, at, o.root, o.dir)
+		if err != nil {
+			var refused bool
+			if judged, refused = refuseForOwner(judged, o.root, err); refused {
+				return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin, failures: record.failures}
+			}
+			continue
+		}
+		theirs := o.request(ctx, side.deps, in, req, at)
+		var asked workspaceRuleRecord
+		judged, asked = askCommandRule(sctx, side, judged, in, nil, &theirs, who)
+		judged = namingOwner(judged, o.root, side.deps)
+		record = workspaceRuleRecord{decidedBy: cmp.Or(asked.decidedBy, record.decidedBy), failures: slices.Concat(record.failures, asked.failures)}
 	}
-	req.OtherWorkspace = ""
-	judged, asked := askCommandRule(context.WithValue(ctx, locationKey{}, site), theirs, judged, in, req, who, site, hint.NewGate(site.cacheDir, who.factsKey()))
-	if judged.Decision == verdict.Deny {
-		judged.Reason = fmt.Sprintf("the policy of %s refuses this pull request: %s", other, judged.Reason)
+	if len(owners.others) > 0 && judged.Decision != verdict.Deny && in.preauth == "" {
+		judged = applyRuleFailureNote(judged, adviseSessionRuleAbsent(deps, at, who, owners.others[0].root), advisorySessionRuleAbsent)
 	}
-	return judged, workspaceRuleRecord{decidedBy: cmp.Or(asked.decidedBy, record.decidedBy), failures: slices.Concat(record.failures, asked.failures)}
+	return judged, record
 }
 
-// askCommandRule asks deps' command rule about req and merges its answer into judged.
-func askCommandRule(ctx context.Context, deps Dependencies, judged verdict.Judgment, in commandRuleInput, req types.CommandRequest, who hookAttribution, at location, facts hint.Gate) (verdict.Judgment, workspaceRuleRecord) {
-	if deps.CommandRule == nil && deps.ApprovedCommandRule == nil && deps.LoadFailure == nil {
+// judgesCommands reports whether d holds a rule that answers for a shell command, or a
+// policy that failed to load one.
+func (d Dependencies) judgesCommands() bool {
+	return d.SessionRule != nil || d.ApprovedSessionRule != nil || d.CommandRule != nil || d.ApprovedCommandRule != nil || d.LoadFailure != nil
+}
+
+// askCommandRule merges side's answer about a line into judged. Its guard.session rule is
+// asked about session and its guard.command rule about house, each nil for no say.
+func askCommandRule(ctx context.Context, side policySide, judged verdict.Judgment, in commandRuleInput, session *types.SessionRequest, house *types.CommandRequest, who hookAttribution) (verdict.Judgment, workspaceRuleRecord) {
+	deps, at := side.deps, side.at
+	if !deps.judgesCommands() {
 		return judged, workspaceRuleRecord{}
 	}
 	bind := func(rule workspace.CommandRule) ruleCall {
-		if rule == nil {
+		if rule == nil || house == nil {
 			return nil
 		}
-		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, req, facts) }
+		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, *house, side.facts) }
 	}
-	var resolve func(context.Context) (ruleCall, error)
-	if deps.ApprovedCommandRule != nil {
-		resolve = func(ctx context.Context) (ruleCall, error) {
-			rule, err := deps.ApprovedCommandRule(ctx)
-			return bind(rule), err
-		}
-	}
+	resolve := approvedRules(side, session, deps.ApprovedCommandRule, bind)
 	ctx = coverage.WithReader(ctx, guardUnverified(deps))
-	asked := askWorkspaceRules(ctx, seamCommand, deps, resolve, bind(deps.CommandRule))
+	asked := askWorkspaceRules(ctx, seamCommand, deps, resolve, sessionThen(side.sessionCall(deps.SessionRule, session), bind(deps.CommandRule)))
 	denied := asked.denyShort(ctx, func() judgedCall { return commandCall(ctx, in, at) }, at)
 	if in.preauth != "" && asked.answer.Decision != verdict.Deny {
 		return judged, workspaceRuleRecord{failures: asked.failures}
@@ -147,7 +165,7 @@ func askCommandRule(ctx context.Context, deps Dependencies, judged verdict.Judgm
 		return judged, workspaceRuleRecord{decidedBy: decided, failures: asked.failures}
 	}
 	note := ruleFailureNote(ctx, ruleFailureReport{
-		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamCommand, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
+		gate: side.notes, seam: seamCommand, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, in.lease) },
 		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})
@@ -259,69 +277,6 @@ func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location)
 	if root := workspaceHolding(at, site.dir); root != "" {
 		req.Dir, req.Workspace = site.dir, root
 	}
-}
-
-// pullRequestWorkspace is the root of the workspace whose repository takes every pull
-// request on the line, "" when that is the session's or in doubt. Without --repo gh
-// picks at run time, and a URL overrides it.
-func pullRequestWorkspace(deps Dependencies, in commandRuleInput, at location) string {
-	if deps.RulesOf == nil || vcs.ConfiguredRemote(deps.PolicyRoot) == "" {
-		return ""
-	}
-	calls, ok := locateCalls(in.command, in.dialect, cmp.Or(at.dir, at.workspace), isPullRequestText, false)
-	if !ok || len(calls) == 0 {
-		return ""
-	}
-	// The line walk skips a command substitution, which commandInvocations reads.
-	all := 0
-	for _, c := range commandInvocations(in.command, in.dialect, at.dir) {
-		if isPullRequestText(hint.Invocation{Name: c.Program, Args: c.Args}) {
-			all++
-		}
-	}
-	if all != len(calls) {
-		return ""
-	}
-	root := ""
-	for _, c := range calls {
-		site, located := placedPush(c)
-		if !located || hasUnreadWord(c) || namesURL(c.inv) {
-			return ""
-		}
-		_, repos, _ := ghOptions(c.inv.Args)
-		found, err := workspace.FindRoot(site.dir)
-		switch {
-		case err != nil, len(repos) == 0, root != "" && found != root,
-			!namesRepository(repos, found), namesRepository(repos[len(repos)-1:], deps.PolicyRoot):
-			return ""
-		}
-		root = found
-	}
-	return root
-}
-
-// namesRepository reports whether each of repos, --repo values, is the repository the
-// checkout at root was cloned from.
-func namesRepository(repos []string, root string) bool {
-	if vcs.ConfiguredRemote(root) == "" {
-		return false
-	}
-	id, _ := vcs.StateKeys(root)
-	return !slices.ContainsFunc(repos, func(repo string) bool {
-		suffix := "/" + repo
-		return !strings.Contains(repo, "/") || len(id) < len(suffix) || !strings.EqualFold(id[len(id)-len(suffix):], suffix)
-	})
-}
-
-// namesURL reports a URL among the words of a pull request call that are not its text.
-func namesURL(c hint.Invocation) bool {
-	_, _, text := ghOptions(c.Args)
-	for i, a := range c.Args {
-		if !text[i] && strings.Contains(a, "://") {
-			return true
-		}
-	}
-	return false
 }
 
 // isPullRequestText reports `gh pr create` and `gh pr edit`, the calls whose text the

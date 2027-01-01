@@ -17,8 +17,6 @@ export object Program {
     path: str = "",
     // vcs is the host's parse of a git, hg, sl or jj command, null for any other program.
     vcs: VcsCall? = null,
-    // otherRepository marks a pull request call whose text another repository's rule judges.
-    otherRepository: bool = false,
 }
 
 // VcsCall is a version-control command as the guard splits it: the tool, its subcommand,
@@ -137,7 +135,7 @@ export fun fillSlots(programs: [Program], slots: [[int]], texts: [str]) > [Progr
             filled.append(Program{ name = p.name, args = p.args, repeats = p.repeats, path = p.path,
                 vcs = VcsCall{ tool = p.vcs!.tool, subcommand = p.vcs!.subcommand, args = args } });
         } else {
-            filled.append(Program{ name = p.name, args = args, repeats = p.repeats, path = p.path, otherRepository = p.otherRepository });
+            filled.append(Program{ name = p.name, args = args, repeats = p.repeats, path = p.path });
         }
     }
     return filled;

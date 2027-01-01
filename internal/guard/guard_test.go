@@ -433,6 +433,23 @@ func assertUnreadDiff(t *testing.T, shellAt func(*testing.T, string, string) (fu
 	assert.Contains(t, v.Reason, "run `git fetch origin main`, then retry")
 }
 
+const workspaceSessionRule = workspaceShellPrefix + "session"
+
+// followTheSession are the policy's rules about who may act. Each is judged with the
+// session rule alone, since a rule left in the house style is silent in another repository.
+var followTheSession = []string{
+	"worker-runs-gate", "detached-push-unqualified", "push-authority", "unplaced-call", "worker-builds-magus",
+	"worker-bootstrap", "host-capture", "host-terminals", "sealed-read", "admin-merge", "auto-merge",
+}
+
+func policyDependencies(m *WorkspaceRules, rule string) Dependencies {
+	deps := Dependencies{SessionRule: m.SessionRule(), SpawnRule: m.SpawnRule()}
+	if !slices.Contains(followTheSession, rule) {
+		deps.CommandRule, deps.WriteRule = m.CommandRule(), m.WriteRule()
+	}
+	return deps
+}
+
 // The Buzz tests in hack/policy/*.buzz pin each rule against argvs they build by hand.
 // This pins the other half: the policy the root magusfile actually registers, reached
 // through the Go guard from the shell line or tool call a host sends, so a parse the Go
@@ -443,6 +460,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 	require.NoError(t, err)
 	m, err := LoadWorkspaceRules(withSecrets(t.Context()), root, types.VCSOptions{})
 	require.NoError(t, err, "the policy loads the way the hook loads it")
+	require.NotNil(t, m.SessionRule(), "the root magusfile registers a session rule")
 	require.NotNil(t, m.CommandRule(), "the root magusfile registers a command rule")
 	require.NotNil(t, m.SpawnRule(), "and a spawn rule")
 	require.NotNil(t, m.WriteRule(), "and a write rule")
@@ -566,10 +584,8 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 			builtins := map[string]builtin.Setting{}
 			maps.Copy(builtins, m.Builtins())
 			builtins[string(denyRuleBusyWait)] = builtin.Setting{Decision: builtin.Off}
-			deps := Dependencies{
-				CommandRule: m.CommandRule(), SpawnRule: m.SpawnRule(), WriteRule: m.WriteRule(),
-				Builtins: builtins,
-			}
+			deps := policyDependencies(m, tc.rule)
+			deps.Builtins = builtins
 			if tc.checkout != nil {
 				// push-unverified then measures from the fixture's head and finds nothing unread.
 				t.Setenv("MAGUS_VCS_BASE_REF", "HEAD")
@@ -579,7 +595,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 			v := Judge(ctx, deps, Request{Host: "claude-code", Input: hookJSON(t, input), Lease: tc.lease})
 			assert.Equal(t, tc.decision, v.Decision, v.Reason)
 			if tc.decision != verdict.Defer {
-				assert.Contains(t, []string{workspaceCommandRule, workspaceSpawnRule, workspaceShellPrefix + tc.rule}, v.Rule, "the policy decided, not a built-in")
+				assert.Contains(t, []string{workspaceSessionRule, workspaceCommandRule, workspaceSpawnRule, workspaceShellPrefix + tc.rule}, v.Rule, "the policy decided, not a built-in")
 			}
 			if tc.reason != "" {
 				assert.Contains(t, v.Reason+v.Context, tc.reason)
@@ -597,7 +613,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 			ctx = WithLocation(ctx, cacheDir, workspace, workspace)
 		}
 		deps := Dependencies{
-			CommandRule: m.CommandRule(), Inspect: testDependencies().Inspect,
+			SessionRule: m.SessionRule(), CommandRule: m.CommandRule(), Inspect: testDependencies().Inspect,
 			CheckoutState: func(context.Context, string) *types.CheckoutState {
 				return &types.CheckoutState{Branch: &branch, Base: "origin/main"}
 			},
@@ -626,7 +642,7 @@ func TestWorkspacePolicyJudgesRealHookInputs(t *testing.T) {
 		require.NoError(t, os.WriteFile(capture, []byte("[fail] magus run (ran, 3s)\n  output: out1afa17d04e90\n"), 0o644))
 
 		v := shellIn(t, "trim-key", ws)("cat " + capture)
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceCommandRule), unworded(v), "the policy decided, not a built-in: %s", v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceSessionRule), unworded(v), "the policy decided, not a built-in: %s", v.Reason)
 		assert.Contains(t, v.Reason, "`magus query output out1afa17d04e90`")
 
 		// A backgrounded command that is not a magus run leaves a capture with no ref, and
@@ -857,13 +873,13 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 	t.Run("host-cursor-rules", func(t *testing.T) {
 		ctx, ws, _ := writeFixture(t)
 		write := func(name string) verdict.Judgment {
-			return Judge(ctx, Dependencies{WriteRule: m.WriteRule()}, Request{Host: "claude-code", Input: hookJSON(t, map[string]any{
+			return Judge(ctx, Dependencies{SessionRule: m.SessionRule()}, Request{Host: "claude-code", Input: hookJSON(t, map[string]any{
 				"session_id": "8f2c6a1e", "hook_event_name": "PreToolUse", "tool_name": "Write",
 				"tool_input": map[string]any{"file_path": filepath.Join(ws, name), "content": "{}\n"},
 			})})
 		}
 		v := write(".cursor/rules/x.mdc")
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceWriteRule), unworded(v), v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceSessionRule), unworded(v), v.Reason)
 		assert.Contains(t, v.Reason, "docs/guides/integrations/agents/cursor.md")
 		assert.NotEqual(t, verdict.Deny, write(".cursor/hooks.json").Decision)
 	})
@@ -873,7 +889,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		t.Helper()
 		testkit.Isolate(t)
 		ctx := WithLocation(withSecrets(t.Context()), t.TempDir(), ws, ws)
-		deps := Dependencies{CommandRule: m.CommandRule(), SpawnRule: m.SpawnRule(), WriteRule: m.WriteRule()}
+		deps := Dependencies{SessionRule: m.SessionRule(), CommandRule: m.CommandRule(), SpawnRule: m.SpawnRule(), WriteRule: m.WriteRule()}
 		return Judge(ctx, deps, Request{Host: "claude-code", Input: hookJSON(t, map[string]any{
 			"session_id": "8f2c6a1e", "hook_event_name": "PreToolUse", "tool_name": "Bash",
 			"tool_input": map[string]any{"command": command},
@@ -893,7 +909,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 	t.Run("foreign-binary", func(t *testing.T) {
 		built, here := checkout(t, true), checkout(t, false)
 		v := judgeIn(t, here, filepath.Join(built, "magus")+" run lint .")
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceCommandRule), unworded(v), v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceSessionRule), unworded(v), v.Reason)
 		assert.Contains(t, v.Reason, "another checkout of magus")
 	})
 
@@ -901,7 +917,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 	t.Run("go-into-checkout", func(t *testing.T) {
 		other := checkout(t, true)
 		v := judgeIn(t, checkout(t, false), fmt.Sprintf("go -C %s test ./...", other))
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceCommandRule), unworded(v), v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceSessionRule), unworded(v), v.Reason)
 		assert.Contains(t, v.Reason, "runs a toolchain command in another checkout")
 
 		bare := checkout(t, false)
@@ -920,7 +936,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		ws := checkout(t, false)
 		require.NoError(t, os.Symlink(exe, filepath.Join(ws, "magus")))
 		v := judgeIn(t, ws, "ls")
-		assert.Equal(t, verdictWithRule(verdict.Advise, workspaceCommandRule), unworded(v), v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Advise, workspaceSessionRule), unworded(v), v.Reason)
 		assert.Contains(t, v.Reason+v.Context, "./magus run go-build .")
 	})
 
@@ -933,7 +949,7 @@ printf '{"headRefOid":"%%s","baseRefName":"main"}' %s
 		ws := checkout(t, false)
 		require.NoError(t, os.Symlink(exe, filepath.Join(ws, "magus")))
 		v := judgeIn(t, ws, "./magus init --vcs git")
-		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceCommandRule), unworded(v), v.Reason)
+		assert.Equal(t, verdictWithRule(verdict.Deny, workspaceSessionRule), unworded(v), v.Reason)
 		assert.Contains(t, v.Reason, "no go-build stamp")
 		assert.Equal(t, verdict.Advise, judgeIn(t, ws, "./magus init --dry-run").Decision, "a dry run writes nothing")
 	})
@@ -2194,13 +2210,13 @@ func TestEffectiveBuiltinsWithoutAnApprovalAuthority(t *testing.T) {
 // A builtins declaration is policy: the digest moves with it, and declaring one alone is
 // enough for there to be one.
 func TestPolicyDigestCoversBuiltins(t *testing.T) {
-	none := buildPolicy(nil, false, false, false, false, nil, nil, nil)
+	none := buildPolicy(nil, seamRules{}, nil, nil)
 	assert.Empty(t, none.Digest)
 
-	off := buildPolicy(nil, false, false, false, false, nil, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Off}}, nil)
-	deny := buildPolicy(nil, false, false, false, false, nil, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Deny}}, nil)
-	lines := buildPolicy(nil, false, false, false, false, nil, map[string]builtin.Setting{"read-navigation": {Decision: builtin.Deny, Lines: 120}}, nil)
-	moreLines := buildPolicy(nil, false, false, false, false, nil, map[string]builtin.Setting{"read-navigation": {Decision: builtin.Deny, Lines: 300}}, nil)
+	off := buildPolicy(nil, seamRules{}, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Off}}, nil)
+	deny := buildPolicy(nil, seamRules{}, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Deny}}, nil)
+	lines := buildPolicy(nil, seamRules{}, map[string]builtin.Setting{"read-navigation": {Decision: builtin.Deny, Lines: 120}}, nil)
+	moreLines := buildPolicy(nil, seamRules{}, map[string]builtin.Setting{"read-navigation": {Decision: builtin.Deny, Lines: 300}}, nil)
 	assert.NotEmpty(t, off.Digest)
 	assert.Equal(t, 1, off.Builtins)
 	assert.NotEqual(t, off.Digest, deny.Digest)
@@ -2208,14 +2224,14 @@ func TestPolicyDigestCoversBuiltins(t *testing.T) {
 
 	shell := []workspace.ShellRule{{Name: "x", Decision: string(verdict.Deny), Program: "curl", Reason: "r"}}
 	assert.NotEqual(t,
-		buildPolicy(shell, false, false, false, false, nil, nil, nil).Digest,
-		buildPolicy(shell, false, false, false, false, nil, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Off}}, nil).Digest)
+		buildPolicy(shell, seamRules{}, nil, nil).Digest,
+		buildPolicy(shell, seamRules{}, map[string]builtin.Setting{"capture-filter": {Decision: builtin.Off}}, nil).Digest)
 }
 
 // A step rule is code: registering one is a policy, and its kind names it.
 func TestPolicyDigestCoversStepRules(t *testing.T) {
-	refund := buildPolicy(nil, false, false, false, false, []string{"refund"}, nil, nil)
-	egress := buildPolicy(nil, false, false, false, false, []string{"egress"}, nil, nil)
+	refund := buildPolicy(nil, seamRules{Steps: []string{"refund"}}, nil, nil)
+	egress := buildPolicy(nil, seamRules{Steps: []string{"egress"}}, nil, nil)
 	assert.NotEmpty(t, refund.Digest)
 	assert.Equal(t, []string{"refund"}, refund.StepRules)
 	assert.NotEqual(t, refund.Digest, egress.Digest)

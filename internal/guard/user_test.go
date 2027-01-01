@@ -111,8 +111,7 @@ func (s *UserPolicySuite) TestABrokenModuleRefusesWithARunnableRepair() {
 	s.Contains(got.Reason, userPolicyKey)
 	s.Contains(got.Reason, module)
 	s.Contains(got.Reason, userPolicyRepair)
-	s.NotEqual(verdict.Deny, s.judge(deps, userPolicyRepair).Decision, "the repair runs while the module is broken")
-	s.Equal(verdict.Deny, s.judge(deps, userPolicyRepair+" && ls").Decision, "only the repair alone on its line")
+	s.Equal(string(denyRuleConsentIsAPersons), s.judge(deps, userPolicyRepair).Rule, "only the person stops applying their policy")
 }
 
 func (s *UserPolicySuite) TestAMissingModuleRefuses() {

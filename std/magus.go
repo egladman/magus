@@ -52,7 +52,7 @@ var Magus = Module{
 		"shell-guard rule (strengthen-only), and `magus\\guard.spawn(<fun>)` the one " +
 		"function the agent guard calls on every spawn and continuation (see [magus\\guard.spawn](../guard-spawn.md)), and `magus\\guard.command(<fun>)` the one " +
 		"function it calls on every agent shell command (see [magus\\guard.command](../guard-command.md)), and `magus\\guard.write(<fun>)` the one " +
-		"function it calls on every agent file write. Each provider takes an imported spell handle. " +
+		"function it calls on every agent file write, and `magus\\guard.session(<fun>)` the one it calls on both wherever they land. Each provider takes an imported spell handle. " +
 		"`magus\\secret.endpoint(<grant>)` serves the case `read` cannot: it returns a loopback " +
 		"base URL a CHILD PROCESS is pointed at instead of the real API, so magus attaches the " +
 		"credential on the way upstream and the child never holds it. It takes an object with " +
@@ -489,6 +489,19 @@ var Magus = Module{
 					Extern: (func(ctx context.Context, rule func(ctx context.Context, req types.SpawnRequest) (verdict.Verdict, error)) error)(nil),
 				},
 				{
+					Name: "session",
+					Doc: "Register the one function the agent guard calls on every shell command and every " +
+						"file write of this workspace's session, wherever it lands: fun(req: SessionRequest) > " +
+						"GuardVerdict. It is asked before guard.command and guard.write, and is the only rule " +
+						"of this workspace asked about a call that changes another repository. Use it for who " +
+						"may act and guard.command for house style. Declared at the top level of the root " +
+						"magusfile, once. Strengthen only, and evaluated from both the committed and the " +
+						"working-tree sources, exactly as guard.command is. Registering twice, from another " +
+						"project, or with a non-function is MGS1045. magus ships no rule.",
+					Args:   []Arg{{Name: "rule"}},
+					Extern: (func(ctx context.Context, rule func(ctx context.Context, req types.SessionRequest) (verdict.Verdict, error)) error)(nil),
+				},
+				{
 					Name: "command",
 					Doc: "Register the one function the agent guard calls on every shell command an agent " +
 						"is about to run: fun(req: CommandRequest) > GuardVerdict. The function form of " +
@@ -613,7 +626,7 @@ var Magus = Module{
 			},
 			// Brief is no method's: a buzz-format spawn brief is one magus\Brief literal the
 			// guard type-checks against this declaration.
-			Objects: []string{"SpawnRequest", "CommandRequest", "WriteRequest", "StopRequest", `magus\agent\StepRequest`, `magus\agent\Step`, "GuardBinary", "Brief"},
+			Objects: []string{"SpawnRequest", "SessionRequest", "CommandRequest", "WriteRequest", "StopRequest", `magus\agent\StepRequest`, `magus\agent\Step`, "GuardBinary", "Brief"},
 		},
 		{
 			Name: "harness",

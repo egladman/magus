@@ -24,17 +24,29 @@ import (
 // that pushes nothing. Several publishing calls that name one commit in one checkout, such
 // as a push and then `gh pr create` for the branch it pushed, are one publication.
 //
+// Lands keeps the pushes whose directory it accepts, "" being one magus cannot place; nil
+// keeps every push.
+//
 // It copies the location reads of locatePush and pushedRev rather than sharing them: those
 // answer for the built-in push rule, which reads one push and treats a refspec it cannot
 // read as the current revision.
-func commandPush(ctx context.Context, deps Dependencies, in commandRuleInput, at location) *types.CommandPush {
-	if inner, ok := substitutedPublish(in); ok {
+func commandPush(ctx context.Context, deps Dependencies, in commandRuleInput, at location, lands func(dir string) bool) *types.CommandPush {
+	if inner, ok := substitutedPublish(in); ok && (lands == nil || lands("")) {
 		return &types.CommandPush{
 			Tool: filepath.Base(inner.Name), OpensPullRequest: isPRCreate(inner),
 			Unknown: fmt.Sprintf("%#q runs inside a command substitution, whose words magus does not place before the line runs", publishSpelling(inner)),
 		}
 	}
 	pushes := publishingCalls(in, cmp.Or(at.dir, at.workspace))
+	if lands != nil {
+		pushes = slices.DeleteFunc(pushes, func(p foundPush) bool {
+			site, placed := placedPush(p.call)
+			if !placed {
+				return !lands("")
+			}
+			return !lands(cmp.Or(site.dir, at.dir, at.workspace))
+		})
+	}
 	if len(pushes) == 0 {
 		return nil
 	}
@@ -222,7 +234,7 @@ func otherCheckout(dir string, c hint.Invocation) string {
 		return ""
 	}
 	_, repos, _ := ghOptions(c.Args)
-	if len(repos) == 0 || namesRepository(repos, dir) {
+	if len(repos) == 0 || vcs.HasRemote(dir, ownerAndName(repos[len(repos)-1])) {
 		return ""
 	}
 	repo := repos[len(repos)-1]

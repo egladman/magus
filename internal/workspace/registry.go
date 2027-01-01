@@ -44,6 +44,8 @@ type WorkspaceRegistry struct {
 	spawnRule SpawnRule
 	// commandRule is the function a magusfile registered via magus\guard.command, or nil.
 	commandRule CommandRule
+	// sessionRule is the function a magusfile registered via magus\guard.session, or nil.
+	sessionRule SessionRule
 	// writeRule is the function a magusfile registered via magus\guard.write, or nil.
 	writeRule WriteRule
 	// stopRule is the function a magusfile registered via magus\guard.stop, or nil.
@@ -90,6 +92,11 @@ type CommandRule func(ctx context.Context, req types.CommandRequest, facts hint.
 // WriteRule judges one agent file write for magus\guard.write, with the same facts and
 // error contract as SpawnRule.
 type WriteRule func(ctx context.Context, req types.WriteRequest, facts hint.Gate) (verdict.Verdict, error)
+
+// SessionRule judges one command or file write of this workspace's session for
+// magus\guard.session, wherever it lands, with the same facts and error contract as
+// SpawnRule.
+type SessionRule func(ctx context.Context, req types.SessionRequest, facts hint.Gate) (verdict.Verdict, error)
 
 // StopRule judges one agent stop event for magus\guard.stop, with the same facts and error
 // contract as SpawnRule.
@@ -294,6 +301,20 @@ func (r *WorkspaceRegistry) WriteRule() WriteRule {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.writeRule
+}
+
+// SetSessionRule records the magus\guard.session rule, on the terms of SetSpawnRule.
+func (r *WorkspaceRegistry) SetSessionRule(rule SessionRule) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sessionRule = rule
+}
+
+// SessionRule returns the magus\guard.session rule, or nil when none was registered.
+func (r *WorkspaceRegistry) SessionRule() SessionRule {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sessionRule
 }
 
 // SetStopRule records the magus\guard.stop rule, on the terms of SetSpawnRule.

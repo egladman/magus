@@ -242,7 +242,7 @@ func (s *GoneCheckoutReadSuite) TestTheReadRunsFromTheSessionsCheckout() {
 	ctx := withSecrets(WithLocation(s.T().Context(), filepath.Join(repo.Root(), ".magus"), repo.Root(), wt.Root()))
 	line := fmt.Sprintf("git push origin %s:refs/heads/b", head)
 
-	push := commandPush(ctx, deps, commandRuleInput{command: line, dialect: DialectBash}, location{dir: wt.Root(), workspace: repo.Root()})
+	push := commandPush(ctx, deps, commandRuleInput{command: line, dialect: DialectBash}, location{dir: wt.Root(), workspace: repo.Root()}, nil)
 	s.Require().NotNil(push)
 	s.Require().Empty(push.Unknown)
 	got, err := guardUnverified(deps)(ctx, push.Dir, push.Revision)

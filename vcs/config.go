@@ -74,11 +74,9 @@ func configSectionValue(path, section, key string) string {
 	return out
 }
 
-// gitConfigRemote returns the fetch URL of the default remote recorded in commonDir's
-// config: origin where it exists, otherwise the first remote by name so two clones that
-// named their one remote alike still agree. Empty when the config is unreadable or
-// declares no remote.
-func gitConfigRemote(commonDir string) string {
+// gitConfigRemotes returns the fetch URL of each remote commonDir's config records, by
+// name. Nil when the config is unreadable.
+func gitConfigRemotes(commonDir string) map[string]string {
 	urls := map[string]string{}
 	ok := scanConfig(filepath.Join(commonDir, "config"), gitRemoteSection, func(remote, k, v string) {
 		// Keys are case-insensitive, values are not. Matching the key case-sensitively
@@ -93,8 +91,17 @@ func gitConfigRemote(commonDir string) string {
 		}
 	})
 	if !ok {
-		return ""
+		return nil
 	}
+	return urls
+}
+
+// gitConfigRemote returns the fetch URL of the default remote recorded in commonDir's
+// config: origin where it exists, otherwise the first remote by name so two clones that
+// named their one remote alike still agree. Empty when the config is unreadable or
+// declares no remote.
+func gitConfigRemote(commonDir string) string {
+	urls := gitConfigRemotes(commonDir)
 	if u, found := urls["origin"]; found {
 		return u
 	}

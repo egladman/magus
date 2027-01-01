@@ -38,6 +38,7 @@ guard.defer
 guard.deny
 guard.once
 guard.profile
+guard.session
 guard.shape
 guard.shapes
 guard.shell

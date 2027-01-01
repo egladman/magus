@@ -77,6 +77,12 @@ type Dependencies struct {
 	// can load the magusfile a second time; the approved rules share that one load. Nil when
 	// the workspace has no approval authority wired.
 	ApprovedSpawnRule func(ctx context.Context) (workspace.SpawnRule, error)
+	// SessionRule is the working tree's magus\guard.session rule, nil when none is
+	// registered. It is asked before CommandRule and WriteRule, and about every call of
+	// the session, those changing another repository included.
+	SessionRule workspace.SessionRule
+	// ApprovedSessionRule is ApprovedSpawnRule for the session rule, resolved per judgment.
+	ApprovedSessionRule func(ctx context.Context) (workspace.SessionRule, error)
 	// CommandRule is the working tree's magus\guard.command rule, nil when none is
 	// registered. It is called on every shell command the built-in rules let through and
 	// can only add to their verdict.
@@ -127,9 +133,13 @@ type Dependencies struct {
 	CheckoutState func(ctx context.Context, dir string) *types.CheckoutState
 	// PolicyRoot is the workspace the function rules were loaded from, "" for none.
 	PolicyRoot string
-	// RulesOf loads the rules of another workspace, whose own policy judges a pull request
-	// opened in its repository. Nil when the caller can load none.
-	RulesOf func(ctx context.Context, root string) Dependencies
+	// RulesOf loads the rules of another workspace, which judge the calls that change it.
+	// errNoPolicy is a workspace with no magusfile, and an *ownerRefusal one whose policy
+	// may not run. Nil when the caller can load none.
+	RulesOf func(ctx context.Context, root string) (Dependencies, error)
+	// sessionBuiltins are Builtins as the session's policy set them, kept for a nested
+	// judgment once an owner's settings replaced some. Nil before that.
+	sessionBuiltins map[string]builtin.Setting
 	// LoadFailure is why the working tree's workspace did not load, nil when it loaded or
 	// there is none. SpawnRule, CommandRule and WriteRule are then nil because nothing could
 	// be read, not because no rule is registered, and the failure is reported beside the
@@ -875,39 +885,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 			unplaced = advice
 		}
 		if env.NothingToJudge && env.UnjudgedTool == "" {
-			// A host envelope whose tool_input carries no command, path or prompt (a todo
-			// list, a search) has nothing any rule can read. Falling through judged the raw
-			// JSON as a shell line, so a denied command merely NAMED inside a todo blocked
-			// the tool call that wrote the todo. A call to a tool the host's tool rows do not
-			// list goes on to unjudged-step instead.
-			if env.AgentTranscript != "" {
-				recordAgentUsage(hint.NewGate(hookLocation(ctx, deps).cacheDir, who.factsKey()), who.Agent, env.AgentTranscript)
-			}
-			at := hookLocation(ctx, deps)
-			if env.Schedules {
-				timer := gradeScheduledPrompt(hint.NewGate(at.cacheDir, who.factsKey()), hint.NewGate(at.cacheDir, who.callerKey()), who.Transcript, time.Now())
-				if v := deps.grade(timer); v.Deny != "" {
-					return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: v.Deny, Rule: v.RuleName()}
-				}
-			}
-			v, ok := judgeStop(deps, hint.NewGate(at.cacheDir, who.callerKey()), input, req.HostResumesOnBackgroundFrom, time.Now())
-			if !ok {
-				v = verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
-			}
-			lease, _ := resolveLease(who, req.Lease, boundJob(who, at).Job)
-			if v.Decision != verdict.Deny {
-				if unfiled, judged := judgeStopUnfiled(withJobStoreRows(ctx, at), deps, input, who, at, lease); judged && (unfiled.Decision == verdict.Deny || v.Decision == verdict.Defer) {
-					v = unfiled
-				}
-			}
-			v, handed := gradeHandedStop(withJobStoreRows(ctx, at), deps, req, v, who, at, lease)
-			if !req.DryRun && !req.Observe {
-				recordHandedReply(hint.NewGate(at.cacheDir, who.factsKey()), who.Agent, handed)
-				if _, err := endStoppedSession(ctx, jobs.NewStore(at.jobs()), who.caller(), input, req.HostResumesOnBackgroundFrom, v); err != nil {
-					v.Context = fmt.Sprintf("%smagus workspace: the job store did not end the job this session held: %s", strings.TrimPrefix(v.Context+"\n", "\n"), err)
-				}
-			}
-			return v
+			return judgeHostEvent(ctx, deps, req, env, who, input)
 		}
 		input = env.Value
 		req.CallBackground = req.CallBackground || env.CallBackground
@@ -951,6 +929,7 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	deps.scope = locationScope(location)
 	deps.caller = who.caller()
 	deps.callerType = env.CallerType
+	deps = withSessionSettings(deps)
 	policyDigest := ""
 	if !req.DryRun {
 		rememberSettings(location.cacheDir, deps.Builtins)
@@ -958,6 +937,10 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 	}
 	ctx = withJobStoreRows(ctx, location)
 	ctx = withOutputStore(ctx, location)
+	if deps.RulesOf != nil && hasInput && !req.Observe && unjudged == "" && !env.Enters {
+		deps.RulesOf = rememberOwners(deps.RulesOf)
+		deps = withOwnerSettings(ctx, deps, placeInputOwners(deps, input, isPath, location))
+	}
 	if req.PendingRow != nil {
 		ctx = withPendingRow(ctx, *req.PendingRow)
 		if req.Lease == "" {
@@ -1123,6 +1106,9 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 		// that does. Every lease-scoped verdict below is computed from files in there, so
 		// a worker whose write paths happen to cover the dir must not be told it owns the
 		// dir: what it is editing is whether the boundary was checked.
+		if d := newConsentCheck(effectiveDialect(deps.ShellDialect), location, callDir).denyWrite(input, write); d.refused() {
+			refuseWith(denyRuleConsentIsAPersons, d)
+		}
 		if reason := denyCacheDirPath(location, input); reason != "" {
 			refuse(denyRuleCacheDirWrite, reason)
 		}
@@ -1375,6 +1361,12 @@ func Judge(ctx context.Context, deps Dependencies, req Request) (judged verdict.
 				judgment.Rule = v.advisoryName()
 				whys[v.Context] = v.Why
 			}
+		}
+		// Whatever else refused the line, the person's settings are the reason to name: no
+		// rewording of it reaches them.
+		if d := denyConsentCommand(env, readOnlyTool, location, callDir, input, shellD); d.refused() {
+			refuseWith(denyRuleConsentIsAPersons, d)
+			remedy = ShellVerdict{}
 		}
 		// The shell half of hook-wiring-write: a redirect, cp or mv reaches the same files a
 		// write tool does. Only the deny arm, so a person's own session keeps its allowance.
@@ -2007,6 +1999,44 @@ const (
 	hookToolCall = "tool.call"
 )
 
+// judgeHostEvent answers an envelope with nothing to run: a stop, a scheduled prompt, or a
+// tool no rule reads.
+func judgeHostEvent(ctx context.Context, deps Dependencies, req Request, env hookRequest, who hookAttribution, input string) verdict.Judgment {
+	// A host envelope whose tool_input carries no command, path or prompt (a todo
+	// list, a search) has nothing any rule can read. Falling through judged the raw
+	// JSON as a shell line, so a denied command merely NAMED inside a todo blocked
+	// the tool call that wrote the todo. A call to a tool the host's tool rows do not
+	// list goes on to unjudged-step instead.
+	if env.AgentTranscript != "" {
+		recordAgentUsage(hint.NewGate(hookLocation(ctx, deps).cacheDir, who.factsKey()), who.Agent, env.AgentTranscript)
+	}
+	at := hookLocation(ctx, deps)
+	if env.Schedules {
+		timer := gradeScheduledPrompt(hint.NewGate(at.cacheDir, who.factsKey()), hint.NewGate(at.cacheDir, who.callerKey()), who.Transcript, time.Now())
+		if v := deps.grade(timer); v.Deny != "" {
+			return verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Deny, Reason: v.Deny, Rule: v.RuleName()}
+		}
+	}
+	v, ok := judgeStop(deps, hint.NewGate(at.cacheDir, who.callerKey()), input, req.HostResumesOnBackgroundFrom, time.Now())
+	if !ok {
+		v = verdict.Judgment{APIVersion: agent.GuardAPIVersion, Decision: verdict.Defer}
+	}
+	lease, _ := resolveLease(who, req.Lease, boundJob(who, at).Job)
+	if v.Decision != verdict.Deny {
+		if unfiled, judged := judgeStopUnfiled(withJobStoreRows(ctx, at), deps, input, who, at, lease); judged && (unfiled.Decision == verdict.Deny || v.Decision == verdict.Defer) {
+			v = unfiled
+		}
+	}
+	v, handed := gradeHandedStop(withJobStoreRows(ctx, at), deps, req, v, who, at, lease)
+	if !req.DryRun && !req.Observe {
+		recordHandedReply(hint.NewGate(at.cacheDir, who.factsKey()), who.Agent, handed)
+		if _, err := endStoppedSession(ctx, jobs.NewStore(at.jobs()), who.caller(), input, req.HostResumesOnBackgroundFrom, v); err != nil {
+			v.Context = fmt.Sprintf("%smagus workspace: the job store did not end the job this session held: %s", strings.TrimPrefix(v.Context+"\n", "\n"), err)
+		}
+	}
+	return v
+}
+
 // decodeHookEnvelope pulls the thing to judge out of a host's hook payload, reporting
 // whether the input was an envelope at all.
 //
@@ -2076,7 +2106,7 @@ func decodeHookEnvelope(raw string, tools agent.ToolRows) (hookRequest, bool) {
 		// as unread.
 		root, _ := workspace.FindRoot(env.Cwd)
 		req.Value = buildCall(tool, env.ToolInput, root)
-		req.MCPTool, req.ReadOnlyTool = tool, mcpReadsOnly(tool, env.ToolInput)
+		req.MCPTool, req.ReadOnlyTool, req.MCPInput, req.MCPRoot = tool, mcpReadsOnly(tool, env.ToolInput), env.ToolInput, root
 	case capability == types.ToolInert && envelopeString(env.ToolInput, "skill") == "":
 		// Ahead of every shape: a web fetch's prompt is no spawn's brief, and a tool that
 		// touches nothing has nothing to judge whatever its fields are called.
@@ -2317,6 +2347,10 @@ type hookRequest struct {
 	// ReadOnlyTool is whether that call only reads, which the line cannot always say.
 	MCPTool      string
 	ReadOnlyTool bool
+	// MCPInput is what that tool was sent, and MCPRoot the workspace its paths are read
+	// against.
+	MCPInput map[string]any
+	MCPRoot  string
 	// Description is the label the caller wrote for a shell command, "" when it wrote none.
 	Description string
 	// Write is the text a file write carries, each field empty when the host sent none.

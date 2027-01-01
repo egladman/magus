@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -35,6 +36,23 @@ func identity(root string) string {
 		}
 	}
 	return pathIdentity(root)
+}
+
+// HasRemote reports whether name, an owner/name as a forge spells a repository, is one of
+// the remotes of the checkout at root: any git remote, or another backend's default one.
+// Case does not count, and neither does the host, which an ssh alias can respell.
+func HasRemote(root, name string) bool {
+	if !strings.Contains(name, "/") {
+		return false
+	}
+	urls := []string{ConfiguredRemote(root)}
+	for _, u := range gitConfigRemotes(gitCommonDir(root)) {
+		urls = append(urls, u)
+	}
+	return slices.ContainsFunc(urls, func(u string) bool {
+		_, path, _ := strings.Cut(remoteIdentity(u), "/")
+		return strings.EqualFold(path, name)
+	})
 }
 
 // pathIdentity returns the checkout-path identity that keyed the state stores before

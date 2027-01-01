@@ -178,6 +178,12 @@ const (
 	denyRuleAgentAuthoring denyRuleName = "agent-authoring"
 	// `magus job grant` reaching the hook; see internal/guard/grant.go.
 	denyRuleGrantIsAPersons denyRuleName = "grant-is-a-persons"
+	// The list of other workspaces reached by an agent; see internal/guard/consent.go.
+	denyRuleConsentIsAPersons denyRuleName = "consent-is-a-persons"
+	// A call another workspace owns; see internal/guard/owner.go.
+	denyRuleWorkspaceUnlisted        denyRuleName = "workspace-unlisted"
+	denyRuleWorkspaceVersionMismatch denyRuleName = "workspace-version-mismatch"
+	denyRulePullRequestCheckout      denyRuleName = "pull-request-checkout"
 	// The refusing arm of hook-wiring; see internal/guard/wiring.go.
 	denyRuleHookWiringWrite denyRuleName = "hook-wiring-write"
 )

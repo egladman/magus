@@ -121,11 +121,6 @@ type CommandRequest struct {
 	// whose directory only running the line reveals, as after
 	// `cd "$X"`. Dir then names where the line starts.
 	Unplaced bool
-	// OtherWorkspace is the checkout of another repository that the line's pull requests
-	// belong to. Every `gh pr create` and `gh pr edit` runs there and names it with --repo.
-	// Its own command rule judges the text too, so this rule need not hold it to house
-	// style. Empty for any other line, one magus cannot settle included.
-	OtherWorkspace string
 	// OwnedCheckouts are the cleaned roots of the checkouts `magus job fork
 	// --checkout` made for jobs the caller may work in. An unreadable job
 	// store leaves it empty, owning none.
@@ -236,6 +231,17 @@ type WriteRequest struct {
 	// source's, and empty otherwise. Only magus's own edit grading sets it, never a
 	// host envelope.
 	MovedFrom string
+}
+
+// SessionRequest is what a magus\guard.session rule is handed: one shell command or one
+// file write of this workspace's session, wherever it lands. Exactly one field is set.
+type SessionRequest struct {
+	// Command is the shell command, nil for a write. Its Workspace is the session's, or
+	// another checkout of its repository the line moves to.
+	Command *CommandRequest
+	// Write is the file write, nil for a command. Its Path may lie in another repository,
+	// and its Workspace is then the session's.
+	Write *WriteRequest
 }
 
 // StopRequest is what a magus\guard.stop rule is handed: an agent ending its turn, as its

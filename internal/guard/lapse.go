@@ -36,6 +36,8 @@ func lapsedRules(ctx context.Context, base Dependencies, log *phaseLog, req Requ
 			deps.Spells = loaded.Spells
 		}
 	}
+	dialect := effectiveDialect(deps.ShellDialect)
+	at := locateHook(base, callDir)
 	switch {
 	case env.IsSpawn:
 		if !spawnWaitsFires(env.Spawn.Description, env.Value) {
@@ -44,14 +46,19 @@ func lapsedRules(ctx context.Context, base Dependencies, log *phaseLog, req Requ
 		d := denySpawnWaiter()
 		return deps.grade(ShellVerdict{Deny: d.Say, Why: d.Why, Rule: denyRule{Name: denyRuleSpawnWaiter}})
 	case isPath:
+		if g := newConsentCheck(dialect, at, callDir).denyWrite(input, env.Write); g.refused() {
+			return deps.grade(ShellVerdict{Deny: g.Say, Why: g.Why, Rule: denyRule{Name: denyRuleConsentIsAPersons}})
+		}
 		return lapsedLedgerWrite(deps, env, input)
 	case env.IsContinue || input == "":
 		return ShellVerdict{}
 	}
+	if g := denyConsentCommand(env, env.ReadOnlyTool, at, callDir, input, dialect); g.refused() {
+		return deps.grade(ShellVerdict{Deny: g.Say, Why: g.Why, Rule: denyRule{Name: denyRuleConsentIsAPersons}})
+	}
 	if v := Evaluate(ctx, deps, input); v.Deny != "" {
 		return v
 	}
-	dialect := effectiveDialect(deps.ShellDialect)
 	if reason := denyDeviationCommand(callDir, input, dialect); reason != "" {
 		return deps.grade(ShellVerdict{Deny: reason, Rule: denyRule{Name: denyRuleDeviationAuthor}})
 	}

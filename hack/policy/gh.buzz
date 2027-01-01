@@ -75,6 +75,30 @@ final openPullRequestDenial = "this workspace opens a pull request with a script
     + scriptRationale + " It cherry-picks the commits onto a branch from origin/main, runs the hygiene checks, pushes "
     + "and opens the pull request; it takes --body-file <file> too.";
 
+// decideMerge refuses a line that merges a pull request past the queue or enables its
+// auto-merge. Merging is a person's, in every repository a session reaches.
+export fun decideMerge(programs: [helpers\Program], line: str = "") > GuardVerdict {
+    foreach (call in ghCalls(programs)) {
+        final merges = mergeDenial(call, line: line);
+        if (merges != "") {
+            return magus\guard.deny(merges);
+        }
+    }
+    return magus\guard.defer();
+}
+
+// mergeDenial is the refusal for a call that merges past the queue or enables auto-merge,
+// "" for any other.
+fun mergeDenial(call: GhCall, line: str) > str {
+    if (runs(call, first: "pr", second: "merge") and helpers\hasFlag(call.args, long: "--admin")) {
+        return adminMergeDenial;
+    }
+    if (enablesAutoMerge(call, line: line)) {
+        return autoMergeDenial;
+    }
+    return "";
+}
+
 // decideGitHub judges the line's gh calls, with the once-per-session gate passed in so the
 // tests below can count firings without a guard session. line is the shell line as sent,
 // which names a request body fed through a heredoc that no call's args carry.
@@ -84,11 +108,9 @@ export fun decideGitHub(programs: [helpers\Program], once: fun (key: str) > bool
         if (blocksOnCI(call)) {
             return magus\guard.deny(ciWatchDenial);
         }
-        if (runs(call, first: "pr", second: "merge") and helpers\hasFlag(call.args, long: "--admin")) {
-            return magus\guard.deny(adminMergeDenial);
-        }
-        if (enablesAutoMerge(call, line: line)) {
-            return magus\guard.deny(autoMergeDenial);
+        final merges = mergeDenial(call, line: line);
+        if (merges != "") {
+            return magus\guard.deny(merges);
         }
         if (call.repeats and readsPRState(call)) {
             return magus\guard.deny(prWatchDenial);

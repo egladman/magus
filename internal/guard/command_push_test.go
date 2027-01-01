@@ -53,7 +53,7 @@ func (s *pushLine) SetupTest() {
 
 func (s *pushLine) read(deps Dependencies, line string) *types.CommandPush {
 	at := location{dir: s.repo.Root(), workspace: s.repo.Root()}
-	return commandPush(s.T().Context(), deps, commandRuleInput{command: line, dialect: DialectBash}, at)
+	return commandPush(s.T().Context(), deps, commandRuleInput{command: line, dialect: DialectBash}, at, nil)
 }
 
 // driverAnswering is a VCS driver of the named tool whose FindCommit answers id for any
@@ -130,7 +130,7 @@ func (s *pushLine) removedCheckout() (dir, head string) {
 func (s *pushLine) sessionRead(workspace, line string) *types.CommandPush {
 	ctx := WithLocation(s.T().Context(), s.T().TempDir(), workspace, workspace)
 	at := location{dir: workspace, workspace: workspace}
-	return commandPush(ctx, Dependencies{}, commandRuleInput{command: line, dialect: DialectBash}, at)
+	return commandPush(ctx, Dependencies{}, commandRuleInput{command: line, dialect: DialectBash}, at, nil)
 }
 
 func (s *CommandPushSuite) TestAFullIDFromARemovedCheckoutIsJudgedAtThatCommit() {

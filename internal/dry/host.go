@@ -151,6 +151,7 @@ func buildMagus(sess *buzz.Session, tr *Tracer) vm.Value {
 	guard.MapSet("shell", function("magus.guard.shell", retNull))
 	guard.MapSet("spawn", function("magus.guard.spawn", retNull))
 	guard.MapSet("command", function("magus.guard.command", retNull))
+	guard.MapSet("session", function("magus.guard.session", retNull))
 	guard.MapSet("write", function("magus.guard.write", retNull))
 	m.MapSet("guard", guard)
 	harness := vm.NewMap()

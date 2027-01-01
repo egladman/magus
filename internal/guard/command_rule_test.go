@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +28,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"github.com/stretchr/testify/suite"
 )
 
 // commandRuleProbe is a workspace command rule that records what it was asked and answers
@@ -822,117 +820,4 @@ func TestCommandRuleCanCallTheUnverifiedReader(t *testing.T) {
 	gradeWorkspaceCommand(t.Context(), deps, verdict.Judgment{Decision: verdict.Defer},
 		commandRuleInput{command: "ls", dialect: DialectBash}, hookAttribution{}, at)
 	assert.True(t, pinned)
-}
-
-// OtherRepositoryPullRequestSuite opens pull requests from a session of one repository. Its
-// rule denies every pull request but one another repository's rule judges.
-type OtherRepositoryPullRequestSuite struct {
-	suite.Suite
-	ours, theirs *testkit.Repo
-}
-
-func TestOtherRepositoryPullRequestSuite(t *testing.T) {
-	suite.Run(t, new(OtherRepositoryPullRequestSuite))
-}
-
-const (
-	oursMagusfile = `import "magus";
-
-magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
-    if (req.otherWorkspace == "") {
-        return magus\guard.deny("ours");
-    }
-    return magus\guard.defer();
-});
-`
-	theirsMagusfile = `import "magus";
-
-magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
-    if (req.command.indexOf("Update") == null) {
-        return magus\guard.deny("theirs wants an update");
-    }
-    return magus\guard.defer();
-});
-`
-)
-
-func (s *OtherRepositoryPullRequestSuite) SetupTest() {
-	testkit.Isolate(s.T())
-	s.ours = s.clone("ours", oursMagusfile)
-	s.theirs = s.clone("theirs", theirsMagusfile)
-}
-
-func (s *OtherRepositoryPullRequestSuite) clone(name, magusfile string) *testkit.Repo {
-	repo := testkit.NewRepository(s.T(), map[string]string{".gitignore": ".magus/\n", "magus.yaml": "{}\n", "magusfile.buzz": magusfile})
-	repo.Git("remote", "add", "origin", fmt.Sprintf("git@github.com:example/%s.git", name))
-	return repo
-}
-
-func (s *OtherRepositoryPullRequestSuite) judge(line string) verdict.Judgment {
-	root := s.ours.Root()
-	cacheDir := func(of string) (string, error) { return filepath.Join(cmp.Or(of, root), ".magus"), nil }
-	deps, _ := NewDependencies(s.T().Context(), Wiring{Root: root, CacheDir: cacheDir})
-	ctx := withSecrets(WithLocation(s.T().Context(), filepath.Join(root, ".magus"), root, root))
-	got, _ := gradeWorkspaceCommand(ctx, deps, verdict.Judgment{Decision: verdict.Defer}, commandRuleInput{command: line, dialect: DialectBash},
-		hookAttribution{Host: "claude-code", Session: "s"}, hookLocation(ctx, deps))
-	return got
-}
-
-func (s *OtherRepositoryPullRequestSuite) opens(title string) string {
-	return fmt.Sprintf("cd %s && gh pr create --repo example/theirs --title %q --body b", s.theirs.Root(), title)
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestItsOwnPolicyAdmitsIt() {
-	s.Equal(verdict.Defer, s.judge(s.opens("Update it")).Decision)
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestItsOwnPolicyRefusesIt() {
-	s.Equal(verdict.Judgment{
-		Decision: verdict.Deny,
-		Reason:   fmt.Sprintf("the policy of %s refuses this pull request: theirs wants an update", s.theirs.Root()),
-		Rule:     "workspace:command",
-	}, s.judge(s.opens("Fix it")))
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestAPolicyThatDoesNotLoadRefusesItNamingWhy() {
-	s.theirs.Commit("break", map[string]string{"magusfile.buzz": "import \"gone\";\n"})
-	got := s.judge(s.opens("Update it"))
-	s.Equal(verdict.Deny, got.Decision)
-	s.Contains(got.Reason, fmt.Sprintf("the policy of %s refuses", s.theirs.Root()))
-	s.Contains(got.Reason, `import "gone": module not found`)
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestARepositoryWithNoPolicyAdmitsIt() {
-	s.theirs.Commit("drop", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
-	s.Equal(verdict.Defer, s.judge(s.opens("Fix it")).Decision)
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestLoadingItLeavesTheSessionsPendingSnapshotAlone() {
-	slot := &snapshotWrite{}
-	ctx := context.WithValue(s.T().Context(), snapshotWriteKey{}, slot)
-	deps, _ := NewDependencies(ctx, Wiring{Root: s.ours.Root(), CacheDir: func(root string) (string, error) {
-		return filepath.Join(root, ".magus"), nil
-	}})
-	slot.write = nil
-	s.Require().NotNil(deps.RulesOf(ctx, s.theirs.Root()).CommandRule)
-	s.Nil(slot.write)
-	s.Equal(filepath.Join(s.ours.Root(), ".magus"), slot.cacheDir)
-}
-
-func (s *OtherRepositoryPullRequestSuite) TestALineMagusCannotPlaceThereStaysWithTheSessionsPolicy() {
-	cd := fmt.Sprintf("cd %s && ", s.theirs.Root())
-	back := fmt.Sprintf("cd %s && gh pr create --repo example/ours --title Update --body b", s.ours.Root())
-	for name, line := range map[string]string{
-		"no --repo":                     cd + "gh pr create --title Update --body b",
-		"the session's repository":      cd + "gh pr create --repo example/ours --title Update --body b",
-		"the last --repo wins":          cd + "gh pr create --repo example/theirs -R example/ours --title Update --body b",
-		"a variable for --repo":         cd + `gh pr create --repo "$REPO" --title Update --body b`,
-		"a pull request named by URL":   cd + "gh pr edit https://github.com/example/ours/pull/3 --repo example/theirs --title Update",
-		"a label that reads as --repo":  cd + "gh pr edit 3 --add-label --repo=example/theirs --title Update",
-		"not from its checkout":         "gh pr create --repo example/theirs --title Update --body b",
-		"one of ours after it":          fmt.Sprintf("%s && %s", s.opens("Update"), back),
-		"one of ours in a substitution": fmt.Sprintf("%s && echo $(%s)", s.opens("Update"), back),
-	} {
-		s.Equal("ours", s.judge(line).Reason, name)
-	}
 }

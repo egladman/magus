@@ -254,6 +254,7 @@ func ForeignJudgeDeps(deps Dependencies, root, binary string) Dependencies {
 	deps.LoadFailure = errNotCheckoutBinary
 	deps.ShellRules, deps.Builtins = nil, nil
 	deps.SpawnRule, deps.ApprovedSpawnRule = nil, nil
+	deps.SessionRule, deps.ApprovedSessionRule = nil, nil
 	deps.CommandRule, deps.ApprovedCommandRule = nil, nil
 	deps.WriteRule, deps.ApprovedWriteRule = nil, nil
 	deps.StopRule, deps.ApprovedStopRule = nil, nil
