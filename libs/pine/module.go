@@ -691,7 +691,7 @@ func (a *app[E]) answer(ctx context.Context, d delivery) error {
 		headers,
 		vm.StringValue(d.failure),
 		vm.IntValue(int64(d.at)),
-		vm.IntValue(d.time.Unix()),
+		vm.IntValue(d.time.UnixMilli()),
 		vm.IntValue(int64(east / 60)),
 		vm.BoolValue(d.event.Shift),
 		vm.BoolValue(d.event.Command),

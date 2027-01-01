@@ -585,6 +585,31 @@ func (s *ProgramSuite) TestLoaderInputKeydownCarriesTheKey() {
 	s.Contains(s.rec.HTML("app"), `value="coat"`)
 }
 
+func (s *ProgramSuite) TestEveryKindOfEventTellsTheTime() {
+	guard := "    if (event.time.milliseconds == 0 and msg != Msg.recalled) { final none: str? = null; final _lost = none!; }\n    match (msg) {"
+	s.mount(strings.Replace(lastingSource, "    match (msg) {", guard, 1))
+	s.rec.Jump(time.Date(2027, time.January, 1, 12, 0, 0, 0, time.UTC))
+	s.hit("act-stage-Start", Event{})
+	s.Contains(s.rec.HTML("app"), "ringing twice", "a Runner answered")
+	s.hit("act-stage-Open", Event{})
+	s.Require().NoError(s.rec.PickFile(device.Opened{File: device.File{ID: 1, Name: "list.txt", Size: 4}, Text: "milk"}))
+	s.Contains(s.rec.HTML("app"), "list.txt: milk", "other work answered")
+	s.Empty(s.rec.Errors())
+
+	guard = strings.Replace(guard, " and msg != Msg.recalled", "", 1)
+	timed := strings.Replace(captionsSource, "    match (msg) {", guard, 1)
+	s.Require().NotEqual(captionsSource, timed)
+	s.mount(strings.Replace(timed, `pine\given("film") ?? ""`, `"9"`, 1))
+	s.rec.Jump(time.Date(2027, time.January, 1, 12, 0, 0, 0, time.UTC))
+	_, err := s.rec.PressKey("app", KeyPress{Key: "ArrowDown", Area: "lines"})
+	s.Require().NoError(err)
+	_, err = s.rec.PressKey("app", KeyPress{Key: "Enter", Area: "sheet"})
+	s.Require().NoError(err)
+	s.NotContains(s.rec.HTML("app"), `class="sheet"`, "a key answered the sheet")
+	s.rec.Advance(5000)
+	s.Empty(s.rec.Errors())
+}
+
 func (s *ProgramSuite) TestClockTicksAgainEachTimeItIsAnswered() {
 	s.mount(clockSource)
 
@@ -598,22 +623,22 @@ func (s *ProgramSuite) TestClockTicksAgainEachTimeItIsAnswered() {
 }
 
 func (s *ProgramSuite) TestEveryEventCarriesTheTimeAndTheZone() {
-	told := strings.Replace(clockSource, "{model.ticks} at {model.at}", "{model.time.seconds} and {model.time.zone}", 1)
+	told := strings.Replace(clockSource, "{model.ticks} at {model.at}", "{model.time.milliseconds} and {model.time.zone}", 1)
 	told = strings.Replace(told, "at: int = 0,", "at: int = 0, time: pine\\Time = pine\\Time{},", 1)
 	s.mount(strings.Replace(told, "model.at = event.at;", "model.at = event.at; model.time = event.time;", 1))
 	newYork := time.FixedZone("", -5*60*60)
-	s.rec.Jump(time.Date(2027, time.January, 1, 23, 59, 59, 0, newYork))
+	s.rec.Jump(time.Date(2027, time.January, 1, 23, 59, 59, 250_000_000, newYork))
 
 	s.click("button[0]")
-	s.Contains(s.rec.HTML("app"), "1798865999 and -300")
+	s.Contains(s.rec.HTML("app"), "1798865999250 and -300")
 
 	s.rec.Advance(3000)
 	s.click("button[0]")
-	s.Contains(s.rec.HTML("app"), "1798866002 and -300", "the time moves on with the page's clock")
+	s.Contains(s.rec.HTML("app"), "1798866002250 and -300", "the time moves on with the page's clock")
 
 	s.rec.Jump(s.rec.Time().In(time.FixedZone("", 330*60)))
 	s.click("button[0]")
-	s.Contains(s.rec.HTML("app"), "1798866002 and 330", "a trip changes the zone and not the moment")
+	s.Contains(s.rec.HTML("app"), "1798866002250 and 330", "a trip changes the zone and not the moment")
 }
 
 func (s *ProgramSuite) TestEveryEventCarriesThePagesClock() {

@@ -562,10 +562,10 @@ export object Response {
     headers: {str: str} = {},
 }
 
-// Time is a moment and the time zone the person was in. seconds counts from
+// Time is a moment and the time zone the person was in. milliseconds counts from
 // January 1, 1970 in UTC, and zone is how many minutes east of UTC.
 export object Time {
-    seconds: int = 0,
+    milliseconds: int = 0,
     zone: int = 0,
 }
 
@@ -2341,7 +2341,7 @@ fun carry(page: Event, with: any = null, rows: [str] = [], place: str = "", fiel
     return Event{
         with = with, rows = rows, place = place, fields = fields, ticked = ticked, files = files, shot = shot, pictures = pictures, staged = staged, step = step,
         value = page.value, key = page.key, checked = page.checked, shift = page.shift, command = page.command,
-        loaded = page.loaded, total = page.total, response = page.response, error = page.error, at = page.at, file = page.file,
+        loaded = page.loaded, total = page.total, response = page.response, error = page.error, at = page.at, time = page.time, file = page.file,
     };
 }
 
@@ -3191,7 +3191,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             headers: {str: str},
             failure: str,
             at: int,
-            seconds: int,
+            milliseconds: int,
             zone: int,
             shift: bool,
             command: bool,
@@ -3200,7 +3200,7 @@ export fun run(model: any, messages: any, update: any, view: any, first: [Work] 
             foreach (i, id in ids) { files.append(File{ id = id, name = names[i], size = sizes[i], mime = mimes[i] }); }
             final event = Event{
                 with = with, value = value, key = key, checked = checked, shift = shift, command = command, pictures = files,
-                loaded = loaded, total = total, at = at, time = Time{ seconds = seconds, zone = zone }, file = if (files.len() > 0) files[0] else null,
+                loaded = loaded, total = total, at = at, time = Time{ milliseconds = milliseconds, zone = zone }, file = if (files.len() > 0) files[0] else null,
                 response = if (status == 0) null else Response{ status = status, body = body, headers = headers },
                 error = if (failure == "") null else result\Diagnostic{ message = failure },
             };
