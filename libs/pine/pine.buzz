@@ -1474,8 +1474,8 @@ final FIRST_JOBS = 3;
 
 fun jobs(s: Screen) > [Job] { return if (guiding(s) != null) [<Job>] else s.home?.jobs ?? [<Job>]; }
 
-// jobAt is which thing to do the button id belongs to, or -1.
-fun jobAt(all: [Job], id: str) > int {
+// jobIndex is which thing to do the button id belongs to, or -1.
+fun jobIndex(all: [Job], id: str) > int {
     foreach (i, j in all) { foreach (part in ["act", "other", "name"]) { if (id == "job-{j.id}-{part}") { return i; } } }
     return -1;
 }
@@ -1483,7 +1483,7 @@ fun jobAt(all: [Job], id: str) > int {
 // jobsShown is how many are on the page. The one a person is on stays on it.
 fun jobsShown(held: Held, all: [Job]) > int {
     if (held.allJobs or all.len() <= FIRST_JOBS + 1) { return all.len(); }
-    final on = jobAt(all, id: held.on);
+    final on = jobIndex(all, id: held.on);
     return if (on >= FIRST_JOBS) on + 1 else FIRST_JOBS;
 }
 
@@ -3106,7 +3106,7 @@ fun stays(s: Screen, both: Clash) > str {
 fun near(held: Held, id: str) > [str] {
     final ids = mut [<str>];
     final todo = jobs(held.screen);
-    final job = jobAt(todo, id: id);
+    final job = jobIndex(todo, id: id);
     var at = -1;
     foreach (one, _ in held.uses) {
         if (one == id) { at = ids.len(); }
@@ -3147,10 +3147,10 @@ fun byThemselves(held: Held, before: Screen, beside: [str], sent: [Work]) > [Wor
     final was = jobs(before);
     final now = jobs(held.screen);
     final told = held.said == "" and (held.screen.said == "" or held.screen.said == before.said);
-    final came = now.filter(fun (_: int, j: Job) > bool => jobAt(was, id: "job-{j.id}-act") < 0);
+    final came = now.filter(fun (_: int, j: Job) > bool => jobIndex(was, id: "job-{j.id}-act") < 0);
     if (told and came.len() > 0) { held.said = if (came.len() == 1) "New to do: {came[0].name}." else "{came.len()} new things to do."; }
-    final on = jobAt(was, id: held.on);
-    if (on < 0 or jobAt(now, id: "job-{was[on].id}-act") >= 0) { return sent; }
+    final on = jobIndex(was, id: held.on);
+    if (on < 0 or jobIndex(now, id: "job-{was[on].id}-act") >= 0) { return sent; }
     if (told and came.len() == 0) { held.said = "{was[on].name} is off the list."; }
     held.beside = beside;
     return joined(focus(beside), rest: sent);
@@ -3523,7 +3523,7 @@ fun does(held: Held, tell: Tell, wire: Wire, used: draw\DrawEvent, page: Event) 
         .acted -> {
             final a = wire.act!;
             final todo = jobs(held.screen);
-            final job = jobAt(todo, id: wire.id);
+            final job = jobIndex(todo, id: wire.id);
             if (job >= 0 and page.at - (held.slid[todo[job].id] ?? -SETTLES) < SETTLES) {
                 held.said = "The list moved just then. Press again.";
                 return [];

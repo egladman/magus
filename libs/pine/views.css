@@ -354,7 +354,7 @@ a.link { display: inline-flex; align-items: center; gap: var(--s1); position: re
 .sheet:has(> .lines) > * { flex: none; }
 .sheet > .lines { flex: 0 1 auto; max-height: none; scroll-padding-block: 3rem; }
 /* A list can stop exactly between two lines, so its end fades while there are more. */
-.lines::after { content: ""; position: sticky; bottom: calc(-1 * var(--s1)); height: 3rem; margin-top: calc(-3rem - var(--s1)); background: linear-gradient(transparent, var(--back)); pointer-events: none; opacity: 0; animation: below linear; animation-timeline: scroll(); }
+.lines::after { content: ""; position: sticky; bottom: calc(-1 * var(--s1)); height: 3rem; margin-top: calc(-3 * var(--s5) - var(--s1)); background: linear-gradient(transparent, var(--back)); pointer-events: none; opacity: 0; animation: below linear; animation-timeline: scroll(); }
 .sheet > .lines:has(> :nth-child(6)) { min-height: 9rem; }
 .options { border-radius: var(--corner); background: var(--box); overflow: hidden; }
 /* A note that does not fit beside its label goes under it. The tick is out of the way, so both start after it. */

@@ -3,7 +3,7 @@
 // leaves the keyboard focus.
 import "pine";
 
-enum Msg { start, stop, rang, send, sent, kept, closed }
+enum Msg { start, stop, rang, send, sent, kept, rested, saved, signed, closed }
 
 object Model {
     // show is what the timer brings: break, lost, gone or more.
@@ -26,16 +26,16 @@ fun update(model: Model, msg: Msg) > [pine\Work]? {
         .send -> { return [pine\after(1500, then: Msg.sent)]; },
         .sent -> { model.open = "export"; },
         .kept -> {},
-        .closed -> { model.open = ""; },
+        .rested, .saved, .signed, .closed -> { model.open = ""; },
     }
     return null;
 }
 
 fun sheet(model: Model) > pine\Sheet? {
     return match (model.open) {
-        "break" -> pine\Sheet{ title = "Time for a Break", about = "You have worked for 50 minutes.", answer = pine\action("Take a Break", does: Msg.closed), cancels = Msg.closed },
-        "export" -> pine\Sheet{ title = "Export Ready", about = "It has 312 items.", answer = pine\action("Save", does: Msg.closed), cancels = Msg.closed },
-        "lost" -> pine\Sheet{ title = "Connection Lost", about = "Nothing is saved until you sign in again.", urgent = true, answer = pine\action("Sign In", does: Msg.closed), cancels = Msg.closed },
+        "break" -> pine\Sheet{ title = "Time for a Break", about = "You have worked for 50 minutes.", answer = pine\action("Take a Break", does: Msg.rested), cancels = Msg.closed },
+        "export" -> pine\Sheet{ title = "Export Ready", about = "It has 312 items.", answer = pine\action("Save", does: Msg.saved), cancels = Msg.closed },
+        "lost" -> pine\Sheet{ title = "Connection Lost", about = "Nothing is saved until you sign in again.", urgent = true, answer = pine\action("Sign In", does: Msg.signed), cancels = Msg.closed },
         else -> null,
     };
 }

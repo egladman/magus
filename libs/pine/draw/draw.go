@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/egladman/magus/libs/pine/device"
 )
@@ -99,6 +100,35 @@ const Acted = "acted"
 
 // ErrRefused is under every error Refuse returns.
 var ErrRefused = errors.New("not drawn")
+
+// Shapes is every enum and struct a Screen or an Event leads to, each once. It
+// leaves out a field tagged buzz:"-", which no program sees.
+func Shapes() (enums, objects []reflect.Type) {
+	seen := map[reflect.Type]bool{}
+	var visit func(t reflect.Type)
+	visit = func(t reflect.Type) {
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if t.PkgPath() == "" || seen[t] {
+			return
+		}
+		seen[t] = true
+		if t.Kind() != reflect.Struct {
+			enums = append(enums, t)
+			return
+		}
+		objects = append(objects, t)
+		for f := range t.Fields() {
+			if f.Tag.Get("buzz") != "-" {
+				visit(f.Type)
+			}
+		}
+	}
+	visit(reflect.TypeFor[Screen]())
+	visit(reflect.TypeFor[Event]())
+	return enums, objects
+}
 
 // Refuse is the error for something a renderer has no way to draw.
 func Refuse(renderer, what string) error {

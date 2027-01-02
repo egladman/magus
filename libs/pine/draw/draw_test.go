@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -209,6 +210,19 @@ func (s *RendererSuite) TestRefusedScreensSayWhoAndWhat() {
 	s.Require().ErrorIs(err, ErrRefused)
 	s.EqualError(err, "not drawn: the text renderer has no way to show a list")
 	s.ErrorIs(t.Draw(Screen{Sheet: &Sheet{}}), ErrRefused)
+}
+
+func (s *RendererSuite) TestShapesHoldsEachTypeOnce() {
+	enums, objects := Shapes()
+	s.Contains(enums, reflect.TypeFor[Symbol]())
+	s.Contains(objects, reflect.TypeFor[Screen]())
+	s.Contains(objects, reflect.TypeFor[Event]())
+	s.Contains(objects, reflect.TypeFor[Action]())
+	seen := map[reflect.Type]bool{}
+	for _, t := range append(enums, objects...) {
+		s.False(seen[t], "%s is there twice", t)
+		seen[t] = true
+	}
 }
 
 func (s *RendererSuite) TestShowPicksTheOneView() {
