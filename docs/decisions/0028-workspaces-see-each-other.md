@@ -587,6 +587,9 @@ handed only the calls that land in its workspace; the text of the line stays who
 | the session workspace's `magus\guard.command` and `magus\guard.write`                                                                 | no: they are that workspace's house style                                            |
 | the owner's `magus\guard.command` and `magus\guard.write`                                                                             | yes                                                                                  |
 
+A lease belongs to the session. Its job store is the session workspace's, even after the
+host's directory has moved into another repository.
+
 The owner's settings decide, and the session's safety rules and lease limits are the one
 exception. An owner with no policy has no settings, so the session's stay.
 An owner cannot loosen a rule that protects the person, work not yet committed, or what

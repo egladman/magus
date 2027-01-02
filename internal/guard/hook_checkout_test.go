@@ -941,7 +941,7 @@ func (s *HookCwdSuite) TestADelegationMarkerAloneCannotPickTheJudge() {
 	s.Contains(out, s.job)
 	s.Contains(out, s.session)
 	s.Contains(out, "workdir")
-	s.Empty(s.roots)
+	s.Equal([]string{""}, s.roots, "one lookup, for the session's lease, and no rules load")
 }
 
 func (s *HookCwdSuite) TestAHandedGitCommandWithAnUnknownDestinationIsBlocked() {
@@ -950,7 +950,7 @@ func (s *HookCwdSuite) TestAHandedGitCommandWithAnUnknownDestinationIsBlocked() 
 	out := s.run(s.line(`git -C "$checkout" status`))
 	s.Contains(out, "deny")
 	s.Contains(out, "workdir")
-	s.Empty(s.roots)
+	s.Equal([]string{""}, s.roots, "one lookup, for the session's lease, and no rules load")
 }
 
 func (s *HookCwdSuite) TestAHandedCallWithoutACacheNeverUsesTheSession() {

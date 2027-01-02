@@ -446,7 +446,7 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 		return pushEvidence{}
 	}
 	at := hook
-	if push.relocated {
+	if push.relocated || ownerBeyond(push.dir, at.workspace) != "" {
 		at = locateHook(deps, push.dir)
 	}
 	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.revision(ctx, push.dir, push.rev) })}

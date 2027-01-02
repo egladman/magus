@@ -71,6 +71,21 @@ func homeRoot(deps Dependencies, at location) string {
 	return cmp.Or(deps.PolicyRoot, at.workspace)
 }
 
+// sessionLocation is at for a session whose directory moved into another repository. Its
+// leases and once-markers stay in its own workspace's store; only dir is there.
+func sessionLocation(deps Dependencies, at location) location {
+	home := cmp.Or(deps.SessionRoot, homeRoot(deps, location{}))
+	if ownerBeyond(at.workspace, home) == "" {
+		return at
+	}
+	session := locateHook(deps, home)
+	if session.cacheDir == "" {
+		return at
+	}
+	session.dir = at.dir
+	return session
+}
+
 // sessionWorkspace is the workspace guard.session is told of: at's, or the session's own
 // when the host's directory has moved into another repository.
 func sessionWorkspace(deps Dependencies, at location) string {

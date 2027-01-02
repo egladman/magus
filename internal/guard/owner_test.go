@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/egladman/magus/internal/cache"
 	"github.com/egladman/magus/internal/config"
 	"github.com/egladman/magus/internal/guard/builtin"
 	"github.com/egladman/magus/internal/jobs"
@@ -124,8 +125,13 @@ func (s *OtherRepositorySuite) judgeAs(input, lease string) verdict.Judgment {
 
 // judgeThere judges a line the host runs with its directory inside theirs.
 func (s *OtherRepositorySuite) judgeThere(line string) verdict.Judgment {
+	return s.judgeThereAs(line, "")
+}
+
+// judgeThereAs is judgeThere for the subagent the host names agent.
+func (s *OtherRepositorySuite) judgeThereAs(line, agent string) verdict.Judgment {
 	body, err := json.Marshal(map[string]any{
-		"session_id": "s", "cwd": s.theirs.Root(), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+		"agent_id": agent, "session_id": "s", "cwd": s.theirs.Root(), "hook_event_name": "PreToolUse", "tool_name": "Bash",
 		"tool_input": map[string]any{"command": line},
 	})
 	s.Require().NoError(err)
@@ -367,6 +373,43 @@ func (s *OtherRepositorySuite) TestAWorkersLeaseBoundsAWriteIntoIt() {
 	got := s.writeAs(filepath.Join(s.theirs.Root(), "Update.txt"), "Update\n", "w")
 	s.Equal(verdict.Deny, got.Decision)
 	s.Contains(got.Rule, "lease", got.Reason)
+}
+
+// The job store that holds a worker's lease is the session's, not the one of the repository
+// its directory moved into.
+func (s *OtherRepositorySuite) TestAWorkerKeepsItsLeaseWhenItsDirectoryMovesThere() {
+	root := s.ours.Root()
+	s.ours.Commit("quiet", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
+	ctx := WithLocation(s.T().Context(), filepath.Join(root, ".magus"), root, root)
+	store := jobs.NewStore(hookLocation(ctx, Dependencies{}).jobs())
+	_, err := store.Update(ctx, "w", func(cur *job.Job) {
+		*cur = job.Job{ID: "w", Agent: job.Instructed("x"), State: job.StateRunning, Registered: 1, CheckoutRoot: root, Paths: job.Paths{Write: []string{"docs/**"}}}
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(store.Bind(jobs.Caller{Host: "claude-code", Session: "s", Agent: "a1"}, "w"))
+
+	got := s.judgeThereAs("git push origin HEAD:topic", "a1")
+	s.Equal("w", got.Lease)
+	s.Equal("lease-vcs", got.Rule, got.Reason)
+	s.Empty(s.judgeThereAs("git status", "a2").Lease, "another subagent holds no lease")
+
+	body := fmt.Sprintf(`{"session_id":"s","agent_id":"a1","cwd":%q,"tool_name":"Bash","tool_input":{"command":"git status"}}`, s.theirs.Root())
+	base := Dependencies{CacheDir: s.dependencies(ctx).CacheDir, SessionRoot: root}
+	s.Equal("w", ResolveAuthority(s.T().Context(), base, Request{Input: body, Host: "claude-code", Session: "s"}).Lease, "its policy loads for its lease")
+}
+
+// Its push is graded by its own run log, wherever the session's leases are kept.
+func (s *OtherRepositorySuite) TestAPushFromInsideItReadsItsOwnGates() {
+	s.ours.Commit("quiet", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
+	s.theirs.Commit("strict", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
+	for _, root := range []string{s.ours.Root(), s.theirs.Root()} {
+		s.Require().NoError(os.MkdirAll(filepath.Join(root, ".magus", cache.RunsDir), 0o755))
+	}
+	push := "git push origin HEAD:topic"
+	s.Equal(string(denyRulePushUnverified), s.judgeThere(push).Rule)
+	runLog(s.T(), workspaceRunsDir(filepath.Join(s.theirs.Root(), ".magus")), "a.jsonl", "v0.5.0-1-g"+s.theirs.Head()[:12], "pass", "affected", "ci")
+	got := s.judgeThere(push)
+	s.NotEqual(verdict.Deny, got.Decision, got.Reason)
 }
 
 func (s *OtherRepositorySuite) TestAdviceFromBothIsKept() {

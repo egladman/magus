@@ -53,6 +53,9 @@ type Dependencies struct {
 	// StoreDir resolves the store every checkout of root's repository shares, where runs
 	// record what they read. An empty root means the caller's own workspace.
 	StoreDir func(root string) (string, error)
+	// SessionRoot is the workspace the session opened in, whose job store holds its lease
+	// wherever the host's directory has moved. "" is PolicyRoot's.
+	SessionRoot string
 	// Workspace is the root of the workspace the caller opened.
 	// With one, the process cwd names no workspace.
 	Workspace string
@@ -3084,6 +3087,8 @@ func LineWorkspace(command, cwd string) string {
 // only thing that finds it. A location already pinned (a test's) wins, and a cwd magus
 // cannot resolve to a workspace changes nothing. A relative cwd is ignored rather than
 // resolved against the hook process, whose directory is the thing it must not stand for.
+//
+// A cwd in another repository moves the directory and no more: see [sessionLocation].
 func withHookContext(ctx context.Context, deps Dependencies, cwd string) context.Context {
 	if !filepath.IsAbs(cwd) {
 		return ctx
@@ -3091,7 +3096,7 @@ func withHookContext(ctx context.Context, deps Dependencies, cwd string) context
 	if _, pinned := ctx.Value(locationKey{}).(location); pinned {
 		return ctx
 	}
-	location := locateHook(deps, cwd)
+	location := sessionLocation(deps, locateHook(deps, cwd))
 	if location.cacheDir == "" {
 		return ctx
 	}
