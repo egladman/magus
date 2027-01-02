@@ -502,7 +502,7 @@ fun main(args: [str]) > void !> any {
 
 ### apply
 
-Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.
+Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing. A failed apply also fails the magus buzz run, read or not, outside test blocks.
 
 **Signature:** `splice\apply(plan) -> result\Result::<Applied>` - [source](https://github.com/egladman/magus/blob/main/std/splice.go)
 
