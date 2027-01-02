@@ -241,6 +241,8 @@ func (s *OtherRepositorySuite) TestAChangeOnlyRunningTheLinePlacesIsRefused() {
 		"a cd in a conditional":  "if true; then cd /x; git commit -m Update; fi",
 		"GIT_DIR":                fmt.Sprintf("GIT_DIR=%s/.git git commit -m Update", s.theirs.Root()),
 		"--git-dir":              fmt.Sprintf("git --git-dir=%s/.git commit -m Update", s.theirs.Root()),
+		"a loop of repositories": `for d in ~/Repos/*; do git -C "$d" merge topic; done`,
+		"-C in a conditional":    `if true; then git -C "$X" commit -m Update; fi`,
 		"a push":                 `cd "$X" && git push origin HEAD:topic`,
 		"a pull request's merge": `cd "$X" && gh pr merge 3`,
 		"a merge":                `cd "$X" && git merge topic`,

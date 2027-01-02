@@ -1185,11 +1185,11 @@ var relocatingFlags = map[string][]string{
 }
 
 // vcsRelocates reports whether rendered args carry a flag moving the program off its
-// working directory.
+// working directory. An empty -C counts: a directory in a variable renders as one.
 func vcsRelocates(program string, args []string) bool {
 	if program == "git" {
 		g := parseGit(args)
-		return len(g.dirs) > 0 || g.opaque
+		return len(g.dirs) > 0 || g.opaque || slices.Contains(args[:max(g.at, 0)], "-C")
 	}
 	for _, a := range args {
 		name, _, _ := strings.Cut(a, "=")
