@@ -13,7 +13,7 @@ Query: `magus query project=libs/pine`
 | `generate`       | Without the rw charm it only checks for drift.                                                                                   |
 | `format`         |                                                                                                                                  |
 | `golangci-lint`  |                                                                                                                                  |
-| `screens`        | screens measures the gallery in a real browser at three sizes, both colour schemes and two text sizes.                           |
+| `screens`        | screens measures the gallery in a real browser at four sizes, both colour schemes and two text sizes.                            |
 | `ci`             | ci formats, then runs lint, test and build over the formatted tree.                                                              |
 | `size`           | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                       |
 | `draw-generate`  | draw_generate writes the Buzz copy of the Go types a renderer is given.                                                          |

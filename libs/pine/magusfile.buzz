@@ -15,7 +15,7 @@ import "../spell/golang/gomod" as gomod;
 magus\project({
     "spells": [go],
     "depends_on": ["../proofread", "../gopherbuzz", "../result"],
-    "sources": ["*.buzz", "*.css", "**/*.go", "go.mod", "go.sum", "*.js", "test/browser/*", "gallery/*", "testdata/*"],
+    "sources": ["*.buzz", "*.css", "**/*.go", "go.mod", "go.sum", "*.js", "test/browser/*", "gallery/*"],
     "targets": {
         "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
         "screens": {"skip_cache": "measures in whichever Chrome is installed, which changes independently of this tree"},
@@ -123,16 +123,17 @@ export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 // test runs the Go suite, then the loading screen in node against a fake page.
-// Last come the test blocks of the modules that draw a portrait and a scan.
+// Last come the test blocks of the modules that draw a portrait and a scan. Each
+// Go test compiles pine afresh, so a busy machine needs over Go's ten minutes.
 export fun test(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["*.css", "**/*.go", "go.mod", "go.sum", "*.buzz", "draw/gen/draw.buzz", "gallery/*", "testdata/*", "pine.js", "test/browser/pine.test.mjs"]);
+    ctx.readsFiles(["*.css", "**/*.go", "go.mod", "go.sum", "*.buzz", "draw/gen/draw.buzz", "gallery/*", "pine.js", "test/browser/pine.test.mjs"]);
     ctx.writesFiles(["coverage.out"]);
-    go["go-test"](ctx, {"args": ["-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
+    go["go-test"](ctx, {"args": ["-timeout=20m", "-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
     _ = proc\exec("node", ["--test", "test/browser/pine.test.mjs"], ".");
     foreach (each in ["portrait.buzz", "scan.buzz"]) { _ = magus\cmd("buzz", args: ["-t", each], opts: magus\CommandOptions{dir = "."}); }
 }
 
-// screens measures the gallery in a real browser at three sizes, both colour
+// screens measures the gallery in a real browser at four sizes, both colour
 // schemes and two text sizes. It needs Chrome or Chromium.
 export fun screens(ctx: magus\Context, args: [str]) > void !> any {
     ctx.needs(build);

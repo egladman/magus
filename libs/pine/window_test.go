@@ -2,7 +2,6 @@ package pine
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"strings"
 	"testing"
@@ -15,8 +14,32 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-//go:embed testdata/post.buzz
-var postSource string
+const postSource = `import "pine";
+
+enum Msg { pick }
+
+object Model { picked: [str] = ["a"] }
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void { model.picked = event.rows; }
+
+fun row(id: str, name: str) > pine\Row { return pine\Row{ id = id, name = name }; }
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Post", labels = { "name": "Name" },
+        list = pine\List{
+            headings = pine\Headings{ name = "name" },
+            parts = [pine\Part{ heading = "Now", rows = [row("a", name: "Letter"), row("b", name: "Parcel"), row("c", name: "Card")] }],
+            selected = model.picked,
+            selects = Msg.pick,
+            empty = pine\Empty{ why = "No post." },
+            detail = pine\Detail{ name = if (model.picked.len() == 1 and model.picked[0] == "a") "Letter" else model.picked.join(", ") },
+        },
+    };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+`
 
 // desk is an app with a loop of its own, which shows each program in a tile.
 type desk struct {
@@ -124,7 +147,7 @@ func (d *desk) show(source string, w Window) (*tile, error) {
 
 func start(source string, m buzz.Module) error {
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection())
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection(), buzz.WithParseCache(sources))
 	std.Register(sess)
 	if err := sess.Provide(buzz.ModuleEnv{Ctx: ctx}, m); err != nil {
 		return err

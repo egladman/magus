@@ -30,14 +30,130 @@ var captionsSource string
 //go:embed gallery/voice.buzz
 var voiceSource string
 
-//go:embed testdata/lasting.buzz
-var lastingSource string
+const lastingSource = `import "pine";
+import "result";
 
-//go:embed testdata/buttons.buzz
-var buttonsSource string
+enum Msg { recalled, keep, forget, copy, open, opened, returned, start, stop, rang }
 
-//go:embed testdata/form.buzz
-var formSource string
+// Bell answers twice and goes on until it is stopped.
+object<pine\Runner, pine\StoppableWork> Bell {
+    stops: {str: int},
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        answer(result\ok::<str>("once"));
+        answer(result\ok::<str>("twice"));
+    }
+
+    fun stop() > void { this.stops["bell"] = (this.stops["bell"] ?? 0) + 1; }
+}
+
+object Model {
+    says: str = "nothing",
+    ringing: bool = false,
+    stops: {str: int},
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .recalled -> { if (event.value != "") { model.says = event.value; } },
+        .keep -> { return [pine\keep("note", text: "milk")]; },
+        .forget -> { return [pine\keep("note", text: "")]; },
+        .copy -> { return [pine\copy("milk")]; },
+        .open -> { return [pine\open(atMost: 10, then: Msg.opened)]; },
+        .opened -> { model.says = "{event.file!.name}: {event.text().error?.message ?? event.value}"; },
+        .returned -> { model.says = "back"; },
+        .start -> { model.ringing = true; },
+        .stop -> { model.ringing = false; },
+        .rang -> { model.says = "ringing {event.value}"; },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    final during = mut [pine\front(Msg.returned)];
+    if (model.ringing) { during.append(pine\start(Bell{ stops = model.stops }, then: Msg.rang)); }
+    return pine\Screen{
+        title = "Lasting",
+        stage = pine\Stage{
+            says = model.says,
+            note = "the bell stopped {model.stops["bell"] ?? 0} time",
+            controls = [
+                pine\action("Keep", does: Msg.keep),
+                pine\action("Forget", does: Msg.forget),
+                pine\action("Copy", does: Msg.copy),
+                pine\action("Open", does: Msg.open),
+                if (model.ringing) pine\action("Stop", does: Msg.stop) else pine\action("Start", does: Msg.start),
+            ],
+        },
+        during = during,
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{ stops = mut {<str: int>} }, messages: Msg, update: update, view: view, first: [pine\recall("note", then: Msg.recalled)]);
+}
+`
+
+const buttonsSource = `import "pine";
+import "pine/element";
+
+enum Msg { fewer, more }
+
+object Model { count: int = 0 }
+
+fun update(model: Model, msg: Msg) > void {
+    match (msg) {
+        .fewer -> { model.count = model.count - 1; },
+        .more -> { model.count = model.count + 1; },
+    }
+}
+
+fun view(model: Model) > element\Node {
+    return element\div([], children: [
+        element\button([], click: Msg.fewer, children: [element\text("-")]),
+        element\text("{model.count}"),
+        element\button([], click: Msg.more, children: [element\text("+")]),
+    ]);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+`
+
+const formSource = `import "pine";
+import "pine/element";
+
+enum Msg { named, agreed }
+
+object Model {
+    name: str = "",
+    agreed: bool = false,
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .named -> { model.name = event.value; },
+        .agreed -> { model.agreed = event.checked; },
+    }
+}
+
+fun view(model: Model) > element\Node {
+    final box = element\on(
+        element\element("input", attrs: [element\attr("type", value: "checkbox")], children: []),
+        event: element\On.change,
+        msg: Msg.agreed,
+    );
+    final rows = mut [
+        element\textInput("Name", attrs: [element\attr("id", value: "name")], value: model.name, input: Msg.named),
+        element\label([], children: [box, element\text("Agree")]),
+    ];
+    if (model.agreed) {
+        rows.append(element\image("/hello.png", alt: "Hello {model.name}"));
+    }
+    return element\list([], items: rows);
+}
+
+fun main() > void { pine\run(mut Model{ name = pine\given("name") ?? "" }, messages: Msg, update: update, view: view); }
+`
 
 //go:embed gallery/jobs.buzz
 var jobsSource string
@@ -54,29 +170,359 @@ var wordsSource string
 //go:embed gallery/capture.buzz
 var captureSource string
 
-//go:embed testdata/loader.buzz
-var loaderSource string
+const loaderSource = `import "pine";
+import "pine/element";
 
-//go:embed testdata/rules.buzz
-var rulesSource string
+enum Msg { loaded, saved, save, skip, typed, keyed, picked, sent, step }
 
-//go:embed testdata/people.buzz
-var peopleSource string
+object Model {
+    name: str = "",
+    draft: str = "",
+    status: str = "Loading.",
+    skipped: int = 0,
+    sent: int = 0,
+}
 
-//go:embed testdata/clock.buzz
-var clockSource string
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    if (event.error -> err) {
+        model.status = "Offline: {err.message}";
+        return null;
+    }
+    match (msg) {
+        .loaded -> {
+            final doc = event.json();
+            if (doc.error -> err) {
+                model.status = "Bad answer: {event.refusal()?.map()?["error"]?.stringValue() ?? err.message}";
+            } else {
+                model.name = doc.value!.map()?["name"]?.stringValue() ?? "";
+                model.draft = model.name;
+                model.status = "Loaded {event.response!.status}.";
+            }
+        },
+        .typed -> { model.draft = event.value; },
+        .keyed -> { if (event.key == "Escape") { model.draft = model.name; } },
+        .save -> { return [pine\send("PATCH", to: "/v1/items/1", body: { "name": model.draft }, query: { "request_id": "r1" }, then: Msg.saved)]; },
+        .saved -> {
+            model.name = model.draft;
+            model.status = "Saved {event.response!.status}.";
+        },
+        .skip -> { model.skipped = model.skipped + 1; },
+        .picked -> { return [pine\send("POST", to: "/v1/items/1/photos", body: event.pictures[0], query: { "shot": "front" }, then: Msg.sent, progress: Msg.step)]; },
+        .step -> { model.status = "Sending {event.loaded} of {event.total}."; },
+        .sent -> {
+            model.sent = model.sent + 1;
+            model.status = "Sent.";
+        },
+    }
+    return null;
+}
+
+fun view(model: Model) > element\Node {
+    final field = element\on(element\textInput("Name", attrs: [], value: model.draft, input: Msg.typed), event: element\On.keydown, msg: Msg.keyed);
+    return element\page(element\div([], children: [
+        field,
+        element\fileInput("Photo", attrs: [], accept: "image/*", capture: element\Capture.environment, picked: Msg.picked),
+        element\status([element\text(model.status)]),
+        element\text("Skipped {model.skipped}."),
+    ]), keys: [element\key("Enter", msg: Msg.save), element\key("s", msg: Msg.skip)]);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view, first: [pine\get("/v1/items/1", then: Msg.loaded)]); }
+`
+
+const rulesSource = `import "pine";
+
+enum Msg { pick, one, two, three, four, gone }
+
+object Model { gone: bool = false }
+
+fun update(model: Model, msg: Msg) > void { if (msg == Msg.gone) { model.gone = true; } }
+
+fun view(model: Model) > pine\Screen {
+    final row = pine\Row{ id = "a", name = "Letter", next = "To send", due = true };
+    return pine\Screen{
+        title = "Post", labels = { "name": "Name", "next": "Next" },
+        list = pine\List{
+            headings = pine\Headings{ name = "name", next = "next" },
+            parts = [pine\Part{ heading = "Now", rows = if (model.gone) [] else [row] }],
+            selected = if (model.gone) [] else ["a"],
+            selects = Msg.pick,
+            empty = pine\Empty{ why = "No post." },
+            detail = pine\Detail{
+                name = "Letter",
+                actions = [
+                    pine\needed("Send", does: Msg.one),
+                    pine\action("Archive", does: Msg.two),
+                    pine\remove("Delete", does: Msg.gone, undo: null),
+                ],
+            },
+        },
+    };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+`
+
+const peopleSource = `import "pine";
+
+enum Msg { pick, stage, apply, ann, nora, leave, take, mine, ask, stop, toss, saved, old }
+
+object Model {
+    who: str? = null,
+    price: str = "4",
+    staged: [pine\Change] = [],
+    asking: bool = false,
+    tosses: int = 0,
+    picked: [str] = ["a"],
+    // old is the price an app's own server had waiting, and heard what saves said.
+    old: str,
+    heard: [str] = [],
+}
+
+fun older(price: str) > [pine\Change] {
+    return if (price == "") [] else [pine\Change{ row = "a", name = "A dozen", field = "price", kind = pine\Kind.number, was = "4", now = price }];
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .pick -> { model.picked = event.rows; },
+        .stage -> { model.staged = event.staged; },
+        .apply -> { model.price = event.staged[0].now; model.staged = []; },
+        .ann -> { model.who = "Ann"; model.staged = older(model.old); },
+        .old -> { model.staged = older(event.value); },
+        .saved -> {
+            final prices = mut [<str>];
+            foreach (c in event.staged) { prices.append(c.now); }
+            model.heard = model.heard + [if (event.error -> e) "not saved, {e.message}" else "saved [{prices.join(" ")}]"];
+        },
+        .nora -> { model.who = "Nora"; model.staged = []; },
+        .leave -> { model.who = null; model.staged = []; },
+        // The last person's changes stay, which pine refuses.
+        .take -> { model.who = "Nora"; },
+        .ask -> { model.asking = true; },
+        .stop -> { model.asking = false; },
+        // The first is refused, the second leaves the record and the third
+        // takes it away.
+        .toss -> {
+            model.tosses = model.tosses + 1;
+            model.asking = model.tosses == 1;
+            if (model.tosses == 3) { model.picked = []; }
+        },
+        .mine -> { return [pine\keep("pine:waiting", text: "no")]; },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Eggs", labels = { "name": "Name", "price": "Price" },
+        edits = if (model.who -> who) pine\Edits{
+            who = who, staged = model.staged, stages = Msg.stage, applies = Msg.apply, saves = Msg.saved,
+            value = fun (_: str, field: str) > str? => if (field == "price") model.price else null,
+        } else null,
+        sheet = if (model.asking) pine\Sheet{
+            title = "Toss One?", problem = if (model.tosses == 1) "Pick an egg first." else "", cancels = Msg.stop,
+            answer = pine\Action{ label = "Toss", does = Msg.toss, tone = pine\Tone.destructive },
+        } else null,
+        hosted = [pine\hosted("old", msg: Msg.old)],
+        list = pine\List{
+            headings = pine\Headings{ name = "name" },
+            parts = [pine\Part{ heading = "Now", rows = [pine\Row{ id = "a", name = "A dozen" }] }],
+            selected = model.picked,
+            selects = Msg.pick,
+            detail = pine\Detail{
+                name = "A dozen",
+                groups = [pine\Group{ heading = "", blocks = [pine\field("price", value: model.price)], note = "Heard: {model.heard.join(", ")}." }],
+                actions = [
+                    pine\action("Ann", does: Msg.ann),
+                    pine\action("Nora", does: Msg.nora),
+                    pine\action("Leave", does: Msg.leave),
+                    pine\action("Take", does: Msg.take),
+                    pine\action("Mine", does: Msg.mine),
+                    pine\action("Thin", does: Msg.ask, asks: true),
+                ],
+            },
+        },
+    };
+}
+
+fun main() > void { pine\run(mut Model{ old = pine\given("old") ?? "" }, messages: Msg, update: update, view: view); }
+`
+
+const clockSource = `import "pine";
+import "pine/element";
+
+enum Msg { ticked, looked, reset, heard, muted }
+
+object Model {
+    ticks: int = 0,
+    at: int = 0,
+    heard: str = "none",
+    listening: bool = true,
+}
+
+// tick is long enough for the VM to check its limit along the way.
+fun tick(model: Model) > void {
+    foreach (_ in 0..2000) {
+        model.ticks = model.ticks + 1;
+    }
+    model.ticks = model.ticks - 1999;
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    model.at = event.at;
+    match (msg) {
+        .ticked -> {
+            tick(model);
+            return [pine\after(250, then: Msg.ticked)];
+        },
+        .reset -> {
+            model.heard = "none";
+            return [pine\announce("clock:reset", detail: "now")];
+        },
+        .heard -> { model.heard = event.value; },
+        .muted -> { model.listening = false; },
+        .looked -> {},
+    }
+    return null;
+}
+
+fun view(model: Model) > element\Node {
+    return element\page(element\div([], children: [
+        element\status([element\text("{model.ticks} at {model.at}, heard {model.heard}.")]),
+        element\button([], click: Msg.looked, children: [element\text("Look")]),
+        element\button([], click: Msg.reset, children: [element\text("Reset")]),
+        element\button([], click: Msg.muted, children: [element\text("Mute")]),
+    ]), hosted: if (model.listening) [pine\hosted("clock:set", msg: Msg.heard)] else []);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view, first: [pine\after(100, then: Msg.ticked)]); }
+`
 
 //go:embed gallery/gallery.buzz
 var gallerySource string
 
-//go:embed testdata/shelf.buzz
-var shelfSource string
+const shelfSource = `namespace shelf;
 
-//go:embed testdata/keeper.buzz
-var keeperSource string
+import "pine";
+import "result";
 
-//go:embed testdata/faulty.buzz
-var faultySource string
+extern fun ShelfAsk(does: str, name: str, text: str, answer: any) > void;
+
+fun ask(does: str, name: str, text: str, answer: fun (got: result\Result::<str>) > void) > void {
+    ShelfAsk(does, name: name, text: text, answer: fun (value: str, failure: str) > void {
+        answer(if (failure != "") result\fail::<str>(failure) else result\ok::<str>(value));
+    });
+}
+
+export object<pine\Runner> Read {
+    name: str,
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("read", name: this.name, text: "", answer: answer);
+    }
+}
+
+export object<pine\Runner> Write {
+    name: str,
+    text: str,
+
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("write", name: this.name, text: this.text, answer: answer);
+    }
+}
+
+export object<pine\Runner> Break {
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        ask("break", name: "", text: "", answer: answer);
+    }
+}
+
+export object<pine\Runner> Instant {
+    fun run(answer: fun (got: result\Result::<str>) > void) > void {
+        answer(result\ok::<str>("at once"));
+    }
+}
+`
+
+const keeperSource = `import "pine";
+import "pine/element";
+import "shelf";
+
+enum Msg { save, saveLong, fall, instant, read, wrote }
+
+object Model {
+    said: str = "opening",
+    answers: int = 0,
+}
+
+fun open() > pine\Work { return pine\start(shelf\Read{ name = "note" }, then: Msg.read); }
+
+fun write(text: str) > pine\Work { return pine\start(shelf\Write{ name = "note", text = text }, then: Msg.wrote); }
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    if (msg == Msg.save) { return [write("eggs")]; }
+    if (msg == Msg.saveLong) { return [write("a long list")]; }
+    if (msg == Msg.fall) { return [pine\start(shelf\Break{}, then: Msg.read), open()]; }
+    if (msg == Msg.instant) { return [pine\start(shelf\Instant{}, then: Msg.read)]; }
+    model.answers = model.answers + 1;
+    final got = event.text();
+    if (got.error -> err) {
+        model.said = "failed: {err.message}";
+        return null;
+    }
+    model.said = if (msg == Msg.read) "read {got.value!}" else "wrote";
+    return null;
+}
+
+fun press(label: str, msg: Msg) > element\Node { return element\button([], click: msg, children: [element\text(label)]); }
+
+fun view(model: Model) > element\Node {
+    return element\div([], children: [
+        element\status([element\text("{model.said}, answers {model.answers}")]),
+        press("Save", msg: Msg.save),
+        press("Save a Long One", msg: Msg.saveLong),
+        press("Break", msg: Msg.fall),
+        press("Read at Once", msg: Msg.instant),
+    ]);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view, first: [open()]); }
+`
+
+const faultySource = `import "pine";
+import "pine/element";
+
+enum Msg { ok, broken, stuck, hidden }
+
+object Model {
+    count: int = 0,
+    hidden: bool = false,
+}
+
+fun update(model: Model, msg: Msg) > void {
+    model.count = model.count + 1;
+    model.hidden = msg == Msg.hidden;
+    if (msg == Msg.broken) {
+        model.count = [1, 2][5];
+    }
+    while (msg == Msg.stuck) {
+        model.count = 0;
+    }
+}
+
+fun view(model: Model) > element\Node {
+    final shown = if (model.hidden) [1, 2][5] else model.count;
+    return element\div([], children: [
+        element\button([], click: Msg.ok, children: [element\text("count {shown}")]),
+        element\button([], click: Msg.broken, children: [element\text("Break update")]),
+        element\button([], click: Msg.stuck, children: [element\text("Hang update")]),
+        element\button([], click: Msg.hidden, children: [element\text("Break view")]),
+    ]);
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }
+`
 
 var backPhoto = device.File{ID: 7, Name: "back.jpg", Size: 100, MIME: "image/jpeg"}
 
@@ -99,10 +545,13 @@ func (s *ProgramSuite) SetupTest() {
 	s.opts = nil
 }
 
+// sources lets every test's session read pine's own source once.
+var sources = buzz.NewParseCache(64 << 20)
+
 // run executes a program and returns what its main raised.
 func (s *ProgramSuite) run(source string) error {
 	ctx := context.Background()
-	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection())
+	sess := buzz.NewSession(ctx, buzz.WithoutFileImports(), buzz.WithCollection(), buzz.WithParseCache(sources))
 	std.Register(sess)
 	s.Require().NoError(sess.Provide(buzz.ModuleEnv{Ctx: ctx}, append([]buzz.Module{Module(s.rec, s.dev, s.opts...)}, s.beside...)...))
 	s.Require().NoError(sess.Exec(ctx, source))

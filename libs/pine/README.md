@@ -124,7 +124,8 @@ never learns what the work was. A Runner that goes on until it is stopped is an
 failed starts again when a person comes back to the page. A package
 that reaches the browser through a Go module must pin `answer` until it calls
 it, and must be built into the WebAssembly the page loads: `cmd/pine` holds a
-fixed set of modules. [shelf.buzz](testdata/shelf.buzz) is a small one.
+fixed set of modules. `shelfSource` in
+[module_test.go](module_test.go) is a small one.
 
 An update that raises, or that runs past the host's `WithEventLimit`, is
 reported and not drawn. The last view stays on the page and the next event is

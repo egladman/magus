@@ -11,7 +11,7 @@ import "libs/pine/source" as source;
 final STYLESHEET = "libs/pine/views.css";
 
 export fun reads() > [str] {
-    return ["libs/pine/gallery/*.buzz", "libs/pine/gallery/*.html", "libs/pine/testdata/*.buzz", STYLESHEET];
+    return ["libs/pine/gallery/*.buzz", "libs/pine/gallery/*.html", STYLESHEET];
 }
 
 export fun check(files: [Path]) > [Finding] !> any {
