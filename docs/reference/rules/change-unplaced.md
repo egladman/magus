@@ -1,20 +1,20 @@
 ---
-title: "change-unplaced: a commit, push or pull request whose directory is known only by running the line"
-description: "A deny rule by default: it refuses a commit, push or pull request whose directory is known only by running the line, and names what to run instead."
+title: "change-unplaced: a version control change or pull request whose directory is known only by running the line"
+description: "A deny rule by default: it refuses a version control change or pull request whose directory is known only by running the line, and names what to run instead."
 tags: [guard, rules, change-unplaced, deny]
 ---
 
 # change-unplaced
 
-A deny rule by default: it refuses a commit, push or pull request whose directory is known only by running the line, and names what to run instead.
+A deny rule by default: it refuses a version control change or pull request whose directory is known only by running the line, and names what to run instead.
 
 ## What it catches
 
-A commit, push or pull request whose directory is known only by running the line.
+A version control change or pull request whose directory is known only by running the line.
 
 ## Why
 
-The repository a change lands in judges it, so a change magus cannot place would be judged by the wrong one, or reach a repository the person has not listed. A directory in a variable or a substitution, a `~user`, a `cd` inside a conditional, and a git call moved by `--git-dir` or GIT_DIR are not placed. `~/...` and `$HOME/...` are, unless the line sets HOME. Reads pass. The fix is the same call with its directory spelled as a literal path.
+The repository a change lands in judges it, so a change magus cannot place would be judged by the wrong one, or reach a repository the person has not listed. A directory in a variable or a substitution, a `~user`, a `cd` inside a conditional, and a git call moved by `--git-dir` or GIT_DIR are not placed. `~/...` and `$HOME/...` are, unless the line sets HOME. Reads such as `git status` pass. A workspace that turns this off has such a change judged by the session's rules, whichever repository it lands in. The fix is the same call with its directory spelled as a literal path.
 
 ## Default and override
 

@@ -237,14 +237,29 @@ func (s *OtherRepositorySuite) TestAChangeOnlyRunningTheLinePlacesIsRefused() {
 		"--git-dir":              fmt.Sprintf("git --git-dir=%s/.git commit -m Update", s.theirs.Root()),
 		"a push":                 `cd "$X" && git push origin HEAD:topic`,
 		"a pull request's merge": `cd "$X" && gh pr merge 3`,
+		"a merge":                `cd "$X" && git merge topic`,
+		"a cherry-pick":          `git -C "$X" cherry-pick abc123`,
+		"a revert":               `cd "$X" && git revert --no-edit abc123`,
+		"a rebase":               `cd "$X" && git rebase main`,
+		"a tag":                  `cd "$X" && git tag v1`,
+		"an add":                 `cd "$X" && git add notes.txt`,
+		"another backend":        `cd "$X" && jj new`,
+		"git by its path":        `/usr/bin/git -C "$X" commit -m Update`,
+		"git by its path, moved": `/usr/bin/git --git-dir=/x/.git merge topic`,
+		"wrapped, by its path":   `cd "$X" && env A=b /usr/bin/git tag v1`,
+		"GIT_DIR, by its path":   "GIT_DIR=/x/.git /usr/bin/git merge topic",
+		"gh by its path":         `cd "$X" && /opt/homebrew/bin/gh pr close 3`,
 	} {
 		got := s.judge(line)
 		s.Equal(string(denyRuleChangeUnplaced), got.Rule, "%s: %s", name, got.Reason)
+		s.NotContains(got.Reason, "where `` runs", name)
 	}
 	for name, line := range map[string]string{
 		"a conditional that stays": "if true; then git commit -m Update; fi",
 		"a loop that stays":        "while false; do git commit -m Update; done",
 		"a read":                   `cd "$X" && git log -1`,
+		"a read by its path":       `/usr/bin/git -C "$X" status`,
+		"a list of tags":           `cd "$X" && git tag --list`,
 		"HOME in a message":        `git commit -m "set HOME=/x and GIT_DIR=/y"`,
 	} {
 		got := s.judge(line)

@@ -229,12 +229,10 @@ func denyPlacement(ctx context.Context, deps Dependencies, in commandRuleInput, 
 	return "", denial{}
 }
 
-// changeUnplaced refuses a commit, push or pull request whose directory only running the
-// line reveals: no repository's rules could be asked about it.
+// changeUnplaced refuses a call an owner would decide when only running the line reveals
+// its directory: no repository's rules could be asked about it.
 func changeUnplaced(in commandRuleInput, at location) denial {
-	calls, _ := locateCalls(in.command, in.dialect, cmp.Or(at.dir, at.workspace), func(c hint.Invocation) bool {
-		return recordsCommit(c) || isPush(c) || changesPullRequest(c)
-	}, false)
+	calls, _ := locateCalls(in.command, in.dialect, cmp.Or(at.dir, at.workspace), changesCheckout, false)
 	moved := assignsVariable(in.command, in.dialect, "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
 	for _, c := range calls {
 		_, placed := callDirectory(c, at.dir)
@@ -242,11 +240,19 @@ func changeUnplaced(in commandRuleInput, at location) denial {
 			continue
 		}
 		return denial{
-			Say: fmt.Sprintf("only running the line shows where %#q runs; spell its directory as a literal path, with `cd` or `-C`.", publishSpelling(c.inv)),
+			Say: fmt.Sprintf("only running the line shows where %#q runs; spell its directory as a literal path, with `cd` or `-C`.", changeSpelling(c.inv)),
 			Why: "The repository a change lands in judges it. Read as this workspace's own, the change would skip that repository's rules and the person's consent for them.",
 		}
 	}
 	return denial{}
+}
+
+// changeSpelling is how a line spells a changesCheckout call.
+func changeSpelling(c hint.Invocation) string {
+	if verb := ghPullRequestVerb(c); verb != "" {
+		return fmt.Sprintf("gh pr %s", verb)
+	}
+	return moverSpelling(c)
 }
 
 // placeInputOwners is placeOwners for what the host sent: a file write's path, or a line.

@@ -541,21 +541,26 @@ lint .: 1 finding gone: editor/save.go:42 [errmsg from magus]
 One place in the guard answers which workspace owns a call. A commit, a push, a pull
 request and a file write all ask it, so no rule works out the answer for itself.
 
-| Action                                                                     | Owner                                                                                                                                             |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a commit, or any other version-control command that changes state          | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md)) |
-| a push                                                                     | the same: the checkout pushed from, never the remote                                                                                              |
-| a pull request                                                             | the same: the checkout the call runs in                                                                                                           |
-| a file write, including a here-document the guard reads                    | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                           |
-| any other program                                                          | the session's workspace, as today                                                                                                                 |
-| a read, a spawn, a stop                                                    | the session's workspace                                                                                                                           |
-| a shell write: a redirect, `cp`, `mv`, `rm` or `sed -i`                    | the session's workspace, wherever the file is, listed or not                                                                                      |
-| a commit, push or pull request only running the line can place             | nobody: it is refused (`change-unplaced`)                                                                                                         |
-| any other call only running the line can place, and a file in no workspace | the session's workspace, as today                                                                                                                 |
+| Action                                                                               | Owner                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a commit, or any other version-control command that changes state                    | the workspace holding the directory the command runs in, after the line's own `cd` and `-C` ([ADR 0015](0015-a-call-runs-where-its-line-says.md)) |
+| a push                                                                               | the same: the checkout pushed from, never the remote                                                                                              |
+| a pull request                                                                       | the same: the checkout the call runs in                                                                                                           |
+| a file write, including a here-document the guard reads                              | the workspace holding the file, symlinks resolved; each file of a patch is placed alone                                                           |
+| any other program                                                                    | the session's workspace, as today                                                                                                                 |
+| a read, a spawn, a stop                                                              | the session's workspace                                                                                                                           |
+| a shell write: a redirect, `cp`, `mv`, `rm` or `sed -i`                              | the session's workspace, wherever the file is, listed or not                                                                                      |
+| any change in the rows above, but a file write, that only running the line can place | nobody: it is refused (`change-unplaced`)                                                                                                         |
+| any other call only running the line can place, and a file in no workspace           | the session's workspace, as today                                                                                                                 |
 
 `~/x` and `$HOME/x` are placed at the person's home directory, unless the line sets `HOME`. A
 directory in another variable, a `~user`, a `cd` inside a conditional and a git call moved by
 `--git-dir` or `GIT_DIR` are not placed.
+
+`change-unplaced` has no list of its own: what an owner decides when it is placed is refused
+when it is not, so `cd "$X" && git merge` and `git add` are refused like a commit. A workspace
+can turn the rule off. That brings the old fault back for these calls: the session's rules
+judge them, whichever repository they land in, listed or not.
 
 **A shell write is a gap.** A redirect, `cp` or `rm` can change a repository the person has not
 listed, and only the session's rules are asked. None of that repository's code runs, and
