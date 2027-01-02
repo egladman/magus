@@ -33,10 +33,11 @@ object Pass {
     wasm: bool,
 }
 
-export fun wasmOS(dir: str) > str => if (dir == ".") "js" else "wasip1";
+export fun wasmOS(dir: str) > str => if (dir == "libs/gopherbuzz") "wasip1" else "js";
 
 fun wasmPackages(dir: str) > [str] {
-    if (dir == ".") { return ["./cmd/buzz-wasm", "./cmd/pine", "./internal/interp/bindings/opencode/wasm"]; }
+    if (dir == ".") { return ["./cmd/buzz-wasm", "./internal/interp/bindings/opencode/wasm"]; }
+    if (dir == "libs/pine") { return ["./cmd/pine"]; }
     if (dir == "libs/gopherbuzz") { return ["./wasm"]; }
     return [<str>];
 }
@@ -67,12 +68,12 @@ export fun vetCommands(packages: [str]) > [[str]] {
 }
 
 test "root vet and lint split browser commands from host packages" {
-    final scoped = ["./cmd/pine", "./cmd/magus", "./cmd/buzz-wasm"];
+    final scoped = ["./internal/interp/bindings/opencode/wasm", "./cmd/magus", "./cmd/buzz-wasm"];
     final runs = passes(".", packages: scoped);
     assert\equal(runs[0].packages, want: ["./cmd/magus"], message: "host");
-    assert\equal(runs[1].packages, want: ["./cmd/pine", "./cmd/buzz-wasm"], message: "browser");
+    assert\equal(runs[1].packages, want: ["./internal/interp/bindings/opencode/wasm", "./cmd/buzz-wasm"], message: "browser");
     assert\equal(lintEnv(".", cache: "/cache", wasm: runs[1].wasm)["GOOS"], want: "js", message: "browser OS");
-    assert\equal(vetCommands(scoped)[1], want: ["env", "GOOS=js", "GOARCH=wasm", "go", "vet", "./cmd/pine", "./cmd/buzz-wasm"], message: "browser vet");
+    assert\equal(vetCommands(scoped)[1], want: ["env", "GOOS=js", "GOARCH=wasm", "go", "vet", "./internal/interp/bindings/opencode/wasm", "./cmd/buzz-wasm"], message: "browser vet");
 }
 
 // train links its native backend and reads JSON v2 through libs/embed.

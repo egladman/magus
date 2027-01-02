@@ -73,6 +73,12 @@ The verdict applies only at boundaries the workspace declares. Elsewhere the mea
 shown and nothing is refused, because the predicate cannot tell a wired part from
 vocabulary there.
 
+A library may be declared public as a whole. The person ruled on 2027-01-01 that `libs/pine`
+is a library, so it has no `internal` folder and every package in it is public. That is the
+declaration above, made once for the module, and it stands where a package's only importer
+today is pine itself, as with `libs/pine/on/web/view`. A package that only one command reads
+is part of that command instead, as the writer of pine's Buzz copy is part of `cmd/drawgen`.
+
 ### Parts
 
 - **D1.** Each Dir record carries `audience`, `owner` and `reach`. A path that does not

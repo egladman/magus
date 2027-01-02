@@ -1,0 +1,104 @@
+namespace pinedraws;
+
+// The looks belong to pine, so a program that says its screens brings none.
+// What shows only once a page is drawn is measured in a browser.
+
+import "assert";
+import "magus/lint";
+import "libs/analyzer/support" as support;
+import "libs/pine/source" as source;
+
+final STYLESHEET = "libs/pine/views.css";
+
+export fun reads() > [str] {
+    return ["libs/pine/gallery/*.buzz", "libs/pine/gallery/*.html", STYLESHEET];
+}
+
+export fun check(files: [Path]) > [Finding] !> any {
+    final texts = mut {<str: str>};
+    foreach (f in files) {
+        final readResult = support\read(f);
+        if (readResult.error -> e) {
+            throw e.message;
+        }
+        texts[f.value] = readResult.value!;
+    }
+    final found = mut [<Finding>];
+    foreach (path, text in texts) {
+        var faults: [source\Fault] = [];
+        if (path.endsWith(".css")) {
+            faults = source\inStyle(text);
+        } else if (path.endsWith(".html")) {
+            final program = texts[path.sub(0, len: path.len() - 5) + ".buzz"];
+            if (program != null and source\saysScreens(program!)) {
+                faults = source\inPage(text);
+            }
+        } else if (source\saysScreens(text)) {
+            faults = source\inProgram(text);
+        }
+        foreach (fault in faults) {
+            found.append(Finding{ path = path, line = fault.line, message = "{path} {fault.says}", hint = fault.fix });
+        }
+    }
+    return found;
+}
+
+final USES = "import \"pine\";\nfun view(model: Model) > pine\\Screen;\n";
+
+fun said(path: str, text: str) > [str] {
+    try {
+        return check(support\fixture({ path: text }).value!).map(fun (i: int, f: Finding) > str => "{f.line} {f.message}");
+    } catch (err: any) {
+        return ["{err}"];
+    }
+}
+
+test "a program that says what things are passes" {
+    assert\equal(said("a.buzz", text: USES
+        + "// action(\"New…\") is only named here\n"
+        + "final a = pine\\action(\"Print Label\", does: Msg.print, asks: true);\n"
+        + "final b = pine\\action(\"Print \{n\} Labels\", does: Msg.print, asks: true);\n"
+        + "final c = pine\\needed(\"Enter the Sale\", does: Msg.begin, with: \"listed/3\");\n"
+        + "final d = pine\\needed(\"Take It Down\", does: Msg.begin, with: \"sold/4\");\n"), want: [<str>], message: "clean");
+}
+
+test "a program of elements keeps its own markup" {
+    assert\equal(said("a.buzz", text: "import \"pine\";\nimport \"pine/element\";\nfinal n = element\\text(\"a\");\n"),
+        want: [<str>], message: "no screen");
+}
+
+test "a program of screens brings no markup" {
+    assert\equal(said("a.buzz", text: USES + "import \"pine/element\";\n"),
+        want: ["3 a.buzz draws its own elements beside a Screen"], message: "markup");
+}
+
+test "a typed ellipsis is reported at its label" {
+    assert\equal(said("a.buzz", text: USES + "final a = pine\\action(\n    \"Print Label…\", does: Msg.print);\n"),
+        want: ["4 a.buzz types the ellipsis in \"Print Label…\""], message: "one character");
+    assert\equal(said("a.buzz", text: USES + "final a = needed(\"Send...\", does: Msg.send);\n"),
+        want: ["3 a.buzz types the ellipsis in \"Send...\""], message: "three dots");
+}
+
+test "two words for one act are reported at the second" {
+    assert\equal(said("a.buzz", text: USES
+        + "final a = pine\\needed(\"Send to eBay\", does: Msg.send);\nfinal b = pine\\action(\"List\", does: Msg.send);\n"),
+        want: ["4 a.buzz says \"List\" for Msg.send, which is \"Send\" elsewhere"], message: "words");
+}
+
+test "a page brings no style" {
+    final page = "<title>A</title>\n<style>p \{ color: red \}</style>\n<p style=\"margin: 0\">\n";
+    final got = check(support\fixture({ "a.html": page, "a.buzz": USES }).value!);
+    assert\equal(support\messages(got), want: ["a.html brings its own style", "a.html brings its own style"], message: "both");
+    assert\equal(check(support\fixture({ "a.html": page }).value!).len(), want: 0, message: "a page of another program");
+}
+
+test "the stylesheet keeps to its scale" {
+    final scale = ":root \{ --s1: .125rem; --corner: 5px; \}\n@media (any-pointer: coarse) \{\n  :root \{ --corner: 7px; \}\n\}\n";
+    assert\equal(said("a.css", text: scale + ".b \{ gap: var(--s1); padding: 0 calc(var(--s1) - 1px); width: 3rem; border-radius: 50%; \}\n"),
+        want: [<str>], message: "on it");
+    assert\equal(said("a.css", text: scale + ".b \{ padding: var(--s1) .4rem; border-radius: 6px; font-size: .9em; \}\n"), want: [
+        "5 a.css sets padding to .4rem, which is not on the scale",
+        "5 a.css sets border-radius to 6px, which is not on the scale",
+        "5 a.css sets font-size to .9em, which is not on the scale",
+    ], message: "off it");
+}

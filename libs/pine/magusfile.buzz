@@ -1,51 +1,155 @@
-// The Go here is the root module's: its build compiles it and its test runs
-// the suites. This project builds the page runtime, which needs js/wasm.
+// Builds the page runtime, which needs js/wasm, and tests the module that runs
+// on it with a pretend page.
 import "magus";
 import "fs";
 import "os";
 import "proc";
 import "project/../proofread" as proofreadlib;
+import "project/../textsearch";
 import "../../magusfiles/quality/prose-lint" as prose;
+import "../../magusfiles/build/index" as index;
+import "../../magusfiles/quality/run-golangci" as golangci;
+
+import "magus/spell/go";
+import "../spell/golang/gomod" as gomod;
 
 magus\project({
-    "depends_on": ["../proofread"],
-    "sources": ["*.buzz", "*.go", "demo/*", "testdata/*"],
+    "spells": [go],
+    "depends_on": ["../proofread", "../gopherbuzz", "../result", "../textsearch"],
+    "sources": ["*.buzz", "*.css", "**/*.go", "go.mod", "go.sum", "*.js", "test/browser/*", "gallery/*"],
+    "targets": {
+        "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
+        "screens": {"skip_cache": "measures in whichever Chrome is installed, which changes independently of this tree"},
+    },
 });
 
+// Without the rw charm it only checks for drift.
+export fun generate(ctx: magus\Context, args: [str]) > void !> any {
+    final replaced = gomod\replaceWorkspaceModules(ctx, go, "libs/pine");
+    if (replaced.error != null) {
+        throw replaced.error!.message;
+    }
+    ctx.needs(index_generate);
+    ctx.needs(draw_generate);
+}
+
+// draw_generate writes the Buzz copy of the Go types a renderer is given.
+export fun draw_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["draw/*.go", "cmd/drawgen/*.go",  "go.mod", "go.sum", "../gopherbuzz/**/*.go", "../gopherbuzz/go.mod", "../gopherbuzz/go.sum"]);
+    ctx.writesFiles(["draw/gen/draw.buzz"]);
+    _ = proc\exec("go", ["run", "./cmd/drawgen"], ".");
+}
+
+export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles(["MAGUS.md"]);
+    ctx.readsFiles(["magusfile.buzz", "../../magus.yaml", "../../internal/render/target_graph.go",
+                    "../../internal/render/md/md.go", "../../internal/hint/cli_command.go"]);
+    index\render("libs/pine");
+}
+
+export fun format(ctx: magus\Context, args: [str]) > void {
+    ctx.writesFiles(["**/*.go", "go.mod", "go.sum"], editsExistingSource: true);
+    ctx.needs(generate);
+    go["go-fmt"](ctx);
+    go["go-mod-tidy"](ctx);
+}
+
 // build compiles cmd/pine to gen/pine.wasm with stock Go and lays the
-// demo page beside it, so any static file server can serve gen/.
+// gallery beside it, so any static file server can serve gen/.
 // wasm_exec.js is copied from the same toolchain, which the loader requires.
 export fun build(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.readsFiles(["*.go", "*.buzz", "demo/*", "../../cmd/pine/*.go", "../gopherbuzz/**/*.go",
-                    "../gopherbuzz/**/*.buzz", "../result/*", "../../assets/pico.min.css", "../../go.mod", "../../go.sum"]);
-    ctx.writesFiles(["gen/pine.wasm", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
-                     "gen/bench.html", "gen/bench.buzz"]);
+    ctx.readsFiles(["*.go", "*.buzz", "draw/gen/draw.buzz", "*.css", "pine.js", "gallery/*", "cmd/pine/*.go", "device/*.go", "draw/*.go", "on/web/view/*.go", "go.mod", "go.sum", "../gopherbuzz/**/*.go",
+                    "../gopherbuzz/**/*.buzz", "../gopherbuzz/go.mod", "../gopherbuzz/go.sum", "../result/*",
+                    "../diagnostics/**/*.go", "../diagnostics/go.mod", "../../assets/pico.min.css"]);
+    ctx.writesFiles(["gen/pine.wasm", "gen/pine.js", "gen/wasm_exec.js", "gen/pico.min.css", "gen/index.html", "gen/capture.buzz",
+                     "gen/bench.html", "gen/bench.buzz", "gen/gallery.html", "gen/gallery.buzz", "gen/device.html", "gen/device.buzz",
+                     "gen/counter.html", "gen/counter.buzz", "gen/player.html", "gen/player.buzz", "gen/captions.html", "gen/captions.buzz", "gen/lasting.html", "gen/lasting.buzz", "gen/voice.html", "gen/voice.buzz", "gen/noise.html", "gen/noise.buzz", "gen/arrivals.html", "gen/arrivals.buzz", "gen/jobs.html", "gen/jobs.buzz", "gen/words.html", "gen/words.buzz", "gen/scanner.html", "gen/scanner.buzz", "gen/bare.html"]);
     fs\mkdirAll("gen");
     os\withEnv({"GOOS": "js", "GOARCH": "wasm"}, fun () > void !> any {
         _ = proc\exec("go",
-            ["build", "-trimpath", "-tags", "buzz_safe", "-ldflags=-s -w", "-o", "libs/pine/gen/pine.wasm", "./cmd/pine"],
-            "../..");
+            ["build", "-trimpath", "-tags", "buzz_safe", "-ldflags=-s -w", "-o", "gen/pine.wasm", "./cmd/pine"],
+            ".");
     });
+    _ = proc\exec("esbuild", ["pine.js", "--minify", "--outfile=gen/pine.js"], ".");
     final goroot = proc\exec("go", ["env", "GOROOT"], ".").stdout.trim();
     fs\copyFile(goroot + "/lib/wasm/wasm_exec.js", "gen/wasm_exec.js");
     fs\copyFile("../../assets/pico.min.css", "gen/pico.min.css");
-    fs\copyFile("demo/index.html", "gen/index.html");
-    fs\copyFile("demo/capture.buzz", "gen/capture.buzz");
-    fs\copyFile("demo/bench.html", "gen/bench.html");
-    fs\copyFile("demo/bench.buzz", "gen/bench.buzz");
+    fs\copyFile("gallery/index.html", "gen/index.html");
+    fs\copyFile("gallery/capture.buzz", "gen/capture.buzz");
+    fs\copyFile("gallery/bare.html", "gen/bare.html");
+    fs\copyFile("gallery/bench.html", "gen/bench.html");
+    fs\copyFile("gallery/bench.buzz", "gen/bench.buzz");
+    fs\copyFile("gallery/gallery.html", "gen/gallery.html");
+    fs\copyFile("gallery/gallery.buzz", "gen/gallery.buzz");
+    foreach (name in ["device", "counter", "player", "captions", "lasting", "voice", "noise", "arrivals", "jobs", "words", "scanner"]) {
+        fs\copyFile("gallery/{name}.html", "gen/{name}.html");
+        fs\copyFile("gallery/{name}.buzz", "gen/{name}.buzz");
+    }
 }
 
-// lint runs the shared prose and comment checks over the project's files.
+// lint checks prose, comments and Go. The page program is vetted for the
+// browser, the only place it builds. Two checks of the JavaScript borrow
+// TypeScript from libs/textsearch.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
-    ctx.readsFiles(["**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz"]);
+    ctx.needs(proofreadlib\proofread_build, textsearch\install);
+    ctx.readsFiles(["**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "go.mod", "go.sum", "go.work", "go.work.sum"]);
+    ctx.readsFiles(["../../magusfiles/quality/go-checks.buzz", "../analyzer/*.buzz",
+                    "../analyzer/golang/go.mod", "../analyzer/golang/go.sum", "../analyzer/golang/**/*.go",
+                    "../conventions/go.mod", "../conventions/go.sum", "../conventions/**/*.go",
+                    "../testpairing/go.mod", "../testpairing/go.sum", "../testpairing/**/*.go",
+                    "../proofread/go.mod", "../proofread/go.sum", "../proofread/**/*.go"]);
     final checked = prose\lint("libs/pine", root: "../..", args: args);
     if (checked.error -> e) { throw e.message; }
+    final browser = {"GOOS": "js", "GOARCH": "wasm"};
+    if (args.len() == 0) {
+        ctx.readsFiles(["../../.golangci.yml", "../spell/golang/golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+        golangci\lintLib("libs/pine", false);
+        go["go-vet"](ctx);
+        go["go-vet"](ctx.withEnv(browser), {"args": ["./cmd/pine"]});
+        return;
+    }
+    final packages = golangci\vetPackages("libs/pine", args: args);
+    if (packages.error -> e) { throw e.message; }
+    if (packages.value!.indexOf("./cmd/pine") != null) {
+        go["go-vet"](ctx.withEnv(browser), {"args": ["./cmd/pine"]});
+    }
+    final native = packages.value!.filter(fun (i: int, p: str) > bool => p != "./cmd/pine");
+    if (native.len() > 0) { go["go-vet"](ctx, {"args": native}); }
 }
 
-// ci runs lint, then build.
+export fun golangci_lint(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["**/*.go", "go.mod", "go.sum", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
+                    "../../.golangci.yml", "../spell/golang/golangci.yml", "../../magusfiles/quality/run-golangci.buzz"]);
+    golangci\lintLib("libs/pine", ctx.hasCharm("rw"));
+}
+
+// test runs the Go suite, then the loading screen in node against a fake page.
+// Last come the test blocks of the modules that draw a portrait and a scan. Each
+// Go test compiles pine afresh, so a busy machine needs over Go's ten minutes.
+export fun test(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.readsFiles(["*.css", "**/*.go", "go.mod", "go.sum", "*.buzz", "draw/gen/draw.buzz", "gallery/*", "pine.js", "test/browser/pine.test.mjs"]);
+    ctx.writesFiles(["coverage.out"]);
+    go["go-test"](ctx, {"args": ["-timeout=20m", "-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
+    _ = proc\exec("node", ["--test", "test/browser/pine.test.mjs"], ".");
+    foreach (each in ["portrait.buzz", "scan.buzz"]) { _ = magus\cmd("buzz", args: ["-t", each], opts: magus\CommandOptions{dir = "."}); }
+}
+
+// screens measures the gallery in a real browser at four sizes, both colour
+// schemes and two text sizes. It needs Chrome or Chromium.
+export fun screens(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(build);
+    ctx.readsFiles(["test/browser/screens.mjs", "test/browser/measure.mjs", "gallery/gallery.screens.mjs"]);
+    if (args.len() != 0 and args.len() != 2) { throw "screens takes an app's folder of pages and its list of screens, or nothing for the gallery"; }
+    final what = if (args.len() == 2) args else ["gen", "gallery/gallery.screens.mjs"];
+    _ = proc\exec("node", ["test/browser/screens.mjs", what[0], what[1]], ".");
+}
+
+// ci formats, then runs lint, test and build over the formatted tree.
 export fun ci(ctx: magus\Context, args: [str]) > void {
+    ctx.needs(format);
     ctx.needs(lint);
+    ctx.needs(test);
     ctx.needs(build);
 }
 

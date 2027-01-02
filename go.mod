@@ -17,6 +17,7 @@ require (
 	github.com/egladman/magus/libs/gopherbuzz v0.2.0
 	github.com/egladman/magus/libs/oci v0.1.0
 	github.com/egladman/magus/libs/reagent v0.1.0
+	github.com/egladman/magus/libs/result v0.1.0
 	github.com/egladman/magus/libs/safetyscissors v0.1.0
 	github.com/egladman/magus/libs/scipbuzz v0.1.0
 	github.com/egladman/magus/libs/secrets v0.1.0
@@ -165,6 +166,8 @@ replace github.com/egladman/magus/libs/termkit => ./libs/termkit
 replace github.com/egladman/magus/libs/text => ./libs/text
 
 replace github.com/egladman/magus/libs/xdg => ./libs/xdg
+
+replace github.com/egladman/magus/libs/result => ./libs/result
 
 replace github.com/egladman/magus/proto/gen/go => ./proto/gen/go
 

@@ -38,6 +38,9 @@ var ioSource string
 //go:embed os.buzz
 var osSource string
 
+//go:embed math.buzz
+var mathSource string
+
 // The test modules — assertcore, assert, suite, and testing — installs through
 // std.Modules (each labeled buzz.LabelGopherbuzz), not a separate RegisterExtensions
 // entry point. assertcore is the native primitive layer; assert/suite/testing are

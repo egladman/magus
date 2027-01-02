@@ -13,14 +13,33 @@ import (
 type pair struct{ name, value string }
 
 // node is the Go copy of one rendered Node, kept to diff the next render
-// against. el is the page element it was drawn as.
+// against. el is the page element it was drawn as, once found says so.
 type node[E Element[E]] struct {
 	text     bool
 	tag      string
 	content  string
 	attrs    []pair
 	children []*node[E]
-	el       E
+	parent   *node[E]
+	// index is its place among its parent's children.
+	index int
+	el    E
+	found bool
+}
+
+// add makes child n's last.
+func (n *node[E]) add(child *node[E]) {
+	child.parent, child.index = n, len(n.children)
+	n.children = append(n.children, child)
+}
+
+// element is n on the page. It is looked up when it is first needed, because
+// asking for every row of a long list would cost more than drawing it.
+func (n *node[E]) element() E {
+	if !n.found {
+		n.el, n.found = n.parent.element().Child(n.index), true
+	}
+	return n.el
 }
 
 func (n *node[E]) attr(name string) (string, bool) {
@@ -69,17 +88,39 @@ func (l *layout) of(v vm.Value, names ...string) ([]int, bool) {
 // node's element carries data-on-<event>=<path> for Listen to report.
 type snapshotter[E Element[E]] struct {
 	nodeAt, attrAt, handlerAt layout
-	handlers                  map[string]vm.Value
-	path                      []byte
+	handlers                  map[string]message
+	// keys is what the keyboard does, and hosted what the page hears.
+	keys, hosted []binding
+	read         reader
+	path         []byte
+	// sign is what the page says over everything about the microphone.
+	sign sign
 }
 
-var errNotNode = errors.New("pine: view returned a value that is not a Node")
+var errNotNode = errors.New("pine: view returned a value that is not a Screen or a Node")
 
-// tree copies the Node tree under v, collecting its handlers.
-func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]vm.Value, error) {
-	s.handlers = map[string]vm.Value{}
+// tree draws v, a Drawn or the Node a page is made of, collecting its handlers,
+// keys and hosted events.
+func (s *snapshotter[E]) tree(v vm.Value) (*node[E], map[string]message, error) {
+	s.handlers = map[string]message{}
+	s.keys = nil
 	s.path = append(s.path[:0], '0')
-	n, err := s.node(v)
+	f := fields(v)
+	draw := s.node
+	_, isPage := f["screen"]
+	if isPage {
+		draw = s.page
+	}
+	n, err := draw(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !isPage {
+		if s.keys, err = bindings("keys", f["keys"]); err != nil {
+			return nil, nil, err
+		}
+	}
+	s.hosted, err = bindings("hosted", f["hosted"])
 	return n, s.handlers, err
 }
 
@@ -115,7 +156,7 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 		n.set(name.AsString(), value.AsString())
 	}
 	for _, h := range handlers.ListItems() {
-		hat, ok := s.handlerAt.of(h, "on", "msg")
+		hat, ok := s.handlerAt.of(h, "on", "msg", "with")
 		if !ok {
 			return nil, errors.New("pine: a Node's handlers hold a value that is not a Handler")
 		}
@@ -125,8 +166,9 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 			return nil, errors.New("pine: a Handler names no event")
 		}
 		msg, _ := h.ObjectFieldAt(hat[1])
+		with, _ := h.ObjectFieldAt(hat[2])
 		path := string(s.path)
-		s.handlers[fmt.Sprintf("%s %s", event, path)] = msg
+		s.handlers[fmt.Sprintf("%s %s", event, path)] = message{value: msg, with: with}
 		n.set("data-on-"+event, path)
 	}
 	children, _ := v.ObjectFieldAt(at[5])
@@ -142,64 +184,128 @@ func (s *snapshotter[E]) node(v vm.Value) (*node[E], error) {
 		if err != nil {
 			return nil, err
 		}
-		n.children = append(n.children, child)
+		n.add(child)
 	}
 	return n, nil
 }
 
 // build creates next's element and everything under it.
-func (a *app[E]) build(next *node[E]) E {
-	if next.text {
-		next.el = a.dom.CreateText(next.content)
-		return next.el
-	}
-	next.el = a.dom.CreateElement(next.tag)
-	for _, at := range next.attrs {
-		next.el.SetAttr(at.name, at.value)
-	}
-	for _, c := range next.children {
-		next.el.Append(a.build(c))
-	}
+func (p *page[E]) build(next *node[E]) E {
+	p.steps = next.steps(append(p.steps[:0], '['))
+	p.steps[len(p.steps)-1] = ']'
+	next.el, next.found = p.Build(string(p.steps)), true
+	fill(next)
 	return next.el
 }
 
-// patch makes parent's child at index match next, given old was drawn
-// there. Nodes are matched by position: an element whose tag is unchanged
-// is kept, so a focused input survives a redraw.
-func (a *app[E]) patch(parent E, index int, old, next *node[E]) {
+// fill sets what a select or a textarea holds, which no attribute does. A
+// select takes its value only once it has the option.
+func fill[E Element[E]](n *node[E]) {
+	if n.tag == "select" || n.tag == "textarea" {
+		if value, ok := n.attr("value"); ok {
+			n.element().SetAttr("value", value)
+		}
+	}
+	for _, c := range n.children {
+		fill(c)
+	}
+}
+
+// steps adds how to build n to out, each step followed by a comma.
+func (n *node[E]) steps(out []byte) []byte {
+	out = quoted(out, n.tag)
+	if n.text {
+		return quoted(out, n.content)
+	}
+	out = append(strconv.AppendInt(out, int64(len(n.attrs)), 10), ',')
+	for _, a := range n.attrs {
+		out = quoted(quoted(out, a.name), a.value)
+	}
+	out = append(strconv.AppendInt(out, int64(len(n.children)), 10), ',')
+	for _, c := range n.children {
+		out = c.steps(out)
+	}
+	return out
+}
+
+// quoted adds s to out as a JSON string and a comma. encoding/json is several
+// times slower here, and a long list holds tens of thousands of strings.
+func quoted(out []byte, s string) []byte {
+	const hex = "0123456789abcdef"
+	out = append(out, '"')
+	from := 0
+	for i := range len(s) {
+		if c := s[i]; c < ' ' || c == '"' || c == '\\' {
+			out = append(append(out, s[from:i]...), '\\', 'u', '0', '0', hex[c>>4], hex[c&15])
+			from = i + 1
+		}
+	}
+	return append(append(out, s[from:]...), '"', ',')
+}
+
+// sameControl reports whether next may reuse old's element. A form control
+// holds what a person typed, so one with another id is another control.
+func sameControl[E Element[E]](old, next *node[E]) bool {
+	switch next.tag {
+	case "input", "select", "textarea":
+		was, _ := old.attr("id")
+		is, _ := next.attr("id")
+		return was == is
+	}
+	return true
+}
+
+// holder is the element next is drawn in.
+func (p *page[E]) holder(next *node[E]) E {
+	if next.parent == nil {
+		return p.root
+	}
+	return next.parent.element()
+}
+
+// patch makes what is on the page at next's place match it, given old was
+// drawn there. Nodes are matched by position: an element whose tag is
+// unchanged is kept, so a focused input survives a redraw.
+func (p *page[E]) patch(old, next *node[E]) {
 	if old == nil {
-		parent.Append(a.build(next))
+		p.holder(next).Append(p.build(next))
 		return
 	}
-	if old.text != next.text || old.tag != next.tag {
-		parent.ReplaceChild(index, a.build(next))
+	if old.text != next.text || old.tag != next.tag || !sameControl(old, next) {
+		p.holder(next).ReplaceChild(next.index, p.build(next))
 		return
 	}
-	next.el = old.el
+	next.el, next.found = old.el, old.found
 	if next.text {
 		if old.content != next.content {
-			next.el.SetText(next.content)
+			next.element().SetText(next.content)
 		}
 		return
 	}
 	for _, at := range next.attrs {
 		if was, ok := old.attr(at.name); !ok || was != at.value {
-			next.el.SetAttr(at.name, at.value)
+			next.element().SetAttr(at.name, at.value)
 		}
 	}
 	for _, at := range old.attrs {
 		if _, ok := next.attr(at.name); !ok {
-			next.el.RemoveAttr(at.name)
+			next.element().RemoveAttr(at.name)
 		}
 	}
 	shared := min(len(old.children), len(next.children))
 	for i := range shared {
-		a.patch(next.el, i, old.children[i], next.children[i])
+		p.patch(old.children[i], next.children[i])
 	}
 	for i := shared; i < len(next.children); i++ {
-		a.patch(next.el, i, nil, next.children[i])
+		p.patch(nil, next.children[i])
 	}
 	for i := len(old.children) - 1; i >= len(next.children); i-- {
-		next.el.RemoveChild(i)
+		next.element().RemoveChild(i)
+	}
+	// The page may show what a person chose where the view kept its value.
+	key, changed := next.attr("data-on-change")
+	value, ok := next.attr("value")
+	if ok && (next.tag == "select" || (changed && key == p.touched)) {
+		next.element().SetAttr("value", value)
 	}
 }

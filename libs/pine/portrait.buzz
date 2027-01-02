@@ -1,0 +1,147 @@
+namespace portrait;
+
+// A portrait stands for a person who has no picture. Its shapes sit on a
+// whole-number grid, so it needs no trigonometry.
+
+import "std";
+
+// Shape is drawn in a tile four units wide. turns counts the quarter turns that
+// each look different, so no two designs draw the same.
+object Shape {
+    path: str,
+    turns: int,
+}
+
+final SHAPES = [
+    Shape{ path = "M0 0H4A4 4 0 0 1 0 4Z", turns = 4 },
+    Shape{ path = "M0 0A4 4 0 0 1 4 4A4 4 0 0 1 0 0Z", turns = 2 },
+    Shape{ path = "M0 0A2 2 0 0 0 4 0Z", turns = 4 },
+    Shape{ path = "M0 0H4L0 4Z", turns = 4 },
+    Shape{ path = "M.5 2A1.5 1.5 0 0 1 3.5 2A1.5 1.5 0 0 1 .5 2Z", turns = 1 },
+    Shape{ path = "M0 0H4V4H0Z", turns = 1 },
+];
+
+final CORNERS = ["0 0", "4 0", "0 4", "4 4"];
+
+// HUES is few enough that two steps still differ in a small picture.
+final HUES = 12;
+
+// Each list holds one color for each hue, and the hues are evenly spaced. They
+// are hex because every program that draws an SVG reads hex.
+final GROUNDS = ["#ac4c6e", "#b14f42", "#a75c00", "#8f6c00", "#687c02", "#298646", "#008974", "#00849b", "#0079b5", "#546bbd", "#7e5db1", "#9b5295"];
+final BRIGHTS = ["#9cdf8d", "#63e6be", "#3fe4ec", "#62daff", "#98cbff", "#c9bcff", "#f0aeff", "#ffa7d6", "#ffa7a7", "#ffb17b", "#f7c15f", "#d0d267"];
+final PALES = ["#ffe1ea", "#ffe2dc", "#ffe6d1", "#f5ebce", "#e7f0d2", "#d9f3dd", "#cff5ec", "#cdf3fa", "#d4f0ff", "#e0ebff", "#efe6ff", "#fbe2f8"];
+
+final PRIME = 2147483647;
+
+object Tile {
+    shape: int,
+    turns: int,
+    bright: bool,
+}
+
+object Design {
+    hue: int,
+    tiles: [Tile],
+}
+
+// Draws is a run of numbers that depends on the seed alone.
+object Draws {
+    state: int,
+
+    // next answers a number from 0 up to and excluding n.
+    mut fun next(n: int) > int {
+        this.state = this.state * 48271 % PRIME;
+        return this.state / 1024 % n;
+    }
+}
+
+fun draws(seed: str) > mut Draws {
+    var state = 7;
+    for (var i = 0; i < seed.len(); i = i + 1) { state = (state * 257 + seed.byte(i)) % PRIME; }
+    final made = mut Draws{ state = state + 1 };
+    // Seeds that differ in one letter start close together, and part here.
+    for (var i = 0; i < 4; i = i + 1) { _ = made.next(1); }
+    return made;
+}
+
+fun design(seed: str) > Design {
+    final drawn = draws(seed);
+    final hue = drawn.next(HUES);
+    final tiles = mut [<Tile>];
+    for (var i = 0; i < CORNERS.len(); i = i + 1) {
+        final shape = drawn.next(SHAPES.len());
+        final turns = drawn.next(SHAPES[shape].turns);
+        tiles.append(Tile{ shape = shape, turns = turns, bright = drawn.next(2) == 0 });
+    }
+    return Design{ hue = hue, tiles = tiles };
+}
+
+fun svg(d: Design) > str {
+    final parts = mut ["<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='{GROUNDS[d.hue]}' d='M0 0H8V8H0Z'/>"];
+    foreach (i, t in d.tiles) {
+        final fill = if (t.bright) BRIGHTS[d.hue] else PALES[d.hue];
+        parts.append("<path fill='{fill}' transform='translate({CORNERS[i]}) rotate({t.turns * 90} 2 2)' d='{SHAPES[t.shape].path}'/>");
+    }
+    parts.append("</svg>");
+    return parts.join("");
+}
+
+// source is the portrait for seed as an image's address. The address holds the
+// drawing, so nothing is fetched, and one seed always gives one drawing. Pass
+// an id that never changes, since two people can share a name.
+export fun source(seed: str) > str {
+    // A bare # would end the address there.
+    return "data:image/svg+xml,{svg(design(seed)).replace("<", with: "%3C").replace(">", with: "%3E").replace("#", with: "%23")}";
+}
+
+// alike reports whether two designs could be mistaken for each other: close
+// grounds, and at most one tile that differs.
+fun alike(a: Design, b: Design) > bool {
+    final apart = (a.hue - b.hue + HUES) % HUES;
+    if (apart > 1 and apart < HUES - 1) { return false; }
+    var same = 0;
+    foreach (i, t in a.tiles) {
+        final other = b.tiles[i];
+        if (t.shape == other.shape and t.turns == other.turns and t.bright == other.bright) { same = same + 1; }
+    }
+    return same >= CORNERS.len() - 1;
+}
+
+test "a seed always gives the same portrait" {
+    std\assert(source("person-1") == source("person-1"), message: "drawn twice");
+    std\assert(source("person-1") != source("person-2"), message: "two people");
+}
+
+test "people in one list do not look alike" {
+    foreach (kind in ["", "person-", "018f3c2a-77b1-7e6c-9d10-0000000000"]) {
+        final seen = mut [<Design>];
+        for (var n = 0; n < 60; n = n + 1) {
+            final here = design("{kind}{n}");
+            foreach (i, there in seen) { std\assert(!alike(here, b: there), message: "{kind}{n} and {kind}{i}"); }
+            seen.append(here);
+        }
+    }
+}
+
+test "every hue has its three colors and no # cuts the address short" {
+    foreach (colors in [GROUNDS, BRIGHTS, PALES]) { std\assert(colors.len() == HUES, message: "{colors.len()} colors"); }
+    std\assert(source("person-1").indexOf("#") == null, message: "a bare #");
+    std\assert(source("person-1").indexOf("fill='%23") != null, message: "a hex fill");
+}
+
+test "every color and every shape is used" {
+    final hues = mut {<int: bool>};
+    final shapes = mut {<int: bool>};
+    for (var n = 0; n < 200; n = n + 1) {
+        final d = design("person-{n}");
+        hues[d.hue] = true;
+        foreach (t in d.tiles) { shapes[t.shape] = true; }
+    }
+    std\assert(hues.size() == HUES, message: "{hues.size()} hues");
+    std\assert(shapes.size() == SHAPES.len(), message: "{shapes.size()} shapes");
+}
+
+test "a seed can be empty or hold any letters" {
+    std\assert(source("") != source("Zoë"), message: "two seeds");
+}

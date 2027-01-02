@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A scanner</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?found=M3XD,G5ZK starts with those scanned. ?late=K7Q2 scans one while a
+// person types, and ?prove=yes types and presses as a person would.
+const given = Object.fromEntries(new URLSearchParams(location.search));
+Object.assign(document.getElementById("app").dataset, given);
+
+const at = (id) => document.getElementById(id);
+const scan = (code) => document.dispatchEvent(new CustomEvent("scan", { detail: code }));
+const rest = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+const type = (el, value) => {
+  el.focus();
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+// press takes the focus first, as a finger on a phone does, and then lifts.
+const press = async (el, held = 0) => {
+  el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  document.activeElement.blur();
+  await rest(held);
+  el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  el.click();
+};
+
+const prove = async () => {
+  const wrong = [];
+  const say = (what, now, want) => { if (now !== want) wrong.push(`${what}: ${now}, and not ${want}`); };
+  const opened = () => document.querySelector(".scanned h2").textContent;
+  const canvas = at("camera");
+  const field = at("field-G5ZK-ask");
+  type(field, "70.50");
+  scan("K7Q2");
+  await rest();
+  say("the card while typing", opened(), "Carhartt Detroit jacket");
+  say("the field while typing", at("field-G5ZK-ask") === field && document.activeElement === field && field.value, "70.50");
+  say("the one that waits", document.querySelector(".closed").textContent, "Patagonia Synchilla fleece");
+  await press(at("act-card-Save"), 400);
+  await rest();
+  say("the program heard", document.querySelector(".status").textContent, "G5ZK 70.50, saved G5ZK");
+  say("the card after typing", opened(), "Patagonia Synchilla fleece");
+  say("its own field", at("field-K7Q2-ask").value, "");
+  type(at("field-K7Q2-ask"), "55");
+  await press(at("open-G5ZK"));
+  await rest();
+  say("a card pressed while typing", opened(), "Carhartt Detroit jacket");
+  say("a tidied value", at("field-G5ZK-ask").value, "70");
+  say("the program heard it all", document.querySelector(".status").textContent, "G5ZK 70.50, saved G5ZK, K7Q2 55");
+  say("the picture", at("camera") === canvas, true);
+  const p = document.createElement("p");
+  p.textContent = wrong.join("; ") || "typing was never interrupted";
+  document.body.prepend(p);
+};
+
+document.addEventListener("pine:started", () => {
+  const view = at("camera")?.getContext("2d");
+  if (view) {
+    const { width, height } = view.canvas;
+    view.fillStyle = "#6b5d4d";
+    view.fillRect(0, 0, width, height);
+    view.fillStyle = "#f4f1ea";
+    view.fillRect(width * 0.3, height * 0.25, width * 0.4, height * 0.5);
+    view.fillStyle = "#1c1b1a";
+    for (let i = 0; i < 24; i++) view.fillRect(width * (0.34 + i * 0.0135), height * 0.34, width * (i % 3 ? 0.004 : 0.008), height * 0.32);
+  }
+  if (given.late) document.addEventListener("input", () => setTimeout(() => scan(given.late)), { once: true });
+  if (given.prove) prove();
+});
+</script>
+<script type="text/buzz" src="scanner.buzz"></script>
+</body>
+</html>

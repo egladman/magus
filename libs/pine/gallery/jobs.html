@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?show= is none, one, three or many. ?fails=yes refuses the first takedown.
+// ?turns=sold has the first thing to do go by itself, and ?turns=new adds one.
+for (const [name, value] of new URLSearchParams(location.search)) document.getElementById("app").dataset[name] = value;
+</script>
+<script type="text/buzz" src="jobs.buzz"></script>
+</body>
+</html>

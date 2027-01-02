@@ -1,0 +1,74 @@
+// voice.buzz says a question and hears the answer. The browser check gives it a
+// voice and a microphone that are not real.
+import "pine";
+
+enum Msg { ask, spoken, heard, titled, typed, closed }
+
+object Model {
+    speaking: bool = false,
+    listening: bool = false,
+    turn: int = 0,
+    // turns is how often it listens before it stops.
+    turns: int = 1,
+    answers: [str] = [],
+    titles: [str] = [],
+    sheet: bool = false,
+}
+
+// sureness keeps an answer nobody measured apart from a clear one.
+fun sureness(confidence: double?) > str {
+    if (confidence -> c) { return if (c >= 0.8) "clear" else "doubtful"; }
+    return "nobody knows how clear";
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    match (msg) {
+        .ask -> { model.speaking = true; },
+        .spoken -> {
+            model.speaking = false;
+            model.listening = event.error == null;
+            model.answers = [if (event.error -> e) e.message else "asked"];
+        },
+        .heard -> {
+            final got = event.text();
+            model.answers = model.answers + [got.error?.message ?? "{got.value!} ({sureness(event.confidence)})"];
+            model.turn = model.turn + 1;
+            model.listening = model.turn < model.turns;
+        },
+        .titled -> { model.titles = model.titles + [event.value]; },
+        .typed -> {},
+        .closed -> { model.sheet = false; },
+    }
+    return null;
+}
+
+fun view(model: Model) > pine\Screen {
+    final during = mut [<pine\Work>];
+    if (model.speaking) { during.append(pine\speak("What falls from a maple?", then: Msg.spoken)); }
+    if (model.listening) { during.append(pine\listen(then: Msg.heard, with: model.turn)); }
+    return pine\Screen{
+        title = "Questions",
+        stage = pine\Stage{
+            says = "What falls from a maple?",
+            note = (model.answers + model.titles).join("; "),
+            controls = [pine\action("Ask", does: Msg.ask)],
+        },
+        sheet = if (model.sheet) pine\Sheet{
+            title = "Say This Word",
+            word = "maple",
+            answer = pine\action("Done", does: Msg.typed),
+            cancels = Msg.closed,
+        } else null,
+        hosted = [pine\hosted("titled", msg: Msg.titled)],
+        during = during,
+    };
+}
+
+fun main() > void {
+    final show = pine\given("show") ?? "";
+    pine\run(mut Model{
+        listening = show != "",
+        turns = if (show == "") 6 else 1,
+        sheet = show == "sheet",
+    }, messages: Msg, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
+}

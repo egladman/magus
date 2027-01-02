@@ -20,7 +20,6 @@ Start with [Projects](#projects) to find your directory and its key targets.
 - Project: magus
 - Project: libs/diagram
 - Project: libs/embed
-- Project: libs/pine
 - Project: libs/proofread/train
 - Project: libs/ssg
 - Project: libs/train
@@ -74,8 +73,8 @@ magus graph export -o json  # the whole graph
 | diagnostic | `magus query kind=diagnostic` | `MGS3009`, `MGS1021`, `MGS3018`                                                                                                                                                  |
 | doc        | `magus query kind=doc`        | `docs/reference/rules/index.md`, `docs/reference/proofread/index.md`, `docs/guides/integrations/agents/guard.md`                                                                 |
 | dir        | `magus query kind=dir`        | `changes/unreleased`, `docs/reference/rules`, `docs/reference/proofread`                                                                                                         |
-| file       | `magus query kind=file`       | `magusfile.buzz`, `hack/policy/pull_requests.buzz`, `libs/diagram/diagram.buzz`                                                                                                  |
-| function   | `magus query kind=function`   | `judgeText`, `apiBase`, `main`                                                                                                                                                   |
+| file       | `magus query kind=file`       | `libs/pine/pine.buzz`, `magusfile.buzz`, `hack/policy/pull_requests.buzz`                                                                                                        |
+| function   | `magus query kind=function`   | `does`, `listed`, `run`                                                                                                                                                          |
 | import     | `magus query kind=import`     | `std`, `magus`, `result`                                                                                                                                                         |
 | rationale  | `magus query kind=rationale`  | `TODO`, `NOTE`, `NOTE`                                                                                                                                                           |
 | package    | `magus query kind=package`    | `github.com/stretchr/testify`, `gopkg.in/yaml.v3`, `github.com/pmezard/go-difflib`                                                                                               |
@@ -103,10 +102,11 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | [libs/gopherbuzz](libs/gopherbuzz/MAGUS.md)                                 |      18 | `magus query project=libs/gopherbuzz`                 | `lint`, `golangci-lint`, `format`                       |
 | [libs/kustomize](libs/kustomize/MAGUS.md)                                   |       5 | `magus query project=libs/kustomize`                  | `lint`, `ci`, `test`                                    |
 | [libs/oci](libs/oci/MAGUS.md)                                               |       8 | `magus query project=libs/oci`                        | `lint`, `golangci-lint`, `format`                       |
-| libs/pine                                                                   |       4 | `magus query project=libs/pine`                       | `lint`, `build`, `ci`                                   |
+| [libs/pine](libs/pine/MAGUS.md)                                             |      11 | `magus query project=libs/pine`                       | `lint`, `build`, `golangci-lint`                        |
 | [libs/proofread](libs/proofread/MAGUS.md)                                   |      13 | `magus query project=libs/proofread`                  | `lint`, `proofread-build`, `golangci-lint`              |
 | libs/proofread/train                                                        |       8 | `magus query project=libs/proofread/train`            | `lint`, `golangci-lint`, `test`                         |
 | [libs/reagent](libs/reagent/MAGUS.md)                                       |       8 | `magus query project=libs/reagent`                    | `lint`, `golangci-lint`, `format`                       |
+| [libs/result](libs/result/MAGUS.md)                                         |       8 | `magus query project=libs/result`                     | `lint`, `golangci-lint`, `format`                       |
 | [libs/safetyscissors](libs/safetyscissors/MAGUS.md)                         |      15 | `magus query project=libs/safetyscissors`             | `lint`, `golangci-lint`, `ci`                           |
 | [libs/scipbuzz](libs/scipbuzz/MAGUS.md)                                     |       9 | `magus query project=libs/scipbuzz`                   | `lint`, `golangci-lint`, `format`                       |
 | [libs/scry](libs/scry/MAGUS.md)                                             |       9 | `magus query project=libs/scry`                       | `lint`, `golangci-lint`, `isolated-build`               |
@@ -231,15 +231,6 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | `build`         |                                                                                                             |
 | `test`          |                                                                                                             |
 | `security`      | Fails on a vulnerable symbol this module calls.                                                             |
-
-## Project: libs/pine
-
-| Target  | What it does                                                                                                                       |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `ci`    | ci runs lint, then build.                                                                                                          |
-| `size`  | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
-| `build` | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
-| `lint`  | lint runs the shared prose and comment checks over the project's files.                                                            |
 
 ## Project: libs/proofread/train
 

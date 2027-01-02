@@ -1,0 +1,151 @@
+namespace element;
+
+// A page made of HTML elements, for a program no Screen fits. Its view
+// returns a Node to pine\run. A message is checked when it arrives.
+
+import "pine";
+
+export enum NodeKind { element, text }
+
+// On names the DOM events a handler can answer. keydown arrives with
+// event.key holding the key's name, such as "Enter" or "s".
+export enum On { click, input, change, keydown }
+
+// Capture picks the camera a file input opens on a phone.
+export enum Capture { none, environment, user }
+
+export object Attr {
+    name: str,
+    value: str,
+}
+
+// Handler delivers msg to update when its event fires on the node. with
+// arrives as event.with.
+export object Handler {
+    on: On,
+    msg: any,
+    with: any = null,
+}
+
+// Key answers a key press anywhere on the page with msg. name is the
+// browser's key name, such as "Enter", "Escape" or "s". A press in a text
+// field, or with Control, Alt or Meta held, reaches a Key only when typing
+// is set. A press an element's keydown handler answers never does.
+export object Key {
+    name: str,
+    msg: any,
+    with: any = null,
+    typing: bool = false,
+    // command answers only with Command held, or Control elsewhere.
+    command: bool = false,
+    // area answers only a press inside the element whose data-keys is area.
+    area: str = "",
+}
+
+// Node is one element or its text. keys and hosted are read only on the Node
+// the view returns.
+export object Node {
+    kind: NodeKind = NodeKind.element,
+    tag: str = "",
+    // content is a text node's text.
+    content: str = "",
+    attrs: [Attr] = [],
+    handlers: [Handler] = [],
+    children: [Node] = [],
+    keys: [Key] = [],
+    hosted: [pine\Hosted] = [],
+}
+
+export fun attr(name: str, value: str) > Attr { return Attr{ name = name, value = value }; }
+
+// key answers the key named name with msg, except while the person types.
+export fun key(name: str, msg: any, with: any = null) > Key { return Key{ name = name, msg = msg, with = with }; }
+
+// page is node as the whole page, with the key presses and outside events it
+// answers now.
+export fun page(node: Node, keys: [Key] = [], hosted: [pine\Hosted] = []) > Node {
+    return Node{
+        kind = node.kind, tag = node.tag, content = node.content, attrs = node.attrs, handlers = node.handlers, children = node.children,
+        keys = keys, hosted = hosted,
+    };
+}
+
+export fun text(content: str) > Node { return Node{ kind = NodeKind.text, content = content }; }
+
+export fun element(tag: str, attrs: [Attr], children: [Node]) > Node {
+    return Node{ tag = tag, attrs = attrs, children = children };
+}
+
+// on returns node answering event with msg as well.
+export fun on(node: Node, event: On, msg: any, with: any = null) > Node {
+    final handlers = node.handlers.cloneMutable();
+    handlers.append(Handler{ on = event, msg = msg, with = with });
+    return Node{ kind = node.kind, tag = node.tag, content = node.content, attrs = node.attrs, handlers = handlers, children = node.children };
+}
+
+fun joined(attrs: [Attr], extra: [Attr]) > [Attr] {
+    if (attrs.len() == 0) { return extra; }
+    final all = attrs.cloneMutable();
+    foreach (a in extra) { all.append(a); }
+    return all;
+}
+
+export fun div(attrs: [Attr], children: [Node]) > Node { return element("div", attrs: attrs, children: children); }
+
+// button is always type="button", so it never submits a form by accident.
+export fun button(attrs: [Attr], click: any, children: [Node], with: any = null) > Node {
+    return Node{
+        tag = "button",
+        attrs = joined(attrs, extra: [attr("type", value: "button")]),
+        handlers = [Handler{ on = On.click, msg = click, with = with }],
+        children = children,
+    };
+}
+
+export fun label(attrs: [Attr], children: [Node]) > Node { return element("label", attrs: attrs, children: children); }
+
+export fun image(src: str, alt: str) > Node {
+    return Node{ tag = "img", attrs = [attr("src", value: src), attr("alt", value: alt)] };
+}
+
+// list is a ul holding one li per item.
+export fun list(attrs: [Attr], items: [Node]) > Node {
+    final rows = mut [<Node>];
+    foreach (item in items) { rows.append(Node{ tag = "li", children = [item] }); }
+    return Node{ tag = "ul", attrs = attrs, children = rows };
+}
+
+// status announces its children to a screen reader when they change.
+export fun status(children: [Node]) > Node { return element("p", attrs: [attr("role", value: "status")], children: children); }
+
+export fun progress(value: int, max: int) > Node {
+    return Node{ tag = "progress", attrs = [attr("value", value: "{value}"), attr("max", value: "{max}")] };
+}
+
+// textInput is a labeled text field. input arrives with event.value holding
+// the field's text.
+export fun textInput(label: str, attrs: [Attr], value: str, input: any, with: any = null) > Node {
+    final field = Node{
+        tag = "input",
+        attrs = joined(attrs, extra: [attr("type", value: "text"), attr("value", value: value)]),
+        handlers = [Handler{ on = On.input, msg = input, with = with }],
+    };
+    return Node{ tag = "label", children = [text(label), field] };
+}
+
+// fileInput is a labeled file picker. picked arrives with event.pictures,
+// whatever the files hold. accept is a MIME pattern such as "image/*".
+export fun fileInput(label: str, attrs: [Attr], accept: str, capture: Capture, picked: any, with: any = null) > Node {
+    final own = mut [attr("type", value: "file"), attr("accept", value: accept)];
+    if (capture == Capture.environment) {
+        own.append(attr("capture", value: "environment"));
+    } else if (capture == Capture.user) {
+        own.append(attr("capture", value: "user"));
+    }
+    final field = Node{
+        tag = "input",
+        attrs = joined(attrs, extra: own),
+        handlers = [Handler{ on = On.change, msg = picked, with = with }],
+    };
+    return Node{ tag = "label", children = [text(label), field] };
+}

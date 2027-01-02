@@ -920,6 +920,10 @@ func (v Value) IsObjectDef() bool { return v.tag() == tagObjectDef }
 // IsObject reports whether v is an object instance.
 func (v Value) IsObject() bool { return v.tag() == tagObject }
 
+// IsMutableObject reports whether v is an object a program may change, one made
+// with `mut`. An object it holds may still be one that cannot change.
+func (v Value) IsMutableObject() bool { return v.tag() == tagObject && v.asObject().Mut }
+
 // Conforms reports whether v is an object instance whose declaration named
 // protocol. protocol is the qualified name: the declaring module's qualifier,
 // `\` and the name, or the bare name for the entry program's own. Sharing a

@@ -1,0 +1,21 @@
+import "pine";
+
+enum Msg { fewer, more }
+
+object Model { count: int = 0 }
+
+fun update(model: Model, msg: Msg) > void {
+    match (msg) {
+        .fewer -> { model.count = model.count - 1; },
+        .more -> { model.count = model.count + 1; },
+    }
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{ title = "Counter", stage = pine\Stage{
+        says = "{model.count}",
+        controls = [pine\action("Fewer", does: Msg.fewer), pine\action("More", does: Msg.more)],
+    } };
+}
+
+fun main() > void { pine\run(mut Model{}, messages: Msg, update: update, view: view); }

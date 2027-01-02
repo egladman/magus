@@ -50,7 +50,7 @@ test "browser commands share the root experiment and leave host files in the nat
     final driver = checks\driver(fun (project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any}, environment: {str: str}) > [finding\Finding]
         => [finding\Finding{ path = files.join(","), message = "{environment["GOOS"] ?? "host"}/{environment["GOARCH"] ?? "native"} {environment["GOEXPERIMENT"]!}" }]);
     final host = "cmd/magus/bootstrap_exec_windows.go";
-    final guests = ["cmd/buzz-wasm/main.go", "cmd/buzz-wasm/search_wasm.go", "cmd/pine/main.go", "internal/interp/bindings/opencode/wasm/main.go"];
+    final guests = ["cmd/buzz-wasm/main.go", "cmd/buzz-wasm/search_wasm.go", "internal/interp/bindings/opencode/wasm/main.go"];
     final checked = driver.run(".", files: [host] + guests, passes: {"testpair": {<str: any>}}, baselines: {<str: any>});
     assert\equal(checked.len(), want: 2, message: "one pass per platform");
     assert\equal(checked[0].path, want: host, message: "retain platform files");

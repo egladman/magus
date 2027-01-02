@@ -1,0 +1,66 @@
+// arrivals.buzz has things that turn up by themselves: a timer, a slow export,
+// a lost connection and a button that goes. The browser check looks where each
+// leaves the keyboard focus.
+import "pine";
+
+enum Msg { start, stop, rang, send, sent, kept, rested, saved, signed, closed }
+
+object Model {
+    // show is what the timer brings: break, lost, gone or more.
+    show: str = "break",
+    running: bool = false,
+    rang: bool = false,
+    open: str = "",
+}
+
+fun update(model: Model, msg: Msg) > [pine\Work]? {
+    match (msg) {
+        .start -> { model.running = true; },
+        .stop -> { model.running = false; },
+        .rang -> {
+            model.rang = true;
+            if (model.show == "more") { return null; }
+            model.running = false;
+            if (model.show != "gone") { model.open = model.show; }
+        },
+        .send -> { return [pine\after(1500, then: Msg.sent)]; },
+        .sent -> { model.open = "export"; },
+        .kept -> {},
+        .rested, .saved, .signed, .closed -> { model.open = ""; },
+    }
+    return null;
+}
+
+fun sheet(model: Model) > pine\Sheet? {
+    return match (model.open) {
+        "break" -> pine\Sheet{ title = "Time for a Break", about = "You have worked for 50 minutes.", answer = pine\action("Take a Break", does: Msg.rested), cancels = Msg.closed },
+        "export" -> pine\Sheet{ title = "Export Ready", about = "It has 312 items.", answer = pine\action("Save", does: Msg.saved), cancels = Msg.closed },
+        "lost" -> pine\Sheet{ title = "Connection Lost", about = "Nothing is saved until you sign in again.", urgent = true, answer = pine\action("Sign In", does: Msg.signed), cancels = Msg.closed },
+        else -> null,
+    };
+}
+
+fun actions(model: Model) > [pine\Action] {
+    if (model.rang and model.show == "gone") { return []; }
+    final timer = if (model.running) pine\action("Stop Timer", does: Msg.stop) else pine\action("Start Timer", does: Msg.start);
+    return if (model.rang and model.show == "more") [pine\action("Read Tip", does: Msg.kept), timer] else [timer];
+}
+
+fun view(model: Model) > pine\Screen {
+    return pine\Screen{
+        title = "Notes",
+        labels = { "note": "Note" },
+        actions = actions(model),
+        home = pine\Home{
+            says = "Write a note, or export them all.",
+            blocks = [pine\field("note", value: "")],
+            next = pine\action("Export", does: Msg.send),
+        },
+        sheet = sheet(model),
+        during = if (model.running and !model.rang) [pine\every(900, then: Msg.rang)] else [<pine\Work>],
+    };
+}
+
+fun main() > void {
+    pine\run(mut Model{ show = pine\given("show") ?? "break" }, messages: Msg, update: update, view: view);
+}

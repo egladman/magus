@@ -1,0 +1,134 @@
+// capture.buzz - the photo page a phone opens for one item. It lists the
+// required shots; each is taken with the camera, previewed and uploaded.
+// The page names the upload address as data-upload-url.
+import "pine";
+import "pine/element";
+
+enum Msg { picked, previewed, progressed, uploaded, retried }
+
+enum Stage { missing, uploading, done, failed }
+
+object Shot {
+    // key is the form field the photo uploads as.
+    key: str,
+    name: str,
+    hint: str,
+    stage: Stage = Stage.missing,
+    file: pine\File? = null,
+    preview: str = "",
+    loaded: int = 0,
+    total: int = 0,
+    problem: str = "",
+}
+
+object Model {
+    uploadUrl: str,
+    shots: [Shot],
+}
+
+fun required() > [Shot] {
+    return [
+        mut Shot{ key = "front", name = "Front", hint = "The whole garment, laid flat." },
+        mut Shot{ key = "back", name = "Back", hint = "The whole garment, turned over." },
+        mut Shot{ key = "tag", name = "Tag", hint = "The brand and size tag, close up." },
+        mut Shot{ key = "fabric-label", name = "Fabric label", hint = "The care and fabric label, readable." },
+        mut Shot{ key = "flaws", name = "Flaws", hint = "Any stain, hole or wear. A clean spot if there are none." },
+    ];
+}
+
+fun upload(model: Model, shot: Shot) > pine\Work {
+    return pine\send("POST", to: model.uploadUrl, body: shot.file, field: shot.key, then: Msg.uploaded, with: shot.key, progress: Msg.progressed);
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > [pine\Work]? {
+    foreach (shot in model.shots) {
+        if (shot.key != event.with) { continue; }
+        match (msg) {
+            .picked -> {
+                if (event.pictures.len() == 0) { return null; }
+                final file = event.pictures[0];
+                shot.file = file;
+                shot.stage = Stage.uploading;
+                shot.preview = "";
+                shot.loaded = 0;
+                shot.total = file.size;
+                return [pine\preview(file, then: Msg.previewed, with: shot.key), upload(model, shot: shot)];
+            },
+            .retried -> {
+                shot.stage = Stage.uploading;
+                shot.loaded = 0;
+                return [upload(model, shot: shot)];
+            },
+            .previewed -> { shot.preview = event.value; },
+            .progressed -> {
+                shot.loaded = event.loaded;
+                shot.total = event.total;
+            },
+            .uploaded -> {
+                shot.problem = event.text().error?.message ?? "";
+                shot.stage = if (shot.problem == "") Stage.done else Stage.failed;
+            },
+        }
+    }
+    return null;
+}
+
+fun para(content: str) > element\Node { return element\element("p", attrs: [], children: [element\text(content)]); }
+
+fun previewOf(shot: Shot) > element\Node {
+    return if (shot.preview == "") para(shot.hint) else element\image(shot.preview, alt: "Your {shot.name} photo");
+}
+
+fun stateOf(shot: Shot) > element\Node {
+    return match (shot.stage) {
+        .missing -> element\status([element\text("Not taken yet.")]),
+        .uploading -> element\status([element\text("Uploading "), element\progress(shot.loaded, max: shot.total)]),
+        .done -> element\status([element\text("Uploaded.")]),
+        .failed -> element\element("p", attrs: [element\attr("role", value: "alert")], children: [
+            element\text("Upload failed: {shot.problem}. "),
+            element\button([], click: Msg.retried, with: shot.key, children: [element\text("Try again")]),
+        ]),
+    };
+}
+
+fun shotView(shot: Shot) > element\Node {
+    final verb = if (shot.stage == Stage.missing) "Take" else "Retake";
+    return element\element("article", attrs: [], children: [
+        element\element("h2", attrs: [], children: [element\text(shot.name)]),
+        previewOf(shot),
+        element\fileInput(
+            "{verb} the {shot.name} photo",
+            attrs: [],
+            accept: "image/*",
+            capture: element\Capture.environment,
+            picked: Msg.picked,
+            with: shot.key,
+        ),
+        stateOf(shot),
+    ]);
+}
+
+fun view(model: Model) > element\Node {
+    if (model.uploadUrl == "") {
+        return element\element("p", attrs: [element\attr("role", value: "alert")], children: [
+            element\text("This page was given no upload address, so photos have nowhere to go."),
+        ]);
+    }
+    var done = 0;
+    final cards = mut [<element\Node>];
+    foreach (shot in model.shots) {
+        if (shot.stage == Stage.done) {
+            done = done + 1;
+        }
+        cards.append(shotView(shot));
+    }
+    return element\div([], children: [
+        element\element("h1", attrs: [], children: [element\text("Item photos")]),
+        element\status([element\text("{done} of {model.shots.len()} uploaded.")]),
+        element\list([], items: cards),
+    ]);
+}
+
+fun main() > void {
+    pine\run(mut Model{ uploadUrl = pine\given("upload-url") ?? "", shots = required() }, messages: Msg, update: update, view: view);
+}

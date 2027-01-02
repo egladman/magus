@@ -27,7 +27,11 @@ var Modules = []buzz.Module{
 		s.SetNativeModule("std", coreModule(out))
 		return nil
 	}},
-	{Name: "math", Labels: []string{buzz.LabelUpstream}, Bind: synthetic("math", mathModule)},
+	{Name: "math", Labels: []string{buzz.LabelUpstream}, Bind: func(s *buzz.Session, _ buzz.ModuleEnv) error {
+		s.SetNativeModule("math", mathModule())
+		s.SetModuleDecls("math", mathSource)
+		return nil
+	}},
 	{Name: "fs", Labels: []string{buzz.LabelUpstream}, Bind: synthetic("fs", fsModule)},
 	{Name: "os", Labels: []string{buzz.LabelUpstream}, Bind: synthetic("os", osModule)},
 	// crypto and io each register TWICE: the native module under the real name, and

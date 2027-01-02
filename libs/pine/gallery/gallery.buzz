@@ -1,0 +1,967 @@
+import "pine";
+import "std";
+
+// The gallery is made-up stock in every state the views draw. Nothing in it
+// is saved.
+
+enum Do { pick, place, make, made, wrote, begin, step, leave, again, connect, asked, agreed, unasked, turned, add, print, pack, other, packed, cancel, ship, send, sell, take, delete, undo, stage, apply, phone, phoned, joined, took, removed, retried, submit, enter }
+
+object Item {
+    code: str,
+    title: str,
+    own: str,
+    next: str,
+    ask: int,
+    added: str,
+    group: str,
+    on: str,
+    brand: str,
+    size: str,
+    floor: int,
+    hand: str,
+    shots: int,
+    about: str,
+    pack: str = "",
+}
+
+object Model {
+    items: [Item],
+    was: [Item] = [],
+    wasSelected: [str] = [],
+    selected: [str] = [],
+    packing: bool = false,
+    making: bool = false,
+    problem: str = "",
+    // wrote is the code of an item just added, until somebody has read it.
+    wrote: str = "",
+    said: str = "",
+    at: str = "all",
+    // guide is the step the first-run guide is at, or -1 without one.
+    guide: int = -1,
+    guideOpen: bool = true,
+    person: str = "",
+    // month counts back from the newest.
+    month: int = 0,
+    // setup is the question a shop's setup is at, from 1, or 0 without one.
+    setup: int = 0,
+    shop: str = "",
+    sends: [str] = [],
+    who: str = "",
+    staged: [pine\Change] = [],
+    log: {str: [pine\Entry]} = {},
+    // phone is what the sheet that connects one shows: "wait" or "joined".
+    phone: str = "",
+    shots: [pine\Shot] = [],
+    // refused stands for a browser that gave no camera.
+    refused: bool = false,
+    // fails makes eBay refuse every change, to show one that stays.
+    fails: bool = false,
+}
+
+final months = ["December 2026", "November 2026", "October 2026"];
+final earned: [{str: str}] = [{ "Nora": "$99", "Sam": "$34", "Nora #2": "$18" }, { "Nora": "$140", "Ines": "$62", "Sam": "$75" }, {<str: str>}];
+final terms = "Poshmark will see each item you list: its name, its pictures, its price and where it ships from. It will not see your minimum price, who owns the item or what you pay them.\n\nWhen something sells, Poshmark sends the buyer's name and address here so you can print a label. They are kept on this computer and deleted 90 days after the item ships.\n\nThis program changes a listing only after you press Apply. It takes a listing down when the item sells somewhere else, so two people never buy one thing.\n\nYou can disconnect Poshmark at any time under Connections. Your listings stay up on Poshmark until you take them down there, and nothing here is deleted.\n\nPoshmark's own terms still apply to what you sell there, and its fee is taken before the money reaches you.";
+final kinds = [
+    pine\Option{ id = "new", label = "New listings", note = "when you list" },
+    pine\Option{ id = "price", label = "Price changes", note = "when you apply" },
+    pine\Option{ id = "down", label = "Items sold elsewhere", note = "at once, so nobody buys a thing that is gone" },
+];
+final groups = ["To Ship", "Getting Ready", "Listed"];
+final boxes = [
+    pine\Option{ id = "10 x 13 plastic mailer", label = "10 x 13 plastic mailer", note = "18 left" },
+    pine\Option{ id = "Padded envelope, 6 x 9", label = "Padded envelope, 6 x 9", note = "7 left" },
+    pine\Option{ id = "Medium box, 12 x 10 x 4", label = "Medium box, 12 x 10 x 4", note = "11 left" },
+];
+
+final coat = "M14 9l-7 5 3 8 3-2v12h14V20l3 2 3-8-7-5-3 2h-6z";
+final art: {str: str} = {
+    "K7Q2": "cfd8d3|<path d='{coat}' fill='#2f5d62'/><path d='M17 11h6v8h-6z' fill='#e0a43a'/>",
+    "M3XD": "e3dccf|<path d='M13 8h14l2 25h-7l-2-15-2 15h-7z' fill='#3c5a86'/><path d='M13 8h14v3H13z' fill='#2c446a'/>",
+    "R9TA": "d9d3e0|<path d='M11 7h18v26H11z' fill='#2b2733'/><circle cx='20' cy='21' r='7' fill='#d9772b'/><circle cx='20' cy='21' r='2' fill='#2b2733'/>",
+    "B4HW": "e2d6c8|<path d='M13 8h9v13l9 4v5H13z' fill='#5b3a24'/><path d='M12 30h20v3H12z' fill='#2c1c12'/><path d='M16 11h3v9h-3z' fill='#2c1c12'/>",
+    "C8LN": "d5dde2|<path d='M6 19h28a14 13 0 0 1-28 0z' fill='#c8453b'/><path d='M9 15h22v4H9z' fill='#e8b83c'/><path d='M12 11h16v4H12z' fill='#3f7fa8'/>",
+    "D2VJ": "dcdcda|<path d='M10 24v-4a10 10 0 0 1 20 0v4' fill='none' stroke='#26262a' stroke-width='3'/><rect x='7' y='22' width='7' height='11' rx='3' fill='#26262a'/><rect x='26' y='22' width='7' height='11' rx='3' fill='#26262a'/>",
+    "F6PE": "e6e0d4|<circle cx='20' cy='20' r='10' fill='none' stroke='#7a4522' stroke-width='5'/><path d='M15 26h10v8H15z' fill='none' stroke='#c9a24a' stroke-width='2'/>",
+    "G5ZK": "d8dcd0|<path d='{coat}' fill='#a8783c'/><path d='M19.5 11h1v21h-1zM16 9h8l-2 4h-4z' fill='#4a3318'/>",
+    "H1RS": "e4ddd2|<ellipse cx='20' cy='21' rx='8' ry='13' fill='#b98d5e'/><path d='M11 14h18v4H11zM11 21h18v4H11z' fill='#4b3323'/>",
+    "J8WC": "f0d9d4|<path d='M12 7h16v26H12z' fill='#c9302c'/><path d='M14 11h12v14H14z' fill='#f5e9d0'/><path d='M14 19h12v6H14z' fill='#3a78b5'/>",
+    "N3BY": "d6dbe0|<circle cx='17' cy='23' r='10' fill='#d1552b'/><circle cx='17' cy='23' r='7' fill='#2a2a2c'/><path d='M23 14l8-8 3 3-8 8z' fill='#d1552b'/>",
+    "P7GT": "dddcd8|<rect x='11' y='7' width='18' height='26' rx='2' fill='#2a2a2c'/><path d='M13.5 10h13v18h-13z' fill='#e9e7df'/><path d='M15 13h10v1H15zM15 16h10v1H15zM15 19h7v1h-7z' fill='#77756e'/>",
+};
+final turns = ["scale(1)", "translate(40 0) scale(-1 1)", "translate(-22 -24) scale(2.1)", "rotate(90 20 20)", "translate(-30 -40) scale(3)"];
+
+fun picture(code: str, turn: int) > str {
+    final parts = (art[code] ?? "ddd|").split("|");
+    final drawn = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' width='400' height='400'><rect width='40' height='40' fill='#{parts[0]}'/><g transform='{turns[turn]}'>{parts[1]}</g></svg>";
+    return "data:image/svg+xml,{drawn.replace("#", with: "%23").replace("<", with: "%3C").replace(">", with: "%3E")}";
+}
+
+fun stock() > [Item] {
+    return [
+        Item{ code = "K7Q2", title = "Patagonia Synchilla fleece", own = "Nora", next = "To pack", ask = 58, added = "Dec 12", group = "To Ship", on = "eBay", brand = "Patagonia", size = "M", floor = 45, hand = "Ships", shots = 5, about = "Light pilling at the cuffs. Snaps all work. Pit to pit 21 in." },
+        Item{ code = "M3XD", title = "Levi’s 501 jeans", own = "Sam", next = "To pack", ask = 34, added = "Dec 14", group = "To Ship", on = "Poshmark", brand = "Levi’s", size = "32 x 32", floor = 25, hand = "Ships", shots = 4, about = "Medium wash. Small repair inside the left knee." },
+        Item{ code = "R9TA", title = "Metroid Prime, GameCube", own = "Nora", next = "To ship", ask = 41, added = "Dec 9", group = "To Ship", on = "eBay", brand = "Nintendo", size = "", floor = 30, hand = "Ships", shots = 3, about = "Disc, case and manual. Tested, plays through." },
+        Item{ code = "B4HW", title = "Blundstone 500 boots", own = "Ines", next = "Needs pictures", ask = 85, added = "Dec 28", group = "Getting Ready", on = "", brand = "Blundstone", size = "9", floor = 60, hand = "Ships", shots = 1, about = "Worn about ten times. Scuff on the right toe." },
+        Item{ code = "C8LN", title = "Pyrex mixing bowls, set of three", own = "Sam", next = "Needs a price", ask = 0, added = "Dec 28", group = "Getting Ready", on = "", brand = "Pyrex", size = "", floor = 0, hand = "Pickup", shots = 4, about = "No chips. Slight fading on the red bowl." },
+        Item{ code = "D2VJ", title = "Sony WH-1000XM4 headphones", own = "Nora", next = "Ready to list", ask = 120, added = "Dec 27", group = "Getting Ready", on = "", brand = "Sony", size = "", floor = 95, hand = "Ships", shots = 5, about = "Holds a full charge. Light wear on the headband. Case and cable included." },
+        Item{ code = "F6PE", title = "Coach leather belt", own = "Ines", next = "Needs pictures", ask = 28, added = "Dec 27", group = "Getting Ready", on = "", brand = "Coach", size = "34", floor = 20, hand = "Ships", shots = 1, about = "Brown, brass buckle. Third hole is stretched." },
+        Item{ code = "G5ZK", title = "Carhartt Detroit jacket", own = "Sam", next = "Listed 6 days", ask = 140, added = "Dec 20", group = "Listed", on = "eBay", brand = "Carhartt", size = "L", floor = 110, hand = "Ships", shots = 5, about = "Blanket lined. Frayed at the left cuff, see picture 3." },
+        Item{ code = "H1RS", title = "Birkenstock Arizona", own = "Nora", next = "Listed 9 days", ask = 45, added = "Dec 17", group = "Listed", on = "Poshmark", brand = "Birkenstock", size = "8", floor = 35, hand = "Ships", shots = 4, about = "Footbeds show light wear." },
+        Item{ code = "J8WC", title = "Mario Kart 8 Deluxe", own = "Sam", next = "Listed 11 days", ask = 32, added = "Dec 15", group = "Listed", on = "eBay", brand = "Nintendo", size = "", floor = 27, hand = "Ships", shots = 2, about = "Cartridge and case." },
+        Item{ code = "N3BY", title = "Le Creuset skillet", own = "Ines", next = "Listed 14 days", ask = 90, added = "Dec 12", group = "Listed", on = "eBay", brand = "Le Creuset", size = "9 in", floor = 70, hand = "Either", shots = 4, about = "Flame orange. Enamel is clean inside." },
+        Item{ code = "P7GT", title = "Kindle Paperwhite", own = "Nora", next = "Listed 20 days", ask = 65, added = "Dec 6", group = "Listed", on = "eBay", brand = "Amazon", size = "11th gen", floor = 50, hand = "Ships", shots = 3, about = "No scratches on the screen. Reset and ready." },
+    ];
+}
+
+fun money(dollars: int) > str { return if (dollars == 0) "" else "${dollars}"; }
+
+fun cents(all: int) > str {
+    final rest = all % 100;
+    final pad = if (rest < 10) "0" else "";
+    return "${std\toInt((all - rest) / 100)}.{pad}{rest}";
+}
+
+// siteFee is a site's part of a sale in cents, at made-up rates.
+fun siteFee(on: str, ask: int) > int {
+    return if (on == "eBay") std\toInt(ask * 13.6) + 40 else ask * 20;
+}
+
+// dollars reads a typed price, dropping any cents.
+fun dollars(typed: str) > int {
+    final whole = typed.split(".")[0];
+    var digits = "";
+    foreach (i in 0..whole.len()) {
+        final c = whole.sub(i, len: 1);
+        if (std\parseInt(c) != null) { digits = digits + c; }
+    }
+    return std\parseInt(digits) ?? 0;
+}
+
+fun picked(model: Model, codes: [str]) > [Item] {
+    final found = mut [<Item>];
+    foreach (i in model.items) { if (holds(codes, code: i.code)) { found.append(i); } }
+    return found;
+}
+
+fun opening() > Model {
+    final kept = mut [<Item>];
+    final left = pine\given("empty") ?? "";
+    foreach (i in worded(stock(), words: pine\given("words") ?? "")) { if (left != "all" and (left != "ready" or i.group != "Getting Ready")) { kept.append(i); } }
+    final at = pine\given("at") ?? "all";
+    final asked = pine\given("selected") ?? (if (at == "money") "Nora" else if (at != "all" or kept.len() == 0) "" else if (left == "") "D2VJ" else kept[0].code);
+    return mut Model{ items = kept, at = at, guide = (std\parseInt(pine\given("guide") ?? "0") ?? 0) - 1, guideOpen = pine\given("left") == null, selected = if (asked == "" or at == "home") [] else asked.split(","), packing = pine\given("sheet") == "pack", phone = pine\given("phone") ?? "", shots = taken(pine\given("shots") ?? ""), refused = pine\given("camera") == "refused",
+        who = pine\given("who") ?? "", staged = started(pine\given("staged") ?? ""), log = past(), fails = pine\given("write") == "fails" };
+}
+
+// labels name every field and column, once.
+final labels: {str: str} = {
+    "title": "Name", "code": "Code", "own": "Owner", "on": "Listed on", "next": "Next", "ask": "Asking", "floor": "Minimum",
+    "added": "Added", "brand": "Brand", "size": "Size", "hand": "Delivery", "about": "Description", "box": "Packed in", "person": "Their name", "seller": "Person", "got": "Sold for", "sends": "Send", "key": "Access key", "settings": "Settings file",
+    "items": "Items", "stock": "On hand", "pin": "Code",
+};
+
+final wanted = [
+    pine\Shot{ id = "front", name = "Front", says = "The whole jacket, laid flat." },
+    pine\Shot{ id = "back", name = "Back", says = "The whole jacket, turned over." },
+    pine\Shot{ id = "tag", name = "Tag", says = "The brand and size, close enough to read." },
+];
+
+fun shot(was: pine\Shot, stage: pine\ShotStage) > pine\Shot {
+    final turn = was.name.len() % turns.len();
+    return pine\Shot{
+        id = was.id, name = was.name, says = was.says, stage = stage, source = if (stage == pine\ShotStage.wanted) "" else picture("G5ZK", turn: turn),
+        loaded = 41, total = 100, problem = if (stage == pine\ShotStage.failed) "The computer did not answer, so this picture is still here." else "",
+    };
+}
+
+// taken is the pictures as they stood when the page was last left.
+fun taken(how: str) > [pine\Shot] {
+    final stages: {str: [pine\ShotStage]} = {
+        "held": [pine\ShotStage.held, pine\ShotStage.held, pine\ShotStage.wanted],
+        "sending": [pine\ShotStage.sent, pine\ShotStage.sending, pine\ShotStage.held],
+        "failed": [pine\ShotStage.sent, pine\ShotStage.failed, pine\ShotStage.sent],
+    };
+    final now = stages[how] ?? [pine\ShotStage.wanted, pine\ShotStage.wanted, pine\ShotStage.wanted];
+    final all = mut [<pine\Shot>];
+    foreach (i, each in wanted) { all.append(shot(each, stage: now[i])); }
+    return all;
+}
+
+fun counts(model: Model, stage: pine\ShotStage) > int {
+    var all = 0;
+    foreach (each in model.shots) { if (each.stage == stage) { all = all + 1; } }
+    return all;
+}
+
+// restage moves the shot with this id on, or every one that is held for "".
+fun restage(model: Model, id: str, stage: pine\ShotStage) > void {
+    final all = mut [<pine\Shot>];
+    foreach (each in model.shots) {
+        final moves = if (id == "") each.stage == pine\ShotStage.held else each.id == id;
+        if (moves and stage == pine\ShotStage.wanted and id.startsWith("more-")) { continue; }
+        all.append(if (moves) shot(each, stage: stage) else each);
+    }
+    model.shots = all;
+}
+
+fun edit(row: str, name: str, field: str, kind: pine\Kind, was: str, now: str) > pine\Change {
+    return pine\Change{ row = row, name = name, field = field, kind = kind, was = was, now = now };
+}
+
+// started is what was left waiting when the gallery was last closed. moved
+// starts from a price that somebody has changed since.
+fun started(staged: str) > [pine\Change] {
+    if (staged == "") { return []; }
+    final jacket = "Carhartt Detroit jacket";
+    return [
+        edit("G5ZK", name: jacket, field: "ask", kind: pine\Kind.number, was: if (staged == "moved") "$150" else "$140", now: "$129"),
+        edit("G5ZK", name: jacket, field: "about", kind: pine\Kind.lines, was: "Blanket lined. Frayed at the left cuff, see picture 3.", now: "Blanket lined. Frayed at both cuffs, see pictures 3 and 4."),
+        edit("H1RS", name: "Birkenstock Arizona", field: "floor", kind: pine\Kind.number, was: "$35", now: "$30"),
+    ];
+}
+
+fun past() > {str: [pine\Entry]} {
+    final jacket = "Carhartt Detroit jacket";
+    return {
+        "G5ZK": [
+            pine\Entry{ when = "Dec 20, 6:05 PM", who = "You", said = "Listed on eBay at $155." },
+            pine\Entry{ when = "Dec 22, 9:40 AM", who = "You", changes = [
+                edit("G5ZK", name: jacket, field: "about", kind: pine\Kind.lines, was: "Blanket lined.", now: "Blanket lined. Frayed at the left cuff, see picture 3."),
+                edit("G5ZK", name: jacket, field: "floor", kind: pine\Kind.number, was: "$120", now: "$110"),
+            ] },
+            pine\Entry{ when = "Dec 28, 2:14 PM", who = "You", changes = [
+                edit("G5ZK", name: jacket, field: "ask", kind: pine\Kind.number, was: "$155", now: "$140"),
+            ] },
+        ],
+    };
+}
+
+fun record(model: Model, code: str, entry: pine\Entry) > void {
+    final log = model.log.cloneMutable();
+    final entries = (log[code] ?? [<pine\Entry>]).cloneMutable();
+    entries.append(entry);
+    log[code] = entries;
+    model.log = log;
+}
+
+fun did(model: Model, codes: [str], said: str) > void {
+    foreach (code in codes) { record(model, code: code, entry: pine\Entry{ when = "Today", who = "You", said = said }); }
+}
+
+fun history(model: Model, i: Item) > [pine\Entry] {
+    final all = mut [pine\Entry{ when = i.added, who = "You", said = "Added to the gallery." }];
+    foreach (entry in model.log[i.code] ?? [<pine\Entry>]) { all.append(entry); }
+    return all;
+}
+
+// value is what an item holds, or null once it is sold.
+fun value(model: Model, code: str, field: str) > str? {
+    foreach (i in model.items) {
+        if (i.code == code) {
+            if (i.group == "To Ship") { return null; }
+            final held: {str: str} = { "title": i.title, "ask": money(i.ask), "floor": money(i.floor), "own": i.own, "hand": i.hand, "brand": i.brand, "size": i.size, "about": i.about };
+            return held[field];
+        }
+    }
+    return null;
+}
+
+// soon is a value with its waiting change made.
+fun soon(model: Model, i: Item, field: str) > str {
+    foreach (c in model.staged) { if (c.row == i.code and c.field == field) { return c.now; } }
+    return value(model, code: i.code, field: field) ?? (if (field == "ask") money(i.ask) else i.own);
+}
+
+fun stored(field: str, value: str) > str {
+    final names: {str: str} = { "ask": "ask", "floor": "min_price", "own": "owner", "hand": "handoff", "about": "description" };
+    final name = names[field] ?? field;
+    if (field == "ask" or field == "floor") { return "\"{name}\": {dollars(value) * 100}"; }
+    return "\"{name}\": \"{value}\"";
+}
+
+fun goes(model: Model, code: str, fields: [str]) > str {
+    foreach (i in model.items) {
+        if (i.code != code or i.on == "") { continue; }
+        foreach (f in fields) { if (f != "own" and f != "hand" and f != "floor") { return "Also changes the live listing on {i.on}."; } }
+    }
+    return "";
+}
+
+fun apply(model: Model, all: [pine\Change]) > void {
+    final left = mut [<pine\Change>];
+    final done = mut {<str: [pine\Change]>};
+    foreach (c in all) {
+        if (model.fails and goes(model, code: c.row, fields: [c.field]) != "") {
+            left.append(pine\Change{ row = c.row, name = c.name, field = c.field, kind = c.kind, was = c.was, now = c.now, wasShown = c.wasShown, nowShown = c.nowShown, problem = "eBay did not answer." });
+            continue;
+        }
+        change(model, codes: [c.row], with: fun (i: mut Item) > void { set(i, field: c.field, value: c.now); });
+        final mine = (done[c.row] ?? [<pine\Change>]).cloneMutable();
+        mine.append(c);
+        done[c.row] = mine;
+    }
+    foreach (code, changes in done) { record(model, code: code, entry: pine\Entry{ when = "Today", who = "You", changes = changes }); }
+    model.staged = left;
+}
+
+// worded gives every item long words, or leaves out what may be missing.
+fun worded(items: [Item], words: str) > [Item] {
+    if (words == "") { return items; }
+    final model = mut Model{ items = items };
+    final codes = mut [<str>];
+    foreach (i in items) { codes.append(i.code); }
+    change(model, codes: codes, with: fun (i: mut Item) > void {
+        if (words == "missing") {
+            i.shots = 0;
+            i.brand = "";
+            i.size = "";
+            i.about = "";
+            i.ask = 0;
+            i.floor = 0;
+            return;
+        }
+        i.title = "{i.title} with the original box, both spare laces and the receipt from the shop";
+        i.own = "Maximiliane Featherstonehaugh";
+        i.brand = "Donaudampfschifffahrtsgesellschaft";
+        i.size = "Between 32 x 32 and 34 x 34";
+        i.about = "{i.about} {i.about} {i.about} {i.about}";
+        i.ask = i.ask * 1000;
+        i.floor = i.floor * 1000;
+    });
+    return model.items;
+}
+
+fun say(model: Model, said: str) > void { model.said = said; }
+
+fun change(model: Model, codes: [str], with: fun (i: mut Item) > void) > void {
+    final next = mut [<Item>];
+    foreach (i in model.items) {
+        if (holds(codes, code: i.code)) {
+            final copy = mut Item{ code = i.code, title = i.title, own = i.own, next = i.next, ask = i.ask, added = i.added, group = i.group, on = i.on, brand = i.brand, size = i.size, floor = i.floor, hand = i.hand, shots = i.shots, about = i.about, pack = i.pack };
+            with(copy);
+            next.append(copy);
+        } else {
+            next.append(i);
+        }
+    }
+    model.items = next;
+}
+
+fun set(i: mut Item, field: str, value: str) > void {
+    if (field == "title") { i.title = value; }
+    if (field == "own") { i.own = value; }
+    if (field == "hand") { i.hand = value; }
+    if (field == "brand") { i.brand = value; }
+    if (field == "size") { i.size = value; }
+    if (field == "about") { i.about = value; }
+    if (field == "floor") { i.floor = dollars(value); }
+    if (field == "ask") {
+        i.ask = dollars(value);
+        if (i.ask > 0 and i.next == "Needs a price") { i.next = "Ready to list"; }
+    }
+}
+
+fun pack(model: Model, codes: [str], with: str) > void {
+    change(model, codes: codes, with: fun (i: mut Item) > void {
+        i.pack = with;
+        i.next = "To ship";
+    });
+    model.packing = false;
+    did(model, codes: codes, said: "Packed in {with}.");
+    say(model, said: "{codes[0]} is packed.");
+}
+
+fun update(model: Model, msg: Do, event: pine\Event) > [pine\Work] {
+    model.said = "";
+    match (msg) {
+        .pick -> { model.selected = event.rows; },
+        .place -> {
+            if (event.place != "all" and event.place != "home" and event.place != "money" and records(model, place: event.place).len() == 0) {
+                say(model, said: "That part isn’t in this gallery.");
+                return [];
+            }
+            model.month = 0;
+            model.at = event.place;
+            final ids = shownIds(model);
+            model.selected = if (event.rows.len() > 0) event.rows else if (ids.len() > 0) [ids[0]] else [<str>];
+        },
+        .make -> { model.making = true; },
+        .made -> {
+            final name = (event.fields["title"] ?? "").trim();
+            model.problem = if (name == "") "Give it a name first." else "";
+            if (name == "") { return []; }
+            final all = model.items.cloneMutable();
+            all.append(Item{ code = "Q8TN", title = name, own = "Nora", next = "Needs pictures", ask = 0, added = "Today", group = "Getting Ready", on = "", brand = "", size = "", floor = 0, hand = "Ships", shots = 0, about = "" });
+            model.items = all;
+            model.selected = ["Q8TN"];
+            model.making = false;
+            model.wrote = "Q8TN";
+        },
+        .wrote -> { model.wrote = ""; },
+        .turned -> { if (event.with as? int -> to) { turn(model, to: to); } },
+        .connect -> {
+            model.shop = if (model.at == "home") "eBay" else "Poshmark";
+            model.setup = 1;
+            model.sends = ["new"];
+        },
+        .asked -> {
+            if (model.setup == 1) { model.sends = event.ticked["sends"]!; }
+            model.problem = if (model.setup == 1 and model.sends.len() == 0) "Tick at least one." else if (model.setup == 2 and event.fields["key"] == "") "Paste the access key first." else "";
+            if (model.problem == "") { model.setup = model.setup + 1; }
+        },
+        .unasked -> {
+            model.problem = "";
+            model.setup = model.setup - 1;
+        },
+        .agreed -> {
+            model.setup = 0;
+            say(model, said: "{model.shop} is connected.");
+        },
+        .begin -> {
+            model.at = "all";
+            if (event.with as? str -> code) { model.selected = [code]; }
+        },
+        .step -> {
+            model.person = event.fields["person"] ?? model.person;
+            model.problem = if (model.guide == 0 and event.step == 1 and model.person.trim() == "") "Type a name first, or leave this for now." else "";
+            if (model.problem != "") { return []; }
+            model.guide = event.step;
+            if (event.step == guided.len()) {
+                model.guide = -1;
+                say(model, said: "You are set up.");
+            }
+        },
+        .leave -> {
+            model.person = event.fields["person"] ?? model.person;
+            model.problem = "";
+            model.guideOpen = false;
+        },
+        .again -> { model.guideOpen = true; },
+        .phone -> { model.phone = "wait"; },
+        .phoned -> { model.phone = ""; },
+        .joined -> { model.phone = "joined"; },
+        .took -> {
+            if (event.shot != "") {
+                restage(model, id: event.shot, stage: pine\ShotStage.held);
+                return [];
+            }
+            final all = mut [<pine\Shot>];
+            var left = event.pictures.len();
+            foreach (each in model.shots) {
+                final fills = model.at == "phone" and left > 0 and each.stage == pine\ShotStage.wanted;
+                if (fills) { left = left - 1; }
+                all.append(if (fills) shot(each, stage: pine\ShotStage.held) else each);
+            }
+            foreach (_ in 0..left) { all.append(shot(pine\Shot{ id = "more-{all.len()}", name = "Picture {all.len() + 1}" }, stage: pine\ShotStage.held)); }
+            model.shots = all;
+        },
+        .removed -> { restage(model, id: event.shot, stage: pine\ShotStage.wanted); },
+        .retried -> { restage(model, id: event.shot, stage: pine\ShotStage.sending); },
+        .submit -> { restage(model, id: "", stage: pine\ShotStage.sending); },
+        .enter -> {
+            model.problem = if (event.fields["pin"]?.trim() == "K7Q2") "" else "That is not the code on the computer. Look at its screen again.";
+            if (model.problem == "") { model.at = "phone"; }
+        },
+        .pack -> pack(model, codes: event.rows, with: boxes[0].id),
+        .other -> { model.packing = true; },
+        .packed -> pack(model, codes: event.rows, with: event.fields["box"] ?? ""),
+        .cancel -> {
+            model.packing = false;
+            model.making = false;
+            model.setup = 0;
+            model.problem = "";
+        },
+        .ship -> {
+            change(model, codes: event.rows, with: fun (i: mut Item) > void { if (i.next == "To ship") { i.next = "Shipped"; } });
+            did(model, codes: event.rows, said: "Shipped.");
+            say(model, said: if (event.rows.len() == 1) "{event.rows[0]} is shipped." else "Marked as shipped.");
+        },
+        .delete -> {
+            final gone = picked(model, codes: event.rows);
+            model.was = model.items;
+            model.wasSelected = event.rows;
+            final kept = mut [<Item>];
+            foreach (i in model.items) { if (!holds(event.rows, code: i.code)) { kept.append(i); } }
+            model.items = kept;
+            model.selected = if (kept.len() > 0) [kept[0].code] else [<str>];
+            say(model, said: if (gone.len() == 1) "Deleted {gone[0].title}." else "Deleted {gone.len()} items.");
+        },
+        .undo -> {
+            model.items = model.was;
+            model.selected = model.wasSelected;
+            say(model, said: "Put back.");
+        },
+        .stage -> { model.staged = event.staged; },
+        .apply -> apply(model, all: event.staged),
+        else -> say(model, said: "That part isn’t in this gallery."),
+    }
+    return [];
+}
+
+fun turn(model: Model, to: int) > void {
+    model.month = to;
+    final ids = shownIds(model);
+    model.selected = if (ids.len() > 0) [ids[0]] else [<str>];
+}
+
+fun holds(codes: [str], code: str) > bool {
+    foreach (one in codes) { if (one == code) { return true; } }
+    return false;
+}
+
+fun row(i: Item) > pine\Row {
+    return pine\Row{
+        id = i.code, name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), more = i.size, code = i.code, who = i.own, where = i.on,
+        next = i.next, due = i.group == "To Ship" and i.next != "Shipped",
+        value = if (i.ask == 0) "No price" else money(i.ask), floor = money(i.floor), date = i.added,
+    };
+}
+
+fun steps(i: Item) > pine\Progress {
+    final sold = i.group == "To Ship";
+    final at = if (i.next == "To pack") 3 else if (i.next == "To ship") 4 else if (sold) 5 else if (i.group == "Listed") 3 else if (i.next == "Needs pictures") 0 else if (i.next == "Needs a price") 1 else 2;
+    return pine\Progress{
+        steps = ["Pictures", "Price", if (at > 2) "Listed" else "List", if (at > 3) "Packed" else "Pack", if (at > 4) "Shipped" else "Ship"],
+        at = at,
+        needed = i.group != "Listed",
+    };
+}
+
+fun acts(i: Item) > [pine\Action] {
+    final all = mut [<pine\Action>];
+    if (i.next == "To pack") {
+        all.append(pine\needed("Pack in 10 x 13 Mailer", does: Do.pack));
+        all.append(pine\action("Something Else", does: Do.other, asks: true));
+    } else {
+        if (i.next == "To ship") { all.append(pine\needed("Mark as Shipped", does: Do.ship)); }
+        if (i.next == "Ready to list") { all.append(pine\needed("List on eBay", does: Do.send, asks: true)); }
+        if (i.group == "Listed") { all.append(pine\action("Mark as Sold", does: Do.sell, asks: true)); }
+        all.append(pine\action("Print Label", does: Do.print, asks: true));
+    }
+    all.append(pine\remove("Delete", does: Do.delete, undo: Do.undo));
+    return all;
+}
+
+// Named is a record of another kind, with the few lines there are about it.
+object Named {
+    id: str,
+    lines: {str: str},
+    more: [pine\Group] = [],
+}
+
+// paid is what each person was paid for, by the item's whole name.
+fun paid(who: str, month: int) > [pine\Group] {
+    if (who != "Nora" or month != 0) { return []; }
+    final item = fun (code: str, name: str, got: str) > pine\Block => pine\reading(name, value: got, link: pine\Link{ name = name, place = "all", row = code });
+    return [pine\Group{ heading = "Paid for", blocks = [
+        item("G5ZK", name: "Carhartt Detroit jacket, blanket lined, brown duck, large", got: "$64.20"),
+        item("K7Q2", name: "Levi's 501 jeans, made in the USA, 32 by 34", got: "$31.05"),
+        pine\reading("Postage", value: "-$3.75"),
+    ] }];
+}
+
+final settings = [pine\Group{ heading = "Settings", blocks = [
+    pine\reading("When something sells elsewhere", value: "Take it down here within five minutes, and say so on Home"),
+    pine\reading("Checks for sales", value: "Every five minutes while this computer is awake", act: pine\action("Check Now", does: Do.again)),
+    pine\reading("Offers", value: "Refuse any offer below the item's minimum price"),
+] }];
+
+// recordName is the name a record's id stands for. Two people here are named Nora.
+fun recordName(id: str) > str { return id.split(" #")[0]; }
+
+fun isPerson(id: str) > bool { return ["Nora", "Sam", "Ines"].indexOf(recordName(id)) != null; }
+
+fun records(model: Model, place: str) > [Named] {
+    if (place == "money") {
+        final all = mut [<Named>];
+        foreach (who, got in earned[model.month]) { all.append(Named{ id = who, lines = { "Sold for": got }, more = paid(who, month: model.month) }); }
+        return all;
+    }
+    if (place == "supplies") {
+        final all = mut [<Named>];
+        foreach (b in boxes) { all.append(Named{ id = b.id, lines = { "On hand": b.note } }); }
+        return all;
+    }
+    if (place == "connections") { return [counted(model, id: "eBay", place: place, more: settings), counted(model, id: "Poshmark", place: place)]; }
+    final all = mut [<Named>];
+    if (place != "people") { return all; }
+    final done = mut {<str: bool>};
+    foreach (i in model.items) {
+        if (done[i.own] == null) {
+            done[i.own] = true;
+            all.append(counted(model, id: i.own, place: place));
+        }
+    }
+    return all;
+}
+
+fun counted(model: Model, id: str, place: str, more: [pine\Group] = []) > Named {
+    var count = 0;
+    var total = 0;
+    foreach (i in model.items) {
+        if ((if (place == "people") i.own else i.on) != id) { continue; }
+        count = count + 1;
+        total = total + i.ask;
+    }
+    return Named{ id = id, lines = { "Items": "{count}", "Asking": "${total}" }, more = more };
+}
+
+fun shownIds(model: Model) > [str] {
+    final ids = mut [<str>];
+    if (model.at == "all") { foreach (i in model.items) { ids.append(i.code); } }
+    foreach (n in records(model, place: model.at)) { ids.append(n.id); }
+    return ids;
+}
+
+fun link(model: Model, place: str, id: str) > pine\Link? {
+    foreach (n in records(model, place: place)) { if (n.id == id) { return pine\Link{ name = id, place = place, row = id, card = n.lines }; } }
+    return null;
+}
+
+fun owners(model: Model) > [pine\Option] {
+    final all = mut [<pine\Option>];
+    foreach (n in records(model, place: "people")) { all.append(pine\Option{ id = n.id, label = n.id }); }
+    return all;
+}
+
+fun about(n: Named) > pine\Detail {
+    final blocks = mut [<pine\Block>];
+    foreach (label, value in n.lines) { blocks.append(pine\reading(label, value: value)); }
+    final groups = mut [<pine\Group>];
+    final site = n.id == "Poshmark";
+    if (site) { blocks.append(pine\reading("Setup guide", value: "poshmark.com", page: pine\Page{ name = "poshmark.com", address = "https://poshmark.com" })); }
+    groups.append(pine\Group{ heading = "Now", blocks = blocks });
+    foreach (g in n.more) { groups.append(g); }
+    return pine\Detail{ name = recordName(n.id), person = if (isPerson(n.id)) n.id else "", warnings = if (site) ["Setup is not finished."] else [], actions = if (site) [pine\needed("Connect Poshmark", does: Do.connect, asks: true)] else [], groups = groups };
+}
+
+// limits is the longest name each site takes, at made-up lengths.
+final limits: {str: int} = { "eBay": 80, "Poshmark": 90 };
+
+fun warnings(model: Model, i: Item) > [str] {
+    final all = mut [<str>];
+    if (i.group == "To Ship") { return all; }
+    final length = soon(model, i: i, field: "title").len();
+    foreach (site, most in limits) {
+        final over = length - most;
+        if (over > 0 and (i.on == "" or i.on == site)) { all.append("The name is {over} {if (over == 1) "character" else "characters"} too long for {site}."); }
+    }
+    return all;
+}
+final hands = [pine\Option{ id = "Ships", label = "Ships" }, pine\Option{ id = "Pickup", label = "Pickup" }, pine\Option{ id = "Either", label = "Either" }];
+
+fun one(model: Model, i: Item) > pine\Detail {
+    final sold = i.group == "To Ship";
+    final pictures = mut [<str>];
+    foreach (turn in 0..i.shots) { pictures.append(picture(i.code, turn: turn)); }
+    final places = mut [<pine\Block>];
+    if (i.on != "") {
+        final up = "Up, {i.shots} pictures";
+        places.append(pine\reading(i.on, value: if (sold) "Sold, {i.shots} pictures" else up, act: if (sold) null else pine\action("Take Down", does: Do.take, asks: true), link: link(model, place: "connections", id: i.on),
+            page: if (sold) null else pine\Page{ name = up, address = "https://example.com/{i.code}" }));
+    }
+    if (!sold) {
+        foreach (p in ["eBay", "Poshmark"]) {
+            if (p == i.on) { continue; }
+            final lists = pine\action("List", does: Do.send, asks: true, enabled: i.ask > 0);
+            places.append(pine\reading(p, value: "Not listed", act: if (p == "eBay" and i.next == "Ready to list") null else lists, link: link(model, place: "connections", id: p)));
+        }
+    }
+    final on = if (i.on == "") "eBay" else i.on;
+    final ask = dollars(soon(model, i: i, field: "ask"));
+    final fee = siteFee(on, ask: ask);
+    final cut = std\toInt((ask * 100 - fee) * 0.3);
+    final price = mut [
+        pine\field("ask", value: money(i.ask), kind: pine\Kind.number, wants: "Set a price"),
+        pine\field("floor", value: money(i.floor), kind: pine\Kind.number),
+    ];
+    if (ask > 0) {
+        price.append(pine\reading("{on} fee", value: "about {cents(fee)}"));
+        price.append(pine\reading("{soon(model, i: i, field: "own")} gets", value: "about {cents(ask * 100 - fee - cut)}"));
+        price.append(pine\reading("You get", value: "about {cents(cut)}"));
+    }
+    final details = mut [
+        pine\choice("own", options: owners(model), value: i.own, link: link(model, place: "people", id: i.own)),
+        pine\field("brand", value: i.brand),
+        pine\field("size", value: i.size),
+        pine\choice("hand", options: hands, value: i.hand),
+        pine\field("about", value: i.about, kind: pine\Kind.lines),
+    ];
+    if (i.pack != "") { details.append(pine\reading("Packed in", value: i.pack, link: link(model, place: "supplies", id: i.pack))); }
+    return pine\Detail{
+        pictures = pictures, adds = if (sold) null else Do.add,
+        name = i.title, renames = "title", code = i.code, date = "Added {i.added}", history = history(model, i: i),
+        warnings = warnings(model, i: i), actions = acts(i), progress = steps(i),
+        groups = [
+            pine\Group{ heading = "Price", blocks = price },
+            pine\Group{ heading = if (sold) "Where It Sold" else "Where It Goes", blocks = places },
+            pine\Group{ heading = "Details", blocks = details },
+        ],
+    };
+}
+
+fun several(model: Model, all: [Item]) > pine\Detail {
+    final pictures = mut [<str>];
+    var total = 0;
+    final due = mut [<str>];
+    final packed = mut [<str>];
+    var own = all[0].own;
+    var hand = all[0].hand;
+    foreach (i in all) {
+        pictures.append(picture(i.code, turn: 0));
+        total = total + i.ask;
+        if (i.next == "To ship") { due.append(i.code); }
+        if (i.next != "To pack") { packed.append(i.code); }
+        if (i.own != own) { own = "Mixed"; }
+        if (i.hand != hand) { hand = "Mixed"; }
+    }
+    final acts = mut [<pine\Action>];
+    if (due.len() > 0) { acts.append(pine\action("Mark {due.len()} as Shipped", does: Do.ship, rows: due)); }
+    if (packed.len() > 0) { acts.append(pine\action(if (packed.len() == 1) "Print 1 Label" else "Print {packed.len()} Labels", does: Do.print, asks: true, rows: packed)); }
+    acts.append(pine\remove("Delete {all.len()}", does: Do.delete, undo: Do.undo));
+    return pine\Detail{
+        pictures = pictures, name = "{all.len()} Items", about = "Asking ${total} together.",
+        actions = acts,
+        groups = [pine\Group{
+            heading = "",
+            blocks = [
+                pine\choice("own", options: owners(model), value: own),
+                pine\choice("hand", options: hands, value: hand),
+            ],
+            note = "A sold item keeps what it has.",
+        }],
+    };
+}
+
+final guided = ["People", "First item", "Connect", "Labels"];
+
+fun guide(model: Model) > pine\Guide? {
+    if (model.guide < 0) { return null; }
+    var asks = "";
+    var says = "";
+    var act: pine\Action? = null;
+    var done = false;
+    final blocks = mut [<pine\Block>];
+    if (model.guide == 0) {
+        asks = "Who are you selling for?";
+        says = "Add one person now. You can add the rest under People.";
+        blocks.append(pine\field("person", value: model.person, empty: "Nora"));
+    } else if (model.guide == 1) {
+        asks = "Add one thing to sell";
+        says = "Take the first thing off the pile. Its name is enough for now.";
+        act = pine\action("New Item", does: Do.make, asks: true);
+        foreach (i in model.items) {
+            if (i.added == "Today") {
+                done = true;
+                blocks.append(pine\reading(i.code, value: i.title));
+            }
+        }
+    } else if (model.guide == 2) {
+        asks = "Connect the place you sell";
+        says = "You sign in on eBay’s own page. Nothing is listed until you say so.";
+        act = pine\action("Connect eBay", does: Do.connect, asks: true);
+    } else {
+        asks = "Write the code on every bag";
+        says = "Each item has a code of four letters and numbers. It is how you find the right bag once something sells.";
+    }
+    return pine\Guide{ title = "Getting started", steps = guided, at = model.guide, asks = asks, says = says, blocks = blocks, act = act, done = done, problem = model.problem, open = model.guideOpen, goes = Do.step, leaves = Do.leave, returns = Do.again };
+}
+
+fun waits(i: Item) > pine\Row {
+    return pine\Row{ id = i.code, place = "all", name = i.title, picture = if (i.shots == 0) "" else picture(i.code, turn: 0), next = i.next, value = money(i.ask) };
+}
+
+fun sends(i: Item) > pine\Job {
+    return pine\Job{
+        id = i.code, name = i.title, place = "all", row = i.code, picture = if (i.shots == 0) "" else picture(i.code, turn: 0),
+        why = if (i.next == "To pack") "It sold for {money(i.ask)} and has to be packed." else "It is packed and has to go out.",
+        act = pine\action(if (i.next == "To pack") "Pack" else "Send", does: Do.begin, with: i.code),
+    };
+}
+
+fun home(model: Model) > pine\Home {
+    final sold = mut [<pine\Job>];
+    final ready = mut [<pine\Row>];
+    foreach (i in model.items) {
+        if (i.group == "To Ship" and i.next != "Shipped") { sold.append(sends(i)); }
+        if (i.group == "Getting Ready") { ready.append(waits(i)); }
+    }
+    return pine\Home{
+        says = "Nothing needs you now.",
+        jobs = sold,
+        parts = [
+            pine\Part{ place = "ready", rows = ready },
+            pine\Part{ heading = "Running Low", rows = if (sold.len() == 0) [] else [pine\Row{ id = boxes[1].id, place = "supplies", name = boxes[1].label, next = "{boxes[1].note}, buy more" }] },
+        ],
+        guide = guide(model),
+    };
+}
+
+// pictures is the page a phone opens for one item.
+fun pictures(model: Model) > pine\Home {
+    final held = counts(model, stage: pine\ShotStage.held);
+    final left = counts(model, stage: pine\ShotStage.wanted);
+    final going = counts(model, stage: pine\ShotStage.sending);
+    final failed = counts(model, stage: pine\ShotStage.failed);
+    return pine\Home{
+        says = if (failed > 0) "{failed} of {model.shots.len()} pictures did not get there." else if (going > 0) "Sending pictures of G5ZK." else if (left > 0) "Bag G5ZK needs {left} more {if (left == 1) "picture" else "pictures"}." else "Every picture of G5ZK is taken.",
+        next = if (held == 0) null else pine\needed(if (held == 1) "Send 1 Picture" else "Send {held} Pictures", does: Do.submit),
+        blocks = [pine\shots(pine\Shots{ all = model.shots, takes = Do.took, removes = Do.removed, retries = Do.retried, more = true })],
+    };
+}
+
+fun code(model: Model) > pine\Home {
+    return pine\Home{
+        says = "Type the code on the computer’s screen.", problem = model.problem,
+        blocks = [pine\code("pin", empty: "Four letters or numbers")],
+        next = pine\needed("Connect", does: Do.enter),
+    };
+}
+
+fun camera(model: Model) > pine\Home {
+    final extra = mut [<pine\Shot>];
+    foreach (each in model.shots) { if (each.id.startsWith("more-")) { extra.append(each); } }
+    return pine\Home{
+        says = if (model.refused) "Take pictures one at a time instead." else "Hold a barcode in view.",
+        blocks = [
+            pine\live(pine\Live{ wide = true, seen = if (model.refused) "" else "Found Carhartt Detroit jacket.", refused = if (model.refused) "This browser did not allow the camera. Allow it in the browser’s settings for this page." else "" }),
+            pine\shots(pine\Shots{ all = extra, takes = Do.took, removes = Do.removed, retries = Do.retried, more = true }),
+        ],
+        parts = [pine\Part{ heading = "Seen", rows = [pine\Row{ id = "G5ZK", place = "ready", name = "Carhartt Detroit jacket", next = "Needs a price", picture = picture("G5ZK", turn: 0) }] }],
+    };
+}
+
+fun ownPage(model: Model) > pine\Home? {
+    return match (model.at) {
+        "home" -> home(model),
+        "phone" -> pictures(model),
+        "code" -> code(model),
+        "camera" -> camera(model),
+        else -> null,
+    };
+}
+
+fun joining(model: Model) > pine\Sheet {
+    return pine\Sheet{
+        title = "Connect a Phone", about = if (model.phone == "joined") "Take the pictures on it. They show up here." else "",
+        blocks = [pine\pairing(pine\Pairing{
+            device = "phone", scans = "http://192.168.1.20:8420/pair?code=K7Q2", address = "http://studio.local:8420", code = "K7Q2", joined = model.phone == "joined",
+            checks = [
+                "Is the phone on the same Wi-Fi as this computer? Mobile data and a guest network do not reach it.",
+                "Is a VPN on? Turn it off on the phone and on this computer.",
+                "Did the phone ask about devices on your local network? Allow it.",
+                "Still nothing? Type http://192.168.1.20:8420 instead.",
+            ],
+        })],
+        answer = pine\action("Done", does: Do.phoned),
+    };
+}
+
+fun setup(model: Model) > pine\Sheet {
+    final at = pine\Progress{ steps = ["Send", "Sign in", "Agree"], at = model.setup - 1 };
+    if (model.setup == 1) {
+        return pine\Sheet{
+            title = "What should {model.shop} get?", progress = at, problem = model.problem,
+            blocks = [pine\several("sends", options: kinds, picked: model.sends)],
+            answer = pine\action("Next", does: Do.asked), cancels = Do.cancel,
+        };
+    }
+    if (model.setup == 2) {
+        return pine\Sheet{
+            title = "How do you sign in?", about = "{model.shop} shows both under Settings, Connected Programs.", progress = at, problem = model.problem,
+            blocks = [pine\secret("key"), pine\file("settings", accept: ".json")],
+            answer = pine\action("Next", does: Do.asked), cancels = Do.cancel, backs = Do.unasked,
+        };
+    }
+    return pine\Sheet{
+        title = "What {model.shop} may do", text = terms, progress = at,
+        answer = pine\action("Agree", does: Do.agreed), cancels = Do.cancel, backs = Do.unasked,
+    };
+}
+
+fun grouped(model: Model, group: str) > int {
+    var count = 0;
+    foreach (i in model.items) { if (i.group == group) { count = count + 1; } }
+    return count;
+}
+
+fun view(model: Model) > pine\Screen {
+    final parts = mut [<pine\Part>];
+    var total = 0;
+    final all = model.at == "all";
+    final others = records(model, place: model.at);
+    if (!all) {
+        final rows = mut [<pine\Row>];
+        foreach (n in others) { rows.append(pine\Row{ id = n.id, name = recordName(n.id), person = if (isPerson(n.id)) n.id else "", value = n.lines["Asking"] ?? n.lines["Sold for"] ?? "", next = n.lines["Items"] ?? n.lines["On hand"] ?? "" }); }
+        parts.append(pine\Part{ heading = "All", rows = rows });
+    }
+    foreach (g in if (all) groups else [<str>]) {
+        final rows = mut [<pine\Row>];
+        foreach (i in model.items) { if (i.group == g) { rows.append(row(i)); } }
+        parts.append(pine\Part{ heading = g, rows = rows, why = if (g == "Getting Ready") "Nothing waiting. Every item is listed." else "" });
+    }
+    foreach (i in model.items) { total = total + i.ask; }
+    final chosen = picked(model, codes: model.selected);
+    var detail: pine\Detail? = null;
+    if (chosen.len() == 1) { detail = one(model, i: chosen[0]); }
+    if (chosen.len() > 1) { detail = several(model, all: chosen); }
+    foreach (n in others) { if (model.selected.len() == 1 and n.id == model.selected[0]) { detail = about(n); } }
+    final titles: {str: str} = { "home": "Home", "all": "All Items", "people": "People", "connections": "Connections", "supplies": "Supplies", "money": "Money", "phone": "Pictures", "code": "Connect", "camera": "Camera" };
+    final page = ownPage(model);
+    // A phone's own pages lead nowhere else.
+    final small = page != null and model.at != "home";
+    final monthly = model.at == "money";
+    return pine\Screen{
+        title = titles[model.at]!,
+        at = model.at,
+        went = Do.place,
+        places = if (small) [] else [
+            pine\Place{ id = "home", title = "Home", symbol = pine\Symbol.home },
+            pine\Place{ id = "ready", title = "Getting Ready", group = "Selling", count = grouped(model, group: "Getting Ready"), symbol = pine\Symbol.tray },
+            pine\Place{ id = "listed", title = "Listed", group = "Selling", count = grouped(model, group: "Listed"), symbol = pine\Symbol.tag },
+            pine\Place{ id = "ship", title = "To Ship", group = "Selling", count = grouped(model, group: "To Ship"), symbol = pine\Symbol.box },
+            pine\Place{ id = "sold", title = "Sold", group = "Selling", count = if (model.items.len() == 0) 0 else 27, symbol = pine\Symbol.done },
+            pine\Place{ id = "all", title = "All Items", group = "Records", count = model.items.len(), symbol = pine\Symbol.grid },
+            pine\Place{ id = "people", title = "People", group = "Records", count = records(model, place: "people").len(), symbol = pine\Symbol.people },
+            pine\Place{ id = "connections", title = "Connections", group = "Records", count = 2, symbol = pine\Symbol.plug },
+            pine\Place{ id = "supplies", title = "Supplies", group = "Records", count = 3, symbol = pine\Symbol.crate },
+            pine\Place{ id = "money", title = "Money", group = "Records", symbol = pine\Symbol.coin },
+        ],
+        labels = labels,
+        edits = pine\Edits{
+            who = model.who,
+            staged = model.staged, stages = Do.stage, applies = Do.apply,
+            value = fun (row: str, field: str) > str? => value(model, code: row, field: field),
+            goes = fun (row: str, fields: [str]) > str => goes(model, code: row, fields: fields),
+            reads = fun (field: str, typed: str) > str => if (field == "ask" or field == "floor") money(dollars(typed)) else typed.trim(),
+            raw = fun (field: str, value: str) > str => stored(field, value: value),
+        },
+        actions = if (small or (model.at == "home" and model.guide >= 0 and model.guideOpen)) [] else if (model.at == "connections") [pine\action("Connect a Phone", does: Do.phone, asks: true, symbol: pine\Symbol.add)] else [pine\action("New Item", does: Do.make, asks: true, symbol: pine\Symbol.add)],
+        period = if (!monthly) null else pine\Period{ name = months[model.month], moves = Do.turned, earlier = if (model.month < months.len() - 1) model.month + 1 else null, later = if (model.month > 0) model.month - 1 else null },
+        home = page,
+        list = if (page != null) null else pine\List{
+            headings = if (monthly) pine\Headings{ name = "seller", value = "got" } else if (!all) pine\Headings{ name = "title", next = if (model.at == "supplies") "stock" else "items", value = if (model.at == "supplies") "" else "ask" } else pine\Headings{ name = "title", code = "code", who = "own", where = "on", next = "next", value = "ask", floor = "floor", date = "added" },
+            parts = parts, one = !all, selected = model.selected, selects = Do.pick, detail = detail,
+            empty = pine\Empty{ why = if (monthly) "Nothing sold in {months[model.month]}." else "Nothing here yet. Add the first thing you want to sell." },
+        },
+        sheet = if (model.phone != "") joining(model) else if (model.setup > 0) setup(model) else if (model.wrote != "") pine\Sheet{
+            title = "Write This on the Bag", about = "It is how you find {chosen[0].title} again.", code = model.wrote,
+            answer = pine\action("Done", does: Do.wrote),
+        } else if (model.making) pine\Sheet{
+            title = "What is it?", problem = model.problem,
+            blocks = [pine\field("title", value: "", empty: "Wool coat, size M")],
+            answer = pine\action("Add", does: Do.made), cancels = Do.cancel,
+        } else if (!model.packing or chosen.len() != 1) null else pine\Sheet{
+            title = "What is it packed in?", about = chosen[0].title,
+            blocks = [pine\choice("box", options: boxes, value: boxes[1].id)],
+            answer = pine\action("Pack", does: Do.packed),
+            cancels = Do.cancel,
+        },
+        status = if (small) "" else if (model.at == "home") "Last 7 days: 4 sold for $212, 3 shipped" else if (all and model.items.len() == 0) "No items" else if (all) "{model.items.len()} items, asking ${total}" else "{others.len()} in all",
+        said = model.said,
+    };
+}
+
+fun main() > void {
+    pine\run(opening(), messages: Do, update: update, view: view, room: if (pine\given("room") == "dark") pine\Room.dark else pine\Room.usual);
+}

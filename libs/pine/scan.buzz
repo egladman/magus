@@ -1,0 +1,328 @@
+namespace scan;
+
+// A scan is a square code that a phone's camera opens, as ISO/IEC 18004 lays
+// it out. It holds bytes at error correction level M, in sizes 1 to 10.
+
+import "std";
+
+// Size is how one size splits its bytes: the data bytes in each block, and the
+// check bytes that follow each.
+object Size {
+    checks: int,
+    blocks: [int],
+    // centers places the small squares that keep a big code from warping.
+    centers: [int] = [],
+}
+
+final SIZES = [
+    Size{ checks = 10, blocks = [16] },
+    Size{ checks = 16, blocks = [28], centers = [6, 18] },
+    Size{ checks = 26, blocks = [44], centers = [6, 22] },
+    Size{ checks = 18, blocks = [32, 32], centers = [6, 26] },
+    Size{ checks = 24, blocks = [43, 43], centers = [6, 30] },
+    Size{ checks = 16, blocks = [27, 27, 27, 27], centers = [6, 34] },
+    Size{ checks = 18, blocks = [31, 31, 31, 31], centers = [6, 22, 38] },
+    Size{ checks = 22, blocks = [38, 38, 39, 39], centers = [6, 24, 42] },
+    Size{ checks = 22, blocks = [36, 36, 36, 37, 37], centers = [6, 26, 46] },
+    Size{ checks = 26, blocks = [43, 43, 43, 43, 44], centers = [6, 28, 50] },
+];
+
+// QUIET is the empty edge a camera needs to find the code.
+final QUIET = 4;
+
+fun powers() > [int] {
+    final all = mut [<int>];
+    var at = 1;
+    for (var i = 0; i < 255; i = i + 1) {
+        all.append(at);
+        at = at * 2;
+        if (at > 255) { at = at ^ 285; }
+    }
+    return all;
+}
+
+fun zeros(count: int) > mut [int] {
+    final all = mut [<int>];
+    for (var i = 0; i < count; i = i + 1) { all.append(0); }
+    return all;
+}
+
+fun logs() > [int] {
+    final all = zeros(256);
+    foreach (i, p in powers()) { all[p] = i; }
+    return all;
+}
+
+// POWERS holds the powers of two in the field the check bytes are made in, and
+// LOGS their inverse.
+final POWERS = powers();
+final LOGS = logs();
+
+fun times(a: int, b: int) > int {
+    return if (a == 0 or b == 0) 0 else POWERS[(LOGS[a] + LOGS[b]) % 255];
+}
+
+// divisor is the polynomial whose roots are the first count powers, without
+// its leading one.
+fun divisor(count: int) > [int] {
+    final all = zeros(count);
+    all[count - 1] = 1;
+    for (var i = 0; i < count; i = i + 1) {
+        for (var j = 0; j < count; j = j + 1) {
+            all[j] = times(all[j], b: POWERS[i]) ^ (if (j + 1 < count) all[j + 1] else 0);
+        }
+    }
+    return all;
+}
+
+// checks is the bytes that let a camera mend what it misread.
+fun checks(data: [int], count: int) > [int] {
+    final by = divisor(count);
+    final rest = zeros(count);
+    foreach (d in data) {
+        final lead = d ^ rest[0];
+        for (var i = 0; i < count; i = i + 1) {
+            rest[i] = (if (i + 1 < count) rest[i + 1] else 0) ^ times(by[i], b: lead);
+        }
+    }
+    return rest;
+}
+
+fun room(size: int) > int {
+    var all = 0;
+    foreach (b in SIZES[size - 1].blocks) { all = all + b; }
+    return all;
+}
+
+// fits is the smallest size that holds count bytes, or 0.
+fun fits(count: int) > int {
+    for (var size = 1; size <= SIZES.len(); size = size + 1) {
+        if (count + (if (size < 10) 2 else 3) <= room(size)) { return size; }
+    }
+    return 0;
+}
+
+// packed is the data bytes: what kind they are, how many, then the bytes and
+// the filling, half a byte out of step.
+fun packed(holds: str, size: int) > [int] {
+    final halves = mut [4];
+    final count = holds.len();
+    if (size >= 10) {
+        halves.append(count / 4096);
+        halves.append(count / 256 % 16);
+    }
+    halves.append(count / 16 % 16);
+    halves.append(count % 16);
+    for (var i = 0; i < count; i = i + 1) {
+        halves.append(holds.byte(i) / 16);
+        halves.append(holds.byte(i) % 16);
+    }
+    halves.append(0);
+    final all = mut [<int>];
+    for (var i = 0; i + 1 < halves.len(); i = i + 2) { all.append(halves[i] * 16 + halves[i + 1]); }
+    var filling = 236;
+    while (all.len() < room(size)) {
+        all.append(filling);
+        filling = if (filling == 236) 17 else 236;
+    }
+    return all;
+}
+
+// woven takes one byte from each block in turn, so a smudge hurts each a little.
+fun woven(data: [int], size: int) > [int] {
+    final s = SIZES[size - 1];
+    final parts = mut [<[int]>];
+    final ends = mut [<[int]>];
+    var from_ = 0;
+    var longest = 0;
+    foreach (count in s.blocks) {
+        final part = mut [<int>];
+        for (var i = 0; i < count; i = i + 1) { part.append(data[from_ + i]); }
+        from_ = from_ + count;
+        longest = count;
+        parts.append(part);
+        ends.append(checks(part, count: s.checks));
+    }
+    final all = mut [<int>];
+    for (var i = 0; i < longest; i = i + 1) {
+        foreach (p in parts) { if (i < p.len()) { all.append(p[i]); } }
+    }
+    for (var i = 0; i < s.checks; i = i + 1) {
+        foreach (e in ends) { all.append(e[i]); }
+    }
+    return all;
+}
+
+fun length(n: int) > int { return if (n < 0) -n else n; }
+
+fun farther(a: int, b: int) > int { return if (length(a) > length(b)) length(a) else length(b); }
+
+final EMPTY = -1;
+
+// Grid is the squares: 1 dark, 0 light, EMPTY not decided yet.
+object Grid {
+    side: int,
+    squares: mut [int],
+
+    fun at(x: int, y: int) > int { return this.squares[y * this.side + x]; }
+
+    mut fun set(x: int, y: int, dark: bool) > void {
+        if (x >= 0 and y >= 0 and x < this.side and y < this.side) { this.squares[y * this.side + x] = if (dark) 1 else 0; }
+    }
+
+    // rings draws a square target, light on the rings named.
+    mut fun rings(x: int, y: int, wide: int, light: [int]) > void {
+        for (var dy = -wide; dy <= wide; dy = dy + 1) {
+            for (var dx = -wide; dx <= wide; dx = dx + 1) {
+                final far = farther(dx, b: dy);
+                this.set(x + dx, y: y + dy, dark: light.indexOf(far) == null);
+            }
+        }
+    }
+}
+
+fun bit(all: int, at: int) > bool { return (all >> at) % 2 == 1; }
+
+// guarded puts count check bits after value.
+fun guarded(value: int, by: int, count: int) > int {
+    var rest = value;
+    for (var i = 0; i < count; i = i + 1) { rest = (rest << 1) ^ ((rest >> (count - 1)) * by); }
+    return (value << count) | rest;
+}
+
+// told is the 15 bits that name level M and the mask, which is always the
+// first. Any mask reads. The standard's choice among eight only helps a poor
+// camera, and costs eight drawings.
+fun told() > int { return guarded(0, by: 1335, count: 10) ^ 21522; }
+
+fun drawFixed(g: mut Grid, size: int) > void {
+    final last = g.side - 1;
+    for (var i = 0; i < g.side; i = i + 1) {
+        g.set(6, y: i, dark: i % 2 == 0);
+        g.set(i, y: 6, dark: i % 2 == 0);
+    }
+    foreach (c in [[3, 3], [last - 3, 3], [3, last - 3]]) { g.rings(c[0], y: c[1], wide: 4, light: [2, 4]); }
+    final centers = SIZES[size - 1].centers;
+    final end = centers.len() - 1;
+    foreach (i, x in centers) {
+        foreach (j, y in centers) {
+            if ((i == 0 and j == 0) or (i == 0 and j == end) or (i == end and j == 0)) { continue; }
+            g.rings(x, y: y, wide: 2, light: [1]);
+        }
+    }
+    final says = told();
+    for (var i = 0; i < 15; i = i + 1) {
+        final dark = bit(says, at: i);
+        if (i < 8) { g.set(last - i, y: 8, dark: dark); } else { g.set(8, y: g.side - 15 + i, dark: dark); }
+        if (i < 6) { g.set(8, y: i, dark: dark); } else if (i < 8) { g.set(8, y: i + 1, dark: dark); } else if (i == 8) { g.set(7, y: 8, dark: dark); } else { g.set(14 - i, y: 8, dark: dark); }
+    }
+    g.set(8, y: g.side - 8, dark: true);
+    if (size < 7) { return; }
+    final named = guarded(size, by: 7973, count: 12);
+    for (var i = 0; i < 18; i = i + 1) {
+        g.set(g.side - 11 + i % 3, y: i / 3, dark: bit(named, at: i));
+        g.set(i / 3, y: g.side - 11 + i % 3, dark: bit(named, at: i));
+    }
+}
+
+// drawData fills what is left in columns two wide, up and down from the right.
+fun drawData(g: mut Grid, bytes: [int]) > void {
+    var at = 0;
+    var up = true;
+    var right = g.side - 1;
+    while (right > 0) {
+        if (right == 6) { right = 5; }
+        for (var i = 0; i < g.side; i = i + 1) {
+            final y = if (up) g.side - 1 - i else i;
+            foreach (x in [right, right - 1]) {
+                if (g.at(x, y: y) != EMPTY) { continue; }
+                final on = at < bytes.len() * 8 and bit(bytes[at / 8], at: 7 - at % 8);
+                g.set(x, y: y, dark: on != ((x + y) % 2 == 0));
+                at = at + 1;
+            }
+        }
+        up = !up;
+        right = right - 2;
+    }
+}
+
+fun drawn(holds: str) > Grid? {
+    final size = fits(holds.len());
+    if (size == 0) { return null; }
+    final side = 17 + size * 4;
+    final squares = mut [<int>];
+    for (var i = 0; i < side * side; i = i + 1) { squares.append(EMPTY); }
+    final g = mut Grid{ side = side, squares = squares };
+    drawFixed(g, size: size);
+    drawData(g, bytes: woven(packed(holds, size: size), size: size));
+    return g;
+}
+
+// source is the code for holds as an image's address, or null when holds is
+// longer than 213 bytes. The address holds the drawing, so nothing is fetched.
+// It is black on white with its own empty edge, in the dark as well.
+export fun source(holds: str) > str? {
+    final made = drawn(holds);
+    if (made == null) { return null; }
+    final g = made!;
+    final runs = mut [<str>];
+    for (var y = 0; y < g.side; y = y + 1) {
+        var x = 0;
+        while (x < g.side) {
+            final start = x;
+            while (x < g.side and g.at(x, y: y) == 1) { x = x + 1; }
+            if (x > start) { runs.append("M{start} {y}h{x - start}v1H{start}z"); }
+            x = x + 1;
+        }
+    }
+    final all = g.side + 2 * QUIET;
+    final box = "{-QUIET} {-QUIET} {all} {all}";
+    return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='{box}' shape-rendering='crispEdges'%3E%3Cpath fill='white' d='M-4-4h{all}v{all}H-4z'/%3E%3Cpath d='{runs.join("")}'/%3E%3C/svg%3E";
+}
+
+fun same(a: [int], b: [int]) > bool {
+    if (a.len() != b.len()) { return false; }
+    foreach (i, n in a) { if (n != b[i]) { return false; } }
+    return true;
+}
+
+test "check bytes match the published example" {
+    final hello = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
+    std\assert(same(checks(hello, count: 10), b: [196, 35, 39, 119, 235, 215, 231, 226, 93, 23]), message: "HELLO WORLD at level M");
+}
+
+test "the level and the size are named as the standard names them" {
+    std\assert(told() == 21522, message: "level M, first mask: {told()}");
+    std\assert(guarded(7, by: 7973, count: 12) == 31892, message: "size 7: {guarded(7, by: 7973, count: 12)}");
+}
+
+test "a code grows with what it holds until it cannot" {
+    foreach (i, most in [14, 26, 42, 62, 84, 106, 122, 152, 180, 213]) {
+        std\assert(fits(most) == i + 1, message: "{most} bytes");
+        std\assert(fits(most + 1) == (if (i == 9) 0 else i + 2), message: "{most + 1} bytes");
+    }
+    std\assert(source("a".repeat(214)) == null, message: "too long to draw");
+}
+
+// sum stands for a drawing in a test.
+fun sum(drawing: str) > int {
+    var all = 7;
+    for (var i = 0; i < drawing.len(); i = i + 1) { all = (all * 257 + drawing.byte(i)) % 2147483647; }
+    return all;
+}
+
+// A barcode reader read these ten back. A new sum needs a reader again.
+test "each size draws what a reader has read" {
+    final sums = [1446497536, 1245155917, 2107604535, 1331490198, 1641294579, 1485470040, 287171525, 1524187711, 1042311367, 951086570];
+    foreach (i, most in [14, 26, 42, 62, 84, 106, 122, 152, 180, 213]) {
+        final now = sum(source("http://192.168.1.20:8420/pair?code=K7Q2&to=camera/".repeat(5).sub(0, len: most))!);
+        std\assert(now == sums[i], message: "{most} bytes sum to {now}");
+    }
+}
+
+test "every square is decided at every size" {
+    foreach (count in [1, 20, 40, 60, 80, 100, 120, 150, 180, 213]) {
+        final g = drawn("a".repeat(count))!;
+        foreach (each in g.squares) { std\assert(each != EMPTY, message: "{count} bytes leave a square"); }
+    }
+}

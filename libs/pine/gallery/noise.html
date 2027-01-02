@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightcap</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?show=on only turns the microphone on, and ?room=dark does it in a dark room.
+// With none, a script uses it in each way there is, and says what the sign did.
+// No part of it tells pine that the microphone is on.
+const given = new URLSearchParams(location.search);
+if (given.get("room") === "dark") {
+  document.getElementById("app").dataset.room = "dark";
+  document.head.insertAdjacentHTML("beforeend", `<meta name="color-scheme" content="dark">`);
+}
+const open = () => navigator.mediaDevices.getUserMedia({ audio: true });
+
+// The sign as a person meets it: on the page and in the title, or a fault.
+const sign = () => {
+  const ear = document.querySelector(".ear")?.firstChild.textContent ?? "";
+  if (document.title !== (ear ? `${ear}: Nightcap` : "Nightcap")) return "";
+  return ear.replace("Microphone ", "") || "Off";
+};
+let seen = [];
+new MutationObserver(() => {
+  const now = sign();
+  if (now && now !== seen.at(-1)) seen.push(now);
+}).observe(document, { childList: true, subtree: true, characterData: true });
+const wait = () => new Promise((done) => setTimeout(done, 400));
+const note = async (what) => {
+  await wait();
+  if (seen.length === 0) seen.push(sign());
+  document.dispatchEvent(new CustomEvent("heard", { detail: `${what}: ${seen.join(", ")}` }));
+  await wait();
+  seen = [];
+};
+// quiet lets what came before go unsaid.
+const quiet = async () => { await wait(); seen = []; };
+
+const proves = async () => {
+  const first = await open();
+  await note("asked");
+  const second = await open();
+  first.getAudioTracks()[0].stop();
+  await note("one of two stopped");
+  second.getAudioTracks()[0].stop();
+  await note("both stopped");
+
+  // Only the browser check can have a browser take a microphone back.
+  await open();
+  await quiet();
+  globalThis.takeBack?.();
+  await note("ended by the browser");
+
+  await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: "none" } } }).catch(() => {});
+  await note("refused");
+
+  for (const [what, copied] of [["a copied track", (s) => s.getAudioTracks()[0].clone()], ["a copied stream", (s) => s.clone().getAudioTracks()[0]]]) {
+    const stream = await open();
+    const copy = copied(stream);
+    stream.getAudioTracks()[0].stop();
+    await quiet();
+    seen = [sign()];
+    copy.stop();
+    await note(what);
+  }
+
+  await new Promise((done) => navigator.webkitGetUserMedia({ audio: true }, (s) => setTimeout(() => { s.getTracks()[0].stop(); done(); }, 300), done));
+  await note("the old way in");
+
+  await open();
+  await quiet();
+  await note("forgotten");
+};
+document.addEventListener("pine:started", () => { given.get("show") ? open() : proves(); });
+</script>
+<script type="text/buzz" src="noise.buzz"></script>
+</body>
+</html>

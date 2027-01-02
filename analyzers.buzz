@@ -69,6 +69,7 @@ import "lint/skill-renders-follow-markdown-and-description-budgets" as skillrend
 import "lint/skills-generate-declares-every-shipped-skill" as skills;
 import "lint/symbol-docs-follow-proofread-rules" as symbolproofread;
 import "lint/testpairing-pairing-has-no-exemptions" as testpairing;
+import "lint/pine-draws-what-programs-say" as pinedraws;
 import "lint/tool-descriptions-follow-proofread-rules" as tooldesc;
 import "lint/typescript-never-throws" as typescriptthrows;
 import "lint/trusted-jobs-restore-no-actions-cache" as trustedcache;
@@ -172,6 +173,7 @@ fun rules(w: analyzer\Walk) > [analyzer\Analyzer] {
         rule("measured-claims-cite-their-run", tier: MECHANICAL, reads: measuredclaims\reads(), check: measuredclaims\check),
         rule("file-name-words-tell-siblings-apart", tier: MECHANICAL, reads: filesiblings\reads(), check: filesiblings\check),
         rule("library-imports-stay-inside", tier: MECHANICAL, reads: libraryimports\reads(), check: libraryimports\check),
+        rule("pine-draws-what-programs-say", tier: MECHANICAL, reads: pinedraws\reads(), check: pinedraws\check),
         rule("core-reads-no-analyzer-policy", tier: MECHANICAL, reads: corepolicy\reads(), check: corepolicy\check),
         rule("core-names-nothing-of-this-repository", tier: MECHANICAL, reads: corenames\reads(), check: corenames\check),
         rule("orphans", tier: MECHANICAL, reads: orphans\reads(), check: fun (files: [Path]) > [Finding] !> any {

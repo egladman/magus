@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A player</title>
+<script src="pine.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?playing=yes starts with the clock going, and ?words=long with a long name.
+// ?room=dark is a player beside a bed.
+if (location.search.includes("room=dark")) document.head.insertAdjacentHTML("beforeend", `<meta name="color-scheme" content="dark">`);
+for (const [name, value] of new URLSearchParams(location.search)) document.getElementById("app").dataset[name] = value;
+</script>
+<script type="text/buzz" src="player.buzz"></script>
+</body>
+</html>

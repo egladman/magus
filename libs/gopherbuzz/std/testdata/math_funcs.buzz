@@ -5,7 +5,7 @@ var __r: any = null;
 
 fun main(args: [str]) > void !> any {
     __r = [
-        math\abs(0 - 5),
+        math\abs(0.0 - 5.0),
         math\ceil(1.2),
         math\floor(1.8),
         math\sqrt(9.0),

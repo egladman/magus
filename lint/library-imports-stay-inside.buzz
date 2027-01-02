@@ -15,7 +15,8 @@ export fun reads() > [str] {
 }
 
 // escape is the line and path of the first import in src that leaves its library, or empty.
-export fun escape(src: str) > [str] {
+// beside says whether a path names a file under the importing one's directory.
+export fun escape(src: str, beside: fun (path: str) > bool) > [str] {
     var n = 0;
     foreach (line in src.split("\n")) {
         n = n + 1;
@@ -26,6 +27,9 @@ export fun escape(src: str) > [str] {
         final path = m![1];
         final slash = path.indexOf("/");
         if (slash == null) {
+            continue;
+        }
+        if (path.indexOf("..") == null and !path.startsWith(".") and beside(path)) {
             continue;
         }
         if (path.startsWith(".") or MODULE_ROOTS.indexOf(path.sub(0, len: slash!)) == null) {
@@ -45,7 +49,8 @@ export fun check(files: [Path]) > [Finding] !> any {
         if (readResult.error != null) {
             throw readResult.error!.message;
         }
-        final hit = escape(readResult.value!);
+        final home = f.value.sub(0, len: f.value.len() - f.value.split("/")[f.value.split("/").len() - 1].len());
+        final hit = escape(readResult.value!, beside: fun (path: str) > bool => support\read(Path{ value = "{home}{path}.buzz", base = f.base }).error == null);
         if (hit.len() == 2) {
             found.append(Finding{ path = f.value, line = std\parseInt(hit[0]) ?? 0,
                 message = "{f.value} imports \"{hit[1]}\", which a published library cannot resolve",
@@ -58,6 +63,14 @@ export fun check(files: [Path]) > [Finding] !> any {
 test "a library importing siblings bare and modules by their path passes" {
     final got = check(support\fixture({
         "libs/x/a.buzz": "import \"fs\";\nimport \"encoding/json\";\nimport \"magus/lint\";\nimport \"b\" as b;\n",
+    }).value!);
+    assert\equal(got.len(), want: 0, message: "clean");
+}
+
+test "a library importing a file under its own directory passes" {
+    final got = check(support\fixture({
+        "libs/x/a.buzz": "import \"b/gen/b\";\n",
+        "libs/x/b/gen/b.buzz": "namespace b;\n",
     }).value!);
     assert\equal(got.len(), want: 0, message: "clean");
 }

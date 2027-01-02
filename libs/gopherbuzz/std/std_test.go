@@ -252,6 +252,18 @@ fun probe() > str {
 	assert.Equal(t, "hi:false", v.AsString(), "File.open resolves .write/.read, and deleteFile removes it")
 }
 
+func TestParity_MathKeepsItsSignaturesWhenAHostDeclaresMore(t *testing.T) {
+	sess := buzz.NewSession(t.Context())
+	Register(sess)
+	sess.SetModuleDecls("math", `export extern fun trunc(x: double) > double;`)
+
+	require.NoError(t, sess.Exec(t.Context(), `
+import "math";
+final __r = math\minDouble(math\sin(0.0), b: math\pi);
+`))
+	assert.InDelta(t, 0.0, sess.GetGlobal("__r").AsFloat(), 1e-12)
+}
+
 func TestParity_FsDeleteDistinguishesFilesFromDirectories(t *testing.T) {
 	// deleteFile and deleteDirectory are upstream's two narrow deletes; each refuses
 	// the wrong kind of path rather than acting like the broader `delete`.

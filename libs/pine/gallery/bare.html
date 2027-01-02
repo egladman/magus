@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A page that leaves out pine.js</title>
+<script src="wasm_exec.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// A page must load pine.js. This one starts pine.wasm by itself, to show what
+// pine then says.
+const go = new Go();
+WebAssembly.instantiateStreaming(fetch("pine.wasm"), go.importObject).then(({ instance }) => go.run(instance));
+</script>
+<script type="text/buzz" src="counter.buzz"></script>
+</body>
+</html>

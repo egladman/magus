@@ -1,0 +1,42 @@
+namespace math;
+
+/// The checker needs these signatures for the native functions in std/math.go.
+/// A host that declares more math members would otherwise hide every one here.
+
+export final pi = 3.1415926535898;
+
+export extern fun abs(n: double) > double;
+export extern fun acos(n: double) > double;
+export extern fun asin(n: double) > double;
+export extern fun atan(n: double) > double;
+
+/// The least int not below `n`.
+export extern fun ceil(n: double) > int;
+
+export extern fun cos(n: double) > double;
+
+/// Radians to degrees.
+export extern fun deg(n: double) > double;
+
+export extern fun exp(n: double) > double;
+
+/// The greatest int not above `n`.
+export extern fun floor(n: double) > int;
+
+/// The logarithm of `n` in `base`.
+export extern fun log(base: double, n: double) > double;
+
+export extern fun maxDouble(a: double, b: double) > double;
+export extern fun minDouble(a: double, b: double) > double;
+export extern fun maxInt(a: int, b: int) > int;
+export extern fun minInt(a: int, b: int) > int;
+
+/// Degrees to radians.
+export extern fun rad(n: double) > double;
+
+export extern fun sin(n: double) > double;
+export extern fun sqrt(n: double) > double;
+export extern fun tan(n: double) > double;
+
+/// `x` raised to `y`. It raises when the result overflows or underflows.
+export extern fun pow(x: double, y: double) > double;

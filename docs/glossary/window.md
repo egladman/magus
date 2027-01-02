@@ -30,6 +30,8 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `race.window` (Go)
+- `pine.Window` (Go)
+- `pine.window` (Go)
 - `Window` (TypeScript, magus-console)
 
 <!-- END GLOSSARY USAGE -->

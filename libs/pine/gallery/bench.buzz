@@ -1,0 +1,53 @@
+import "pine";
+import "pine/element";
+import "std";
+
+enum Msg { bumped, bumpedAll, typed }
+
+object Row {
+    count: int = 0,
+}
+
+object Model {
+    rows: [Row],
+    typed: str = "",
+}
+
+fun rows(wanted: int) > [Row] {
+    final all = mut [<Row>];
+    for (var i = 0; i < wanted; i = i + 1) {
+        all.append(mut Row{});
+    }
+    return all;
+}
+
+fun update(model: Model, msg: Msg, event: pine\Event) > void {
+    match (msg) {
+        .bumped -> {
+            final row = model.rows[(event.with as? int)!];
+            row.count = row.count + 1;
+        },
+        .bumpedAll -> {
+            foreach (row in model.rows) {
+                row.count = row.count + 1;
+            }
+        },
+        .typed -> { model.typed = event.value; },
+    }
+}
+
+fun view(model: Model) > element\Node {
+    final items = mut [<element\Node>];
+    foreach (i, row in model.rows) {
+        items.append(element\button([], click: Msg.bumped, with: i, children: [element\text("Row {i}: {row.count}")]));
+    }
+    return element\div([], children: [
+        element\textInput("Typed", attrs: [], value: model.typed, input: Msg.typed),
+        element\button([element\attr("id", value: "all")], click: Msg.bumpedAll, children: [element\text("Bump every row")]),
+        element\list([], items: items),
+    ]);
+}
+
+fun main() > void {
+    pine\run(mut Model{ rows = rows(std\parseInt(pine\given("rows") ?? "1000") ?? 1000) }, messages: Msg, update: update, view: view);
+}
