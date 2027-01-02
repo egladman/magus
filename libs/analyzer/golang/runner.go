@@ -30,6 +30,9 @@ type request struct {
 	Passes      map[string]map[string]any
 	Baselines   map[string][]exception
 	Environment map[string]string
+
+	// Catalog asks what each pass reports and runs none of them.
+	Catalog bool
 }
 
 type exception struct {
@@ -43,6 +46,11 @@ type finding struct {
 	Line     int    `json:"line"`
 	Col      int    `json:"col"`
 	Message  string `json:"message"`
+}
+
+type rule struct {
+	Name string `json:"name"`
+	Doc  string `json:"doc"`
 }
 
 // Run handles one project per process. Constructors resolve policy relative to
@@ -60,11 +68,36 @@ func Run(ctx context.Context, in io.Reader, out io.Writer) error {
 	if err := os.Chdir(filepath.Join(req.Root, req.Project)); err != nil {
 		return err
 	}
+	if req.Catalog {
+		rules, err := req.catalog()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(rules)
+	}
 	found, err := req.run(ctx, nil)
 	if err != nil {
 		return err
 	}
 	return json.NewEncoder(out).Encode(found)
+}
+
+// catalog gives the first line of each Doc, since some go on for paragraphs.
+func (r request) catalog() ([]rule, error) {
+	module, err := r.module()
+	if err != nil {
+		return nil, err
+	}
+	passes, err := configured(module, r.Passes)
+	if err != nil {
+		return nil, err
+	}
+	rules := make([]rule, 0, len(passes))
+	for _, pass := range passes {
+		doc, _, _ := strings.Cut(pass.Doc, "\n")
+		rules = append(rules, rule{Name: pass.Name, Doc: doc})
+	}
+	return rules, nil
 }
 
 // A project can be a package inside a larger Go module. Resolve its module

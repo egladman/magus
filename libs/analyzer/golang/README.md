@@ -16,6 +16,9 @@ its analyzer and workspace-relative file, a one-based line and column, and a
 message. Invalid settings, package errors and failed passes stop the command
 with a nonzero exit code.
 
+A request with `catalog` set runs nothing. It returns the name of each enabled
+analyzer and the first line of what it reports.
+
 For a new Go check, add its typed constructor to `registry.go` and test the
 registration. Use a fixture in `runner_test.go` when the check depends on how
 the driver loads packages or reports findings.

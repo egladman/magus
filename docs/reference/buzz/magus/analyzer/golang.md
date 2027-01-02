@@ -14,11 +14,25 @@ golang runs a project's Go passes together so they share one typed package graph
 
 ## Methods
 
+### catalog
+
+catalog asks command what each of passes reports, by analyzer name.
+
+**Signature:** `magus/analyzer/golang\catalog(project, passes, command) -> result\Result::<[Rule]>`
+
+| Parameter | Type              | Optional | Description |
+| --------- | ----------------- | -------- | ----------- |
+| `project` | `str`             |          |             |
+| `passes`  | `{str:{str:any}}` |          |             |
+| `command` | `[str]`           |          |             |
+
+**Returns:** result\Result::<[Rule]>
+
 ### run
 
 run sends one project's settings and files to the command supplied by the workspace.
 
-**Signature:** `magus/analyzer/golang\run(project, files, passes, baselines, command, [environment]) -> [finding\Finding]`
+**Signature:** `magus/analyzer/golang\run(project, files, passes, baselines, command, [environment], [tree]) -> [finding\Finding]`
 
 | Parameter     | Type              | Optional | Description |
 | ------------- | ----------------- | -------- | ----------- |
@@ -28,6 +42,7 @@ run sends one project's settings and files to the command supplied by the worksp
 | `baselines`   | `{str:any}`       |          |             |
 | `command`     | `[str]`           |          |             |
 | `environment` | `{str:str}`       | yes      |             |
+| `tree`        | `str?`            | yes      |             |
 
 **Returns:** [finding\Finding]
 

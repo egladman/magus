@@ -13,15 +13,37 @@ fun failed(project: str, message: str) > [finding\Finding] {
         fix = "Resolve the Go analyzer error and rerun the check." }];
 }
 
+export object Rule {
+    name: str,
+    // doc says what the analyzer reports, in one line.
+    doc: str,
+}
+
+// catalog asks command what each of passes reports, by analyzer name.
+export fun catalog(project: str, passes: {str: {str: any}}, command: [str]) > result\Result::<[Rule]> {
+    try {
+        final root = magus\describe.project().workspace;
+        final request: {str: any} = {"root": root, "project": project, "passes": passes, "catalog": true};
+        final ran = proc\exec(command[0], args: command.sub(1, len: command.len() - 1), dir: root,
+            opts: proc\ExecOptions{ stdin = json\stringify(request), quiet = true, allowFailure = true });
+        if (ran.code != 0) { return result\fail::<[Rule]>("Go analysis exited {ran.code}: " + ran.stderr.trim()); }
+        final rows: [any] = json\parse(ran.stdout);
+        return result\ok::<[Rule]>(rows.map(fun (i: int, row: any) > Rule => Rule{ name = row["name"], doc = row["doc"] }));
+    } catch (err: any) {
+        return result\caught::<[Rule]>(err, doing: "list the Go analyzers");
+    }
+}
+
 // run sends one project's settings and files to the command supplied by the workspace.
 // The command runs from the workspace root and exchanges JSON over standard input and output.
 // environment applies to the packages being checked so the helper always runs on the host.
+// tree holds the files when they are not the workspace's own.
 export fun run(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any},
-               command: [str], environment: {str: str} = {<str: str>}) > [finding\Finding] {
+               command: [str], environment: {str: str} = {<str: str>}, tree: str? = null) > [finding\Finding] {
     if (passes.len() == 0 or files.len() == 0) { return [<finding\Finding>]; }
     try {
         final root = magus\describe.project().workspace;
-        final request: {str: any} = {"root": root, "project": project, "files": files,
+        final request: {str: any} = {"root": tree ?? root, "project": project, "files": files,
             "passes": passes, "baselines": baselines, "environment": environment};
         if (command.len() == 0) {
             return failed(project, message: "Go analysis requires a command");

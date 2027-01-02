@@ -82,9 +82,25 @@ export fun test(ctx: magus\Context, args: [str]) > void {
     go["go-test"](ctx, {"args": ["-covermode=atomic", "-coverprofile=coverage.out", "./..."]});
 }
 
+// Runs the wrong and the right example of each page under docs/ through the checks the page
+// names. Arguments name pages; none means all.
+export fun pages_check(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.needs(proofreadlib\proofread_build);
+    ctx.readsFiles(["docs/*.md", "../../lint/habit/*.buzz", "**/*.go", "go.mod", "go.sum", "../../go.mod", "../../go.sum",
+                    "../../.golangci.yml", "../spell/golang/golangci.yml", "../spell/golang/golangci.buzz",
+                    "../../magusfiles/quality/run-golangci.buzz", "../../magusfiles/quality/go-checks.buzz",
+                    "../../analyzers.yaml", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json",
+                    "../analyzer/*.buzz", "../analyzer/golang/**/*.go", "../analyzer/golang/go.mod", "../analyzer/golang/go.sum",
+                    "../testpairing/**/*.go", "../proofread/**/*.go", "../proofread/proofread.buzz",
+                    "../../lint/code-follows-mined-precedents.buzz"]);
+    _ = magus\cmd("buzz", args: ["-t", "../../lint/habit/pages.buzz"]);
+    _ = magus\cmd("buzz", args: ["-t", "../../lint/habit/examples.buzz"]);
+    _ = magus\cmd("buzz", args: ["../../lint/habit/run-examples.buzz", "--"] + args);
+}
+
 // The anchor `magus affected ci` keys off.
 export fun ci(ctx: magus\Context, args: [str]) > void {
     // Only ci rewrites files: format first, so lint, build and test read the formatted tree.
     ctx.needs(format);
-    ctx.needs(lint, build, test);
+    ctx.needs(lint, build, test, pages_check);
 }

@@ -1,0 +1,268 @@
+namespace runexamples;
+
+// Runs both examples of each page through this repository's checks, in a throwaway Go module.
+// The pages-check target calls it.
+
+import "encoding/json";
+import "fs";
+import "magus";
+import "os";
+import "proc";
+import "result";
+import "vcs";
+import "libs/analyzer/finding" as finding;
+import "libs/analyzer/golang" as golang;
+import "libs/analyzer/policy" as policy;
+import "libs/spell/golang/golangci" as gcl;
+import "magusfiles/quality/go-checks" as gochecks;
+import "magusfiles/quality/run-golangci" as golangci;
+import "./comment-reports" as commentreports;
+import "./examples" as examples;
+import "./pages" as pages;
+
+// MODULE sits under this repository's path, which the analyzers ask of a judged module.
+final MODULE = "github.com/egladman/magus/example";
+
+final REQUIRED = ["github.com/samber/lo", "github.com/stretchr/testify", "golang.org/x/sync"];
+
+final ENV = {"GOFLAGS": "-mod=mod", "GOWORK": "off"};
+
+// SPLIT are the linters whose message opens with the rule that fired.
+final SPLIT = ["revive", "gosec", "gocritic", "staticcheck", "testifylint"];
+
+// SCOPED are the analyzers that judge only files or packages this repository names.
+final SCOPED = ["asciistrings", "globalrestore", "hostvocab", "nameoutput", "providerio", "ruletext", "testisolation"];
+
+// PATH_KEYS are the settings that except files of this repository.
+final PATH_KEYS = ["allow", "exempt", "skip-dirs"];
+
+// required is the line of root's go.mod that requires module.
+fun required(gomod: str, module: str) > result\Result::<str> {
+    foreach (line in gomod.split("\n")) {
+        if (line.trim().startsWith(module + " ")) { return result\ok::<str>("\t" + line.trim().split(" //")[0]); }
+    }
+    return result\fail::<str>("go.mod no longer requires {module}, which an example imports");
+}
+
+// write makes work a Go module holding every example, and returns the example files.
+fun write(listed: [pages\Page], root: str, work: str) > result\Result::<[str]> {
+    final written = mut [<str>];
+    try {
+        final gomod = fs\readFile(root + "/go.mod");
+        final lines = mut [<str>];
+        foreach (module in REQUIRED) {
+            final line = required(gomod, module: module);
+            if (line.error -> e) { return result\Result::<[str]>{ error = e }; }
+            lines.append(line.value!);
+        }
+        fs\writeFile(work + "/go.mod", content: "module {MODULE}\n\ngo 1.27\n\nrequire (\n" + lines.join("\n") + "\n)\n");
+        fs\copyFile(root + "/go.sum", dst: work + "/go.sum");
+        // The analyzers that judge only what a change touches need a base without the examples.
+        foreach (args in [["init", "-q"], ["add", "-A"], ["commit", "-q", "--no-verify", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"]]) {
+            final ran = vcs\cmd(["-c", "user.name=example", "-c", "user.email=example@localhost", "-c", "commit.gpgsign=false"] + args,
+                opts: vcs\CommandOptions{ dir = work, quiet = true });
+            if (ran.error -> e) { return result\fail::<[str]>(e.message); }
+        }
+        foreach (page in listed) {
+            foreach (side, code in {"wrong": page.wrong, "right": page.right}) {
+                final named = examples\files(code);
+                if (named.error -> e) { return result\Result::<[str]>{ error = e }; }
+                foreach (name, text in named.value!) {
+                    final target = "{work}/{page.slug}/{side}/{name}";
+                    fs\mkdirAll(fs\dirname(target));
+                    fs\writeFile(target, content: text);
+                    written.append("{page.slug}/{side}/{name}");
+                }
+            }
+        }
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "write the examples");
+    }
+    return result\ok::<[str]>(written);
+}
+
+// place is the page and side a file of work belongs to, "" for any other file.
+fun place(file: str, work: str) > str {
+    final at = file.indexOf(work + "/");
+    final rel = if (at == null) file else file.sub(at! + work.len() + 1, len: file.len() - at! - work.len() - 1);
+    final parts = rel.split("/");
+    return if (parts.len() < 3) "" else "{parts[0]}/{parts[1]}";
+}
+
+// stock runs golangci-lint over the examples with the config at config. An example that does
+// not compile comes back as a `typecheck` report.
+fun stock(work: str, root: str, config: str, optional: bool) > result\Result::<[examples\Report]> {
+    final said = mut [<examples\Report>];
+    // The cache outlives the run: without it each run judges the standard library again.
+    final env = mut {"GOLANGCI_LINT_CACHE": root + "/.magus/golangci-lint/examples"};
+    foreach (key, value in ENV) { env[key] = value; }
+    var failed = "";
+    try {
+        os\withEnv(env, callback: fun () > void !> any {
+            final ran = proc\exec("golangci-lint", args: golangci\reportArgs(config, dir: ".", packages: ["./..."]), dir: work,
+                opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+            if (!ran.ok) {
+                failed = "golangci-lint exited {ran.code}: " + ran.stderr.trim();
+                return;
+            }
+            final doc: {str: any} = json\parse(ran.stdout);
+            final issues: [any] = doc["Issues"] ?? [<any>];
+            foreach (issue in issues) {
+                final linter: str = issue["FromLinter"];
+                final text: str = issue["Text"];
+                final cut = text.indexOf(": ");
+                final ruled = SPLIT.indexOf(linter) != null and cut != null;
+                final file: str = issue["Pos"]["Filename"];
+                final rule = if (ruled) text.sub(0, len: cut!) else "";
+                said.append(examples\Report{
+                    place = place(file, work: work),
+                    check = if (ruled) "{linter}/{rule}" else linter,
+                    message = if (ruled) text.sub(cut! + 2, len: text.len() - cut! - 2) else text,
+                    optional = optional,
+                });
+            }
+        });
+    } catch (err: any) {
+        return result\caught::<[examples\Report]>(err, doing: "run golangci-lint over the examples");
+    }
+    return if (failed == "") result\ok::<[examples\Report]>(said) else result\fail::<[examples\Report]>(failed);
+}
+
+// keepEvery makes the config at config report every linter that fires on a line, and returns
+// config. By default golangci-lint keeps one per line, which hides a linter a page names.
+fun keepEvery(config: str) > result\Result::<str> {
+    try {
+        final doc: {str: any} = json\parse(fs\readFile(config));
+        final whole = doc.cloneMutable();
+        final issues: {str: any} = doc["issues"] ?? {<str: any>};
+        final kept = issues.cloneMutable();
+        kept["uniq-by-line"] = false;
+        whole["issues"] = kept;
+        fs\writeFile(config, content: json\stringify(whole));
+        return result\ok::<str>(config);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "set uniq-by-line in {config}");
+    }
+}
+
+// optionalConfig writes a config that runs only names, each a linter or a `revive/<rule>`.
+fun optionalConfig(base: str, names: [str]) > result\Result::<str> {
+    final enable = mut [<str>];
+    final rules = mut [<{str: any}>];
+    foreach (name in names) {
+        final parts = name.split("/");
+        if (enable.indexOf(parts[0]) == null) { enable.append(parts[0]); }
+        if (parts.len() > 1) { rules.append({"name": parts[1]}); }
+    }
+    try {
+        final doc: {str: any} = json\parse(fs\readFile(base));
+        final linters: {str: any} = doc["linters"];
+        final target = fs\dirname(base) + "/optional.json";
+        final settings: {str: any} = {"revive": {"rules": rules}};
+        final only: {str: any} = {"default": "none", "enable": enable, "settings": settings, "exclusions": linters["exclusions"]};
+        final config: {str: any} = {"version": "2", "run": doc["run"], "issues": doc["issues"], "linters": only};
+        fs\writeFile(target, content: json\stringify(config));
+        return result\ok::<str>(target);
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "write the config of the optional linters");
+    }
+}
+
+// native runs this repository's own analyzers with the root project's settings.
+fun native(work: str, root: str, files: [str]) > result\Result::<[examples\Report]> {
+    final read = policy\read(".", root: root);
+    if (read.error -> e) { return result\Result::<[examples\Report]>{ error = e }; }
+    final passes = mut {<str: {str: any}>};
+    foreach (check in gochecks\checks()) {
+        if (SCOPED.indexOf(check.name) != null) { continue; }
+        final settings = (read.value![check.name] ?? policy\Policy{}).settings.cloneMutable();
+        foreach (key in PATH_KEYS) { _ = settings.remove(key); }
+        passes[check.name] = settings;
+    }
+    try {
+        final found = golang\run(".", files: files, passes: passes, baselines: {<str: any>},
+            command: ["go", "-C", "libs/analyzer/golang", "run", "./cmd"], environment: ENV, tree: work);
+        final said = found.map(fun (i: int, f: finding\Finding) > examples\Report
+            => examples\Report{ place = place(f.path, work: work), check = f.analyzer, message = f.message });
+        // The driver reports its own failure as a finding of this name.
+        final failed = said.filter(fun (i: int, r: examples\Report) > bool => r.check == "golang");
+        return if (failed.len() == 0) result\ok::<[examples\Report]>(said) else result\fail::<[examples\Report]>(failed[0].message);
+    } catch (err: any) {
+        return result\caught::<[examples\Report]>(err, doing: "run this repository's analyzers over the examples");
+    }
+}
+
+// gone lists the pages naming a check in ELSEWHERE that has no rule file under root.
+fun gone(listed: [pages\Page], root: str) > result\Result::<[str]> {
+    final problems = mut [<str>];
+    try {
+        foreach (page in listed) {
+            foreach (name in page.caught) {
+                if (examples\ELSEWHERE.hasKey(name) and !fs\isFile("{root}/lint/{name}.buzz")) { problems.append("{page.slug}: names {name}, and lint/{name}.buzz is gone"); }
+            }
+        }
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "look for the rule files the pages name");
+    }
+    return result\ok::<[str]>(problems);
+}
+
+// linted runs golangci-lint with the repository's config, then with the linters that are off.
+fun linted(listed: [pages\Page], root: str, work: str) > result\Result::<[examples\Report]> {
+    final config = gcl\composed(root + "/.golangci.yml", into: work + "/.config");
+    if (config.error -> e) { return result\fail::<[examples\Report]>(e.message); }
+    final every = keepEvery(config.value!);
+    if (every.error -> e) { return result\Result::<[examples\Report]>{ error = e }; }
+    final said = stock(work, root: root, config: every.value!, optional: false);
+    final names = mut [<str>];
+    foreach (page in listed) {
+        foreach (name in page.optional) {
+            if (names.indexOf(name) == null) { names.append(name); }
+        }
+    }
+    if (said.error != null or names.len() == 0) { return said; }
+    final off = optionalConfig(every.value!, names: names);
+    if (off.error -> e) { return result\Result::<[examples\Report]>{ error = e }; }
+    final more = stock(work, root: root, config: off.value!, optional: true);
+    if (more.error != null) { return more; }
+    return result\ok::<[examples\Report]>(said.value! + more.value!);
+}
+
+fun run(listed: [pages\Page], root: str, work: str) > result\Result::<[str]> {
+    final missing = gone(listed, root: root);
+    if (missing.error != null) { return missing; }
+    final commented = commentreports\read(listed, root: root);
+    if (commented.error -> e) { return result\Result::<[str]>{ error = e }; }
+    final files = write(listed, root: root, work: work);
+    if (files.error != null) { return files; }
+    final said = linted(listed, root: root, work: work);
+    if (said.error -> e) { return result\Result::<[str]>{ error = e }; }
+    final broken = said.value!.filter(fun (i: int, r: examples\Report) > bool => r.check == "typecheck");
+    if (broken.len() > 0) { return result\ok::<[str]>(broken.map(fun (i: int, r: examples\Report) > str => "{r.place} does not compile: {r.message}")); }
+    final own = native(work, root: root, files: files.value!);
+    if (own.error -> e) { return result\Result::<[str]>{ error = e }; }
+    return result\ok::<[str]>(missing.value! + examples\judge(listed, said: said.value! + own.value! + commented.value!));
+}
+
+// check runs the examples of the pages under root and lists every claim that is not true.
+// only names the pages to run, none for all of them.
+export fun check(root: str, only: [str]) > result\Result::<[str]> {
+    final all = pages\read(root);
+    if (all.error -> e) { return result\Result::<[str]>{ error = e }; }
+    final listed = all.value!.filter(fun (i: int, p: pages\Page) > bool => only.len() == 0 or only.indexOf(p.slug) != null);
+    if (listed.len() == 0) { return result\fail::<[str]>("no page is named " + only.join(", ")); }
+    try {
+        final work = fs\tempDir("examples-");
+        final problems = run(listed, root: root, work: work);
+        fs\removeAll(work);
+        return problems;
+    } catch (err: any) {
+        return result\caught::<[str]>(err, doing: "make a directory for the examples");
+    }
+}
+
+export fun main(args: [str]) > void !> any {
+    final problems = check(magus\describe.project().workspace, only: args);
+    if (problems.error -> e) { throw e.message; }
+    if (problems.value!.len() > 0) { throw "\n" + problems.value!.join("\n"); }
+}
