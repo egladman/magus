@@ -302,6 +302,41 @@ func TestGhPrCreateMeetsThePushGate(t *testing.T) {
 	}
 }
 
+// TestGhPrCreateIsGradedAtTheBranchHeadNames pins that --head decides the commit, whatever is
+// checked out.
+func TestGhPrCreateIsGradedAtTheBranchHeadNames(t *testing.T) {
+	for name, tt := range map[string]struct {
+		line, checked string
+		refused       string
+	}{
+		"unchecked head, checked checkout": {"gh pr create --head topic --fill", "aaa1111", "bbb2222"},
+		"checked head, unchecked checkout": {"gh pr create --head topic --fill", "bbb2222", ""},
+		"the short flag":                   {"gh pr create -Htopic --fill", "aaa1111", "bbb2222"},
+		"a fork's unchecked branch":        {"gh pr create --head me:topic --fill", "aaa1111", "bbb2222"},
+		"a fork's checked branch":          {"gh pr create --head me:topic --fill", "bbb2222", ""},
+		"a branch nothing here resolves":   {"gh pr create --head gone --fill", "aaa1111", "`--head gone`"},
+		"a branch in a variable":           {`gh pr create --head "$B" --fill`, "aaa1111", "`--head`"},
+		"no head":                          {"gh pr create --fill", "aaa1111", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, _ := fleetFixture(t)
+			runs := filepath.Join(hookLocation(ctx, Dependencies{}).cacheDir, cache.RunsDir)
+			require.NoError(t, os.MkdirAll(runs, 0o755))
+			runLog(t, runs, "a.jsonl", "v0.4.3-97-g"+tt.checked, "pass", "affected", "ci")
+			deps := Dependencies{Revision: func(_ context.Context, _, rev string) string {
+				return map[string]string{"": "aaa1111", "topic": "bbb2222"}[rev]
+			}}
+			v := Judge(ctx, deps, Request{Input: tt.line, RendersAsk: true})
+			if tt.refused == "" {
+				assert.NotEqual(t, verdict.Deny, v.Decision, v.Reason)
+				return
+			}
+			assert.Equal(t, string(denyRulePushUnverified), v.Rule)
+			assert.Contains(t, v.Reason, tt.refused)
+		})
+	}
+}
+
 // TestUngatedPushDenyStillAsksTheCommandRule pins the line that merged a pull request past
 // the queue: the push verdict must not hide a `gh pr merge --admin` the workspace rule denies.
 func TestUngatedPushDenyStillAsksTheCommandRule(t *testing.T) {

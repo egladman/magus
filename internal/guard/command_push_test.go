@@ -366,6 +366,20 @@ func (s *PullRequestPushSuite) TestRemotesHoldingAHeadAtDifferentCommitsAreUnkno
 	s.Contains(got.Unknown, "upstream/topic at "+later[:12])
 }
 
+// The built-in gate reads the same commit req.Push names.
+func (s *PullRequestPushSuite) TestTheGateReadsAHeadAtItsRemote() {
+	s.repo.Git("branch", "topic")
+	pushed := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", pushed)
+	push, ok := locatePush("gh pr create --head topic --title x", DialectBash, s.repo.Root())
+	s.Require().True(ok)
+	deps := Dependencies{Revision: resolveRevision}
+	s.Equal(deps.revision(s.T().Context(), s.repo.Root(), pushed), deps.publishedRevision(s.T().Context(), push, s.repo.Root()))
+
+	s.repo.Git("update-ref", "refs/remotes/upstream/topic", s.head)
+	s.Empty(deps.publishedRevision(s.T().Context(), push, s.repo.Root()), "two remotes hold it at different commits")
+}
+
 func (s *PullRequestPushSuite) TestWithoutAHeadTheCurrentRevisionIsJudged() {
 	branch := s.repo.Git("branch", "--show-current")
 	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)

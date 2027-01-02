@@ -316,6 +316,9 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 	if ev.lapse.cut != "" && !cover.admits() {
 		return refusePush(ev.lapse.reason(commit), lease)
 	}
+	if ev.unresolved != "" {
+		return refusePush(fmt.Sprintf("%#q names no one commit this checkout can read, so no gate can be matched to it: fetch the branch, or spell its name.\n", ev.unresolved), lease)
+	}
 	var state string
 	switch cover {
 	// Unknown passes. This rule refuses on evidence or not at all: no run log, no VCS, or a
@@ -385,6 +388,8 @@ type pushEvidence struct {
 	// failed there and no remote gate is declared.
 	narrow narrowCoverage
 	lapse  pushLapse
+	// unresolved is a --head, as the line spells it, that names no one commit here.
+	unresolved string
 }
 
 // admitted says why a passing push went out with no `ci` verdict at its
@@ -449,8 +454,13 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 	if push.relocated || ownerBeyond(push.dir, at.workspace) != "" {
 		at = locateHook(deps, push.dir)
 	}
-	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.revision(ctx, push.dir, push.rev) })}
 	dir := cmp.Or(push.dir, at.workspace)
+	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.publishedRevision(ctx, push, dir) })}
+	if ev.commit == "" && push.pullRequest != nil && deps.revision(ctx, push.dir, "") != "" {
+		ev.readUnresolvedHead(ctx, r, at, *push.pullRequest)
+		ev.lapse = r.lapse
+		return ev
+	}
 	lineage := ev.readGates(ctx, r, deps, at, dir)
 	ev.readUngated(ctx, r, deps, at, dir, lineage)
 	// Only a question that could be asked becomes a refusal: a fresh clone or a host with
@@ -460,6 +470,63 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 	}
 	ev.lapse = r.lapse
 	return ev
+}
+
+// publishedRevision is the commit the push at dir publishes, "" when nothing here resolves it.
+// A pull request opens on the branch --head names, as the remote holds it once pushed.
+func (d Dependencies) publishedRevision(ctx context.Context, push pushSite, dir string) string {
+	if push.pullRequest == nil {
+		return d.revision(ctx, push.dir, push.rev)
+	}
+	branch := *push.pullRequest
+	if branch == "" {
+		return ""
+	}
+	if res, err := vcs.Resolve(ctx, dir, "", d.VCS); err == nil && res.VCS != nil {
+		if id, _, held := remoteHead(ctx, res.VCS, dir, branch); held {
+			if id == "" {
+				return ""
+			}
+			branch = id
+		}
+	}
+	return d.revision(ctx, push.dir, branch)
+}
+
+// pullRequestHead is the branch the last --head in gh pr create's args names, without the
+// fork owner before its colon. It is "" for a word only running the line reveals.
+func pullRequestHead(args []string) *string {
+	heads, _, _ := ghOptions(args)
+	if len(heads) == 0 {
+		return nil
+	}
+	head := heads[len(heads)-1]
+	if _, branch, forked := strings.Cut(head, ":"); forked {
+		head = branch
+	}
+	return &head
+}
+
+// readUnresolvedHead has a --head no commit here answers to refused. A workspace that leaves
+// the gate to CI, or has no run log to prove any commit by, passes.
+func (ev *pushEvidence) readUnresolvedHead(ctx context.Context, r *pushReads, at location, head string) {
+	if _, err := os.Stat(workspaceRunsDir(at.cacheDir)); err != nil {
+		return
+	}
+	if remote := pushStep(ctx, r, phasePushRemoteGate, func() string { return declaredRemoteGate(ctx, at.workspace) }); remote != "" {
+		ev.commit, ev.cover, ev.remoteGate = cmp.Or(head, "--head"), gateRemote, remote
+		return
+	}
+	ev.unresolved = strings.TrimSpace(fmt.Sprintf("--head %s", head))
+}
+
+func declaredRemoteGate(ctx context.Context, workspace string) string {
+	cfg, err := config.LoadWorkspaceOnly(workspace)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
+	if err != nil {
+		return ""
+	}
+	return cfg.CI.RemoteGate
 }
 
 // readGates grades ev.commit by the gates recorded in the workspace at, and
@@ -507,14 +574,7 @@ func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Depe
 	// declaring one spares the costly narrow weighing.
 	switch ev.cover {
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
-		remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
-			cfg, err := config.LoadWorkspaceOnly(at.workspace)
-			cfg, err = skipUnknownKeys(ctx, cfg, err)
-			if err != nil {
-				return ""
-			}
-			return cfg.CI.RemoteGate
-		})
+		remote := pushStep(ctx, r, phasePushRemoteGate, func() string { return declaredRemoteGate(ctx, at.workspace) })
 		if remote != "" {
 			ev.cover, ev.remoteGate = gateRemote, remote
 		}
@@ -582,6 +642,8 @@ type pushSite struct {
 	// rev is the source of the single refspec a git push names, "" for the checkout's
 	// current revision.
 	rev string
+	// pullRequest is gh pr create's --head without its owner, nil when it names none.
+	pullRequest *string
 }
 
 // locatePush reads where the first push on command runs, starting from cwd and following
@@ -636,6 +698,9 @@ func locateFirst(command string, d Dialect, cwd string, match func(hint.Invocati
 		if site, ok = parsePush(c.inv.Name, args, c.at); !ok {
 			return pushSite{}, true, false
 		}
+	}
+	if isPRCreate(c.inv) {
+		site.pullRequest = pullRequestHead(c.inv.Args)
 	}
 	if site.relocated && !filepath.IsAbs(site.dir) {
 		abs, err := filepath.Abs(site.dir)
