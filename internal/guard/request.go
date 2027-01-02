@@ -450,7 +450,7 @@ const (
 
 // spliceRoute is how to reach splice, the MCP server being down or not. The script sits
 // outside the workspace because writing one inside it is itself unspliced.
-const spliceRoute = "the MCP `splice` tool, or a Buzz script written outside the workspace and run with `./magus buzz <script>` that calls `splice\\create` or `splice\\replace`, then `splice\\plan` and `splice\\apply`"
+const spliceRoute = "the MCP `splice` tool, or a Buzz script written outside the workspace and run with `./magus buzz <script>` that calls `splice\\create` or `splice\\replace`, then `splice\\plan` and `splice\\apply`, and throws its `.error`"
 
 // remedyTemp names the temp directory as a literal, since a variable is what the guard
 // cannot place.

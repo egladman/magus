@@ -243,7 +243,17 @@ func scriptWriters(ctx context.Context) (prose, records io.Writer) {
 }
 
 func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src coverage.BuzzScript, scriptOut io.Writer, cov *buzz.LineCoverage, calls *ReplayLog) error {
-	sess, err := newScriptSession(ctx, o, src.Name, calls, r.FFI)
+	// A test may provoke a refusal to assert it, so only its assertions judge it.
+	var watch *applyWatch
+	var extra []buzz.Option
+	if !o.Test {
+		watch = &applyWatch{}
+		if calls != nil {
+			watch.next = calls.Interceptor
+		}
+		extra = append(extra, buzz.WithCallInterceptor(watch))
+	}
+	sess, err := newScriptSession(ctx, o, src.Name, calls, r.FFI, extra...)
 	if err != nil {
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
@@ -286,13 +296,16 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 	if o.Test {
 		return runScriptTests(ctx, sess, src.Name, scriptOut)
 	}
-	return r.callMain(ctx, sess, src.Name, src.Args)
+	if err := r.callMain(ctx, sess, src.Name, src.Args); err != nil {
+		return err
+	}
+	return watch.err(src.Name)
 }
 
 // newScriptSession opens a strict session, upstream Buzz parity. It frees values as
 // it runs: a server or a watcher is one call to main that never returns. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
-func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog, ffi bool) (*buzz.Session, error) {
+func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog, ffi bool, extra ...buzz.Option) (*buzz.Session, error) {
 	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
@@ -312,7 +325,7 @@ func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *
 	if o.Embedded || o.Inline {
 		opts = append(opts, buzz.WithEmbedded())
 	}
-	sess := buzz.NewSession(ctx, opts...)
+	sess := buzz.NewSession(ctx, append(opts, extra...)...)
 	std.DeclareResult(sess)
 	// A file script's imports resolve beside the file, not beside the process's
 	// working directory. A hook runs in the host's session directory, which is

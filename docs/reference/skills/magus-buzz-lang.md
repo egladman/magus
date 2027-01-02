@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `eba84cd504c3` |
+| `skill-content` | `d1510edaae56` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -218,6 +218,9 @@ Open `example.go.tmpl` or `example.ts.tmpl` beside the script. The first
 line declares the interpolation delimiter. `splice\template` binds the names. The destination
 extension tells `splice\plan` how to check `:ident` and quote `:string` for
 `splice\createFrom` and `splice\replaceFrom`. Run the project's checks after applying.
+
+`splice\apply` returns a `Result`: `throw` its `.error` in `main`. A failed apply fails
+the run even unread, so ask about a refusal with `splice\plan(...).refused`.
 
 ## Built-in methods
 

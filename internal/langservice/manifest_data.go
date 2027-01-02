@@ -853,7 +853,7 @@ var modules = []Module{
 			{Name: "render", Doc: "The text template becomes as the file at path. path's extension picks the encodings through the workspace's spell languages; no file is read or written.", Sig: "splice\\render(template: Template, path: str) > result\\Result::<str>"},
 			{Name: "plan", Doc: "Render every template, resolve the changes against the tree and grade every file under the lease, writing nothing. Paths resolve against the working directory as fs paths do. Refusals, and changes the tree already holds, are fields of the plan.", Sig: "splice\\plan(changes: [Change]) > Plan"},
 			{Name: "diff", Doc: "Render a plan as a unified diff. The Result carries the complete patch or the refusal. A created file diffs against nothing. opts is a DiffOptions: context is the unchanged lines around each hunk, 3 when null; paths limits the patch to those files.", Sig: "splice\\diff(plan: Plan, opts: DiffOptions? = null) > result\\Result::<str>"},
-			{Name: "apply", Doc: "Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.", Sig: "splice\\apply(plan: Plan) > result\\Result::<Applied>"},
+			{Name: "apply", Doc: "Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing. A failed apply also fails the magus buzz run, read or not, outside test blocks.", Sig: "splice\\apply(plan: Plan) > result\\Result::<Applied>"},
 		},
 	},
 	{

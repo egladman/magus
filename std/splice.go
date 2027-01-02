@@ -157,7 +157,7 @@ var Splice = Module{
 		},
 		{
 			Name:    "apply",
-			Doc:     "Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing.",
+			Doc:     "Plan the changes again and publish each file. A refusal prevents publication. A write failure triggers restoration of preceding writes and the Result reports any restoration failure. A plan whose every change the tree holds succeeds and writes nothing. A failed apply also fails the magus buzz run, read or not, outside test blocks.",
 			Args:    []Arg{{Name: "plan", Object: "Plan"}},
 			Returns: []Ret{{Object: `result\Result::<Applied>`}},
 			Impl:    SpliceApply,

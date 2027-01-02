@@ -26,7 +26,10 @@ cmp run.txt $WORK/after.txt
 env BAGGAGE=
 exec magus buzz -e 'import "magus"; fun main(args: [str]) > void !> any { magus\workspace().putJob("owner", opts: {"enter": "run.txt"}); }'
 env BAGGAGE=magus.lease=writer
-exec magus buzz $WORK/spend.buzz run.txt
+# The script reads the refusal and returns, and the run still fails.
+! exec magus buzz $WORK/spend.buzz run.txt
+stderr 'a splice\\apply failed:.*\[lease-write\]'
+! stderr 'unexpected apply refusal'
 cmp run.txt $WORK/after.txt
 
 -- edit.buzz --
