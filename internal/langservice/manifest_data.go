@@ -430,7 +430,8 @@ var modules = []Module{
 		Name: "magus/analyzer/golang",
 		Doc:  "golang runs a project's Go passes together so they share one typed package graph.",
 		Methods: []Method{
-			{Name: "run", Doc: "run sends one project's settings and files to the command supplied by the workspace.", Sig: "magus/analyzer/golang\\run(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any},\n               command: [str], environment: {str: str} = {<str: str>}) > [finding\\Finding]"},
+			{Name: "catalog", Doc: "catalog asks command what each of passes reports, by analyzer name.", Sig: "magus/analyzer/golang\\catalog(project: str, passes: {str: {str: any}}, command: [str]) > result\\Result::<[Rule]>"},
+			{Name: "run", Doc: "run sends one project's settings and files to the command supplied by the workspace.", Sig: "magus/analyzer/golang\\run(project: str, files: [str], passes: {str: {str: any}}, baselines: {str: any},\n               command: [str], environment: {str: str} = {<str: str>}, tree: str? = null) > [finding\\Finding]"},
 		},
 	},
 	{
