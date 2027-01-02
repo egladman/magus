@@ -47,6 +47,7 @@ In the docs:
 In the code (`magus refs <name>` lists every site):
 
 - `magus\Job` (Buzz host type)
+- `draw.Job` (Go)
 - `job.Job` (Go)
 - `types.Job` (Go)
 
