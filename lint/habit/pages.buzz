@@ -1,0 +1,157 @@
+namespace pages;
+
+// Reads the pages under docs/, one per habit. The first Go block is the wrong example, and
+// the first Go block under Resolution is the right one.
+
+import "assert";
+import "encoding/yaml";
+import "fs";
+import "result";
+import "std";
+
+export final HOME = "libs/conventions/docs";
+
+// AUDIENCES are who a page can be for.
+export final AUDIENCES = ["any", "repository", "taste"];
+
+final KEYS = ["title", "description", "tags", "for", "caught", "misses", "optional", "origin", "rank"];
+final RESOLUTION = "\n## Resolution\n";
+final FENCE = "```";
+
+export object Page {
+    slug: str,
+    title: str,
+    // description is the habit as one sentence.
+    description: str,
+    audience: str,
+    // caught names each check this repository runs that reports the wrong example.
+    caught: [str],
+    // misses says what those checks leave out, "" when they leave out nothing known.
+    misses: str,
+    // optional names stock linters that report the wrong example and are off here.
+    optional: [str],
+    origin: str,
+    // rank places the habits that matter most, 0 for the rest.
+    rank: int,
+    wrong: str,
+    right: str,
+    // shown is the report the page quotes, "" when nothing reports the wrong example.
+    shown: str,
+}
+
+fun strings(value: any) > [str] {
+    final items = mut [<str>];
+    if (value == null) { return items; }
+    final listed: [any] = value;
+    foreach (item in listed) { items.append("{item}"); }
+    return items;
+}
+
+// block is the text of the first fenced block of language in text, "" when there is none.
+fun block(text: str, language: str) > str {
+    final open = "\n{FENCE}{language}\n";
+    final start = text.indexOf(open);
+    if (start == null) { return ""; }
+    final body = text.sub(start! + open.len(), len: text.len() - start! - open.len());
+    final end = body.indexOf("\n{FENCE}");
+    return if (end == null) "" else body.sub(0, len: end! + 1);
+}
+
+// parse reads the page held in text, or says what it lacks.
+export fun parse(slug: str, text: str) > result\Result::<Page> {
+    final failed = fun (why: str) > result\Result::<Page> => result\fail::<Page>("{HOME}/{slug}.md: {why}");
+    final parts = text.split("---\n");
+    if (parts.len() < 3 or parts[0] != "") { return failed("has no frontmatter"); }
+    final body = parts.sub(2, len: parts.len() - 2).join("---\n");
+    final cut = body.indexOf(RESOLUTION);
+    if (cut == null) { return failed("has no Resolution section"); }
+    final before = body.sub(0, len: cut!);
+    final after = body.sub(cut!, len: body.len() - cut!);
+    try {
+        final head: {str: any} = yaml\parse(parts[1]);
+        foreach (key in head.keys()) {
+            if (KEYS.indexOf(key) == null) { return failed("has an unknown key {key}"); }
+        }
+        if (!head.hasKey("caught")) { return failed("does not say what catches it; write `caught: []` for nothing"); }
+        final page = Page{
+            slug = slug,
+            title = "{head["title"] ?? ""}",
+            description = "{head["description"] ?? ""}",
+            audience = "{head["for"] ?? ""}",
+            caught = strings(head["caught"]),
+            misses = "{head["misses"] ?? ""}",
+            optional = strings(head["optional"]),
+            origin = "{head["origin"] ?? ""}",
+            rank = std\toInt(head["rank"] ?? 0),
+            wrong = block(before, language: "go"),
+            right = block(after, language: "go"),
+            shown = block(before, language: "text"),
+        };
+        final audiences = AUDIENCES.join(", ");
+        if (page.title == "" or page.description == "" or page.origin == "") { return failed("needs a title, a description and an origin"); }
+        if (AUDIENCES.indexOf(page.audience) == null) { return failed("`for` is one of {audiences}"); }
+        if (page.wrong == "") { return failed("has no Go block before Resolution"); }
+        if (page.right == "") { return failed("has no Go block under Resolution"); }
+        if (page.misses != "" and page.caught.len() == 0) { return failed("says what a check misses but names no check"); }
+        if (body.indexOf("\n## Why\n") == null) { return failed("has no Why section"); }
+        return result\ok::<Page>(page);
+    } catch (err: any) {
+        return result\caught::<Page>(err, doing: "read {HOME}/{slug}.md");
+    }
+}
+
+// read is every page under root, ranked pages first, then by title.
+export fun read(root: str) > result\Result::<[Page]> {
+    final found = mut [<Page>];
+    final ranks = mut {<int: str>};
+    try {
+        foreach (name in fs\listDir("{root}/{HOME}")) {
+            if (!name.endsWith(".md")) { continue; }
+            final parsed = parse(name.sub(0, len: name.len() - 3), text: fs\readFile("{root}/{HOME}/{name}"));
+            if (parsed.error -> e) { return result\Result::<[Page]>{ error = e }; }
+            final page = parsed.value!;
+            if (page.rank > 0) {
+                if (ranks[page.rank] -> other) {
+                    return result\fail::<[Page]>("{page.slug} and {other} both have rank {page.rank}");
+                }
+                ranks[page.rank] = page.slug;
+            }
+            found.append(page);
+        }
+    } catch (err: any) {
+        return result\caught::<[Page]>(err, doing: "list {HOME}");
+    }
+    if (found.len() == 0) { return result\fail::<[Page]>("{HOME} holds no page"); }
+    _ = found.sort(fun (left: Page, right: Page) > bool => precedes(left, right: right));
+    return result\ok::<[Page]>(found);
+}
+
+fun precedes(left: Page, right: Page) > bool {
+    if (left.rank != right.rank) {
+        return right.rank == 0 or (left.rank != 0 and left.rank < right.rank);
+    }
+    return left.title < right.title;
+}
+
+final SAMPLE = "---\ntitle: T\ndescription: D.\nfor: any\ncaught: []\norigin: O\n---\n\n# T\n\n```go\nvar a = 1\n```\n\n## Why\n\nW.\n\n## Resolution\n\n```go\nvar b = 2\n```\n";
+
+test "a page gives its two examples" {
+    final page = parse("t", text: SAMPLE).value!;
+    assert\equal(page.wrong, want: "var a = 1\n", message: "the block before Resolution");
+    assert\equal(page.right, want: "var b = 2\n", message: "the block under Resolution");
+    assert\equal(page.shown, want: "", message: "no report is quoted");
+}
+
+test "a page that leaves something out is refused" {
+    final cases = {
+        "caught: []\n": "does not say what catches it",
+        "for: any\n": "`for` is one of",
+        "## Resolution\n": "has no Resolution section",
+        "```go\nvar b = 2\n```\n": "has no Go block under Resolution",
+        "## Why\n": "has no Why section",
+    };
+    foreach (removed, want in cases) {
+        final why = parse("t", text: SAMPLE.replace(removed, with: "")).error?.message ?? "";
+        assert\isTrue(why.indexOf(want) != null, message: "without {removed}: {why}");
+    }
+}

@@ -1,0 +1,37 @@
+namespace commentreports;
+
+// Judges the comments of each example the way the write guard judges a new file. Its
+// Finding and the Go runner's share a name, so it stands apart.
+
+import "result";
+import "hack/policy/comments" as comments;
+import "./examples" as examples;
+import "./pages" as pages;
+
+// read is what the judge says about the comments in the examples of listed.
+export fun read(listed: [pages\Page], root: str) > result\Result::<[examples\Report]> {
+    final judged = comments\judgeRunner(root);
+    final said = mut [<examples\Report>];
+    try {
+        foreach (page in listed) {
+            foreach (side, code in {"wrong": page.wrong, "right": page.right}) {
+                final place = "{page.slug}/{side}";
+                final named = examples\files(code);
+                if (named.error -> e) { return result\Result::<[examples\Report]>{ error = e }; }
+                foreach (name, text in named.value!) {
+                    if (!comments\hasComment(text)) { continue; }
+                    foreach (f in judged(["code-comment", "--language", "go"], text: text)) {
+                        if (f.rule == comments\JUDGE_FAILED) { return result\fail::<[examples\Report]>(f.message); }
+                        said.append(examples\Report{ place = place, check = "proofread/{f.rule}", message = f.message });
+                    }
+                    if (comments\preambleProblem(name, before: "", after: text) -> problem) {
+                        said.append(examples\Report{ place = place, check = "proofread/preamble", message = problem.message });
+                    }
+                }
+            }
+        }
+        return result\ok::<[examples\Report]>(said);
+    } catch (err: any) {
+        return result\caught::<[examples\Report]>(err, doing: "judge the comments of the examples");
+    }
+}

@@ -1,0 +1,164 @@
+namespace examples;
+
+// Turns a page's examples into Go files, and compares what the checks said about them with
+// what the page claims.
+
+import "assert";
+import "result";
+import "std";
+import "./pages" as pages;
+
+// ELSEWHERE are the checks a throwaway module cannot run, each with the reason. A page may
+// name one, and only its rule file is looked for.
+export final ELSEWHERE = {
+    "code-follows-mined-precedents": "it compares a file with the symbol index of the whole tree",
+};
+
+// IMPORTS are the packages an example names without importing them.
+final IMPORTS = {
+    "assert": "github.com/stretchr/testify/assert", "atomic": "sync/atomic", "bytes": "bytes", "cmp": "cmp", "context": "context",
+    "errgroup": "golang.org/x/sync/errgroup", "errors": "errors", "filepath": "path/filepath", "fmt": "fmt",
+    "http": "net/http", "httptest": "net/http/httptest", "io": "io", "json": "encoding/json", "lo": "github.com/samber/lo", "maps": "maps",
+    "os": "os", "reflect": "reflect", "require": "github.com/stretchr/testify/require", "slices": "slices",
+    "slog": "log/slog", "strconv": "strconv", "strings": "strings",
+    "suite": "github.com/stretchr/testify/suite", "sync": "sync", "testing": "testing", "time": "time",
+};
+
+final FILE_MARK = "// file: ";
+
+// Report is one thing a check said about an example.
+export object Report {
+    // place is the page's slug and the side, "no-setters/wrong".
+    place: str,
+    check: str,
+    message: str,
+    // optional marks a linter that is off in this repository.
+    optional: bool = false,
+}
+
+// tabbed indents code the way gofmt does. A page indents by four spaces, as its linter asks.
+fun tabbed(code: str) > str {
+    final lines = mut [<str>];
+    foreach (line in code.split("\n")) {
+        var rest = line;
+        var tabs = "";
+        while (rest.startsWith("    ")) {
+            rest = rest.sub(4, len: rest.len() - 4);
+            tabs = tabs + "\t";
+        }
+        lines.append(tabs + rest);
+    }
+    return lines.join("\n");
+}
+
+// source completes code into a Go file: a package clause and the imports it names.
+export fun source(code: str) > result\Result::<str> {
+    final lines = tabbed(code).split("\n");
+    var clause = -1;
+    foreach (i, line in lines) {
+        if (clause < 0 and line.startsWith("package ")) { clause = i; }
+    }
+    final head = if (clause < 0) ["package example"] else lines.sub(0, len: clause + 1);
+    final body = lines.sub(clause + 1, len: lines.len() - clause - 1).join("\n");
+    if (body.indexOf("\nimport ") != null or body.startsWith("import ")) {
+        return result\ok::<str>(head.join("\n") + "\n" + body);
+    }
+    final wanted = mut [<str>];
+    try {
+        foreach (name, importPath in IMPORTS) {
+            if (std\pattern("(^|[^\\w.\"]){name}\\.[A-Z]").match(body) != null) { wanted.append("\t\"{importPath}\""); }
+        }
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "look for the packages an example names");
+    }
+    final block = if (wanted.len() == 0) "" else "\nimport (\n" + wanted.join("\n") + "\n)\n";
+    return result\ok::<str>(head.join("\n") + "\n" + block + "\n" + body);
+}
+
+// files names the files an example stands for. A `// file:` line starts each one, and an
+// example without one is a single file, a test when it uses the testing package.
+export fun files(code: str) > result\Result::<{str: str}> {
+    final found = mut {<str: str>};
+    if (!code.startsWith(FILE_MARK)) {
+        final tests = code.indexOf("testing.") != null or code.indexOf("suite.Suite") != null;
+        final whole = source(code);
+        if (whole.error -> e) { return result\Result::<{str: str}>{ error = e }; }
+        found[if (tests) "example_test.go" else "example.go"] = whole.value!;
+        if (tests) { found["example.go"] = "package example\n"; }
+        return result\ok::<{str: str}>(found);
+    }
+    foreach (part in ("\n" + code).split("\n" + FILE_MARK)) {
+        final cut = part.indexOf("\n");
+        if (cut == null or part.trim() == "") { continue; }
+        final whole = source(part.sub(cut! + 1, len: part.len() - cut! - 1));
+        if (whole.error -> e) { return result\Result::<{str: str}>{ error = e }; }
+        found[part.sub(0, len: cut!).trim()] = whole.value!;
+    }
+    return result\ok::<{str: str}>(found);
+}
+
+export fun distinct(items: [str]) > [str] {
+    final kept = mut [<str>];
+    foreach (item in items) {
+        if (kept.indexOf(item) == null) { kept.append(item); }
+    }
+    _ = kept.sort(fun (left: str, right: str) > bool => left < right);
+    return kept;
+}
+
+// judge compares each page's claims with said, and lists every claim that is not true.
+export fun judge(listed: [pages\Page], said: [Report]) > [str] {
+    final problems = mut [<str>];
+    final names = fun (reports: [Report]) > [str] => distinct(reports.map(fun (i: int, r: Report) > str => r.check));
+    final told = fun (reports: [Report]) > [str] => distinct(reports.map(fun (i: int, r: Report) > str => "{r.check}: {r.message}"));
+    foreach (page in listed) {
+        final slug = page.slug;
+        final at = fun (side: str, optional: bool) > [Report] => said.filter(fun (i: int, r: Report) > bool
+            => r.place == "{slug}/{side}" and r.optional == optional);
+        final wrong = at("wrong", optional: false);
+        final claimed = page.caught.filter(fun (i: int, name: str) > bool => !ELSEWHERE.hasKey(name));
+        final real = names(wrong);
+        foreach (name in claimed) {
+            if (real.indexOf(name) == null) { problems.append("{slug}: claims {name} catches it, and {name} said nothing about the wrong example"); }
+        }
+        foreach (name in real) {
+            if (claimed.indexOf(name) == null) { problems.append("{slug}: does not say that {name} reports the wrong example"); }
+        }
+        foreach (line in told(at("right", optional: false))) { problems.append("{slug}: the right example is reported: {line}"); }
+        final quoted = told(wrong).join("\n");
+        if (page.shown.trim() != quoted) { problems.append("{slug}: the page should quote this report:\n{quoted}"); }
+        final off = names(at("wrong", optional: true));
+        final offRight = names(at("right", optional: true));
+        foreach (name in page.optional) {
+            if (off.indexOf(name) == null) { problems.append("{slug}: claims the optional {name} catches it, and it said nothing"); }
+            if (offRight.indexOf(name) != null) { problems.append("{slug}: the optional {name} reports the right example too"); }
+        }
+    }
+    return problems;
+}
+
+final PAGE = pages\Page{ slug = "p", title = "P", description = "D.", audience = "any", caught = [<str>], misses = "",
+    optional = [<str>], origin = "O", rank = 0, wrong = "", right = "", shown = "" };
+
+test "an example becomes a whole Go file" {
+    final got = source("func Read() error \{\n\treturn errors.New(\"x\")\n\}\n");
+    assert\equal(got.value!, want: "package example\n\nimport (\n\t\"errors\"\n)\n\nfunc Read() error \{\n\treturn errors.New(\"x\")\n\}\n", message: "the clause and the import are added");
+}
+
+test "a marked example is several files" {
+    final got = files("// file: store.go\nvar A = 1\n// file: store_test.go\nvar B = 2\n").value!;
+    assert\equal(got.keys().len(), want: 2, message: "two files");
+    assert\isTrue(got["store_test.go"]!.indexOf("var B") != null, message: "each holds its own code");
+}
+
+test "a claim nothing supports is a problem" {
+    final unnamed = judge([PAGE], said: [Report{ place = "p/wrong", check = "nilnil", message = "m" }]);
+    assert\isTrue(unnamed.join("\n").indexOf("does not say that nilnil reports") != null, message: "an unnamed check");
+    final right = judge([PAGE], said: [Report{ place = "p/right", check = "nilnil", message = "m" }]);
+    assert\isTrue(right.join("\n").indexOf("the right example is reported") != null, message: "the right example must stay quiet");
+    assert\equal(judge([PAGE], said: [<Report>]).len(), want: 0, message: "a page nothing catches");
+}
+
+test "spaces at the start of a line become tabs" {
+    assert\equal(tabbed("a\n    b\n        c  d\n"), want: "a\n\tb\n\t\tc  d\n", message: "four spaces each");
+}
