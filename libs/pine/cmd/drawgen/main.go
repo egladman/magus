@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"github.com/egladman/magus/libs/pine/internal/mirror"
 )
 
 // main writes the Buzz copy of package draw. It runs in libs/pine.
@@ -17,7 +15,7 @@ func main() {
 }
 
 func run(path string) error {
-	text, err := mirror.Render()
+	text, err := render()
 	if err != nil {
 		return err
 	}

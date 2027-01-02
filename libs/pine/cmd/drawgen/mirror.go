@@ -1,4 +1,4 @@
-package mirror
+package main
 
 import (
 	"bytes"
@@ -16,9 +16,9 @@ import (
 // case, so every field of it has to be needed.
 var zeroCases = map[string]string{"Symbol": "none", "Side": "both"}
 
-// Render is the Buzz copy of package draw. It loads that package's source, so it
+// render is the Buzz copy of package draw. It loads that package's source, so it
 // has to run inside this module.
-func Render() ([]byte, error) {
+func render() ([]byte, error) {
 	screen := reflect.TypeFor[draw.Screen]()
 	mode := packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedImports | packages.NeedDeps
 	loaded, err := packages.Load(&packages.Config{Mode: mode}, screen.PkgPath())

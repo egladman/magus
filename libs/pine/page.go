@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/pine/draw"
-	"github.com/egladman/magus/libs/pine/internal/web"
+	"github.com/egladman/magus/libs/pine/on/web/view"
 	"reflect"
 	"slices"
 	"strconv"
@@ -203,18 +203,18 @@ func (s *snapshotter[E]) page(v vm.Value) (*node[E], error) {
 		return nil, err
 	}
 	s.sign.on(&screen)
-	drawn, err := web.Screen(screen, look)
+	drawn, err := view.Screen(screen, look)
 	if err != nil {
 		return nil, err
 	}
-	for _, k := range web.Keys(screen) {
+	for _, k := range view.Keys(screen) {
 		s.keys = append(s.keys, binding{name: k.Name, msg: message{value: used, with: vm.Null, made: true, id: k.ID}, typing: k.Typing, command: k.Command, area: k.Area})
 	}
 	return s.drawn(drawn, used), nil
 }
 
 // drawn copies a page web made. used makes the message for each event on it.
-func (s *snapshotter[E]) drawn(from *web.Node, used vm.Value) *node[E] {
+func (s *snapshotter[E]) drawn(from *view.Node, used vm.Value) *node[E] {
 	if from.Tag == "" {
 		return &node[E]{text: true, content: from.Text}
 	}

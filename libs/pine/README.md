@@ -143,14 +143,14 @@ commands do nothing, so every one needs its button anyway.
 
 A page no Screen fits can draw its own HTML. Its `view` returns a Node from
 `import "pine/element"` to the same `run`, as the
-[photo capture demo](demo/capture.buzz) does. pine checks such a page's messages
+[photo capture demo](gallery/capture.buzz) does. pine checks such a page's messages
 only when they arrive.
 
 A Screen is a list, the detail of what is selected and a sheet that asks one
 question. The program says what each thing is, and
 pine decides the look, the window forms and the keyboard. A Screen that breaks
 a rule, such as two needed actions, a button that counts rows it does not touch
-or a label that ends in its own ellipsis, shows the rule in place of the page. The [gallery](demo/gallery.buzz) uses all
+or a label that ends in its own ellipsis, shows the rule in place of the page. The [gallery](gallery/gallery.buzz) uses all
 of it: build, serve `gen/` and open `gallery.html`. Add
 `?selected=K7Q2,M3XD` to start with those rows, or
 `?selected=K7Q2&sheet=pack` for the sheet.
@@ -199,7 +199,7 @@ is going on:
 An event from a script, an agent or a Go host is something nobody asked for, so a
 sheet it leads to waits too. A phrase a person says is their own act, as a press is.
 In a Go test, `Recorder.Act` is a person who scrolls or presses a key, and
-`Recorder.Advance` lets time pass. [arrivals.buzz](demo/arrivals.buzz) shows each.
+`Recorder.Advance` lets time pass. [arrivals.buzz](gallery/arrivals.buzz) shows each.
 
 Every Place has a `symbol`, drawn beside its name. One without is refused.
 
@@ -216,7 +216,7 @@ Leave a Job out once it is done, and the focus goes to the next card. Set its
 says so and moves them to the next. A card that comes never takes the focus. A
 press within half a second of its card moving does nothing, and pine says to
 press again, since it may have been meant for the card that was there.
-[jobs.buzz](demo/jobs.buzz) shows each.
+[jobs.buzz](gallery/jobs.buzz) shows each.
 
 A Home that is a page for one job, such as typing a code, has `blocks` and a
 `next` that sends them. A `Guide` takes
@@ -282,8 +282,8 @@ that moved at `?staged=moved`, and with writes that fail at `&write=fails`.
 `PINE_PICTURES` to a folder to get a picture of each, at both text sizes. For an
 app, name the folder its pages are in and its own list of screens:
 `./magus run screens libs/pine -- <pages> <list>`.
-It also opens [device.buzz](demo/device.buzz), which copies, waits, sends and
-uploads, and [lasting.buzz](demo/lasting.buzz), which keeps text, opens a file
+It also opens [device.buzz](gallery/device.buzz), which copies, waits, sends and
+uploads, and [lasting.buzz](gallery/lasting.buzz), which keeps text, opens a file
 and holds the screen on. It reads how each one ended.
 
 For a change to event handling, start with [module_test.go](module_test.go).

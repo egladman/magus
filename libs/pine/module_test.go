@@ -18,16 +18,16 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-//go:embed demo/counter.buzz
+//go:embed gallery/counter.buzz
 var counterSource string
 
-//go:embed demo/player.buzz
+//go:embed gallery/player.buzz
 var playerSource string
 
-//go:embed demo/captions.buzz
+//go:embed gallery/captions.buzz
 var captionsSource string
 
-//go:embed demo/voice.buzz
+//go:embed gallery/voice.buzz
 var voiceSource string
 
 //go:embed testdata/lasting.buzz
@@ -39,19 +39,19 @@ var buttonsSource string
 //go:embed testdata/form.buzz
 var formSource string
 
-//go:embed demo/jobs.buzz
+//go:embed gallery/jobs.buzz
 var jobsSource string
 
-//go:embed demo/arrivals.buzz
+//go:embed gallery/arrivals.buzz
 var arrivalsSource string
 
-//go:embed demo/scanner.buzz
+//go:embed gallery/scanner.buzz
 var scannerSource string
 
-//go:embed demo/words.buzz
+//go:embed gallery/words.buzz
 var wordsSource string
 
-//go:embed demo/capture.buzz
+//go:embed gallery/capture.buzz
 var captureSource string
 
 //go:embed testdata/loader.buzz
@@ -66,7 +66,7 @@ var peopleSource string
 //go:embed testdata/clock.buzz
 var clockSource string
 
-//go:embed demo/gallery.buzz
+//go:embed gallery/gallery.buzz
 var gallerySource string
 
 //go:embed testdata/shelf.buzz

@@ -7,4 +7,4 @@ namewords:
   # libs/conventions/namewords/refused-words.yaml refuses. namewords judges the .go
   # rows, lint/names-say-what-not-where.buzz the .buzz rows. The list only shrinks.
   baseline:
-    demo/capture.buzz: [previewOf, stateOf]
+    gallery/capture.buzz: [previewOf, stateOf]

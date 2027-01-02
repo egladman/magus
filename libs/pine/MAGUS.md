@@ -8,16 +8,16 @@ Depends on: [libs/gopherbuzz](../gopherbuzz/MAGUS.md), [libs/proofread](../proof
 
 Query: `magus query project=libs/pine`
 
-| Target           | What it does                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `generate`       | Without the rw charm it only checks for drift.                                                                                     |
-| `format`         |                                                                                                                                    |
-| `golangci-lint`  |                                                                                                                                    |
-| `screens`        | screens measures the gallery in a real browser at three sizes, both colour schemes and two text sizes.                             |
-| `ci`             | ci formats, then runs lint, test and build over the formatted tree.                                                                |
-| `size`           | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                         |
-| `draw-generate`  | draw_generate writes the Buzz copy of the Go types a renderer is given.                                                            |
-| `index-generate` |                                                                                                                                    |
-| `build`          | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the demo page beside it, so any static file server can serve gen/. |
-| `lint`           | lint checks prose, comments and Go.                                                                                                |
-| `test`           | test runs the Go suite, then the loading screen in node against a fake page.                                                       |
+| Target           | What it does                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `generate`       | Without the rw charm it only checks for drift.                                                                                   |
+| `format`         |                                                                                                                                  |
+| `golangci-lint`  |                                                                                                                                  |
+| `screens`        | screens measures the gallery in a real browser at three sizes, both colour schemes and two text sizes.                           |
+| `ci`             | ci formats, then runs lint, test and build over the formatted tree.                                                              |
+| `size`           | size logs the wasm's byte count raw, under gzip -9 and under brotli -q 11.                                                       |
+| `draw-generate`  | draw_generate writes the Buzz copy of the Go types a renderer is given.                                                          |
+| `index-generate` |                                                                                                                                  |
+| `build`          | build compiles cmd/pine to gen/pine.wasm with stock Go and lays the gallery beside it, so any static file server can serve gen/. |
+| `lint`           | lint checks prose, comments and Go.                                                                                              |
+| `test`           | test runs the Go suite, then the loading screen in node against a fake page.                                                     |

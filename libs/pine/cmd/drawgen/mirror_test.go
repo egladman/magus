@@ -1,4 +1,4 @@
-package mirror
+package main
 
 import (
 	"os"
@@ -18,7 +18,7 @@ func TestRenderSuite(t *testing.T) {
 func (s *RenderSuite) TestTheCommittedCopyIsUpToDate() {
 	copied, err := os.ReadFile("../../draw/gen/draw.buzz")
 	s.Require().NoError(err)
-	text, err := Render()
+	text, err := render()
 	s.Require().NoError(err)
 	s.Equal(string(copied), string(text))
 }
