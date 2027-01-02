@@ -38,7 +38,7 @@ func (c *checker) checkStmt(n ast.Node) {
 		c.checkLoopBody(v.Body)
 		c.checkCondition("do-until", v.Cond, c.infer(v.Cond))
 	case *ast.ForStmt:
-		c.checkFor(v)
+		c.checkForLoop(v)
 	case *ast.ForEachStmt:
 		c.checkForEach(v)
 	case *ast.FunDecl:
@@ -106,7 +106,7 @@ func (c *checker) checkIf(v *ast.IfStmt) {
 	}
 }
 
-func (c *checker) checkFor(v *ast.ForStmt) {
+func (c *checker) checkForLoop(v *ast.ForStmt) {
 	c.pushScope()
 	c.checkStmts(v.Init)
 	if v.Cond != nil {

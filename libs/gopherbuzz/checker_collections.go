@@ -109,7 +109,7 @@ func (c *checker) inferListExpr(v *ast.ListExpr) types.Type {
 	}
 	elem := c.infer(v.Items[0])
 	// Objects of several types may share a list that wants their protocol.
-	if want, ok := c.wantOf(v).(*types.ListType); ok {
+	if want, ok := c.ownWant(v).(*types.ListType); ok {
 		if protocol, ok := want.Elem.(*types.ObjectType); ok && protocol.IsProtocol && c.compat(elem, protocol) {
 			elem = protocol
 		}

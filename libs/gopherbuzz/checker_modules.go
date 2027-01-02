@@ -60,7 +60,7 @@ func (c *checker) namespaceType(name string) *types.ObjectType {
 		return c.buildNamespaceType(name, decls)
 	}
 	e := c.base.ns[name]
-	if e == nil || !e.builtFrom(decls) {
+	if e == nil || !e.sameDecls(decls) {
 		e = c.cacheNamespace(name, decls)
 	}
 	// A namespace built inside another's depends on the names this one resolved.
@@ -73,8 +73,8 @@ func (c *checker) namespaceType(name string) *types.ObjectType {
 	return e.typ
 }
 
-// builtFrom reports whether ns came from the same declarations as decls.
-func (ns *preludeNS) builtFrom(decls preludeNS) bool {
+// sameDecls reports whether ns came from the same declarations as decls.
+func (ns *preludeNS) sameDecls(decls preludeNS) bool {
 	return slices.Equal(ns.funcs, decls.funcs) && slices.Equal(ns.decls, decls.decls) && slices.Equal(ns.vars, decls.vars)
 }
 

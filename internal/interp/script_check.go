@@ -11,6 +11,7 @@ import (
 	"github.com/egladman/magus/internal/log/attr"
 	"github.com/egladman/magus/libs/clikit/exit"
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/std"
 )
 
@@ -109,7 +110,10 @@ func (r *ScriptRunner) CheckSource(ctx context.Context, resolved string, data []
 	// imported module's top level, which Diagnostics executes; that is incidental to
 	// the answer and must not be mixed into stdout with it.
 	addProfileObserver(ctx, sess)
-	lateErr, err := r.installHost(ctx, sess, hostCode, os.Stderr)
+	srcCtx := WithSource(ctx, &Source{Dir: filepath.Dir(resolved)})
+	lateErr, err := r.installHost(ctx, sess, hostCode, os.Stderr, func(importPath string) (vm.Value, bool) {
+		return r.Host.ResolveSpellDirectory(srcCtx, importPath)
+	})
 	if err != nil {
 		return nil, err
 	}

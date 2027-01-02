@@ -165,6 +165,8 @@ func (m matchCond) clash(earlier matchCond) string {
 		same = m.num == earlier.num
 	case matchString, matchBool, matchEnumCase:
 		same = m.text == earlier.text
+	case matchOther, matchPattern, matchType:
+		// Equal text does not show that two of these match the same values.
 	}
 	if same {
 		return "duplicate match condition"

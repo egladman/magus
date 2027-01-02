@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	buzz "github.com/egladman/magus/libs/gopherbuzz"
+	"github.com/egladman/magus/libs/gopherbuzz/vm"
 )
 
 // checkRunner installs no host: the fixtures import only plain modules.
@@ -23,6 +24,7 @@ func checkRunner() *ScriptRunner {
 			RegisterMagusNamespace: func(context.Context, *buzz.Session) {},
 			DeclareMagusTypes:      func(*buzz.Session) error { return nil },
 			RegisterSpellImports:   func(*buzz.Session) {},
+			ResolveSpellDirectory:  func(context.Context, string) (vm.Value, bool) { return vm.Null, false },
 		},
 	}
 }

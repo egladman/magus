@@ -31,8 +31,8 @@ func (c *checker) wantType() types.Type {
 	return c.expected[len(c.expected)-1].want
 }
 
-// wantOf is the type wanted of n itself, or nil.
-func (c *checker) wantOf(n ast.Node) types.Type {
+// ownWant is the type wanted of n itself, or nil.
+func (c *checker) ownWant(n ast.Node) types.Type {
 	if len(c.expected) == 0 || c.expected[len(c.expected)-1].node != n {
 		return nil
 	}
@@ -41,7 +41,7 @@ func (c *checker) wantOf(n ast.Node) types.Type {
 
 // sizedWant is the sized number type wanted of n itself, or nil.
 func (c *checker) sizedWant(n ast.Node) types.Type {
-	want := c.wantOf(n)
+	want := c.ownWant(n)
 	if c.sizedKind(want) == 0 {
 		return nil
 	}

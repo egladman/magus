@@ -1405,6 +1405,27 @@ func TestBuzzRunner_CheckFileResolvesSpellImports(t *testing.T) {
 	require.Error(t, r.Check(t.Context(), []string{typo}, false))
 }
 
+// A spell in its own directory resolves under --check as it does at load, and a
+// directory without one still fails.
+func TestBuzzRunner_CheckFileResolvesASpellDirectory(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "spells", "greeter"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "spells", "empty"), 0o755))
+	writeBuzz(t, filepath.Join(dir, "spells", "greeter"), "spell.buzz",
+		"export fun mgs_getName() > str { return \"check-greeter\"; }\n")
+	for name, head := range map[string]string{"plain": "", "magus": "import \"magus\";\n"} {
+		t.Run(name, func(t *testing.T) {
+			path := writeBuzz(t, dir, name+".buzz",
+				head+"import \"spells/greeter\" as greeter;\nimport \"spells/empty\" as empty;\n")
+			diags, err := scriptRunnerOver(&scriptOpens{}).CheckFile(t.Context(), path, true)
+			require.NoError(t, err)
+			require.Len(t, diags, 1)
+			assert.Contains(t, diags[0].String(), "BZZ2001")
+			assert.Contains(t, diags[0].String(), "spells/empty")
+		})
+	}
+}
+
 func TestBuzzRunner_CheckFailsOnAWarning(t *testing.T) {
 	dir := t.TempDir()
 	clean := writeBuzz(t, dir, "clean.buzz", "fun main() > void {}\n")

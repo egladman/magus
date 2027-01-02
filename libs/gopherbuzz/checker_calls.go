@@ -77,7 +77,7 @@ func (c *checker) inferTypedCall(v *ast.CallExpr, sig *types.FuncType) types.Typ
 	bound := newTypeBinding(sig.TypeParams)
 	for i, arg := range v.Args {
 		if i < len(sig.Params) {
-			bound.bind(sig.Params[i], c.inferArg(sig, i, arg, resolved))
+			bound.bind(c.inferArg(sig, i, arg, resolved), sig.Params[i])
 		} else {
 			c.inferBuiltinArg(v, i, arg)
 		}
@@ -182,7 +182,7 @@ func newTypeBinding(params []string) typeBinding {
 
 // bind matches a parameter's type against its argument's. The first argument to
 // settle a type parameter wins.
-func (b typeBinding) bind(want, got types.Type) {
+func (b typeBinding) bind(got, want types.Type) {
 	if len(b.params) == 0 {
 		return
 	}
@@ -196,33 +196,33 @@ func (b typeBinding) bind(want, got types.Type) {
 		}
 		switch g := got.(type) {
 		case *types.NamedType:
-			b.bindArgs(w.Name, g.Name, w.Args, g.Args)
+			b.bindArgs(g.Name, w.Name, g.Args, w.Args)
 		case *types.ObjectType:
-			b.bindArgs(w.Name, g.Name, w.Args, g.Args)
+			b.bindArgs(g.Name, w.Name, g.Args, w.Args)
 		}
 	case *types.ObjectType:
 		if g, ok := got.(*types.ObjectType); ok {
-			b.bindArgs(w.Name, g.Name, w.Args, g.Args)
+			b.bindArgs(g.Name, w.Name, g.Args, w.Args)
 		}
 	case *types.ListType:
 		if g, ok := got.(*types.ListType); ok {
-			b.bind(w.Elem, g.Elem)
+			b.bind(g.Elem, w.Elem)
 		}
 	case *types.MapType:
 		if g, ok := got.(*types.MapType); ok {
-			b.bind(w.Key, g.Key)
-			b.bind(w.Val, g.Val)
+			b.bind(g.Key, w.Key)
+			b.bind(g.Val, w.Val)
 		}
 	}
 }
 
 // bindArgs matches the type arguments of two types of one name.
-func (b typeBinding) bindArgs(wantName, gotName string, want, got []types.Type) {
-	if wantName != gotName {
+func (b typeBinding) bindArgs(gotName, wantName string, got, want []types.Type) {
+	if gotName != wantName {
 		return
 	}
-	for i := range min(len(want), len(got)) {
-		b.bind(want[i], got[i])
+	for i := range min(len(got), len(want)) {
+		b.bind(got[i], want[i])
 	}
 }
 
