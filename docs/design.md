@@ -98,6 +98,7 @@ automates a decision and when it hands the decision to you.
 - [magus is its own first consumer](design/principles/magus-is-its-own-first-consumer.md): magus's own repository gets no privilege a consumer couldn't have; it fills the same declarations any workspace does, and the binary never asks whether it is running in magus's own checkout.
 - [A session belongs to no agent](design/principles/a-session-belongs-to-no-agent.md): A magus session records magus being run and is complete with no agent present; a host's format lives with that host, and the agent record joins to the job, never the other way.
 - [Constraints breed creativity](design/principles/constraints-breed-creativity.md): A limit makes the choice of what not to build visible, and working inside it finds answers an open field hides; magus keeps its state in plain files and uses no database.
+- [A testdata folder holds data](design/principles/testdata-holds-data.md): Test data is JSON, JSON Lines, YAML or text. The program that loads it sits in a folder beside testdata, and a project that reads code as its input says so in its own analyzers.yaml.
 
 ### Judgment
 

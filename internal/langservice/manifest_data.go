@@ -560,6 +560,17 @@ var modules = []Module{
 		},
 	},
 	{
+		Name: "magus/analyzer/testdata-holds-no-code",
+		Doc:  "testdata reports a source file under a testdata folder, unless the project says it reads that language as its input.",
+		Methods: []Method{
+			{Name: "entries", Doc: "entries reads settings.input. A mistake in it is an error, never an entry left out.", Sig: "magus/analyzer/testdata-holds-no-code\\entries(settings: {str: any}) > result\\Result::<[Entry]>"},
+			{Name: "isTest", Doc: "isTest reports whether a file is named the way a test runner looks for tests.", Sig: "magus/analyzer/testdata-holds-no-code\\isTest(file: str) > bool"},
+			{Name: "judge", Doc: "judge reports on files under testdata, named from the project's root. source reads one.", Sig: "magus/analyzer/testdata-holds-no-code\\judge(files: [str], allowed: [Entry], source: fun (file: str) > result\\Result::<str>) > [finding\\Finding]"},
+			{Name: "check", Doc: "check judges one project's files by its own settings, whose folders start at its root.", Sig: "magus/analyzer/testdata-holds-no-code\\check(input: analyzer\\Input) > [finding\\Finding]"},
+			{Name: "testdata", Doc: "testdata is the analyzer over files. One glob covers every language, since a glob that", Sig: "magus/analyzer/testdata-holds-no-code\\testdata(files: [str]? = null) > analyzer\\Analyzer"},
+		},
+	},
+	{
 		Name: "markdown",
 		Doc:  "GitHub-Flavored Markdown to semantic HTML.",
 		Methods: []Method{
