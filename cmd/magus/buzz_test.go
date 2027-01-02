@@ -1772,12 +1772,12 @@ func (s *BrokenLoadSuite) TestAnyOtherFileIsRefusedNamingTheFix() {
 
 func (s *BrokenLoadSuite) TestAFailedApplyFailsTheRunWhetherOrNotItIsRead() {
 	s.repo.Write("twice.txt", "twice\ntwice\n")
-	apply := "splice\\apply(splice\\plan([" + spliceReplace("twice.txt", "twice", "once") + "]));\n"
+	apply := fmt.Sprintf("splice\\apply(splice\\plan([%s]));\n", spliceReplace("twice.txt", "twice", "once"))
 
-	_, err := s.script("import \"splice\";\n" + apply)
+	_, err := s.script(fmt.Sprintf("import \"splice\";\n%s", apply))
 	s.Require().ErrorContains(err, "a splice\\apply failed")
 
-	_, err = s.script("import \"splice\";\nfinal done = " + apply)
+	_, err = s.script(fmt.Sprintf("import \"splice\";\nfinal done = %s", apply))
 	s.Require().ErrorContains(err, "a splice\\apply failed")
 }
 

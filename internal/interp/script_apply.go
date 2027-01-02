@@ -58,5 +58,5 @@ func (w *applyWatch) err(script string) error {
 	if w.failure == "" {
 		return nil
 	}
-	return fmt.Errorf("%s: a splice\\apply failed: %s\n  splice\\plan(...).refused asks what would be refused without failing the run", script, w.failure)
+	return fmt.Errorf("%s: a splice\\apply failed: %s (splice\\plan(...).refused asks what would be refused without failing the run)", script, w.failure)
 }
