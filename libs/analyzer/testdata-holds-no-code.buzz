@@ -1,0 +1,233 @@
+namespace testdata;
+
+// testdata reports a source file under a testdata folder, unless the project says it reads
+// that language as its input.
+
+import "path";
+import "result";
+import "std";
+import "analyzer" as analyzer;
+import "finding" as finding;
+import "policy" as policy;
+import "support" as support;
+import "magus/lint";
+
+export final NAME = "testdata-holds-no-code";
+
+final FIX = "Keep the data as JSON, JSONL, YAML or text. Move the program that loads it to a folder beside testdata/, such as testprogram/.";
+
+// LANGUAGES maps each code extension a magus spell claims to its language.
+export final LANGUAGES = {
+    "bash": "shell", "sh": "shell",
+    "buzz": "buzz",
+    "c": "c", "h": "c", "s": "c", "S": "c",
+    "go": "go",
+    "py": "python", "pyi": "python",
+    "rs": "rust",
+    "cjs": "script", "cts": "script", "js": "script", "jsx": "script",
+    "mjs": "script", "mts": "script", "ts": "script", "tsx": "script",
+};
+
+// MAIN finds where a file of each language starts running. A shell script always runs.
+final MAIN = {
+    "buzz": std\pattern(`(?m)^(export )?fun main\(`),
+    "c": std\pattern(`(?m)^(int|void) main\(`),
+    "go": std\pattern(`(?m)^func main\(\)`),
+    "python": std\pattern(`(?m)^if __name__ ==`),
+    "rust": std\pattern(`(?m)^(pub )?(async )?fn main\(`),
+    "shell": std\pattern(`^`),
+    "script": std\pattern(`^#!`),
+};
+
+// Entry is one folder of source a project reads as its input. holds names the files that
+// run, "programs" and "tests", which an entry leaves refused when it does not list them.
+export object Entry {
+    folder: str,
+    extensions: [str],
+    holds: [str],
+    reason: str,
+}
+
+fun words(value: any, field: str) > result\Result::<[str]> {
+    if (!(value is [any])) {
+        return result\fail::<[str]>("{field} must be a list");
+    }
+    final named = mut [<str>];
+    final list: [any] = value;
+    foreach (word in list) {
+        if (!(word is str) or word == "") {
+            return result\fail::<[str]>("{field} must hold nonempty strings");
+        }
+        final text: str = word;
+        named.append(text);
+    }
+    return result\ok::<[str]>(named);
+}
+
+// within reports whether file sits under folder, which may be a glob.
+fun within(folder: str, file: str) > result\Result::<bool> {
+    try {
+        return result\ok::<bool>(path\matches(if (folder == ".") "**" else "{folder}/**", path: file));
+    } catch (err: any) {
+        return result\caught::<bool>(err);
+    }
+}
+
+fun entry(raw: any) > result\Result::<Entry> {
+    if (!(raw is {str: any})) {
+        return result\fail::<Entry>("expected folder, extensions and reason");
+    }
+    final fields: {str: any} = raw;
+    foreach (key, _ in fields) {
+        if (["folder", "extensions", "holds", "reason"].indexOf(key) == null) {
+            return result\fail::<Entry>("unknown field {key}");
+        }
+    }
+    foreach (key in ["folder", "reason"]) {
+        if (!(fields[key] is str) or fields[key] == "") {
+            return result\fail::<Entry>("{key} must be a nonempty string");
+        }
+    }
+    final extensions = words(fields["extensions"], field: "extensions");
+    if (extensions.error -> e) {
+        return result\Result::<Entry>{ error = e };
+    }
+    if (extensions.value!.len() == 0) {
+        return result\fail::<Entry>("extensions names no language");
+    }
+    foreach (ext in extensions.value!) {
+        if (LANGUAGES[ext] == null) {
+            return result\fail::<Entry>("{ext} is not a code extension");
+        }
+    }
+    final holds = words(fields["holds"] ?? [<any>], field: "holds");
+    if (holds.error -> e) {
+        return result\Result::<Entry>{ error = e };
+    }
+    foreach (kind in holds.value!) {
+        if (["programs", "tests"].indexOf(kind) == null) {
+            return result\fail::<Entry>("holds takes programs or tests, not {kind}");
+        }
+    }
+    final folder: str = fields["folder"];
+    if (within(folder, file: "a").error -> e) {
+        return result\fail::<Entry>("folder {folder}: {e.message}");
+    }
+    final reason: str = fields["reason"];
+    return result\ok::<Entry>(Entry{ folder = folder, extensions = extensions.value!, holds = holds.value!, reason = reason });
+}
+
+// entries reads settings.input. A mistake in it is an error, never an entry left out.
+export fun entries(settings: {str: any}) > result\Result::<[Entry]> {
+    foreach (key, _ in settings) {
+        if (key != "input") {
+            return result\fail::<[Entry]>("unknown setting {key}");
+        }
+    }
+    final raw = settings["input"] ?? [<any>];
+    if (!(raw is [any])) {
+        return result\fail::<[Entry]>("input must be a list");
+    }
+    final parsed = mut [<Entry>];
+    final list: [any] = raw;
+    foreach (i, one in list) {
+        final read = entry(one);
+        if (read.error -> e) {
+            return result\fail::<[Entry]>("input[{i}]: {e.message}");
+        }
+        parsed.append(read.value!);
+    }
+    return result\ok::<[Entry]>(parsed);
+}
+
+fun base(file: str) > str {
+    final parts = file.split("/");
+    return parts[parts.len() - 1];
+}
+
+fun extension(file: str) > str {
+    final dots = base(file).split(".");
+    return if (dots.len() < 2) "" else dots[dots.len() - 1];
+}
+
+// isTest reports whether a file is named the way a test runner looks for tests.
+export fun isTest(file: str) > bool {
+    final name = base(file);
+    final stem = name.sub(0, len: name.len() - extension(file).len() - 1);
+    foreach (ending in ["_test", "-test", ".test", ".spec"]) {
+        if (stem.endsWith(ending)) {
+            return true;
+        }
+    }
+    return stem.startsWith("test_") or stem.startsWith("test-");
+}
+
+// covers trusts allowed.folder, whose glob entry has tried.
+fun covers(allowed: Entry, file: str) > bool {
+    return allowed.extensions.indexOf(extension(file)) != null and (within(allowed.folder, file: file).value ?? false);
+}
+
+// judge reports on files under testdata, named from the project's root. source reads one.
+// A file it cannot read is a finding.
+export fun judge(files: [str], allowed: [Entry], source: fun (file: str) > result\Result::<str>) > [finding\Finding] {
+    final found = mut [<finding\Finding>];
+    final used = mut {<int: bool>};
+    foreach (file in files) {
+        final language = LANGUAGES[extension(file)];
+        if (language == null) {
+            continue;
+        }
+        final holds = mut [<str>];
+        var covered = false;
+        foreach (i, one in allowed) {
+            if (covers(one, file: file)) {
+                covered = true;
+                used[i] = true;
+                foreach (kind in one.holds) {
+                    holds.append(kind);
+                }
+            }
+        }
+        if (!covered) {
+            found.append(finding\Finding{ path = file, message = "a source file under testdata/, which holds data" });
+        } else if (isTest(file) and holds.indexOf("tests") == null) {
+            found.append(finding\Finding{ path = file, message = "a test under testdata/, where this project allows only source it reads" });
+        } else if (!isTest(file) and holds.indexOf("programs") == null) {
+            final text = source(file);
+            if (text.error -> e) {
+                found.append(finding\Finding{ path = file, message = "cannot read: {e.message}" });
+            } else if (MAIN[language!]!.match(text.value!) != null) {
+                found.append(finding\Finding{ path = file, message = "a program under testdata/, where this project allows only source it reads" });
+            }
+        }
+    }
+    foreach (i, one in allowed) {
+        if (used[i] == null) {
+            found.append(finding\Finding{ path = policy\FILE, message = "input names {one.folder} for {one.extensions.join(", ")}, where no such file exists",
+                fix = "Delete the entry from {NAME}.settings.input." });
+        }
+    }
+    return found;
+}
+
+// check judges one project's files by its own settings, whose folders start at its root.
+export fun check(input: analyzer\Input) > [finding\Finding] {
+    final allowed = entries(input.settings);
+    if (allowed.error -> e) {
+        return [finding\Finding{ path = policy\file(input.project), message = "{NAME}.settings.{e.message}",
+            fix = "Correct the setting. An entry takes folder, extensions, reason and an optional holds." }];
+    }
+    final prefix = if (input.project == ".") "" else input.project + "/";
+    final files = input.files.map(fun (i: int, file: str) > str => file.sub(prefix.len(), len: file.len() - prefix.len()));
+    final found = judge(files, allowed: allowed.value!, source: fun (file: str) > result\Result::<str>
+        => support\read(Path{ value = prefix + file }));
+    return found.map(fun (i: int, f: finding\Finding) > finding\Finding
+        => finding\Finding{ path = prefix + f.path, message = f.message, fix = f.fix });
+}
+
+// testdata is the analyzer over files. One glob covers every language, since a glob that
+// matches no file is itself a finding.
+export fun testdata(files: [str]? = null) > analyzer\Analyzer {
+    return analyzer\check(NAME, tier: analyzer\Tier.mechanical, fix: FIX, source: "libs/analyzer/testdata-holds-no-code.buzz",
+        files: files ?? ["**/testdata/**/*.\{" + LANGUAGES.keys().join(",") + "\}"], run: check, reach: analyzer\Reach.project);
+}

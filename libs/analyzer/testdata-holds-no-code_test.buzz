@@ -1,0 +1,137 @@
+import "assert";
+import "fs";
+import "result";
+import "std";
+import "analyzer" as analyzer;
+import "policy" as policy;
+import "runner" as runner;
+import "support" as support;
+import "testdata-holds-no-code" as testdata;
+
+fun reported(files: {str: str}, allowed: [testdata\Entry]) > [str] {
+    final found = testdata\judge(support\sorted(files.keys()), allowed: allowed,
+        source: fun (file: str) > result\Result::<str> => result\ok::<str>(files[file]!));
+    final lines = mut [<str>];
+    foreach (f in found) {
+        lines.append("{f.path}: {f.message}");
+    }
+    return lines;
+}
+
+fun reads(extensions: [str], holds: [str]) > [testdata\Entry] {
+    return [testdata\Entry{ folder = "testdata", extensions = extensions, holds = holds, reason = "its input" }];
+}
+
+test "source in any language is refused and data passes" {
+    final files = mut {<str: str>};
+    foreach (ext in testdata\LANGUAGES.keys()) {
+        files["testdata/a.{ext}"] = "";
+    }
+    foreach (ext in ["json", "jsonl", "yaml", "txt", "txtar", "md", "tmpl", "png"]) {
+        files["testdata/b.{ext}"] = "";
+    }
+    final got = reported(files, allowed: [<testdata\Entry>]);
+    assert\equal(got.len(), want: testdata\LANGUAGES.len(), message: got.join("\n"));
+    foreach (line in got) {
+        assert\isTrue(line.endsWith("a source file under testdata/, which holds data"), message: line);
+    }
+}
+
+test "a project that reads a language as input says so" {
+    final files = {"testdata/in/a.go": "package a\n", "testdata/in/b.py": "x = 1\n"};
+    assert\equal(reported(files, allowed: reads(["go"], holds: [<str>])),
+        want: ["testdata/in/b.py: a source file under testdata/, which holds data"], message: "only Go");
+}
+
+test "a program stays refused until the entry holds programs" {
+    final files = {
+        "testdata/a.buzz": "fun main(args: [str]) > void \{\}\n",
+        "testdata/b.go": "package main\n\nfunc main() \{\}\n",
+        "testdata/c.py": "import sys\n\nif __name__ == '__main__':\n",
+        "testdata/d.rs": "fn main() \{\}\n",
+        "testdata/e.sh": "echo\n",
+        "testdata/f.ts": "#!/usr/bin/env node\n",
+        "testdata/g.c": "int main(void) \{\}\n",
+        "testdata/h.go": "package h\n\n// func main() is elsewhere.\n",
+    };
+    final languages = ["buzz", "go", "py", "rs", "sh", "ts", "c"];
+    final got = reported(files, allowed: reads(languages, holds: [<str>]));
+    assert\equal(got.len(), want: 7, message: got.join("\n"));
+    foreach (line in got) {
+        assert\isTrue(line.indexOf("a program under testdata/") != null, message: line);
+    }
+    assert\equal(reported(files, allowed: reads(languages, holds: ["programs"])).len(), want: 0, message: "allowed");
+}
+
+test "a test stays refused until the entry holds tests" {
+    final files = {
+        "testdata/a_test.buzz": "", "testdata/a_test.go": "", "testdata/a.spec.ts": "",
+        "testdata/test_a.py": "", "testdata/contest.go": "",
+    };
+    final languages = ["buzz", "go", "ts", "py"];
+    final got = reported(files, allowed: reads(languages, holds: ["programs"]));
+    assert\equal(got.len(), want: 4, message: got.join("\n"));
+    assert\equal(reported(files, allowed: reads(languages, holds: ["tests"])).len(), want: 0, message: "allowed");
+}
+
+test "an entry that covers no file is stale" {
+    final got = reported({"testdata/a.json": ""}, allowed: reads(["go"], holds: [<str>]));
+    assert\equal(got, want: ["analyzers.yaml: input names testdata for go, where no such file exists"], message: "stale");
+}
+
+test "a file that cannot be read is a finding" {
+    final found = testdata\judge(["testdata/a.go"], allowed: reads(["go"], holds: [<str>]),
+        source: fun (file: str) > result\Result::<str> => result\fail::<str>("gone"));
+    assert\equal(found.len(), want: 1, message: "one finding");
+    assert\equal(found[0].message, want: "cannot read: gone", message: "the reason");
+}
+
+test "a mistake in the settings is a finding at the project's file" {
+    foreach (bad in ["inputs: []", "input: x", "input: [\{folder: testdata, extensions: [go]\}]",
+        "input: [\{folder: testdata, extensions: [], reason: r\}]",
+        "input: [\{folder: 'test[', extensions: [go], reason: r\}]",
+        "input: [\{folder: testdata, extensions: [json], reason: r\}]",
+        "input: [\{folder: testdata, extensions: [go], holds: [suites], reason: r\}]",
+        "input: [\{folder: testdata, extensions: [go], reason: r, typo: 1\}]"]) {
+        final parsed = policy\parse("testdata-holds-no-code:\n  settings:\n    " + bad, path: "app/analyzers.yaml");
+        final got = testdata\check(analyzer\Input{ project = "app",
+            settings = parsed.value![testdata\NAME]!.settings, files = ["app/testdata/a.go"] });
+        assert\equal(got.len(), want: 1, message: bad);
+        assert\equal(got[0].path, want: "app/analyzers.yaml", message: bad);
+    }
+}
+
+test "a project's entry reaches no other project" {
+    final yaml = "testdata-holds-no-code:\n  settings:\n    input:\n"
+        + "      - \{folder: testdata, extensions: [py], holds: [tests, programs], reason: r\}\n";
+    final parsed = policy\parse(yaml, path: "app/analyzers.yaml");
+    final paths = ["app/testdata/a.py", "app/child/testdata/a.py", "testdata/a.py"];
+    final rule = testdata\testdata();
+    final calls = runner\inputs(rule, matched: paths, tree: runner\Tree{ files = paths,
+        projects = [".", "app", "app/child"], policies = {"app": parsed.value!} });
+    final got = mut [<str>];
+    foreach (call in calls) {
+        foreach (f in rule.check(call)) {
+            got.append(f.path);
+        }
+    }
+    assert\equal(got, want: ["app/child/testdata/a.py", "testdata/a.py"], message: "strict elsewhere");
+}
+
+test "every extension a spell claims is code or data here" {
+    final data = ["bib", "cls", "json", "markdown", "md", "MD", "proto", "sty", "tex", "toml", "txtar", "yaml", "yml"];
+    final claim = std\pattern(`Path\{value = "\*\*/\*\.([A-Za-z]+)"\}`);
+    var claims = 0;
+    foreach (name in fs\listDir("libs/spell")) {
+        final file = "libs/spell/{name}/spell.buzz";
+        if (!fs\isFile(file)) {
+            continue;
+        }
+        foreach (found in claim.matchAll(fs\readFile(file)) ?? []) {
+            claims = claims + 1;
+            final ext = found[1];
+            assert\isTrue(testdata\LANGUAGES[ext] != null or data.indexOf(ext) != null, message: "{file} claims .{ext}");
+        }
+    }
+    assert\isTrue(claims > 20, message: "the spells' claims were read");
+}
