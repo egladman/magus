@@ -1019,7 +1019,7 @@ func (s *NarrowPushSuite) TestAPushOfManyChangedFilesIsWeighedInAFewGitProcesses
 	}
 	s.Equal([]string{
 		phasePushRevision, phasePushGateHistory, phasePushRunLog, phasePushLineage, phasePushWaiver,
-		phasePushRemoteGate, phaseInspect, phasePushNarrow, phasePushMoves, phasePushCoverage,
+		phasePushRemoteGate, phaseInspect, phasePushNarrow, phasePushMoves, phasePushBeside, phasePushCoverage,
 	}, phases)
 }
 

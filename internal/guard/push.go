@@ -431,6 +431,7 @@ const (
 	phasePushNarrow      = "push_coverage_narrow"
 	phasePushRemoteGate  = "push_coverage_remote_gate"
 	phasePushMoves       = "push_coverage_moves"
+	phasePushBeside      = "push_coverage_beside"
 )
 
 // pushCoverage is what the stores say about the revision the push on command
@@ -474,7 +475,7 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 		ev.commit, ev.moved = "", true
 	}
 	if ev.cover != gateUnknown && ev.cover != gateRemote {
-		ev.beside = pushStep(ctx, r, phasePushMoves, func() string { return deps.headBesidePush(ctx, command, d, cwd, ev.commit) })
+		ev.beside = pushStep(ctx, r, phasePushBeside, func() string { return deps.headBesidePush(ctx, command, d, cwd, ev.commit) })
 	}
 	ev.lapse = r.lapse
 	return ev
