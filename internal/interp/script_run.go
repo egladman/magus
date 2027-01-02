@@ -39,7 +39,13 @@ type ScriptHost struct {
 	// RegisterSpellImports binds `magus/spell/*` to the spells this build ships, as a
 	// magusfile load does, for a check that opens no workspace.
 	RegisterSpellImports func(sess *buzz.Session)
+	// ResolveSpellDirectory binds an import naming a directory that holds a spell, for a
+	// check that opens no workspace.
+	ResolveSpellDirectory func(ctx context.Context, importPath string) (vm.Value, bool)
 }
+
+// noModule resolves nothing, leaving an import to the file search.
+func noModule(string) (vm.Value, bool) { return vm.Null, false }
 
 // ScriptOptions are the switches that shape one script run.
 type ScriptOptions struct {
@@ -263,7 +269,7 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 			hostCode += "\n" + sibling.Code
 		}
 	}
-	lateErr, err := r.installHost(ctx, sess, hostCode, scriptOut)
+	lateErr, err := r.installHost(ctx, sess, hostCode, scriptOut, noModule)
 	if err != nil {
 		return fmt.Errorf("%s: %w", src.Name, err)
 	}
@@ -460,7 +466,7 @@ func addProfileObserver(ctx context.Context, sess *buzz.Session) {
 //
 // The eager path returns a declaration failure at once. The lazy resolver
 // cannot return one, so lateErr reports it once the script has run.
-func (r *ScriptRunner) installHost(ctx context.Context, sess *buzz.Session, code string, scriptOut io.Writer) (lateErr func() error, err error) {
+func (r *ScriptRunner) installHost(ctx context.Context, sess *buzz.Session, code string, scriptOut io.Writer, resolve func(importPath string) (vm.Value, bool)) (lateErr func() error, err error) {
 	stop := r.phase("buzz.register_modules")
 	r.Host.RegisterModules(ctx, sess, scriptOut)
 	stop()
@@ -474,14 +480,14 @@ func (r *ScriptRunner) installHost(ctx context.Context, sess *buzz.Session, code
 		if err := r.Host.DeclareMagusTypes(sess); err != nil {
 			return nil, err
 		}
+		sess.SetModuleResolver(resolve)
 		return func() error { return nil }, nil
 	}
 	var once sync.Once
 	var declErr error
 	sess.SetModuleResolver(func(importPath string) (vm.Value, bool) {
 		if importPath != "magus" {
-			var zero vm.Value
-			return zero, false
+			return resolve(importPath)
 		}
 		once.Do(func() {
 			stop := r.phase("buzz.register_namespace")

@@ -28,6 +28,31 @@ import (
 
 const allowlistPath = "testdata/upstream-behavior-allowlist.txt"
 
+// BenchmarkDiagnostics parses and checks every benchmark program in one session.
+func BenchmarkDiagnostics(b *testing.B) {
+	files, err := filepath.Glob("benchmarks/upstream/programs/*.buzz")
+	if err != nil || len(files) == 0 {
+		b.Fatalf("no programs: %v", err)
+	}
+	var sources []string
+	for _, path := range files {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			b.Fatal(err)
+		}
+		sources = append(sources, string(src))
+	}
+	sess := buzz.NewSession(context.Background())
+	defer func() { _ = sess.Close() }()
+	buzzstd.Register(sess)
+	b.ReportAllocs()
+	for b.Loop() {
+		for _, src := range sources {
+			sess.Diagnostics(src)
+		}
+	}
+}
+
 // TestUpstreamCommitReadsThePin holds UpstreamCommit to UpstreamRef, the pin every
 // suite below verifies its checkout against. It needs no checkout of its own.
 func TestUpstreamCommitReadsThePin(t *testing.T) {

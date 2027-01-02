@@ -15,7 +15,7 @@ import (
 // To run upstream-form FFI source unchanged, a top-level zdef statement is
 // lowered here: the names are resolved at compile time and bound as module
 // globals from the handle (compiler.go), and pre-declared so bare calls
-// type-check (checker.go). The handle builtin is untouched underneath.
+// type-check. The handle builtin is untouched underneath.
 
 // zdefDeclNames reports whether expr is a `zdef(<lib>, <decls>)` call with a
 // statically-known decls string, and if so returns the call and the symbol

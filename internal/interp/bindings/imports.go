@@ -174,6 +174,27 @@ func resolveLocalSpellImport(ctx context.Context, im *remotespell.Imports, impor
 	return vm.Null, false
 }
 
+// ResolveSpellDirectory binds importPath to the spell at <importPath>/spell.buzz, found
+// from the importing file's directory or the working directory. It returns false when
+// there is none. `magus buzz --check` calls it: a file search finds only <importPath>.buzz.
+func ResolveSpellDirectory(ctx context.Context, importPath string) (vm.Value, bool) {
+	levels, root := spellSearchLevels(ctx)
+	for _, dir := range levels {
+		path := filepath.Join(dir, importPath, "spell.buzz")
+		if root != "" && !within(root, path) {
+			continue
+		}
+		m, ok, err := resolveSpellCandidate(ctx, interp.ImportProbesFromContext(ctx), path)
+		if err != nil {
+			return importFailed(ctx, err)
+		}
+		if ok {
+			return spellHandleFromMeta(m), true
+		}
+	}
+	return vm.Null, false
+}
+
 // resolveSpellCandidate loads the spell at path. The probes answer an absent file
 // from a directory listing and a plain module from a stat; a compiled spell is
 // remembered by compileBuzzSpell, which records nothing when the compile fails.

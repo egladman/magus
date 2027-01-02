@@ -26,7 +26,7 @@ lives in the root package, `package buzz`.
 | Parse cache       | `ParseCache` (optional)         | the same tokens, keyed by source text       |
 | Parser            | `parseModedTracked`             | `*ast.Program`                              |
 | Import resolution | `Session.loadFileImports`       | exports bound in the session's `vm.Env`     |
-| Checker           | `checkWithPrelude`              | `types.Type` errors as BZZ diagnostics      |
+| Checker           | `checkProgram`                  | `types.Type` errors as BZZ diagnostics      |
 | Compiler          | `CompileWith`                   | `*vm.Chunk`, one per function               |
 | Chunk passes      | `vm.FoldConsts`, `FusePeephole` | the same chunk, with superinstructions      |
 | Bytecode store    | `Session.SetBytecodeStore`      | a saved chunk, when its files are unchanged |

@@ -108,37 +108,7 @@ func suggestBuiltinMethod(kind vm.ReceiverKind, name string) string {
 	if s, ok := foreignMethodNames[kind][name]; ok {
 		return s
 	}
-	best, bestDist := "", 3
-	for _, m := range vm.BuiltinMethods(kind) {
-		if strings.EqualFold(m, name) {
-			return m
-		}
-		if d := editDistance(strings.ToLower(m), strings.ToLower(name)); d < bestDist {
-			best, bestDist = m, d
-		}
-	}
-	return best
-}
-
-// editDistance is the Levenshtein distance between a and b, in bytes.
-func editDistance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	cur := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev, cur = cur, prev
-	}
-	return prev[len(b)]
+	return nearestName(name, vm.BuiltinMethods(kind))
 }
 
 // checkNamespaceDot reports `mod.member` where mod names an imported module.

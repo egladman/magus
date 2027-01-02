@@ -198,7 +198,7 @@ type Session struct {
 	// checker would otherwise never see. Populated in loadFileImports.
 	importedTypes []ast.Node
 	// importedModuleFuncs maps each flat-imported module's bound name (basename
-	// or alias) to its exported function declarations. checkWithGlobals uses
+	// or alias) to its exported function declarations. collectTopLevel uses
 	// this to build a typed namespace object for each import instead of `any`,
 	// so qualified access like `state\wm()` resolves to its declared return type
 	// and field access on module-returned values is type-checked correctly.
@@ -1388,7 +1388,7 @@ func (s *Session) compileShared(ctx context.Context, code string) (*vmpackage.Ch
 	// does), but they are retained on the session (see lastWarnings) so a caller can
 	// read them back afterward via Warnings() without re-resolving imports the way
 	// calling Diagnostics() after the fact would.
-	prog, errs, warnings, parseErr := s.checkShared(ctx, code)
+	prog, errs, warnings, parseErr := s.checkShared(ctx, code, false)
 	s.lastWarnings = warnings
 	if parseErr != nil {
 		return nil, parseErr
@@ -1690,9 +1690,9 @@ func claimChunk(o *vmpackage.Owner, c *vmpackage.Chunk) {
 // (Parser.zig gates the same warning on `self.flavor != .Repl`), because a REPL
 // evaluates one statement at a time, so an import "unused so far" may be used by
 // a line not typed yet.
-func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Program, typeErrs []typeError, warnings []typeError, parseErr error) {
+func (s *Session) checkShared(ctx context.Context, code string, everyImport bool) (prog *ast.Program, typeErrs []typeError, warnings []typeError, parseErr error) {
 	parseStart := time.Now()
-	prog, unused, err := parseModedTracked(s.parseCache, s.scanner, code, !s.embedded)
+	prog, unused, findings, err := parseModedTracked(s.parseCache, s.scanner, code, !s.embedded)
 	if obs := s.compileObserver; obs != nil {
 		obs.Phase(PhaseParse, time.Since(parseStart), err)
 	}
@@ -1706,9 +1706,9 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	// Resolve file-based imports before type-checking so the globals they
 	// introduce are visible to the checker. Also tells us how each import actually
 	// resolved, which unused-import warnings need (see importUsageIsReliable below).
-	outcomes, err := s.loadFileImports(ctx, prog)
+	outcomes, err := s.loadFileImports(ctx, prog, everyImport)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, joinFindings(findings, err)
 	}
 	if !s.repl {
 		for _, u := range unused {
@@ -1756,14 +1756,34 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 	}
 	if sibling := s.siblingStatements(prog); len(sibling) > 0 {
 		if errs := prependSibling(prog, sibling); len(errs) > 0 {
-			return prog, errs, warnings, nil
+			return prog, mergeFindings(findings, errs), warnings, nil
 		}
 	}
 	checkStart := time.Now()
 	s.syncHostTypes()
 	s.checkPrelude = s.checkPrelude.sync(s.importedTypes, s.declHomes)
-	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.declHomes, s.ownHome(prog, code), s.importedTypeExports)
+	unlabeled := unlabeledArgs(findings)
+	errs, checkWarnings := newChecker(checkInput{
+		globals:          globals,
+		embedded:         s.embedded,
+		base:             s.checkPrelude,
+		moduleFuncs:      s.importedModuleFuncs,
+		moduleTypes:      s.importedModuleTypes,
+		moduleVars:       s.importedModuleVars,
+		typeExports:      s.importedTypeExports,
+		declImports:      s.declImports,
+		importNamespaces: s.importNamespaces,
+		valueImports:     s.resolverBound,
+		nested:           s.programNestedImports(prog),
+		private:          s.importPrivateHint(),
+		closedEnums:      s.closedEnums,
+		homes:            s.declHomes,
+		own:              s.ownHome(prog, code),
+		unlabeled:        unlabeled,
+	}).checkProgram(s.withEntryTypes(prog))
 	s.adviseImports(errs)
+	nameFindings(findings, unlabeled)
+	errs = mergeFindings(findings, errs)
 	warnings = append(warnings, checkWarnings...)
 	if obs := s.compileObserver; obs != nil {
 		var firstErr error
@@ -1779,6 +1799,9 @@ func (s *Session) checkShared(ctx context.Context, code string) (prog *ast.Progr
 // namespace a registered native module binds.
 func (s *Session) adviseImports(errs []typeError) {
 	for i, e := range errs {
+		if e.member != "" {
+			s.adviseMember(&errs[i])
+		}
 		if e.Code != UnimportedNamespace {
 			continue
 		}
@@ -1847,7 +1870,7 @@ func failedModule(err error) *moduleError {
 // parseDiagnostic locates err, a failure before type-checking, in the file it
 // happened in: the innermost module whose import failed, else the checked source.
 func parseDiagnostic(err error) Diagnostic {
-	if d, ok := DiagnosticFromError(err); ok && d.File != "" {
+	if d, ok := DiagnosticFromError(err); ok && (d.File != "" || d.Code != "") {
 		return d
 	}
 	line, col, msg := splitBuzzPos(err.Error())
@@ -1931,16 +1954,16 @@ func (s *Session) Warnings() []Diagnostic {
 func (s *Session) Diagnostics(code string) []Diagnostic {
 	// Diagnostics takes no per-call ctx (see the doc comment above); it runs
 	// against the session's own lifetime like the rest of the no-ctx API.
-	_, errs, warnings, parseErr := s.checkShared(s.ctx, code)
+	_, errs, warnings, parseErr := s.checkShared(s.ctx, code, true)
 	if parseErr != nil {
-		return []Diagnostic{parseDiagnostic(parseErr)}
+		return syntaxDiagnostics(parseErr)
 	}
 	out := make([]Diagnostic, 0, len(errs)+len(warnings))
 	for _, e := range errs {
-		out = append(out, Diagnostic{Line: e.Line, Col: e.Col, Code: e.Code, Msg: e.Msg, Severity: e.Severity})
+		out = append(out, e.diagnostic())
 	}
 	for _, w := range warnings {
-		out = append(out, Diagnostic{Line: w.Line, Col: w.Col, Code: w.Code, Msg: w.Msg, Severity: w.Severity})
+		out = append(out, w.diagnostic())
 	}
 	return out
 }
@@ -1955,7 +1978,7 @@ func DiagnosticFromError(err error) (d Diagnostic, ok bool) {
 	}
 	var te typeError
 	if errors.As(err, &te) {
-		return Diagnostic{Line: te.Line, Col: te.Col, Code: te.Code, Msg: te.Msg, Severity: te.Severity}, true
+		return te.diagnostic(), true
 	}
 	if err == nil {
 		return Diagnostic{}, false
@@ -2042,10 +2065,11 @@ func (s *Session) importPrivateHint() map[string]bool {
 //
 // The returned map records how each import statement (keyed by its own position)
 // actually resolved; see importUsageIsReliable, the only current reader.
-func (s *Session) loadFileImports(ctx context.Context, prog *ast.Program) (map[ast.Pos]ImportOutcome, error) {
+func (s *Session) loadFileImports(ctx context.Context, prog *ast.Program, every bool) (map[ast.Pos]ImportOutcome, error) {
 	// Note: don't early-return on empty includeDirs — host-provided synthetic
 	// modules (e.g. "magus/extra") resolve without any include path.
 	outcomes := map[ast.Pos]ImportOutcome{}
+	var missing []syntaxFinding
 	for _, stmt := range prog.Stmts {
 		imp, ok := stmt.(*ast.ImportStmt)
 		if !ok {
@@ -2062,14 +2086,19 @@ func (s *Session) loadFileImports(ctx context.Context, prog *ast.Program) (map[a
 		if obs := s.compileObserver; obs != nil {
 			obs.Import(imp.Path, outcome, time.Since(start), err)
 		}
+		var unresolved typeError
+		if every && failedModule(err) == nil && errors.As(err, &unresolved) && unresolved.Code == UnresolvedImport {
+			missing = append(missing, syntaxFinding{typeError: unresolved})
+			continue
+		}
 		if err != nil {
-			return outcomes, err
+			return outcomes, joinFindings(missing, err)
 		}
 		for i, name := range names {
 			s.noteNamespaceImport(name, wasBound[i])
 		}
 	}
-	return outcomes, nil
+	return outcomes, joinFindings(missing, nil)
 }
 
 // importNamespace is the name imp binds its module under, and whether it binds one:
@@ -2313,7 +2342,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 				}
 				member, has := v.MapGet(name)
 				if !has {
-					return ImportNative, bzz.Errorf(UnresolvedImport, "buzz: import %q: module has no member %q", imp.Path, name)
+					return ImportNative, missingMember(imp, name, v.MapKeys())
 				}
 				s.env.Define(name, member)
 			}
@@ -2438,8 +2467,7 @@ func (s *Session) resolveImport(ctx context.Context, imp *ast.ImportStmt) (outco
 	}
 	if path == "" {
 		// Binding nothing would surface later as an unrelated "undefined" error, or never.
-		missing := &MissingImportError{Path: imp.Path, Places: slices.Collect(s.importPlaces(resolvePath))}
-		return ImportNotFound, bzz.Wrapf(UnresolvedImport, missing, "%v", missing)
+		return ImportNotFound, s.missingModule(imp, resolvePath)
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -3116,7 +3144,7 @@ func (s *Session) cacheBindings(src string, names []string) *cachedImport {
 func (s *Session) bindSelected(boundName string, imp *ast.ImportStmt, cached *cachedImport) error {
 	for _, name := range imp.Only {
 		if _, ok := cached.values.MapGet(name); !ok {
-			return bzz.Errorf(UnresolvedImport, "buzz: import %q: module has no exported member %q", imp.Path, name)
+			return missingMember(imp, name, cached.names)
 		}
 	}
 	prog, err := s.parse(cached.src)

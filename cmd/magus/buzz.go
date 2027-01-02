@@ -183,7 +183,8 @@ func newBuzzRunner(ctx context.Context) *interp.ScriptRunner {
 			RegisterMagusNamespace: bindings.RegisterMagusNamespace,
 			DeclareMagusTypes:      bindings.DeclareMagusTypes,
 			// No workspace is open, so no magus.yaml override applies.
-			RegisterSpellImports: func(sess *buzz.Session) { bindings.RegisterSpellImports(sess, nil) },
+			RegisterSpellImports:  func(sess *buzz.Session) { bindings.RegisterSpellImports(sess, nil) },
+			ResolveSpellDirectory: bindings.ResolveSpellDirectory,
 		},
 		Phase: observability.TraceFromContext(ctx).Phase,
 		Record: func(ctx context.Context, root string, rec interp.ScriptRecord) error {

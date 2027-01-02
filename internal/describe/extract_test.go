@@ -1140,7 +1140,7 @@ export fun generate(ctx: magus\Context, args: [str]) > void {
 
 // A remote spell binds under its path's last segment, the way an embedded one does,
 // so the graph wires the target that uses it without an alias. A workspace spell
-// binds by value too (checker.go's importBindsByValue), so it takes the same
+// binds by value too (importBindsByValue), so it takes the same
 // default; only a plain relative import (project/) is excluded, since that binds
 // a project reference rather than a spell.
 func TestSpellHandle(t *testing.T) {

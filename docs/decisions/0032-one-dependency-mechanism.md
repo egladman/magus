@@ -353,7 +353,7 @@ Reopens if import aliases become canonical per project.
 
 ### This project as `this`
 
-Lost because `this` is Buzz's object receiver (`libs/gopherbuzz/checker.go` defines it
+Lost because `this` is Buzz's object receiver (`libs/gopherbuzz/checker_functions.go` defines it
 in method bodies), so `this\lint` inside an object method would mean two things.
 
 ### An explicit `import "project/." as self;` in every magusfile
