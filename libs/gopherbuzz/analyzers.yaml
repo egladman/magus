@@ -127,7 +127,6 @@ proofread:
     bytecode_cache.go: {code-comment-budget: 6, code-comment-sentence: 6}
     bytecode_cache_test.go: {code-comment-sentence: 1}
     bytecode_test.go: {code-comment-budget: 39, code-comment-sentence: 48, comment-caps: 34, comment-history: 2}
-    checker.go: {banner: 2, code-comment-budget: 117, code-comment-sentence: 132, comment-caps: 93, comment-first-person: 2, comment-history: 1, provenance: 3}
     checker_members.go: {code-comment-budget: 3, code-comment-sentence: 3}
     checker_members_test.go: {code-comment-sentence: 1, provenance: 1}
     checker_test.go: {banner: 5, code-comment-budget: 38, code-comment-sentence: 41, comment-caps: 16, comment-history: 6, provenance: 3}

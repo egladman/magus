@@ -302,8 +302,7 @@ type EnumType struct {
 // backingType is the primitive a case's value has, and the one a plain value must
 // have to be passed where the enum is expected.
 func (e *EnumType) backingType() Type {
-	// str or int, the two backings the checker and compiler model; see checker.go's
-	// `Backing == "str"` branches.
+	// str or int, the two backings the checker and compiler model.
 	if e.Backing == "str" {
 		return Str
 	}

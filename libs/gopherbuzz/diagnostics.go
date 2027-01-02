@@ -27,7 +27,7 @@ var bzz = diagnostics.New(func(c diagnostics.Code) string { return fmt.Sprintf("
 // matching Rust and TypeScript, where an error either earns a specific code or has none. A code is a
 // lookup handle for a documented failure, not a completeness checkbox.
 const (
-	// Type-check errors (checker.go).
+	// Type-check errors.
 	UndefinedName        diagnostics.Code = "BZZ1001" // reference to a variable or function that is not in scope
 	UndefinedType        diagnostics.Code = "BZZ1002" // reference to a type name that is not defined
 	NonBoolCondition     diagnostics.Code = "BZZ1003" // an if/while/for condition whose type is not bool
@@ -48,7 +48,7 @@ const (
 	// see Severity.
 	UnusedImport diagnostics.Code = "BZZ3001" // an import whose namespace binding is never referenced
 
-	// Warnings (checker.go).
+	// Warnings.
 	LoopAccumulation diagnostics.Code = "BZZ3002" // a list, map or prefixed str rebuilt from itself in a loop
 	RedundantUnwrap  diagnostics.Code = "BZZ3003" // a force-unwrap ! on an operand that is not optional
 	DiscardedValue   diagnostics.Code = "BZZ3004" // an expression statement whose non-void value is unused

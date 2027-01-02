@@ -103,7 +103,7 @@ type importBinding struct {
 // from "path"`) splats its members directly into scope with no single name to check -
 // tracking each flattened symbol individually would be a broader "unused local"
 // question, not "unused import", so those forms are left alone rather than risking a
-// noisy check. The binding-name computation mirrors checker.go's collectTopLevel.
+// noisy check. The binding-name computation mirrors checker.collectImport.
 func (p *parser) registerImportBinding(stmt *ast.ImportStmt) {
 	if stmt.Alias == "_" || len(stmt.Only) > 0 {
 		return
