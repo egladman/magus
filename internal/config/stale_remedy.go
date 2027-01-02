@@ -72,31 +72,36 @@ func CheckoutFallbackAt(root string) []string {
 }
 
 func checkoutFallback(data []byte) []string {
-	var head struct {
-		Checkout struct {
-			Fallback []string `yaml:"fallback"`
-		} `yaml:"checkout"`
-	}
-	if yaml.Unmarshal(data, &head) != nil {
-		return nil
-	}
-	return head.Checkout.Fallback
+	return ParseCheckout(data).Fallback
 }
 
 func checkoutHook(data []byte) string {
+	return ParseCheckout(data).Bootstrap
+}
+
+// ParseCheckout is the checkout block of data, a magus.yaml, read leniently. A key this
+// binary predates still leaves the block readable. A script path that leaves the
+// workspace reads as none. Data that does not parse declares nothing.
+func ParseCheckout(data []byte) Checkout {
 	var head struct {
 		Checkout struct {
-			Bootstrap string `yaml:"bootstrap"`
+			Bootstrap string   `yaml:"bootstrap"`
+			Fallback  []string `yaml:"fallback"`
+			Inputs    string   `yaml:"inputs"`
 		} `yaml:"checkout"`
 	}
 	if yaml.Unmarshal(data, &head) != nil {
+		return Checkout{}
+	}
+	c := head.Checkout
+	return Checkout{Bootstrap: workspaceScript(c.Bootstrap), Fallback: c.Fallback, Inputs: workspaceScript(c.Inputs)}
+}
+
+func workspaceScript(p string) string {
+	if p == "" || !filepath.IsLocal(filepath.FromSlash(p)) {
 		return ""
 	}
-	hook := head.Checkout.Bootstrap
-	if hook == "" || !filepath.IsLocal(filepath.FromSlash(hook)) {
-		return ""
-	}
-	return path.Clean(filepath.ToSlash(hook))
+	return path.Clean(filepath.ToSlash(p))
 }
 
 // ReadyCheckoutCommand readies the checkout after the bootstrap builds ./magus.

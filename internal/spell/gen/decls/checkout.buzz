@@ -29,6 +29,14 @@ export enum<str> Policy {
     keep = "keep",
 }
 
+export object Entry {
+    inputs: str = "",
+    binary: str = "",
+    path: str = "",
+    source: str = "",
+    recorded: int = 0,
+}
+
 export object ListOptions {
     paths: [str] = [],
     measure: bool = false,
@@ -53,5 +61,9 @@ export object Checkout {
     kib: int = 0,
 }
 
+/// The vouched binary recorded for inputs, from the user's index: its hash and the path its bytes were put at. null when none is recorded; an index that cannot be read fails.
+export extern fun findBinary(inputs: str) > result\Result::<Entry?>;
 /// Read the record of each checkout, the primary one first. paths selects some by directory and fails on one no checkout holds. measure fills kib.
 export extern fun list(opts: ListOptions? = null) > result\Result::<[Checkout]>;
+/// Vouch that the bytes hashing to binary, sha256:<hex>, were built from inputs, the sha256:<hex> digest the workspace's checkout.inputs script prints. Returns the entry that stands afterwards: an earlier one whose file still holds its bytes wins, and the caller places those. Not built yet: every call fails.
+export extern fun recordBinary(inputs: str, binary: str) > result\Result::<Entry>;

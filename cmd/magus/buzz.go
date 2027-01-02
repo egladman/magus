@@ -101,27 +101,16 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 	if err != nil {
 		return err
 	}
+	isRepl := bf.E == "" && !bf.Test && !bf.Check && len(rest) == 0
+	if err := checkBuzzFlags(bf, isRepl); err != nil {
+		return err
+	}
 	if bf.C != "" {
 		if err := buzzChdir(bf.C); err != nil {
 			return err
 		}
 	}
 	runner := newBuzzRunner(ctx)
-	isRepl := bf.E == "" && !bf.Test && !bf.Check && len(rest) == 0
-	if !isRepl && !bf.Autoload {
-		return exit.Usagef("magus buzz: --%s applies to the REPL, not to a script, -%s, or -%s",
-			"no-"+flags.FlagBuzzAutoload, flags.FlagBuzzE, flags.FlagBuzzT)
-	}
-	if bf.Coverprofile != "" && !bf.Test {
-		return exit.Usagef("magus buzz: --%s requires -%s", flags.FlagBuzzCoverprofile, flags.FlagBuzzT)
-	}
-	// Refused rather than ordered, because either order is a defensible reading and
-	// picking one silently gives back an answer to a question nobody asked: -t runs the
-	// file, --check is the mode that does not.
-	if bf.Check && bf.Test {
-		return exit.Usagef("magus buzz: --%s and -%s are different modes; --%s does not run the file",
-			flags.FlagBuzzCheck, flags.FlagBuzzT, flags.FlagBuzzCheck)
-	}
 	// A trace (-vvv) already carries a profile and prints it when the process
 	// exits. --profile is the switch for a run that is not otherwise traced, and
 	// it prints once, here, so the two do not each emit the same report.
@@ -164,6 +153,28 @@ func buzzCommand(ctx context.Context, root string, args []string) (retErr error)
 		return runner.Test(ctx, root, opts, bf.Coverprofile, bf.E, rest, forwarded)
 	}
 	return runBuzzScript(ctx, root, runner, opts, bf.E, rest, forwarded, sep)
+}
+
+// checkBuzzFlags refuses a flag the chosen mode cannot honor; isRepl says no script was named.
+func checkBuzzFlags(bf *flags.BuzzFlags, isRepl bool) error {
+	if bf.Rev != "" {
+		return fmt.Errorf("magus buzz: --%s %s: reading a script at a revision is not built", flags.FlagBuzzRev, bf.Rev)
+	}
+	if !isRepl && !bf.Autoload {
+		return exit.Usagef("magus buzz: --%s applies to the REPL, not to a script, -%s, or -%s",
+			"no-"+flags.FlagBuzzAutoload, flags.FlagBuzzE, flags.FlagBuzzT)
+	}
+	if bf.Coverprofile != "" && !bf.Test {
+		return exit.Usagef("magus buzz: --%s requires -%s", flags.FlagBuzzCoverprofile, flags.FlagBuzzT)
+	}
+	// Refused rather than ordered, because either order is a defensible reading and
+	// picking one silently gives back an answer to a question nobody asked: -t runs the
+	// file, --check is the mode that does not.
+	if bf.Check && bf.Test {
+		return exit.Usagef("magus buzz: --%s and -%s are different modes; --%s does not run the file",
+			flags.FlagBuzzCheck, flags.FlagBuzzT, flags.FlagBuzzCheck)
+	}
+	return nil
 }
 
 // newBuzzRunner wires the script runner to this process: the workspace opener, the

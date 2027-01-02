@@ -26,3 +26,28 @@ Read the record of each checkout, the primary one first. paths selects some by d
 
 **Returns:** any
 
+### recordBinary
+
+Vouch that the bytes hashing to binary, sha256:<hex>, were built from inputs, the sha256:<hex> digest the workspace's checkout.inputs script prints. Returns the entry that stands afterwards: an earlier one whose file still holds its bytes wins, and the caller places those. Not built yet: every call fails.
+
+**Signature:** `checkout\recordBinary(inputs, binary) -> result\Result::<Entry>` - [source](https://github.com/egladman/magus/blob/main/std/checkout.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `inputs`  | `string` |          |             |
+| `binary`  | `string` |          |             |
+
+**Returns:** map[string]any
+
+### findBinary
+
+The vouched binary recorded for inputs, from the user's index: its hash and the path its bytes were put at. null when none is recorded; an index that cannot be read fails.
+
+**Signature:** `checkout\findBinary(inputs) -> result\Result::<Entry?>` - [source](https://github.com/egladman/magus/blob/main/std/checkout.go)
+
+| Parameter | Type     | Optional | Description |
+| --------- | -------- | -------- | ----------- |
+| `inputs`  | `string` |          |             |
+
+**Returns:** map[string]any
+

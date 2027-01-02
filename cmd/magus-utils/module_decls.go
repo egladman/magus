@@ -734,7 +734,7 @@ func collectMirrors(mod std.Module) ([]string, error) {
 }
 
 // methodObjects are the object names m's arguments and returns spell, list
-// brackets trimmed, arguments first.
+// brackets and a nullable mark trimmed, arguments first.
 func methodObjects(m std.Method) []string {
 	out := make([]string, 0, len(m.Args)+len(m.Returns))
 	for _, a := range m.Args {
@@ -743,7 +743,7 @@ func methodObjects(m std.Method) []string {
 	for i, r := range m.Returns {
 		// A wrapped Result is built by the binding: only its payload needs a mirror.
 		if _, ok := wrappedResult(m); ok {
-			out = append(out, strings.Trim(objectName(m.Signature().Out(0)), "[]"))
+			out = append(out, strings.TrimSuffix(strings.Trim(objectName(m.Signature().Out(0)), "[]"), "?"))
 			continue
 		}
 		if sig := m.Signature(); sig != nil && i < sig.NumOut() {

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -1039,16 +1038,7 @@ func placeBinary(bin, dir string) (string, error) {
 
 // BinaryDigest is the content hash of the file at bin, "sha256:<hex>".
 func BinaryDigest(bin string) (string, error) {
-	f, err := os.Open(bin)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("jobs: hash %s: %w", bin, err)
-	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+	return file.Digest(bin)
 }
 
 // digestCacheName is the file beside the job store that keeps each judging

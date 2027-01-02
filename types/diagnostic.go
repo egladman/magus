@@ -971,6 +971,10 @@ const AuthoringPathUnexpanded DiagnosticCode = "MGS3069"
 // declaration exists to rule out.
 const SuppliedEnvFailed DiagnosticCode = "MGS3073"
 
+// BinaryUnvouched is a pin refused because no permitted caller recorded the checkout's
+// ./magus for its tree's inputs, or recorded other bytes for them.
+const BinaryUnvouched DiagnosticCode = "MGS3074"
+
 const RaceDetected DiagnosticCode = "MGS4001"
 const OutputOverlapDetected DiagnosticCode = "MGS4002"
 const NondeterministicOutput DiagnosticCode = "MGS4003"
@@ -1369,6 +1373,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	AuthoringWriteUnspliced,
 	AuthoringPathUnexpanded,
 	SuppliedEnvFailed,
+	BinaryUnvouched,
 	RaceDetected,
 	OutputOverlapDetected,
 	NondeterministicOutput,

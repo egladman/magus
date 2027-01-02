@@ -3113,6 +3113,7 @@ var buzzCommand = command.Command{
 		{Name: "embedded", Kind: command.Bool, Default: false, Doc: "Relax upstream strictness (top-level statements, optional argument labels) to match the magusfile engine"},
 		{Name: "autoload", Kind: command.Bool, Default: true, Doc: "Execute the magusfile when the REPL starts; --no-autoload starts without it"},
 		{Name: "C", Kind: command.String, Doc: "Change to `dir` before anything else, as go -C does, so script paths and imports resolve from it; lsp takes it only as the first flag"},
+		{Name: "rev", Kind: command.String, Doc: "Read the script and the files it imports at revision `rev`, not from the working copy"},
 	},
 	Usage: "magus buzz [-C dir] [file...|-|lsp] [flags]",
 	Children: []command.Command{

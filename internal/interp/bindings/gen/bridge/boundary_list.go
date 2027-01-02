@@ -24,6 +24,7 @@ import (
 	releasetypes "github.com/egladman/magus/types/release"
 	vcstypes "github.com/egladman/magus/types/vcs"
 	"github.com/egladman/magus/vcs/checkout"
+	"github.com/egladman/magus/vouch"
 )
 
 // RuntimeBoundaryTypes is every value magus encodes for Buzz, zero-valued and paired
@@ -185,6 +186,7 @@ var RuntimeBoundaryTypes = []ffi.BoundaryType{
 	{Name: "Empty", Zero: types.Empty{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEmpty(v.(types.Empty)) }},
 	{Name: "Encoding", Zero: spells.Encoding{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEncoding(v.(spells.Encoding)) }},
 	{Name: "Entry", Zero: imagetypes.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectImageEntry(v.(imagetypes.Entry), enums) }},
+	{Name: "Entry", Zero: vouch.Entry{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectVouchEntry(v.(vouch.Entry)) }},
 	{Name: "Escape", Zero: spells.Escape{}, Encode: func(v any, enums ffi.EnumCases) vm.Value { return ObjectEscape(v.(spells.Escape)) }},
 	{Name: "EvaluatedProject", Zero: types.EvaluatedProject{}, Encode: func(v any, enums ffi.EnumCases) vm.Value {
 		return ObjectEvaluatedProject(v.(types.EvaluatedProject), enums)

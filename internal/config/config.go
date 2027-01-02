@@ -294,6 +294,10 @@ type Checkout struct {
 	// Bootstrap cannot run. {checkout} stands for that checkout. The guard passes a line
 	// equal to one only while the checkout it names holds no magus binary.
 	Fallback []string `json:"fallback" yaml:"fallback" cli:"-"`
+	// Inputs is the script that prints the digest of a tree's magus build inputs, the
+	// key a pin looks its binary up by. A workspace that takes magus from a release
+	// declares none.
+	Inputs string `json:"inputs" yaml:"inputs" cli:"-"`
 }
 
 // Queue configures the merge queue, `magus queue`.

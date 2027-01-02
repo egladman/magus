@@ -131,6 +131,14 @@ func (s *configSuite) TestLoadReadsCIRemoteGate() {
 	s.Equal("github-actions", cfg.CI.RemoteGate)
 }
 
+func (s *configSuite) TestLoadReadsCheckoutInputs() {
+	path := filepath.Join(s.T().TempDir(), Filename)
+	s.Require().NoError(os.WriteFile(path, []byte("checkout:\n  inputs: hack/dev/inputs.buzz\n"), 0o644))
+	cfg, err := LoadFile(path, true)
+	s.Require().NoError(err)
+	s.Equal("hack/dev/inputs.buzz", cfg.Checkout.Inputs)
+}
+
 func (s *configSuite) TestLoadRefusesABadVerdictInTheUserConfig() {
 	home := s.T().TempDir()
 	s.T().Setenv("XDG_CONFIG_HOME", home)

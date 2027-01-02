@@ -37,5 +37,27 @@ func RegisterCheckout(ctx context.Context, sess *buzz.Session) vm.Value {
 		}
 		return ffi.ResultValue(ffi.ObjectSlice(ret0, func(v checkout.Checkout) vm.Value { return ObjectCheckout(v, enums) })), nil
 	}))
+	m.MapSet("recordBinary", vm.DirectValue("checkout.recordBinary", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		inputs := ffi.String(bzArgs, 0)
+		binary := ffi.String(bzArgs, 1)
+		ret0, err := std.CheckoutRecordBinary(ctx, inputs, binary)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(ObjectVouchEntry(ret0)), nil
+	}))
+	m.MapSet("findBinary", vm.DirectValue("checkout.findBinary", func(ctx context.Context, bzArgs []vm.Value) (vm.Value, error) {
+		inputs := ffi.String(bzArgs, 0)
+		ret0, err := std.CheckoutFindBinary(ctx, inputs)
+		if err != nil {
+			return ffi.ResultError(err), nil
+		}
+		return ffi.ResultValue(func() vm.Value {
+			if ret0 == nil {
+				return vm.Null
+			}
+			return ObjectVouchEntry(*ret0)
+		}()), nil
+	}))
 	return m
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/egladman/magus/libs/gopherbuzz/vm"
 	"github.com/egladman/magus/libs/result"
 	"github.com/egladman/magus/std"
+	"github.com/egladman/magus/vcs/checkout"
 )
 
 // A module that is gone leaves a file this generator wrote; the next run removes it.
@@ -454,4 +455,17 @@ func (s *ModuleDeclsSuite) TestDocsRenderAsTripleSlashLines() {
 	s.Contains(src, "    /// Goes.\n    static extern fun go(")
 	s.Equal("/// Probe module.\n///\n/// Second paragraph.\n", docComment(mod.Doc))
 	s.Empty(docComment(""))
+}
+
+func (s *ModuleDeclsSuite) TestAWrappedNullableObjectDeclaresItsMirror() {
+	mod := std.Module{Name: "checkout", Methods: []std.Method{{
+		Name:    "find",
+		Returns: []std.Ret{{Object: `result\Result::<Protection?>`}},
+		Impl:    func(context.Context) (*checkout.Protection, error) { return nil, nil },
+	}}}
+	s.Equal([]string{"Protection"}, methodObjects(mod.Methods[0]))
+	src, err := renderModuleDecls(mod)
+	s.Require().NoError(err)
+	s.Contains(src, "export object Protection {")
+	s.Contains(src, `export extern fun find() > result\Result::<Protection?>;`)
 }

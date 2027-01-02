@@ -434,7 +434,9 @@ github.com/egladman/magus/std.CharmTestFunc func(ctx context.Context, argv []str
 github.com/egladman/magus/std.CheckRead func(ctx context.Context, path string) error
 github.com/egladman/magus/std.CheckWrite func(ctx context.Context, path string) error
 github.com/egladman/magus/std.Checkout var Module
+github.com/egladman/magus/std.CheckoutFindBinary func(ctx context.Context, inputs string) (*github.com/egladman/magus/vouch.Entry, error)
 github.com/egladman/magus/std.CheckoutList func(ctx context.Context, opts github.com/egladman/magus/vcs/checkout.ListOptions) ([]github.com/egladman/magus/vcs/checkout.Checkout, error)
+github.com/egladman/magus/std.CheckoutRecordBinary func(_ context.Context, inputs string, binary string) (github.com/egladman/magus/vouch.Entry, error)
 github.com/egladman/magus/std.Container var Module
 github.com/egladman/magus/std.ContainerLayer func(ctx context.Context, from string, to string, process github.com/egladman/magus/types/container.Process, network string, mounts []github.com/egladman/magus/types/container.Mount, persistentDirs []github.com/egladman/magus/types/container.PersistentDir) (github.com/egladman/magus/types/image.Layout, error)
 github.com/egladman/magus/std.ContainerWrap func(_ context.Context, line string, shell github.com/egladman/magus/types/container.Shell) ([]string, error)
@@ -1251,6 +1253,7 @@ github.com/egladman/magus/types.BearerMissing const DiagnosticCode = "MGS9011"
 github.com/egladman/magus/types.BearerRejected const DiagnosticCode = "MGS9001"
 github.com/egladman/magus/types.BeforeKey func(p *Project, target string, lookup func(path string) *Project, args ...string) []TargetRef
 github.com/egladman/magus/types.BespokePhaseFragmentName const DiagnosticCode = "MGS1003"
+github.com/egladman/magus/types.BinaryUnvouched const DiagnosticCode = "MGS3074"
 github.com/egladman/magus/types.Binding type struct
 github.com/egladman/magus/types.Binding.Name field string
 github.com/egladman/magus/types.BindingStatus type string

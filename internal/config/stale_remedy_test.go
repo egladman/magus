@@ -38,6 +38,19 @@ func (s *CheckoutHookAtSuite) TestAHookLeavingTheWorkspaceIsNone() {
 	s.Empty(CheckoutHookAt(s.root))
 }
 
+func (s *CheckoutHookAtSuite) TestParseCheckoutReadsTheBlockPastAKeyThisBinaryLacks() {
+	got := ParseCheckout([]byte("no_such_key: 1\ncheckout:\n  bootstrap: hack/dev/./boot.buzz\n  inputs: hack/dev/inputs.buzz\n  fallback: [\"go build\"]\n  later_key: x\n"))
+	s.Equal(Checkout{Bootstrap: "hack/dev/boot.buzz", Inputs: "hack/dev/inputs.buzz", Fallback: []string{"go build"}}, got)
+}
+
+func (s *CheckoutHookAtSuite) TestParseCheckoutDropsAScriptLeavingTheWorkspace() {
+	s.Equal(Checkout{Bootstrap: "boot.buzz"}, ParseCheckout([]byte("checkout:\n  bootstrap: boot.buzz\n  inputs: ../inputs.buzz\n")))
+}
+
+func (s *CheckoutHookAtSuite) TestParseCheckoutDeclaresNothingForUnparsableData() {
+	s.Equal(Checkout{}, ParseCheckout([]byte("checkout: [")))
+}
+
 func (s *CheckoutHookAtSuite) TestNoMagusYAMLIsNone() {
 	s.Empty(CheckoutHookAt(s.root))
 }

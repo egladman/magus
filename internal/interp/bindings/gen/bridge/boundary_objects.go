@@ -27,6 +27,7 @@ import (
 	releasetypes "github.com/egladman/magus/types/release"
 	vcstypes "github.com/egladman/magus/types/vcs"
 	"github.com/egladman/magus/vcs/checkout"
+	"github.com/egladman/magus/vouch"
 	"time"
 )
 
@@ -175,6 +176,16 @@ func ObjectCheckout(v checkout.Checkout, enums ffi.EnumCases) vm.Value {
 	out.MapSet("protections", vm.ListValue(itemsProtections))
 	out.MapSet("touched", vm.IntValue(int64(v.Touched)))
 	out.MapSet("kib", vm.IntValue(int64(v.KiB)))
+	return out
+}
+
+func ObjectVouchEntry(v vouch.Entry) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("inputs", vm.StringValue(v.Inputs))
+	out.MapSet("binary", vm.StringValue(v.Binary))
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("source", vm.StringValue(v.Source))
+	out.MapSet("recorded", vm.IntValue(int64(v.Recorded)))
 	return out
 }
 

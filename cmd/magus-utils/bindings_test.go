@@ -10,9 +10,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	"github.com/egladman/magus/std"
 	"github.com/egladman/magus/types"
+	"github.com/egladman/magus/vcs/checkout"
 
 	// hostmodules is the union of std's self-registered modules (import
 	// triggers their init registration) and std/encoding's explicitly
@@ -117,6 +119,24 @@ func TestWrappedResultOfAnOptionalStringHoldsStrOrNull(t *testing.T) {
 	var w bytes.Buffer
 	require.NoError(t, emitWrappedResult(&w, impl, "std.Ref(ctx)", newBuzzValueEmitter(), &argPackages{}))
 	assert.Contains(t, w.String(), "return ffi.ResultValue(ffi.OptStringVal(ret0)), nil")
+}
+
+type NullableObjectReturnSuite struct{ suite.Suite }
+
+func TestNullableObjectReturnSuite(t *testing.T) { suite.Run(t, new(NullableObjectReturnSuite)) }
+
+func (s *NullableObjectReturnSuite) TestAPointerToABoundaryObjectWrapsAsNullable() {
+	impl := reflect.TypeOf(func(context.Context) (*checkout.Protection, error) { return nil, nil })
+	s.Equal("Protection?", wrappedPayload(impl))
+
+	var w bytes.Buffer
+	s.Require().NoError(emitWrappedResult(&w, impl, "std.Find(ctx)", newBuzzValueEmitter(), &argPackages{}))
+	s.Contains(w.String(), "if ret0 == nil {\nreturn vm.Null\n}\nreturn ObjectCheckoutProtection(*ret0)")
+}
+
+func (s *NullableObjectReturnSuite) TestAPointerToAScalarIsRefused() {
+	_, err := newBuzzValueEmitter().valueFunc(reflect.TypeFor[*int](), "ret0", &argPackages{})
+	s.ErrorContains(err, "object return *int is not a struct, a pointer to a struct")
 }
 
 func TestWrappedResultOfAScalarNeedsNoObjectEncoder(t *testing.T) {

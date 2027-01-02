@@ -918,6 +918,13 @@ var Settings = []configuration.Setting{
 		Doc:      "Lists the lines that build magus in a checkout that has none, where Bootstrap cannot run. {checkout} stands for that checkout. The guard passes a line equal to one only while the checkout it names holds no magus binary",
 	},
 	{
+		GoPath:   "Checkout.Inputs",
+		YamlPath: "checkout.inputs",
+		Kind:     command.String,
+		Usage:    "Inputs is the script that prints the digest of a tree's magus build inputs, the key a pin looks its binary up by.",
+		Doc:      "The script that prints the digest of a tree's magus build inputs, the key a pin looks its binary up by. A workspace that takes magus from a release declares none",
+	},
+	{
 		GoPath:   "Concurrency",
 		YamlPath: "concurrency",
 		EnvVar:   "MAGUS_CONCURRENCY",
