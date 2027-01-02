@@ -5,6 +5,7 @@ import "fs";
 import "os";
 import "proc";
 import "project/../proofread" as proofreadlib;
+import "project/../textsearch";
 import "../../magusfiles/quality/prose-lint" as prose;
 import "../../magusfiles/build/index" as index;
 import "../../magusfiles/quality/run-golangci" as golangci;
@@ -14,7 +15,7 @@ import "../spell/golang/gomod" as gomod;
 
 magus\project({
     "spells": [go],
-    "depends_on": ["../proofread", "../gopherbuzz", "../result"],
+    "depends_on": ["../proofread", "../gopherbuzz", "../result", "../textsearch"],
     "sources": ["*.buzz", "*.css", "**/*.go", "go.mod", "go.sum", "*.js", "test/browser/*", "gallery/*"],
     "targets": {
         "generate": {"skip_cache": "the engine drift-gates the MAGUS.md it writes; a replay would skip the check"},
@@ -87,9 +88,10 @@ export fun build(ctx: magus\Context, args: [str]) > void !> any {
 }
 
 // lint checks prose, comments and Go. The page program is vetted for the
-// browser, the only place it builds.
+// browser, the only place it builds. Two checks of the JavaScript borrow
+// TypeScript from libs/textsearch.
 export fun lint(ctx: magus\Context, args: [str]) > void !> any {
-    ctx.needs(proofreadlib\proofread_build);
+    ctx.needs(proofreadlib\proofread_build, textsearch\install);
     ctx.readsFiles(["**/*.go", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.buzz", "**/*.md", "analyzers.yaml", "../../.gitattributes", "../../.markdownlintignore", "../../magus.yaml", "../../magusfiles/quality/prose-lint.buzz", "../../lint/*.buzz", "../../lint/*.mjs", "../../hack/policy/*.buzz", "../../hack/policy/gen/proofread-decisions.json", "../proofread/proofread.buzz",
                     "go.mod", "go.sum", "go.work", "go.work.sum"]);
     ctx.readsFiles(["../../magusfiles/quality/go-checks.buzz", "../analyzer/*.buzz",

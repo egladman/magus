@@ -4,7 +4,7 @@
 
 Up: [workspace index](../../MAGUS.md)
 
-Depends on: [libs/gopherbuzz](../gopherbuzz/MAGUS.md), [libs/proofread](../proofread/MAGUS.md), [libs/result](../result/MAGUS.md)
+Depends on: [libs/gopherbuzz](../gopherbuzz/MAGUS.md), [libs/proofread](../proofread/MAGUS.md), [libs/result](../result/MAGUS.md), [libs/textsearch](../textsearch/MAGUS.md)
 
 Query: `magus query project=libs/pine`
 
