@@ -25,18 +25,11 @@ var sizedOperators = map[string]bool{
 // registerTypeExports makes the names an imported module exports nameable. A
 // type an import already declares under the same name is reported, since the
 // two would otherwise shadow each other silently.
-func (c *checker) registerTypeExports(prog *ast.Program, exports map[string]types.Type) {
-	if len(exports) == 0 {
-		return
-	}
-	if c.typeExports == nil {
-		c.typeExports = map[string]types.Type{}
-	}
-	for name, t := range exports {
+func (c *checker) registerTypeExports(prog *ast.Program) {
+	for name, t := range c.typeExports {
 		if prior, ok := c.namedType(name); ok && prior != t {
 			c.errorf(firstImportPos(prog), "type %q is exported by an imported module and also declared by another import", name)
 		}
-		c.typeExports[name] = t
 		c.types[name] = t
 	}
 }
@@ -496,6 +489,7 @@ type scopeEntry struct {
 }
 
 type checker struct {
+	checkInput
 	// foreignStructs names the zdef `extern struct` types, whose instances are
 	// writable without `mut` (the compiler's rule; see compiler.foreignStructs).
 	foreignStructs map[string]bool
@@ -539,9 +533,6 @@ type checker struct {
 	// expectedNode is the node each expected entry was pushed for. A literal
 	// takes a sized type only from its own entry, never from an ancestor's.
 	expectedNode []ast.Node
-	// typeExports are the type names imported modules export (SetModuleTypes),
-	// nameable bare and through the module's qualifier.
-	typeExports map[string]types.Type
 	// sizedConsts holds each sized constant expression's value, or nil once one
 	// has overflowed and been reported.
 	sizedConsts map[ast.Node]*big.Int
@@ -550,54 +541,15 @@ type checker struct {
 	intConsts map[ast.Node]bool
 	// inferCalls counts infer entries; the linearity tests bound it by node count.
 	inferCalls int
-	// moduleFuncs maps each imported module's bound name to its exported function
-	// declarations. collectTopLevel uses this to build a typed namespace ObjectType
-	// for the import so qualified access (e.g. state\wm()) resolves precisely.
-	moduleFuncs map[string][]*ast.FunDecl
-	// moduleTypes holds each imported module's exported object/enum declarations,
-	// so a namespace object can carry them as fields (`io\File`, `io\FileMode`).
-	moduleTypes map[string][]ast.Node
-	// moduleVars holds each imported module's exported `final`/`var` names, so the
-	// namespace object is COMPLETE and a missing member can be reported.
-	moduleVars map[string][]*ast.DeclStmt
-	// declImports maps a module's namespace key to its declarations' imports, by
-	// qualifier; a qualified type in the namespace nsScope names resolves through it.
-	declImports map[string]map[string]string
-	nsScope     string
+	// nsScope names the namespace being built, whose declarations resolve a
+	// qualified type through declImports.
+	nsScope string
 	// nsTypes holds the types the namespace being built declares, which its own
 	// bare names resolve to first.
 	nsTypes map[string]types.Type
 	// enumNS maps an enum's bare name to the namespace it is reachable through, for
 	// a module imported without flattening. See ast.EnumCaseExpr.EnumNS.
 	enumNS map[string]string
-	// private names are visible in a flat-imported module's runtime Env but hidden
-	// from this file by exports-only import visibility; referencing one yields an
-	// "export it" hint rather than a bare "undefined". See session.importPrivate.
-	private map[string]bool
-	// embedded mirrors Session.embedded: true for gopherbuzz's own embedded use (the
-	// REPL, magus eval, magusfile loading), false for upstream-strict parsing. Gates
-	// magus-dialect-only checks that upstream's own suite would otherwise trip, such
-	// as RedundantImportAlias; see collectTopLevel.
-	embedded bool
-	// valueImports names the imports the session's host resolver bound to a value
-	// (a remote spell handle) rather than a module; see Session.resolverBound.
-	valueImports map[string]bool
-	// nested are the nested namespaces this chunk's own imports bind, since
-	// upstream imports are per file. nil checks no chunk's imports.
-	nested *chunkNamespaces
-	// importNamespaces maps an unaliased file import to the namespace its module
-	// declares, which is the name the import binds.
-	importNamespaces map[string]string
-	// closedEnums holds the enumKey of each enum a file module declares. Unlike a
-	// host enum, such an enum takes only its own cases.
-	closedEnums map[string]bool
-	// base holds the builtins and imported types beneath scopes[0] and types; nil
-	// means those two hold everything. A check writes to it only to memoize a
-	// namespace type (see namespaceType).
-	base *checkPrelude
-	// unlabeled maps each argument the parser wanted a label on to its parameter's
-	// name, once the call that holds it is inferred.
-	unlabeled map[ast.Node]string
 	// typeRefs, when non-nil, records each type name resolveType looks up: what a
 	// cached namespace type depends on.
 	typeRefs map[string]bool
@@ -612,11 +564,6 @@ type checker struct {
 	// default, and not optional, which upstream defaults to null. types.ObjectType
 	// erases both facts, so they are kept beside it; see requiredFields.
 	required map[*types.ObjectType][]string
-	// homes says which module each imported object or protocol declaration came
-	// from. A declaration it does not hold is the checked program's own.
-	homes map[*ast.ObjectDecl]*declHome
-	// own is the checked program's declHome; nil reads as the entry's.
-	own *declHome
 }
 
 // checkPrelude is what every check in a session registers before reading the
@@ -765,62 +712,28 @@ func (c *checker) baseEntry(name string) (scopeEntry, bool) {
 	return e, ok
 }
 
-// checkWithGlobals type-checks prog after pre-registering extraGlobals: as the typed
-// namespace a host declared for the name when there is one, else as Unknown. This
-// allows callers to inject dynamically-defined names (e.g. from SetVal) so the
-// checker doesn't flag them as undefined. private names are hidden by exports-only
-// import visibility: referencing one is undefined here, but the checker points at
-// the missing `export` instead of a bare "undefined". embedded mirrors
-// Session.embedded (see checker.embedded).
-func checkWithGlobals(prog *ast.Program, extraGlobals []string, imported []ast.Node, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, private map[string]bool, embedded bool) (errs []typeError, warnings []typeError) {
-	return checkWithPrelude(prog, extraGlobals, (*checkPrelude)(nil).sync(imported, nil), moduleFuncs, moduleTypes, moduleVars, nil, private, embedded, nil, nil, nil, nil, nil, nil, nil)
+// newChecker returns a checker for one program.
+func newChecker(in checkInput) *checker {
+	if in.base == nil {
+		in.base = newCheckPrelude()
+	}
+	return &checker{
+		checkInput: in,
+		types:      map[string]types.Type{},
+		required:   map[*types.ObjectType][]string{},
+	}
 }
 
-// checkWithPrelude is checkWithGlobals with the builtins and imported types
-// already registered in prelude. The check reads prelude and adds to it only the
-// namespace types it builds. valueImports names the imports bound to a value
-// rather than a module, whose members are read with a dot. nested are the
-// nested namespaces the chunk's own imports bind.
-//
-// optimization: a session registers imported types and namespaces once, not per check.
-//
-//	measured: BenchmarkSessionImportedTypes -43% B/op, -77% allocs/op (benchstat, n=10).
-//	trade-off: a global resolves through two map layers (scopes[0], then base), and
-//	a type a check rewrites must be copied out of base first (ownBaseObject).
-func checkWithPrelude(prog *ast.Program, extraGlobals []string, prelude *checkPrelude, moduleFuncs map[string][]*ast.FunDecl, moduleTypes map[string][]ast.Node, moduleVars map[string][]*ast.DeclStmt, declImports map[string]map[string]string, private map[string]bool, embedded bool, valueImports map[string]bool, nested *chunkNamespaces, importNamespaces map[string]string, closedEnums map[string]bool, homes map[*ast.ObjectDecl]*declHome, own *declHome, unlabeled map[ast.Node]string, typeExports ...map[string]types.Type) (errs []typeError, warnings []typeError) {
-	if own == nil {
-		own = programHome(prog, "")
+// checkProgram reports every type error and warning in prog. Call it once.
+func (c *checker) checkProgram(prog *ast.Program) (errs, warnings []typeError) {
+	if c.own == nil {
+		c.own = programHome(prog, "")
 	}
-	c := &checker{
-		homes:            homes,
-		own:              own,
-		nested:           nested,
-		importNamespaces: importNamespaces,
-		closedEnums:      closedEnums,
-		types:            map[string]types.Type{},
-		moduleFuncs:      moduleFuncs,
-		moduleTypes:      moduleTypes,
-		moduleVars:       moduleVars,
-		declImports:      declImports,
-		required:         map[*types.ObjectType][]string{},
-		private:          private,
-		embedded:         embedded,
-		valueImports:     valueImports,
-		base:             prelude,
-		unlabeled:        unlabeled,
-	}
-	return c.checkProgram(prog, extraGlobals, typeExports)
-}
-
-// checkProgram runs the checks over prog on a checker built by checkWithPrelude.
-func (c *checker) checkProgram(prog *ast.Program, extraGlobals []string, typeExports []map[string]types.Type) (errs []typeError, warnings []typeError) {
 	// Sized for the globals and top-level declarations defined here up front.
-	c.scopes = append(c.scopes, make(map[string]scopeEntry, len(extraGlobals)+len(prog.Stmts)))
-	for _, exports := range typeExports {
-		c.registerTypeExports(prog, exports)
-	}
+	c.scopes = append(c.scopes, make(map[string]scopeEntry, len(c.globals)+len(prog.Stmts)))
+	c.registerTypeExports(prog)
 	prog.Checked = true
-	for _, name := range extraGlobals {
+	for _, name := range c.globals {
 		if _, ok := c.scopes[0][name]; ok {
 			continue
 		}
@@ -1236,7 +1149,7 @@ func importBindsByValue(path string) bool {
 // registerTypeDecls records each object/enum declaration as a named type
 // (resolvable in annotations) and binds its name in the current scope (so it
 // can be referenced as an object/enum-def value). Shared by collectTopLevel
-// (current-file decls) and checkWithGlobals (flat-imported decls).
+// (current-file decls) and checkPrelude.sync (flat-imported decls).
 func (c *checker) registerTypeDecls(decls []ast.Node) {
 	for _, d := range decls {
 		if name := typeDeclName(d); c.typeExports[name] != nil {
@@ -2601,7 +2514,7 @@ func (c *checker) infer(n ast.Node) types.Type {
 			return types.Unknown
 		}
 		if !slices.Contains(et.Cases, v.Name) {
-			c.unknownMember(v.Pos, "", "", fmt.Sprintf("enum %s has no case %q", et.Name, v.Name), v.Name, et.Cases)
+			c.errorf(v.Pos, "enum %s has no case %q%s", et.Name, v.Name, membersHint(v.Name, et.Cases))
 			return types.Unknown
 		}
 		// Record the resolution for the compiler: it emits the same access as an
@@ -3450,10 +3363,10 @@ func (c *checker) inferMember(v *ast.MemberExpr) types.Type {
 			// AND exported finals/vars), so a miss is a real error rather than an
 			// untracked export. This returned Unknown before, which meant a call to a
 			// member that does not exist type-checked and failed at RUN time.
-			c.unknownMember(v.Pos, UnknownMember, t.Name, fmt.Sprintf("module %s has no member %q", t.Name, v.Name), v.Name, memberNames(t))
+			c.unknownModuleMember(v, t)
 			return types.Unknown
 		}
-		c.unknownMember(v.Pos, "", "", fmt.Sprintf("object %s has no field or method %q", t.Name, v.Name), v.Name, memberNames(t))
+		c.errorf(v.Pos, "object %s has no field or method %q%s", t.Name, v.Name, membersHint(v.Name, memberNames(t)))
 		return types.Unknown
 	case *types.ListType:
 		if v.Name == "len" {
@@ -3504,7 +3417,7 @@ func (c *checker) inferMember(v *ast.MemberExpr) types.Type {
 			}
 			return types.Int
 		}
-		c.unknownMember(v.Pos, "", "", fmt.Sprintf("enum %s has no case %q", t.Name, v.Name), v.Name, t.Cases)
+		c.errorf(v.Pos, "enum %s has no case %q%s", t.Name, v.Name, membersHint(v.Name, t.Cases))
 		return types.Unknown
 	}
 	if ot == types.Str {

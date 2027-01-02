@@ -198,7 +198,7 @@ type Session struct {
 	// checker would otherwise never see. Populated in loadFileImports.
 	importedTypes []ast.Node
 	// importedModuleFuncs maps each flat-imported module's bound name (basename
-	// or alias) to its exported function declarations. checkWithGlobals uses
+	// or alias) to its exported function declarations. collectTopLevel uses
 	// this to build a typed namespace object for each import instead of `any`,
 	// so qualified access like `state\wm()` resolves to its declared return type
 	// and field access on module-returned values is type-checked correctly.
@@ -1763,7 +1763,24 @@ func (s *Session) checkShared(ctx context.Context, code string, everyImport bool
 	s.syncHostTypes()
 	s.checkPrelude = s.checkPrelude.sync(s.importedTypes, s.declHomes)
 	unlabeled := unlabeledArgs(findings)
-	errs, checkWarnings := checkWithPrelude(s.withEntryTypes(prog), globals, s.checkPrelude, s.importedModuleFuncs, s.importedModuleTypes, s.importedModuleVars, s.declImports, s.importPrivateHint(), s.embedded, s.resolverBound, s.programNestedImports(prog), s.importNamespaces, s.closedEnums, s.declHomes, s.ownHome(prog, code), unlabeled, s.importedTypeExports)
+	errs, checkWarnings := newChecker(checkInput{
+		globals:          globals,
+		embedded:         s.embedded,
+		base:             s.checkPrelude,
+		moduleFuncs:      s.importedModuleFuncs,
+		moduleTypes:      s.importedModuleTypes,
+		moduleVars:       s.importedModuleVars,
+		typeExports:      s.importedTypeExports,
+		declImports:      s.declImports,
+		importNamespaces: s.importNamespaces,
+		valueImports:     s.resolverBound,
+		nested:           s.programNestedImports(prog),
+		private:          s.importPrivateHint(),
+		closedEnums:      s.closedEnums,
+		homes:            s.declHomes,
+		own:              s.ownHome(prog, code),
+		unlabeled:        unlabeled,
+	}).checkProgram(s.withEntryTypes(prog))
 	s.adviseImports(errs)
 	nameFindings(findings, unlabeled)
 	errs = mergeFindings(findings, errs)

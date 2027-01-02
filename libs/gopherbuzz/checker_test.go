@@ -23,7 +23,7 @@ func checkSource(src string) []typeError {
 	if err != nil {
 		return []typeError{{Line: 0, Col: 0, Msg: err.Error()}}
 	}
-	errs, _ := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, true)
+	errs, _ := newChecker(checkInput{embedded: true}).checkProgram(prog)
 	return errs
 }
 
@@ -427,10 +427,10 @@ func TestCheck_InjectedGlobalMemberCall(t *testing.T) {
 	// A host embedding gopherbuzz can inject a namespace global (the magusfile
 	// pattern, where the magus host binds `magus`). Such a global is pre-registered
 	// as types.Any via extraGlobals, so member calls on it type-check. checkSource
-	// registers none, so exercise checkWithGlobals with a neutral injected name.
+	// registers none, so check with a neutral injected name.
 	prog, err := ParseEmbedded(`host.project.register(".");`)
 	require.NoError(t, err, "parse")
-	errs, _ := checkWithGlobals(prog, []string{"host"}, nil, nil, nil, nil, nil, true)
+	errs, _ := newChecker(checkInput{globals: []string{"host"}, embedded: true}).checkProgram(prog)
 	assert.Emptyf(t, errs, "expected no errors, got:\n%s", fmtErrors(errs))
 }
 
@@ -617,15 +617,15 @@ func TestCheck_RedundantImportAlias(t *testing.T) {
 // into WithEmbedded, which is what keeps the upstream suite green under this rule.
 func TestCheck_RedundantImportAliasIsMagusDialectOnly(t *testing.T) {
 	// A plain top-level import parses the same either way; only the checker's embedded
-	// flag is under test here, so one parse feeds both checkWithGlobals calls below.
+	// flag is under test here, so one parse feeds both checks below.
 	const src = `import "buzz:std" as std;`
 	prog, err := Parse(src)
 	require.NoError(t, err)
 
-	errs, _ := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, true)
+	errs, _ := newChecker(checkInput{embedded: true}).checkProgram(prog)
 	assert.NotEmptyf(t, errs, "embedded mode must flag the redundant alias")
 
-	errs, _ = checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, false)
+	errs, _ = newChecker(checkInput{}).checkProgram(prog)
 	assert.Emptyf(t, errs, "strict mode must stay silent, got:\n%s", fmtErrors(errs))
 }
 
@@ -1394,7 +1394,7 @@ func typeWarnings(t *testing.T, src string) []typeError {
 	t.Helper()
 	prog, err := ParseEmbedded(src)
 	require.NoError(t, err)
-	errs, warnings := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, true)
+	errs, warnings := newChecker(checkInput{embedded: true}).checkProgram(prog)
 	require.Empty(t, errs, "the fixture must type-check cleanly, or the warning is not what failed it")
 	return warnings
 }
@@ -1418,13 +1418,8 @@ func chain(first, op, term string, n int) string {
 func (s *checkerLinearSuite) checkCounted(src string) ([]typeError, int) {
 	prog, err := ParseEmbedded(src)
 	s.Require().NoError(err)
-	c := &checker{
-		types:    map[string]types.Type{},
-		required: map[*types.ObjectType][]string{},
-		embedded: true,
-		base:     (*checkPrelude)(nil).sync(nil, nil),
-	}
-	errs, _ := c.checkProgram(prog, nil, nil)
+	c := newChecker(checkInput{embedded: true})
+	errs, _ := c.checkProgram(prog)
 	return errs, c.inferCalls
 }
 
@@ -1882,7 +1877,7 @@ func TestCheck_PositionsMatchUpstream(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := Parse(tc.src)
 			require.NoError(t, err)
-			errs, _ := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, false)
+			errs, _ := newChecker(checkInput{}).checkProgram(prog)
 			require.NotEmpty(t, errs, "upstream: %s", tc.upstream)
 			assert.Equal(t, [2]int{tc.line, tc.col}, [2]int{errs[0].Line, errs[0].Col}, "upstream: %s\ngot: %s", tc.upstream, fmtErrors(errs))
 		})
@@ -1900,15 +1895,18 @@ func TestCheckPrelude_NamespaceRebuiltWhenItsTypeArrives(t *testing.T) {
 	prog, err := ParseEmbedded("final x = 1;\n")
 	require.NoError(t, err)
 
-	p := (*checkPrelude)(nil).sync(nil, nil)
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil, nil)
+	p := newCheckPrelude()
+	check := func() {
+		newChecker(checkInput{globals: []string{"host"}, embedded: true, base: p, moduleFuncs: funcs}).checkProgram(prog)
+	}
+	check()
 	before := p.ns["host"]
 	require.NotNil(t, before)
 	assert.IsType(t, &types.NamedType{}, before.typ.Fields["make"].(*types.FuncType).Ret)
 
 	p = p.sync(late.Stmts, nil)
 	assert.Nil(t, p.ns["host"])
-	checkWithPrelude(prog, []string{"host"}, p, funcs, nil, nil, nil, nil, true, nil, nil, nil, nil, nil, nil, nil)
+	check()
 	assert.Same(t, p.types["Late"], p.ns["host"].typ.Fields["make"].(*types.FuncType).Ret)
 }
 

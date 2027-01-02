@@ -13,7 +13,6 @@ import (
 
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/token"
-	"github.com/egladman/magus/libs/gopherbuzz/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -1028,12 +1027,8 @@ func FuzzFrontEnd(f *testing.F) {
 		if nodes > 4*len(src) {
 			t.Fatalf("%d nodes for %d source bytes", nodes, len(src))
 		}
-		c := &checker{
-			types:    map[string]types.Type{},
-			required: map[*types.ObjectType][]string{},
-			base:     (*checkPrelude)(nil).sync(nil, nil),
-		}
-		errs, _ := c.checkProgram(prog, nil, nil)
+		c := newChecker(checkInput{})
+		errs, _ := c.checkProgram(prog)
 		if c.inferCalls > 4*nodes {
 			t.Fatalf("%d infer calls for %d nodes", c.inferCalls, nodes)
 		}

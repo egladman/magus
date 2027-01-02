@@ -15,7 +15,7 @@ func checkStrict(t *testing.T, src string) []typeError {
 	t.Helper()
 	prog, err := Parse(src)
 	require.NoError(t, err)
-	errs, _ := checkWithGlobals(prog, nil, nil, nil, nil, nil, nil, false)
+	errs, _ := newChecker(checkInput{}).checkProgram(prog)
 	return errs
 }
 

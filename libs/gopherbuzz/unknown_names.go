@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egladman/magus/libs/diagnostics"
 	"github.com/egladman/magus/libs/gopherbuzz/ast"
 	"github.com/egladman/magus/libs/gopherbuzz/types"
 )
@@ -72,12 +71,17 @@ func membersHint(name string, have []string) string {
 	return fmt.Sprintf("; it has %s", strings.Join(have, ", "))
 }
 
-// unknownMember reports that what has no member name, and what it has. A namespace lets
-// the session say which other module has the name.
-func (c *checker) unknownMember(p ast.Pos, code diagnostics.Code, namespace, what, name string, have []string) {
-	e := typeError{Line: p.Line, Col: p.Col, Code: code, Msg: what + membersHint(name, have), bare: what, namespace: namespace}
-	if namespace != "" && !strings.EqualFold(nearestName(name, have), name) {
-		e.member = name
+// unknownModuleMember reports a name module does not export. The session adds
+// which other module has the name, unless only its case is wrong.
+func (c *checker) unknownModuleMember(v *ast.MemberExpr, module *types.ObjectType) {
+	have := memberNames(module)
+	what := fmt.Sprintf("module %s has no member %q", module.Name, v.Name)
+	e := typeError{
+		Line: v.Pos.Line, Col: v.Pos.Col, Code: UnknownMember,
+		Msg: what + membersHint(v.Name, have), bare: what, namespace: module.Name,
+	}
+	if !strings.EqualFold(nearestName(v.Name, have), v.Name) {
+		e.member = v.Name
 	}
 	c.errors = append(c.errors, e)
 }
