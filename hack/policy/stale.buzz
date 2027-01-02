@@ -9,6 +9,7 @@ import "os";
 import "path";
 import "proc";
 import "crypto";
+import "encoding/json";
 import "result";
 import "vcs";
 import "./hack/policy/helpers" as helpers;
@@ -174,11 +175,48 @@ final scopesProbe = `import "std"; import "proc"; import "libs/spell/golang/spel
     + ` fun main(args: [str]) > void !> any { final c = go\mgs_getScopes();`
     + ` std\print(proc\exec(c.bin, args: c.args + ["./cmd/magus"], dir: ".", opts: proc\ExecOptions{ quiet = true }).stdout); }`;
 
-// goInputsDigest hashes every file under root the go spell's mgs_getScopes
-// names for ./cmd/magus. Two trees with one digest build one binary.
-export fun goInputsDigest(root: str) > result\Result::<str> {
+// Ask Go for effective settings, including defaults and saved values.
+// Every link sets jsonv2. Keep absolute paths out of the stamp
+// so identical inputs in different worktrees can share a binary.
+export fun goToolchain(root: str, reuse: bool = false) > result\Result::<str> {
+    try {
+        final asked = proc\exec("env",
+            args: ["GOEXPERIMENT=jsonv2", "go", "env", "-json", "GOVERSION", "GOOS", "GOARCH",
+                "GOEXPERIMENT", "CGO_ENABLED", "GOFLAGS", "GO386", "GOAMD64", "GOARM", "GOARM64",
+                "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64", "GOWASM"],
+            dir: root, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
+        if (asked.code != 0) {
+            return result\fail::<str>("`go env` in {root} exited {asked.code}:\n{asked.stderr.trim()}");
+        }
+        // An overlay can replace a source with bytes outside the checkout.
+        // GOFLAGS records only the path. Keep local builds stampable.
+        if (reuse and json\parse(asked.stdout)["GOFLAGS"] != "") {
+            return result\fail::<str>("cannot reuse ./magus while GOFLAGS may name untracked files. Clear GOFLAGS for both build and placement, or build locally with --into.");
+        }
+        return result\ok::<str>(asked.stdout.trim());
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "stale: read the Go toolchain of {root}");
+    }
+}
+
+// digestInputs is the digest of a toolchain and the `<path> <sha256>` lines it compiles.
+export fun digestInputs(toolchain: str, files: [str]) > result\Result::<str> {
+    try {
+        return result\ok::<str>(crypto\sha256Hex(toolchain + "\n" + files.join("\n")).sub(0, len: 16));
+    } catch (err: any) {
+        return result\caught::<str>(err, doing: "stale: digest the Go build inputs");
+    }
+}
+
+// goInputsDigest hashes goToolchain and every file under root the go spell's mgs_getScopes
+// names for ./cmd/magus. Placement also requires a toolchain safe to reuse.
+export fun goInputsDigest(root: str, reuse: bool = false) > result\Result::<str> {
     try {
         final base = path\abs(root);
+        final toolchain = goToolchain(base, reuse: reuse);
+        if (toolchain.error != null) {
+            return result\Result::<str>{ error = toolchain.error };
+        }
         final listed = proc\exec(os\executable(), args: ["buzz", "-C", base, "-e", scopesProbe],
             dir: base, opts: proc\ExecOptions{ quiet = true, allowFailure = true });
         if (listed.code != 0) {
@@ -194,7 +232,7 @@ export fun goInputsDigest(root: str) > result\Result::<str> {
         foreach (rel in files) {
             lines.append("{rel} {crypto\sha256File("{base}/{rel}")}");
         }
-        return result\ok::<str>(crypto\sha256Hex(lines.join("\n")).sub(0, len: 16));
+        return digestInputs(toolchain.value!, files: lines);
     } catch (err: any) {
         return result\caught::<str>(err, doing: "stale: digest the Go build inputs of {root}");
     }
@@ -641,6 +679,48 @@ test "the Go input digest of one tree is stable" {
     final digest = goInputsDigest(root).value ?? "";
     std\assert(digest.len() == 16, message: "a digest: {digest}");
     std\assert((goInputsDigest(root).value ?? "") == digest, message: "stable across calls");
+}
+
+test "the Go input digest moves with the toolchain, at the same files" {
+    final files = ["run.go abc"];
+    final here = digestInputs("go1.27.0\nlinux\namd64\njsonv2\n1", files: files).value ?? "";
+    std\assert(here.len() == 16, message: "a digest: {here}");
+    std\assert((digestInputs("go1.27.0\nlinux\namd64\njsonv2\n1", files: files).value ?? "") == here, message: "stable");
+    foreach (other in ["go1.28.0\nlinux\namd64\njsonv2\n1", "go1.27.0\ndarwin\namd64\njsonv2\n1",
+            "go1.27.0\nlinux\narm64\njsonv2\n1", "go1.27.0\nlinux\namd64\n\n1", "go1.27.0\nlinux\namd64\njsonv2\n0"]) {
+        std\assert((digestInputs(other, files: files).value ?? here) != here, message: other);
+    }
+}
+
+test "GOFLAGS allow a build stamp but cannot prove reuse" {
+    final root = vcs\root().value ?? "";
+    foreach (flags in ["-overlay=overlay.json", "-tags=local"]) {
+        os\withEnv({"GOFLAGS": flags}, callback: fun () > void !> any {
+            std\assert(goToolchain(root).value!.indexOf(flags) != null, message: "the build records {flags}");
+            final refused = goToolchain(root, reuse: true);
+            std\assert((refused.error?.message ?? "").indexOf("GOFLAGS") != null, message: flags);
+        });
+    }
+}
+
+test "the toolchain reads effective build flags, architecture tuning and cgo" {
+    final root = vcs\root().value ?? "";
+    final read = mut [<str>];
+    foreach (setting in [
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v1", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=b", "GOAMD64": "v1", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v3", "CGO_ENABLED": "0"},
+        {"GOFLAGS": "-tags=a", "GOAMD64": "v1", "CGO_ENABLED": "1"},
+    ]) {
+        os\withEnv({"GOOS": "linux", "GOARCH": "amd64", "GOFLAGS": setting["GOFLAGS"]!,
+            "GOAMD64": setting["GOAMD64"]!, "CGO_ENABLED": setting["CGO_ENABLED"]!}, callback: fun () > void !> any {
+            read.append(goToolchain(root).value!);
+        });
+    }
+    std\assert(read[0].indexOf("jsonv2") != null, message: "the build's experiment: {read[0]}");
+    std\assert(read[0] != read[1], message: "GOFLAGS");
+    std\assert(read[0] != read[2], message: "GOAMD64");
+    std\assert(read[0] != read[3], message: "CGO_ENABLED");
 }
 
 test "the stamp names its commit, which movedSince never reads as a source" {
