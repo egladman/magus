@@ -806,9 +806,8 @@ export fun decide(programs: [helpers\Program], baseBranch: str, line: str, files
     return withNote(names, note: verified);
 }
 
-// withNote is v with note's advice added: note alone when v allows, both texts under v's rule
-// when v advises too, and v unchanged when it denies, since a refusal is what the caller
-// acts on first.
+// withNote is v with note's advice added. It is note alone when v allows, and both texts
+// under v's rule when v advises too. A denial stays unchanged: the caller acts on it first.
 fun withNote(v: GuardVerdict, note: GuardVerdict) > GuardVerdict {
     if (note.decision != magus\GuardDecision.advise or v.decision == magus\GuardDecision.deny) {
         return v;
@@ -819,8 +818,8 @@ fun withNote(v: GuardVerdict, note: GuardVerdict) > GuardVerdict {
     return GuardVerdict{ decision = magus\GuardDecision.advise, reason = v.reason + "\n\n" + note.reason, rule = v.rule };
 }
 
-// decideText is decide's gh and text rules: the gh denials, the commit and pull request text
-// denials, the gh advisories, then the pull request text advisories.
+// decideText is decide's gh and text rules. Denials come first, gh's before the commit and
+// pull request text's; then the advisories, gh's before the pull request text's.
 fun decideText(programs: [helpers\Program], baseBranch: str, line: str, files: {str: str}, diff: fun (head: str, base: str, number: str) > pullRequests\Facts, judge: fun (text: str, kind: str) > [pullRequests\Judged], once: fun (key: str) > bool, workflow: fun () > result\Result::<str>) > GuardVerdict {
     final github = gh\decideGitHub(programs, once: once, line: line);
     if (github.decision == magus\GuardDecision.deny) {

@@ -466,6 +466,8 @@ func pushReadWording(phase string) string {
 		return "reading ci.remote_gate"
 	case phasePushMoves:
 		return "reading what the line runs before the push"
+	case phasePushBeside:
+		return "reading the pull request the line opens after the push"
 	}
 	return fmt.Sprintf("the %s read", phase)
 }

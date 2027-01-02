@@ -184,7 +184,7 @@ func CheckoutRoot(dir string) string {
 
 // CheckoutRelative reduces an absolute file path to its slash-separated path inside
 // the nearest checkout above it, the form every checkout of one repository shares and
-// graph file nodes are keyed by. A relative path is returned as given; an absolute
+// graph file nodes are keyed by. A relative path is returned as given. An absolute
 // path with no checkout above it stays absolute, which a caller can read as "this
 // checkout is gone".
 func CheckoutRelative(p string) string {

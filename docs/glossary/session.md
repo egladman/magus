@@ -30,7 +30,7 @@ In the docs:
 
 - [Agent contact (@session)](../concepts/knowledge.md#agent-contact-session)
 - [Gate the person to one session](../decisions/0020-the-person-directs-sessions-report.md#gate-the-person-to-one-session)
-- [4. Measuring whether sessions act](../decisions/0038-a-person-advises-every-session-through-the-hooks.md#4-measuring-whether-sessions-act)
+- [2027-01-01: the owner's rules, run by the session's magus](../decisions/0028-workspaces-see-each-other.md#2027-01-01-the-owners-rules-run-by-the-sessions-magus)
 - [A session belongs to no agent](../design/principles/a-session-belongs-to-no-agent.md#a-session-belongs-to-no-agent)
 - [When a session loses its history](../guides/integrations/agents.md#when-a-session-loses-its-history)
 - [Handing a session its state back](../guides/integrations/agents/any-host.md#handing-a-session-its-state-back)
