@@ -74,7 +74,7 @@ func (r *runner) checkReadinessProbes(ctx context.Context, projects []*types.Pro
 	var down int
 	for _, g := range gates {
 		if !r.opts.probe {
-			details = append(details, fmt.Sprintf("%s: %s gated on `%s`", g.spell, g.tool, g.cmd))
+			details = append(details, fmt.Sprintf("%s: %s gated on %#q", g.spell, g.tool, g.cmd))
 			continue
 		}
 		// --probe was asked for, so the gate is actually exercised. A tool that is
@@ -83,10 +83,10 @@ func (r *runner) checkReadinessProbes(ctx context.Context, projects []*types.Pro
 		if err := exec.CommandContext(ctx, g.probe.Bin, g.probe.Args...).Run(); err != nil {
 			down++
 			status = check.Fail
-			details = append(details, fmt.Sprintf("%s: %s NOT ready: `%s` failed", g.spell, g.tool, g.cmd))
+			details = append(details, fmt.Sprintf("%s: %s NOT ready: %#q failed", g.spell, g.tool, g.cmd))
 			continue
 		}
-		details = append(details, fmt.Sprintf("%s: %s ready (`%s`)", g.spell, g.tool, g.cmd))
+		details = append(details, fmt.Sprintf("%s: %s ready (%#q)", g.spell, g.tool, g.cmd))
 	}
 	// Without --probe this check repeats what the spells DECLARE; with it, magus ran
 	// every gate and is reporting what it saw. That is a different claim, and the

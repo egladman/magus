@@ -27,3 +27,4 @@ the magusfile, run `magus doctor` to verify the workspace.
 - [MGS1060](MGS1060.md): a project source glob reaches into another project's directory.
 - [MGS1061](MGS1061.md): a nested project's `depends_on` names the root project.
 - [MGS1062](MGS1062.md): a cross-project `ctx.needs` references a project missing from `depends_on`.
+- [MGS1086](MGS1086.md): a generated file sits outside a `gen` folder.

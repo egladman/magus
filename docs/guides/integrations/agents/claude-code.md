@@ -718,9 +718,9 @@ The mod adds the following features.
   bill.
   The pane shows the same total with the mod's split by main conversation and
   subagents.
-- The machine build budget, read from `magus server status -o json` every 15 seconds and
-  around each Bash call that runs magus: each holder's pid, target, slots, memory,
-  age and checkout, the callers waiting for a seat, and the
+- The machine build budget, read from `magus server status -o json` when
+  the Budget tab opens and, while it shows, around each Bash call that runs magus:
+  each holder's pid, target, slots, memory, age and checkout, the callers waiting for a seat, and the
   [MGS3009](../../../reference/codes/sandbox/MGS3009.md) refusals, on the pane's
   Budget tab. Nothing about it reaches the status line or the band: an agent reads
   a refusal and retries.

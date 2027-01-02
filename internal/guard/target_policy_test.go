@@ -55,8 +55,8 @@ func (s *targetPolicySuite) TestAnUndeclaredGenerateTargetDoesNotIntegrate() {
 
 func (s *targetPolicySuite) TestTheRecordAnswersWithoutANote() {
 	deps := Dependencies{TargetPolicies: func(context.Context, string) (types.TargetPolicyIndex, bool) { return magusRepoPolicies, true }}
-	ix, note, ok := declaredPolicies(s.T().Context(), deps, "/r", nil)
-	s.True(ok)
+	ix, note, err := declaredPolicies(s.T().Context(), deps, "/r", nil)
+	s.Require().NoError(err)
 	s.Empty(note)
 	s.Equal(magusRepoPolicies, ix)
 }
@@ -65,10 +65,10 @@ func (s *targetPolicySuite) TestTheRecordAnswersWithoutANote() {
 // workspace, and the verdict says it did.
 func (s *targetPolicySuite) TestAnUnprovenRecordOpensTheWorkspaceAndSaysSo() {
 	deps := Dependencies{TargetPolicies: func(context.Context, string) (types.TargetPolicyIndex, bool) { return types.TargetPolicyIndex{}, false }}
-	_, note, ok := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
+	_, note, err := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
 		return policyWorkspace{}, nil
 	})
-	s.True(ok)
+	s.Require().NoError(err)
 	s.Equal(policyOpenedNote, note)
 }
 
@@ -82,10 +82,10 @@ func (s *targetPolicySuite) TestAnOpenRecordsWhatItRead() {
 			return nil
 		},
 	}
-	_, note, ok := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
+	_, note, err := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
 		return policyWorkspace{}, nil
 	})
-	s.True(ok)
+	s.Require().NoError(err)
 	s.Equal(policyOpenedNote, note)
 	s.Equal([]string{"/r"}, recorded)
 }
@@ -97,18 +97,18 @@ func (s *targetPolicySuite) TestAnOpenThatCannotRecordSaysWhy() {
 			return errors.New("the cache is read-only")
 		},
 	}
-	_, note, ok := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
+	_, note, err := declaredPolicies(s.T().Context(), deps, "/r", func() (types.WorkspaceRepository, error) {
 		return policyWorkspace{}, nil
 	})
-	s.True(ok)
+	s.Require().NoError(err)
 	s.Equal(policyOpenedNote+" It could not be recorded for the next judgment: the cache is read-only.", note)
 }
 
 func (s *targetPolicySuite) TestNoRecordAndNoWorkspaceSaysNothingWasRead() {
-	_, note, ok := declaredPolicies(s.T().Context(), Dependencies{}, "/r", func() (types.WorkspaceRepository, error) {
+	_, note, err := declaredPolicies(s.T().Context(), Dependencies{}, "/r", func() (types.WorkspaceRepository, error) {
 		return nil, errors.New("does not load")
 	})
-	s.False(ok)
+	s.Require().EqualError(err, "does not load")
 	s.Equal(policyUnreadNote, note)
 }
 

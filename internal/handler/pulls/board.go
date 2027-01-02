@@ -209,17 +209,17 @@ func blockedReasons(p types.ForgePull, r rollup, base string, runnerWait time.Du
 		out = append(out, "conflicts with "+base)
 	}
 	for _, c := range r.failures {
-		reason := fmt.Sprintf("`%s` failing", c.Name)
+		reason := fmt.Sprintf("%#q failing", c.Name)
 		if line := firstLine(c); line != "" {
 			reason += ": " + line
 		}
 		out = append(out, reason)
 	}
 	for _, c := range r.unreadable {
-		out = append(out, fmt.Sprintf("`%s` reported state %q, which the board cannot read", c.Name, c.State))
+		out = append(out, fmt.Sprintf("%#q reported state %q, which the board cannot read", c.Name, c.State))
 	}
 	for _, c := range r.cancelled {
-		out = append(out, fmt.Sprintf("`%s` cancelled", c.Name))
+		out = append(out, fmt.Sprintf("%#q cancelled", c.Name))
 	}
 	if r.hasQueued && r.queuedFor > runnerWait {
 		out = append(out, "waiting on runners for "+formatDuration(r.queuedFor.Truncate(time.Minute)))

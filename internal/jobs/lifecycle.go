@@ -70,9 +70,9 @@ func endedReason(prev job.Job, attempt job.Attempt, byHolder bool) string {
 	case attempt.Status.Result != nil && prev.Rejection != nil && prev.Rejection.Submission == attempt.Submission():
 		return "ended after rejection: verification rejected the filed result and no correction was submitted"
 	case attempt.Status.Result != nil:
-		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran `%s` on it", hint.JobReap.With(prev.ID))
+		return fmt.Sprintf("ended unverified: its holder filed a result and nobody ran %#q on it", hint.JobReap.With(prev.ID))
 	case prev.Registered == 0:
-		return fmt.Sprintf("ended with no result filed, before any holder ran `%s` on it", hint.JobExec.With(prev.ID))
+		return fmt.Sprintf("ended with no result filed, before any holder ran %#q on it", hint.JobExec.With(prev.ID))
 	case gradedByHolder(prev):
 		return "ended ungraded: a read-only row declaring no check or postcondition has nothing magus can grade, so what it found went only to its caller"
 	case byHolder:
@@ -430,7 +430,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 		if prior != 0 {
 			status.Verified = false
 			status.Violations = append(status.Violations, fmt.Sprintf("the evidence is from generation %d and the spec is now generation %d:"+
-				" run %s again and file its result with `%s`", prior, generation, checkLine(held), hint.JobExit.With(id, "--stdin")))
+				" run %s again and file its result with %#q", prior, generation, checkLine(held), hint.JobExit.With(id, "--stdin")))
 		}
 		if !status.Verified {
 			// A repeated wait leaves the original verdict intact.
@@ -448,7 +448,7 @@ func Wait(ctx context.Context, store *Store, id string, result *job.Result, reso
 			// and write paths for the root's own run.
 			if blocked := blockedGates(status); row.State == job.StateExited && len(blocked) > 0 {
 				heldForRoot = fmt.Sprintf("%s stays %s for the root: the harness blocked postcondition(s) %s, which its worker cannot clear:"+
-					" run each where nothing blocks it and grade that run with `%s`",
+					" run each where nothing blocks it and grade that run with %#q",
 					row.ID, row.State, strings.Join(blocked, ", "), hint.JobReap.With(row.ID, "--evidence", "<postcondition>=<ref>"))
 				status.Notes = append(status.Notes, heldForRoot)
 				return nil
@@ -1746,7 +1746,7 @@ func (w *sweeper) awaitingReap(rows []job.Job, ended []Ending, window time.Durat
 		if window <= 0 {
 			until = "while jobs.stale_after is 0"
 		}
-		out = append(out, Ending{ID: row.ID, Reason: fmt.Sprintf("exited %s ago, so it waits for `%s` %s; naming it ends it now",
+		out = append(out, Ending{ID: row.ID, Reason: fmt.Sprintf("exited %s ago, so it waits for %#q %s; naming it ends it now",
 			idle, hint.JobReap.With(row.ID), until)})
 	}
 	return out

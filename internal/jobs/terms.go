@@ -495,7 +495,7 @@ func priorDetail(a job.Attempt) []string {
 		lines = append(lines, "  (denials unknown: the trail was rotated)")
 	}
 	for _, ref := range p.FailingRefs {
-		lines = append(lines, fmt.Sprintf("  failed run: reopen with `%s`", hint.QueryOutput.With(ref)))
+		lines = append(lines, fmt.Sprintf("  failed run: reopen with %#q", hint.QueryOutput.With(ref)))
 	}
 	return append(lines, "  "+retryLine(p.Retry))
 }

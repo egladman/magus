@@ -22,17 +22,17 @@ skeptic) over the store layer:
 
 14 call sites in 10 hand-written Buzz files:
 
-| file                                                      | store                                                   | what it does                                                                                          | door today                                       |
-| --------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `hack/policy/mandate.buzz` (4 sites)                      | mandate, mandate attention                              | names `mandate.jsonl` and `mandate-attention.jsonl`, splits, last line wins, appends                  | none: repo Buzz owns the store                   |
-| `hack/dev/issue-mandate.buzz` (3)                         | mandate, attention                                      | appends, splits, last line wins                                                                       | none                                             |
-| the former disk sampling module                           | disk samples (`$XDG_STATE_HOME/magus/disk/space.jsonl`) | the only writer: `append`, compaction, `read`, `storePath` over `fs`; Go's doctor reads the same file | none: two owners                                 |
-| `hack/retro/trace.buzz`                                   | guard trail                                             | reads `events.jsonl` and blobs, splits, filters                                                       | `session().trail()`, which drops the request ref |
-| `cursor-audit.buzz` (removed)                             | guard trail                                             | reads `.magus/activity/events.jsonl`, splits                                                          | `session().trail()`                              |
-| `hack/ci/show-failures.buzz`                              | `.magus/logs/failed-outputs.jsonl`                      | names the path, splits; a shell step in `.github/workflows/ci.yaml:836` writes it                     | none: no magus owner                             |
-| `hack/dev/bootstrap-checkout.buzz`                        | jobs                                                    | parses `magus ls jobs -o json` text                                                                   | `workspace().jobs()`                             |
-| `hack/dev/bootstrap-worktree.buzz`                        | jobs                                                    | parses `magus describe job -o json` text                                                              | `magus\job(id)`                                  |
-| `hack/dev/count-feedback.buzz`, `merge-job-branches.buzz` | marks, jobs                                             | decode fixture lines in tests                                                                         | `session().marks()`, `workspace().jobs()`        |
+| file                                                            | store                                                   | what it does                                                                                          | door today                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `hack/policy/mandate.buzz` (4 sites)                            | mandate, mandate attention                              | names `mandate.jsonl` and `mandate-attention.jsonl`, splits, last line wins, appends                  | none: repo Buzz owns the store                   |
+| `hack/dev/issue-mandate.buzz` (3)                               | mandate, attention                                      | appends, splits, last line wins                                                                       | none                                             |
+| the former disk sampling module                                 | disk samples (`$XDG_STATE_HOME/magus/disk/space.jsonl`) | the only writer: `append`, compaction, `read`, `storePath` over `fs`; Go's doctor reads the same file | none: two owners                                 |
+| `internal/agent/skills/magus-workspace-rules/script/trace.buzz` | guard trail                                             | reads `events.jsonl` and blobs, splits, filters                                                       | `session().trail()`, which drops the request ref |
+| `cursor-audit.buzz` (removed)                                   | guard trail                                             | reads `.magus/activity/events.jsonl`, splits                                                          | `session().trail()`                              |
+| `hack/ci/show-failures.buzz`                                    | `.magus/logs/failed-outputs.jsonl`                      | names the path, splits; a shell step in `.github/workflows/ci.yaml:836` writes it                     | none: no magus owner                             |
+| `hack/dev/bootstrap-checkout.buzz`                              | jobs                                                    | parses `magus ls jobs -o json` text                                                                   | `workspace().jobs()`                             |
+| `hack/dev/bootstrap-worktree.buzz`                              | jobs                                                    | parses `magus describe job -o json` text                                                              | `magus\job(id)`                                  |
+| `hack/dev/count-feedback.buzz`, `merge-job-branches.buzz`       | marks, jobs                                             | decode fixture lines in tests                                                                         | `session().marks()`, `workspace().jobs()`        |
 
 ### The Go layer under the doors is uneven
 
@@ -124,7 +124,7 @@ error, never "never ran" ([No silent defaults](../design/judgment/no-silent-defa
 a verb callers schedule. Marks stay an append-only history (a mark has no key), with
 the supersede fold moved from each reader into the repository. The window and checkout
 logic in `MagusTrailRead` moves into `trail.Log`, which also carries the request ref
-`hack/retro/trace.buzz` reads from blobs today.
+`internal/agent/skills/magus-workspace-rules/script/trace.buzz` reads from blobs today.
 
 ### `file.JSONL` grows to carry the job store
 
@@ -232,7 +232,7 @@ type:
   flags, the guard's "fork the row" and "no row ... is in this workspace's job store",
   `magus\job: no row has id`, `is not a row id`, the Buzz docs and the SDK reference;
 - the Buzz `jobRows` helpers in `hack/policy/helpers.buzz`, `hack/policy/guard.buzz`
-  and `hack/retro/trace.buzz` say jobs;
+  and `internal/agent/skills/magus-workspace-rules/script/trace.buzz` say jobs;
 - unexported persistence code keeps row.
 
 This extends [ADR 0022](0022-domain-nouns-not-output-result-report.md), whose list

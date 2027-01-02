@@ -297,7 +297,7 @@ func hunkSymbols(file diff.File, head diff.ReviewComment) ([]diff.Symbol, string
 func symbolNames(syms []diff.Symbol) []string {
 	out := make([]string, 0, len(syms))
 	for _, s := range syms {
-		out = append(out, fmt.Sprintf("`%s`", changeset.SymbolName(s)))
+		out = append(out, fmt.Sprintf("%#q", changeset.SymbolName(s)))
 	}
 	return out
 }
@@ -328,7 +328,7 @@ func symbolLines(syms []diff.Symbol) []string {
 	for _, s := range syms {
 		facts := []string{}
 		if s.Signature != "" {
-			facts = append(facts, fmt.Sprintf("defined as `%s`", s.Signature))
+			facts = append(facts, fmt.Sprintf("defined as %#q", s.Signature))
 		}
 		if s.Change != "" {
 			facts = append(facts, "this change: "+s.Change)
@@ -346,7 +346,7 @@ func symbolLines(syms []diff.Symbol) []string {
 		if callers := callerLines(s.PublicThrough); callers != "" {
 			facts = append(facts, callers)
 		}
-		out = append(out, fmt.Sprintf("`%s` - %s", changeset.SymbolName(s), strings.Join(facts, "; ")))
+		out = append(out, fmt.Sprintf("%#q - %s", changeset.SymbolName(s), strings.Join(facts, "; ")))
 	}
 	return out
 }
@@ -370,7 +370,7 @@ func callerLines(paths []diff.PublicPath) string {
 		if len(p.Via) > 0 {
 			name += " via " + strings.Join(p.Via, " -> ")
 		}
-		names = append(names, fmt.Sprintf("`%s` (%s)", name, p.Boundary))
+		names = append(names, fmt.Sprintf("%#q (%s)", name, p.Boundary))
 	}
 	line := "reached through " + strings.Join(names, ", ")
 	if dropped := len(paths) - len(shown); dropped > 0 {
@@ -438,7 +438,7 @@ func threadGaps(in ThreadInput, file diff.File, inChangeset bool) []string {
 	}
 	for _, u := range rev.Uncovered {
 		if u.Project == file.Project && file.Project != "" {
-			gaps = append(gaps, fmt.Sprintf("conformance: not checked for `%s` (%s)", u.Project, u.Reason.Sentence()))
+			gaps = append(gaps, fmt.Sprintf("conformance: not checked for %#q (%s)", u.Project, u.Reason.Sentence()))
 		}
 	}
 	return append(gaps, rev.Notes...)

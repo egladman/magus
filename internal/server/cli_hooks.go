@@ -42,7 +42,7 @@ func RefreshVCSHooks(ctx context.Context) {
 		return
 	}
 	if !refresh && !drift {
-		slog.InfoContext(ctx, fmt.Sprintf("no magus VCS hooks are installed, so history changes do not reconcile the graph and generated drift goes unnoticed; `%s` installs them", hint.Init.With("--vcs", res.Name)), attr.Notice(""), attr.Component("magus"))
+		slog.InfoContext(ctx, fmt.Sprintf("no magus VCS hooks are installed, so history changes do not reconcile the graph and generated drift goes unnoticed; %#q installs them", hint.Init.With("--vcs", res.Name)), attr.Notice(""), attr.Component("magus"))
 		return
 	}
 	if refresh {

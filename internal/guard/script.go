@@ -156,7 +156,7 @@ func judged(v ShellVerdict, script, note string) ShellVerdict {
 	switch {
 	case v.Deny != "":
 		d := verdictParts(v.Deny, v.Why)
-		v.Deny = fmt.Sprintf("`%s`: %s", script, d.Say)
+		v.Deny = fmt.Sprintf("%#q: %s", script, d.Say)
 		v.Why = strings.TrimPrefix(note, "\n")
 		if d.Why != "" {
 			v.Why += "\n" + d.Why

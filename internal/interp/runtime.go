@@ -1081,6 +1081,9 @@ func Parse(ctx context.Context, src *Source) (Parsed, error) {
 	// Run establishes. Without this, preloading a magusfile from outside its dir
 	// fails to find its ./spells.
 	ctx = WithSource(ctx, src)
+	// A process that opens another repository's workspace runs in its own, so a top-level
+	// vcs or fs read would answer for the wrong one.
+	ctx = std.WithCurrentWorkingDirectory(ctx, src.Dir)
 	return parseBuzz(ctx, src)
 }
 
@@ -1376,7 +1379,8 @@ func runBuzz(ctx context.Context, src *Source, target string, extraArgs []string
 	}
 	slog.With(attr.Component("interp")).DebugContext(ctx, "run magusfile target", "target", target, "dir", workDir)
 
-	load, err := execBuzzSource(ctx, src, false)
+	// One target body can run for hours, so its session frees values as it runs.
+	load, err := execBuzzSource(ctx, src, false, buzz.WithCollection())
 	if err != nil {
 		return nil, err
 	}

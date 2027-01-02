@@ -2228,6 +2228,15 @@ type uncaughtError struct {
 
 func (e *uncaughtError) Error() string { return e.msg }
 
+// ThrownValue returns the value err threw, when err is a throw no try caught. A
+// host that wrapped the throw made an error of its own, which answers false.
+func ThrownValue(err error) (Value, bool) {
+	if ue, ok := err.(*uncaughtError); ok {
+		return ue.value, true
+	}
+	return Null, false
+}
+
 // NativeTypeKey identifies a native type across import aliases.
 // A Buzz identifier cannot shadow this binding.
 func NativeTypeKey(qualifiedName string) string { return "\x00native:" + qualifiedName }
@@ -2251,8 +2260,8 @@ func NativeTypeKey(qualifiedName string) string { return "\x00native:" + qualifi
 // A throw from another VM is caught as the value thrown. A host that
 // wrapped one keeps its wrapping message.
 func (vm *VM) caughtValue(env *Env, err error) Value {
-	if ue, ok := err.(*uncaughtError); ok {
-		return ue.value
+	if thrown, ok := ThrownValue(err); ok {
+		return thrown
 	}
 	var se StructuredError
 	if !errors.As(err, &se) {

@@ -102,10 +102,10 @@ func adviseSharedCheckoutSpawn(ctx context.Context, markers hint.Gate, at locati
 		union = append(union, p)
 	}
 	slices.Sort(union)
-	full := fmt.Sprintf("magus workspace: this checkout already holds %s, still live and writing %s; prove the write paths disjoint with `%s`, or give the new worker its own worktree.",
+	full := fmt.Sprintf("magus workspace: this checkout already holds %s, still live and writing %s; prove the write paths disjoint with %#q, or give the new worker its own worktree.",
 		strings.Join(ids, ", "), strings.Join(union, " "), hint.DescribeFile.With(append(union, "<the new write paths>")...))
 	shown := markers.OnceOrBrief(advisorySharedCheckout, full,
-		fmt.Sprintf("this checkout still holds %s: prove the write paths disjoint with `%s`, or give the new worker its own worktree",
+		fmt.Sprintf("this checkout still holds %s: prove the write paths disjoint with %#q, or give the new worker its own worktree",
 			strings.Join(ids, ", "), hint.DescribeFile.With("<the union of the write paths>")))
 	if shown != full {
 		return advice{Say: shown}
@@ -304,7 +304,7 @@ func joinStartedChild(ctx context.Context, at location, facts hint.Gate, who hoo
 		return fmt.Sprintf("magus workspace: %d waiting spawns name job %s; title each spawn for its own job.",
 			len(matched), claim), ""
 	}
-	return "", fmt.Sprintf("magus workspace: none of the %d waiting spawn(s) names this caller; it runs under no lease until it binds with `%s`.",
+	return "", fmt.Sprintf("magus workspace: none of the %d waiting spawn(s) names this caller; it runs under no lease until it binds with %#q.",
 		len(titled), hint.JobExec.With("<job>"))
 }
 
@@ -789,7 +789,7 @@ func spawnBuiltIns(ctx context.Context, deps Dependencies, req Request, env hook
 	facts := hint.NewGate(at.cacheDir, who.factsKey())
 	if row, ok := spawnDuplicate(ctx, at, facts, hint.NewGate(at.cacheDir, who.callerKey()), env.Spawn.Description); ok {
 		return refused(denyRuleSpawnDuplicate, denial{
-			Say: fmt.Sprintf("job %s already has a worker (%s); continue that worker with a message, or stop it before spawning another: `%s` names it.", row.ID, string(row.State), hint.DescribeJob.With(row.ID)),
+			Say: fmt.Sprintf("job %s already has a worker (%s); continue that worker with a message, or stop it before spawning another: %#q names it.", row.ID, string(row.State), hint.DescribeJob.With(row.ID)),
 			Why: "Two workers on one job write the same paths from two contexts, and each reports a result the other never saw. " +
 				"A row stays running after its worker dies until something reaps it, so a stuck row is ended first, never worked around with a second worker.",
 		}), ""
@@ -840,7 +840,7 @@ const denyRuleSpawnUnisolatedRow denyRuleName = "spawn-unisolated-row"
 func denyTitledSpawn(ctx context.Context, at location, facts hint.Gate, env hookRequest, row jobtypes.Job) (denyRuleName, denial, bool) {
 	if row.Validated == 0 {
 		return denyRuleSpawnUnvalidated, denial{
-			Say: fmt.Sprintf("job %s carries no `validated` stamp, so nothing checked its record before a worker would take it: `%s` lists its problems, then `%s` validates it.",
+			Say: fmt.Sprintf("job %s carries no `validated` stamp, so nothing checked its record before a worker would take it: %#q lists its problems, then %#q validates it.",
 				row.ID, hint.JobFork.With(row.ID, "--dry-run"), hint.JobApply.With("-f", "<record>")),
 			Why: "A fork or an apply validates the whole record and stamps the row; a row without the stamp was written some other way, " +
 				"so its write paths, check and postconditions may hold a problem every worker would meet only after it started.",

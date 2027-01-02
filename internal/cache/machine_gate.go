@@ -970,7 +970,7 @@ func LeasedPressureNext(lease string) string {
 // memoryPressureError is no wait: the budget queue waits on declared claims
 // and cannot see this.
 func memoryPressureError(c budget.Claim, reason, lease string) error {
-	next := fmt.Sprintf("Free memory, then run the same command again: `%s` shows what magus holds, and this reading counts everything on the machine", hint.ServerStatus.String())
+	next := fmt.Sprintf("Free memory, then run the same command again: %#q shows what magus holds, and this reading counts everything on the machine", hint.ServerStatus.String())
 	if lease != "" {
 		next = LeasedPressureNext(lease)
 	}

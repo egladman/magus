@@ -39,7 +39,7 @@ func guardUnverified(deps Dependencies) coverage.Reader {
 		checkout, noWorkspace, ok := unverifiedCheckout(deps, dir)
 		checkout.Recorded = jobRowRuns(ctx)
 		if !ok {
-			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the coverage store of the repository holding `%s` cannot be located", dir)}, nil
+			return types.UnverifiedReport{Revision: revision, Unknown: fmt.Sprintf("the coverage store of the repository holding %#q cannot be located", dir)}, nil
 		}
 		key := [2]string{checkout.Workspace, revision}
 		mu.Lock()
@@ -102,9 +102,10 @@ func unverifiedCheckout(deps Dependencies, dir string) (checkout coverage.Checko
 // declaredTargets is what the workspace at root declares: the recorded index while it is
 // current, else an open that says it ran.
 func declaredTargets(ctx context.Context, deps Dependencies, root string) (types.TargetPolicyIndex, error) {
-	ix, note, ok := declaredPolicies(ctx, deps, root, lazyWorkspace(ctx, deps, root))
-	if !ok {
-		return types.TargetPolicyIndex{}, errors.New("the workspace did not open")
+	ix, note, err := declaredPolicies(ctx, deps, root, lazyWorkspace(ctx, deps, root))
+	if err != nil {
+		opens := fmt.Sprintf("%s -C %s %s", hint.BinaryName(), shellQuoted(root), hint.Ls.Leaf())
+		return types.TargetPolicyIndex{}, fmt.Errorf("the workspace at %s did not open, and %#q shows when it does: %w", root, opens, err)
 	}
 	if note != "" {
 		slog.InfoContext(ctx, note, attr.Component("magus shell"))

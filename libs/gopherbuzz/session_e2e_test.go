@@ -348,6 +348,31 @@ func (s *collectingSuite) TestACollectorStillReadsItsReceiver() {
 	s.Equal(vm.IntValue(0), s.call("lostCount", vm.IntValue(0)))
 }
 
+// A test block's body is named only by the session's own list of them.
+func (s *collectingSuite) TestATestBlockWaitsForItsTurn() {
+	s.Require().NoError(s.sess.Exec(s.ctx, `
+test "first" {}
+test "second" {}
+`))
+
+	s.churn()
+
+	for _, block := range s.sess.Tests() {
+		_, err := s.sess.CallValue(s.ctx, block.Fn, nil)
+		s.NoError(err, block.Name)
+	}
+}
+
+func (s *collectingSuite) TestAClosedSessionLeavesNothing() {
+	before := vm.ReadHeapStats().Objects
+
+	for range 20 {
+		s.Require().NoError(NewSession(s.ctx, WithCollection()).Close())
+	}
+
+	s.LessOrEqual(vm.ReadHeapStats().Objects, before, "a closed session kept slots")
+}
+
 // nestedProgram runs each callback builtin over values only the builtin still
 // holds, with a callback that makes garbage. It needs lifetimeProgram.
 const nestedProgram = `
@@ -483,12 +508,12 @@ var nestedBuiltins = []string{
 	"mapMapped", "mapFiltered", "mapReduced", "mapSorted",
 }
 
-// nested opens a session over lifetimeProgram and nestedProgram, and returns
-// a func that calls one of their functions.
+// nested opens a session over lifetimeProgram, nestedProgram and throwingProgram,
+// and returns a func that calls one of their functions.
 func (s *collectingSuite) nested(opts ...Option) (*Session, func(name string, args ...vm.Value) vm.Value) {
 	sess := NewSession(s.ctx, opts...)
 	s.T().Cleanup(func() { _ = sess.Close() })
-	s.Require().NoError(sess.Exec(s.ctx, lifetimeProgram+nestedProgram))
+	s.Require().NoError(sess.Exec(s.ctx, lifetimeProgram+nestedProgram+throwingProgram))
 	return sess, func(name string, args ...vm.Value) vm.Value {
 		got, err := sess.CallValue(s.ctx, sess.GetGlobal(name), args)
 		s.Require().NoError(err, name)
@@ -555,6 +580,92 @@ func (s *collectingSuite) TestANativeKeepsEveryResultOfTheCallsItMakes() {
 	if vm.ReadHeapStats().Objects != 0 {
 		s.Greater(vm.ReadCollectStats().Collections-before.Collections, 2)
 	}
+}
+
+// throwingProgram catches objects that crossed Go or a finished fiber. It needs
+// lifetimeProgram.
+const throwingProgram = `
+fun fail(n: int) > void !> Point {
+    throw Point{ x = n, y = n };
+}
+
+fun caught(relay: fun () > void !> any) > int {
+    try {
+        relay();
+    } catch (p: Point) {
+        return p.x + p.y;
+    }
+    return -1;
+}
+
+fun fails(n: int) > int *> int? !> Point {
+    _ = yield n;
+    throw Point{ x = n, y = n };
+}
+
+fun finish(fiber: fib<int, int?>) > void {
+    _ = resume fiber;
+    try {
+        _ = resume fiber;
+    } catch (_: Point) {}
+}
+
+fun rethrown(n: int) > int {
+    final fiber = &fails(n);
+    finish(fiber);
+    for (var i = 0; i < 200; i = i + 1) {
+        _ = churn(i);
+    }
+    try {
+        _ = resolve fiber;
+    } catch (p: Point) {
+        return p.x + p.y;
+    }
+    return -1;
+}
+
+fun popper(n: int) > fun () > Point? {
+    final points = mut [Point{ x = n, y = n }];
+    return points.pop;
+}
+
+fun popped(n: int) > int {
+    final pop = popper(n);
+    for (var i = 0; i < 200; i = i + 1) {
+        _ = churn(i);
+    }
+    return pop()?.x ?? -1;
+}
+`
+
+// A native that cleans up after a failed call returns the throw later, as a
+// deferred release does. The throw is all that names the object by then.
+func (s *collectingSuite) TestAThrownObjectSurvivesTheNativeItCrosses() {
+	sess, call := s.nested(WithCollection())
+	fail, churn := sess.GetGlobal("fail"), sess.GetGlobal("churn")
+	relay := vm.DirectValue("relay", func(ctx context.Context, _ []vm.Value) (vm.Value, error) {
+		_, thrown := sess.CallValue(ctx, fail, []vm.Value{vm.IntValue(21)})
+		for i := range 200 {
+			if _, err := sess.CallValue(ctx, churn, []vm.Value{vm.IntValue(int64(i))}); err != nil {
+				return vm.Null, err
+			}
+		}
+		return vm.Null, thrown
+	})
+
+	s.Equal(vm.IntValue(42), call("caught", relay))
+}
+
+func (s *collectingSuite) TestAFinishedFiberKeepsTheObjectItThrew() {
+	_, call := s.nested(WithCollection())
+
+	s.Equal(vm.IntValue(42), call("rethrown", vm.IntValue(21)))
+}
+
+func (s *collectingSuite) TestABoundBuiltinKeepsItsReceiver() {
+	_, call := s.nested(WithCollection())
+
+	s.Equal(vm.IntValue(21), call("popped", vm.IntValue(21)))
 }
 
 type longSessionSuite struct {

@@ -175,7 +175,7 @@ func generatedFile(projects []*types.Project, file string) bool {
 // NoSymbolIndex is the gap a referenced-outside answer carries when no symbol index
 // answered: an empty list then reads the same as nothing outside using the write paths.
 func NoSymbolIndex() string {
-	return fmt.Sprintf("no symbol index answered; `%s` builds one", hint.GraphBuild)
+	return fmt.Sprintf("no symbol index answered; %#q builds one", hint.GraphBuild)
 }
 
 // RenderReferencedOutside writes files as the block [Terms] renders, for a command that

@@ -65,7 +65,7 @@ func adviseReleaseRequested(row jobtypes.Job) advice {
 		lines = append(lines, fmt.Sprintf("%s was refused for %s (request %s): %s", by, strings.Join(req.Wanted, ", "), req.ID, req.Message))
 	}
 	return advice{
-		Say: fmt.Sprintf("magus workspace: lease %s is asked to release write paths it has not used.\n%s\nThe root narrows the row with `%s`.",
+		Say: fmt.Sprintf("magus workspace: lease %s is asked to release write paths it has not used.\n%s\nThe root narrows the row with %#q.",
 			row.ID, strings.Join(lines, "\n"), hint.JobApply.With("-f", "<record>")),
 		Why: "A fork that needs a file this job holds is refused until the job narrows to what it edits, exits, or the fork waits on it. " +
 			"The request names the paths the job's diff has not touched, so releasing them costs the job nothing.",

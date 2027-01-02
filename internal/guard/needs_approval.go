@@ -57,7 +57,7 @@ func gradeNeedsApproval(ctx context.Context, deps Dependencies, actingLease, com
 	if len(pairs) == 0 {
 		// Reaching nothing is not an answer when the read ran out of time.
 		if log := judgmentPhases(ctx); note == policyUnreadNote && (log.lapsed(phaseTargetPolicies) || log.lapsed(phaseInspect)) {
-			call := judgedCall{what: fmt.Sprintf("`%s`", elideCommand(command)), command: command}
+			call := judgedCall{what: fmt.Sprintf("%#q", elideCommand(command)), command: command}
 			lapse := ruleLapse{budget: judgmentBudget(ctx), said: lapseWording{"reading this workspace's target policies", "finish"}}
 			log.markLapseDenied()
 			return verdict.Deny, lapseReason(call, lapse, isDryRun(ctx)), true
@@ -112,7 +112,7 @@ func gradeNeedsApprovalPairs(ctx context.Context, deps Dependencies, actingLease
 	// The worker test push-unverified uses: an unreadable row stays a worker. The declared
 	// reasons ride the first line, which a fork quotes when it refuses the check.
 	if me, ok := actingLiveLease(ctx, deps, actingLease); actingLease != "" && (!ok || workerRole(me, deps.caller) != "") {
-		return verdict.Deny, fmt.Sprintf("`%s` runs a target that needs approval (%s), and this session is bound to job %s; name the run in your result's unresolved risks.\nWorkers do not spend for the orchestrator.\n%s", line, strings.Join(reasons, "; "), actingLease, facts.String())
+		return verdict.Deny, fmt.Sprintf("%#q runs a target that needs approval (%s), and this session is bound to job %s; name the run in your result's unresolved risks.\nWorkers do not spend for the orchestrator.\n%s", line, strings.Join(reasons, "; "), actingLease, facts.String())
 	}
 	return verdict.Ask, fmt.Sprintf("%sTo run it yourself: %s", facts.String(), line)
 }
@@ -131,8 +131,8 @@ func needsApprovalRun(p needsApprovalPair, runs []targetRun) string {
 // once, and the note declaredPolicies gives for how it read them. A workspace that cannot
 // be read reaches none.
 func needsApprovalReach(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error), runs []targetRun) ([]needsApprovalPair, string) {
-	ix, note, ok := declaredPolicies(ctx, deps, root, workspace)
-	if !ok {
+	ix, note, err := declaredPolicies(ctx, deps, root, workspace)
+	if err != nil {
 		return nil, note
 	}
 	return reachNeedsApproval(indexedNeedsApproval{ix}, runs), note

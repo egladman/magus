@@ -346,9 +346,8 @@ func makeBufferValue(st *bufferState) vm.Value {
 	// offset `at` — the value handed to a C out-parameter. align is an upstream
 	// alignment hint; addresses here are byte-addressed, so it is accepted and
 	// ignored. The block is allocated on first use.
-	// writeZ / readZAt are the Zig-typed binary API upstream's ffi.buzz uses to hand
-	// a buffer to a foreign function: writeZ appends each value encoded at the C
-	// width of zigType, readZAt decodes the element at an index.
+	// writeZ is the Zig-typed binary API upstream's ffi.buzz uses to hand a buffer to a
+	// foreign function: it appends each value encoded at the C width of zigType.
 	m.MapSet("writeZ", function("Buffer.writeZ", func(_ context.Context, args []vm.Value) (vm.Value, error) {
 		if len(args) < 2 || !args[0].IsString() || !args[1].IsList() {
 			return vm.Null, fmt.Errorf("Buffer.writeZ: requires (str zigType, [any] values)")
@@ -365,22 +364,6 @@ func makeBufferValue(st *bufferState) vm.Value {
 			st.bytes = appendLE(st.bytes, uint64(v.AsInt()), size)
 		}
 		return vm.Null, nil
-	}))
-	m.MapSet("readZAt", function("Buffer.readZAt", func(_ context.Context, args []vm.Value) (vm.Value, error) {
-		if len(args) < 2 || !args[0].IsInt() || !args[1].IsString() {
-			return vm.Null, fmt.Errorf("Buffer.readZAt: requires (int at, str zigType)")
-		}
-		zt := args[1].AsString()
-		size, err := intZigWidth(zt)
-		if err != nil {
-			return vm.Null, err
-		}
-		at := args[0].AsInt()
-		off := at * int64(size)
-		if at < 0 || off+int64(size) > int64(len(st.bytes)) {
-			return vm.Null, fmt.Errorf("Buffer.readZAt: index %d out of range", at)
-		}
-		return vm.IntValue(decodeLE(st.bytes[off:off+int64(size)], zt)), nil
 	}))
 
 	// writeStruct / readStruct move whole foreign structs through the buffer, laid

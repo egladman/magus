@@ -1564,3 +1564,50 @@ func (w twoProjectWS) All() []*types.Project {
 }
 
 func (w twoProjectWS) Get(path string) *types.Project { return w.projects[path] }
+
+// A target run with no pool is one call on a session of its own, however long it runs.
+func TestATargetFreesItsValuesWhileItRuns(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	dir := w.Root()
+	t.Chdir(dir)
+	w.Magusfile(`import "magus";
+export fun build(ctx: magus\Context, args: [str]) > void {
+    var total = 0;
+    for (var i = 0; i < 100000; i = i + 1) {
+        final row = [i, i + 1];
+        total = total + row.len();
+    }
+}
+`)
+	vm.ResetHeapStats()
+
+	_, err := interp.RunDir(testContext(), dir, "build", nil)
+
+	require.NoError(t, err)
+	assert.Less(t, vm.ReadHeapStats().Peak, 50000, "the target held every list it made")
+}
+
+// Only the closure names the environment once the magus\Exec it came from is dropped.
+func TestASavedExecDerivationKeepsItsOverrides(t *testing.T) {
+	w := testkit.NewWorkspace(t)
+	dir := w.Root()
+	t.Chdir(dir)
+	w.Magusfile(`import "magus";
+fun saved(ctx: magus\Context, name: str) > fun (dir: str) > magus\Exec {
+    return ctx.withEnv({"NAME": "value of {name}"}).withCwd;
+}
+export fun build(ctx: magus\Context, args: [str]) > void !> any {
+    final withCwd = saved(ctx, name: "x");
+    for (var i = 0; i < 20000; i = i + 1) {
+        final row = [i, i + 1];
+        _ = row.len();
+    }
+    final env = withCwd("sub").env ?? {<str: str>};
+    if (env["NAME"] != "value of x") { throw "the override changed"; }
+}
+`)
+
+	_, err := interp.RunDir(testContext(), dir, "build", nil)
+
+	require.NoError(t, err)
+}

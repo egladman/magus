@@ -69,7 +69,7 @@ func attachHunks(files []diff.File, patch string, placesByFile map[string]map[st
 // read as "nothing is related". Order stays nil then, and a Note names the cause.
 func (m *Magus) attachOrder(ctx context.Context, out *diff.Diff, graph *knowledge.Graph, patch, skip string) {
 	if skip != "" {
-		out.Notes = append(out.Notes, fmt.Sprintf("reading order skipped: %s; rebuild with `%s`", skip, hint.GraphBuild.String()))
+		out.Notes = append(out.Notes, fmt.Sprintf("reading order skipped: %s; rebuild with %#q", skip, hint.GraphBuild.String()))
 		return
 	}
 	sites, note := m.orderSites(ctx, out.Files)
@@ -310,7 +310,7 @@ func (m *Magus) orderSites(ctx context.Context, files []diff.File) ([]changeset.
 // alone; otherwise one cause is named, the failed listing before the unreadable indexes, since
 // without a listing the unreadable ones are not all known.
 func partialOrderNote(cancelled, listed bool, unreadable []string) string {
-	rebuild := fmt.Sprintf("; rebuild with `%s`", hint.GraphBuild.String())
+	rebuild := fmt.Sprintf("; rebuild with %#q", hint.GraphBuild.String())
 	switch {
 	case cancelled:
 		return "reading order is partial: it was cancelled before every symbol index was read"

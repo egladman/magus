@@ -309,7 +309,7 @@ func concludeMergeLine(id types.VCSIdentity) string {
 	}
 	for _, oc := range cmds {
 		if oc.Op == types.OperationMerge && oc.Step == types.OperationContinue {
-			return fmt.Sprintf("conclude it with `%s`", strings.Join(oc.Argv, " "))
+			return fmt.Sprintf("conclude it with %#q", strings.Join(oc.Argv, " "))
 		}
 	}
 	return fmt.Sprintf("conclude it with a %s commit", id.Name())

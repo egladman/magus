@@ -641,6 +641,7 @@ func newSession(ctx context.Context, opts ...Option) *Session {
 	// no user identifier can spell, so `test "x" {…}` blocks register their bodies
 	// without any reserved-name collision.
 	env.Define(testRegistrarName, vmpackage.BuiltinValue(testRegistrarName, s.registerTest))
+	// An option can replace the owner, so nothing registers with it before this.
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -922,18 +923,17 @@ func WithImportDigests(fn func(digests map[string]string) error) Option {
 // read to populate the additional include directory list, searched after the
 // templates; the host may override it with SetIncludeDirs.
 func NewSession(ctx context.Context, opts ...Option) *Session {
-	s := newSession(ctx)
 	// Public API default is strict (upstream Buzz parity); embedding hosts opt back
 	// into leniency with WithEmbedded. (The raw newSession defaults embedded for its
 	// internal embedding users.)
-	s.embedded = false
-	s.searchPaths = DefaultSearchPaths
-	if v := os.Getenv("BUZZ_INCLUDE_PATH"); v != "" {
-		s.includeDirs = filepath.SplitList(v)
+	strict := func(s *Session) {
+		s.embedded = false
+		s.searchPaths = DefaultSearchPaths
+		if v := os.Getenv("BUZZ_INCLUDE_PATH"); v != "" {
+			s.includeDirs = filepath.SplitList(v)
+		}
 	}
-	for _, opt := range opts {
-		opt(s)
-	}
+	s := newSession(ctx, append([]Option{strict}, opts...)...)
 	if !s.ffi {
 		s.disableFFI()
 	}
@@ -3786,9 +3786,18 @@ func (s *Session) CallValue(ctx context.Context, fn vmpackage.Value, args []vmpa
 		return vmpackage.Null, err
 	}
 	result, err := vm.Exec()
-	s.owner.HoldResult(ctx, result)
+	s.holdOutcome(ctx, result, err)
 	s.owner.FreeIfDue()
 	return result, err
+}
+
+// holdOutcome keeps what a call answered with, its result or the value it threw,
+// for whoever made the call.
+func (s *Session) holdOutcome(ctx context.Context, result vmpackage.Value, err error) {
+	if thrown, ok := vmpackage.ThrownValue(err); ok {
+		result = thrown
+	}
+	s.owner.HoldResult(ctx, result)
 }
 
 // Pin keeps v reachable while the host holds it across calls, until the pin is
@@ -3814,7 +3823,7 @@ func (s *Session) CallMethod(ctx context.Context, recv vmpackage.Value, name str
 	s.owner.HoldArgs(ctx, recv)
 	s.owner.HoldArgs(ctx, args...)
 	result, err := vm.Invoke(recv, name, args)
-	s.owner.HoldResult(ctx, result)
+	s.holdOutcome(ctx, result, err)
 	s.owner.FreeIfDue()
 	return result, err
 }

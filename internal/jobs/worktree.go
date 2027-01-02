@@ -592,7 +592,7 @@ func (p CheckoutPreparation) String() string {
 	for i, arg := range p.Argv {
 		words[i] = shellQuote(arg)
 	}
-	return fmt.Sprintf("%s Run `%s`.", p.Reason, strings.Join(words, " "))
+	return fmt.Sprintf("%s Run %#q.", p.Reason, strings.Join(words, " "))
 }
 
 // OwnedCheckout is the root of the standing checkout a row records that dir lies in, "" when
@@ -1147,7 +1147,7 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 			why := fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary", holders[0].ID)
 			// PinBinary pins only a row that owns a standing worktree there.
 			if i := slices.IndexFunc(holders, func(r job.Job) bool { return r.Worktree.Standing() && samePath(r.Worktree.Root, checkout) }); i >= 0 {
-				why = fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary until the root or an unleased caller runs `%s`",
+				why = fmt.Sprintf("job %s works in its checkout, and no live job row records it as its checkout's binary until the root or an unleased caller runs %#q",
 					holders[i].ID, PinCommand(holders[i].ID))
 			}
 			return Unpinned{Why: why, Holders: holders}, nil
@@ -1161,7 +1161,7 @@ func (s *Store) PinRefusal(ctx context.Context, bin string) (Unpinned, error) {
 	if slices.ContainsFunc(pinning, func(r job.Job) bool { return r.Worktree.BinaryDigest == digest }) {
 		return Unpinned{}, nil
 	}
-	return Unpinned{Why: fmt.Sprintf("its bytes do not hash to what job %s pins, so neither its fork, its placement nor its integrator wrote it last; the root or an unleased caller pins them with `%s`",
+	return Unpinned{Why: fmt.Sprintf("its bytes do not hash to what job %s pins, so neither its fork, its placement nor its integrator wrote it last; the root or an unleased caller pins them with %#q",
 		pinning[0].ID, PinCommand(pinning[0].ID))}, nil
 }
 
@@ -1288,7 +1288,7 @@ func WrongCheckout(row job.Job, here string) error {
 	if !row.Worktree.Made {
 		bound = fmt.Sprintf("is bound to the checkout %s, which its fork adopted for it", row.Worktree.Root)
 	}
-	return heldError{fmt.Sprintf("job: %s %s, and is taken there and nowhere else: run `%s` in %s",
+	return heldError{fmt.Sprintf("job: %s %s, and is taken there and nowhere else: run %#q in %s",
 		row.ID, bound, hint.JobExec.With(row.ID), row.Worktree.Root)}
 }
 
@@ -1426,7 +1426,7 @@ func removeWorktree(ctx context.Context, id string, wt job.Worktree, written Wri
 		dirty = slices.DeleteFunc(dirty, func(p string) bool { return slices.Contains(restored, p) })
 	}
 	if len(dirty) > 0 {
-		return fmt.Sprintf("%d path(s) in it hold uncommitted work (%s): commit them on a branch or hand them back, and `%s` removes it",
+		return fmt.Sprintf("%d path(s) in it hold uncommitted work (%s): commit them on a branch or hand them back, and %#q removes it",
 			len(dirty), listPaths(dirty), hint.JobReap.With(id))
 	}
 	var bases []string

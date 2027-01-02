@@ -278,5 +278,5 @@ func LoadFailureText(err error, own string) string {
 	if !errors.Is(err, types.WorkspaceNeedsNewerMagus) || own == "" {
 		return err.Error()
 	}
-	return fmt.Sprintf("%s\nThis checkout has its own build: rerun the command with `%s`", err, own)
+	return fmt.Sprintf("%s\nThis checkout has its own build: rerun the command with %#q", err, own)
 }

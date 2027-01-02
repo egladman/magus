@@ -125,7 +125,7 @@ func fileCompatRow(ctx context.Context, at location, who hookAttribution, lease,
 func quotedList(items []string) string {
 	quoted := make([]string, len(items))
 	for i, s := range items {
-		quoted[i] = fmt.Sprintf("`%s`", s)
+		quoted[i] = fmt.Sprintf("%#q", s)
 	}
 	return strings.Join(quoted, " and ")
 }

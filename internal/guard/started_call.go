@@ -59,7 +59,7 @@ func judgeBuzzSpawns(ctx context.Context, deps Dependencies, req Request, who ho
 		}
 		first, _, _ := strings.Cut(v.Reason, "\n")
 		return ShellVerdict{
-			Deny: fmt.Sprintf("`%s` in this Buzz program starts `%s`, which is refused typed [%s]: %s", s.Call, elideCommand(s.Line), v.Rule, first),
+			Deny: fmt.Sprintf("%#q in this Buzz program starts %#q, which is refused typed [%s]: %s", s.Call, elideCommand(s.Line), v.Rule, first),
 			Why:  "A command an agent's Buzz program starts is judged as the call it would be typed as, by the same rules.\n" + v.Reason,
 			Rule: denyRule{Name: denyRuleBuzzSpawn, Arg: v.Rule},
 		}

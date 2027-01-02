@@ -289,14 +289,15 @@ func (r *ScriptRunner) execScript(ctx context.Context, o ScriptOptions, src cove
 	return r.callMain(ctx, sess, src.Name, src.Args)
 }
 
-// newScriptSession opens a strict session, upstream Buzz parity. --embedded
+// newScriptSession opens a strict session, upstream Buzz parity. It frees values as
+// it runs: a server or a watcher is one call to main that never returns. --embedded
 // opts into the magusfile engine's relaxations, so a magus module can run here.
 func newScriptSession(ctx context.Context, o ScriptOptions, name string, calls *ReplayLog, ffi bool) (*buzz.Session, error) {
 	prelude, err := std.PreludeOption()
 	if err != nil {
 		return nil, err
 	}
-	opts := []buzz.Option{prelude}
+	opts := []buzz.Option{prelude, buzz.WithCollection()}
 	if ffi {
 		opts = append(opts, buzz.WithFFI())
 	}
@@ -566,10 +567,8 @@ func (r *ScriptRunner) Context(ctx context.Context, root string) (context.Contex
 		return ctx, nil
 	}
 	ctx = types.WithWorkspace(ctx, ws.Repo)
-	// Confined by the same policy a target run gets, lease narrowing included. A
-	// script is the shortest way around a boundary the sandbox enforces everywhere
-	// else: `magus buzz -e 'fs\write(...)'` writes through the same bindings a spell
-	// does, and leaving it unpoliced would make the write grant advice.
+	// The policy a target run gets, lease narrowing included: `magus buzz -e` writes
+	// through the same bindings a spell does.
 	sctx, serr := ws.ApplySandbox(ctx)
 	if serr != nil {
 		return nil, serr
