@@ -408,8 +408,11 @@ func (s *OtherRepositorySuite) TestAWorkerKeepsItsLeaseWhenItsDirectoryMovesTher
 	s.Require().NoError(store.Bind(jobs.Caller{Host: "claude-code", Session: "s", Agent: "a1"}, "w"))
 
 	got := s.judgeThereAs("git push origin HEAD:topic", "a1")
-	s.Equal("w", got.Lease)
-	s.Equal("lease-vcs", got.Rule, got.Reason)
+	text := got.Reason
+	got.Reason, got.NextSteps = "", nil
+	want := verdictWithRule(verdict.Deny, "lease-vcs")
+	want.Lease, want.LeaseFrom = "w", string(job.LeaseSourceBinding)
+	s.Equal(want, got, text)
 	s.Empty(s.judgeThereAs("git status", "a2").Lease, "another subagent holds no lease")
 
 	body := fmt.Sprintf(`{"session_id":"s","agent_id":"a1","cwd":%q,"tool_name":"Bash","tool_input":{"command":"git status"}}`, s.theirs.Root())

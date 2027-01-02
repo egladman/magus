@@ -181,7 +181,7 @@ fun directory(path: str) > str {
     return parts.sub(0, len: parts.len() - 1).join("/");
 }
 
-// remedy is what reads every path of unread as committed, built from the paths: one lint
+// remedy is the commands that read every path of unread as committed. They are one lint
 // over all of them, and one test run per Go package among them. <Name> stands for the tests
 // that cover the change, which only the reader knows.
 export fun remedy(unread: [str]) > [str] {
