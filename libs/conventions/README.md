@@ -16,6 +16,8 @@ A habit is one page under [docs](docs/), with a wrong and a right example.
    think that nothing reports the wrong example.
 2. Run `magus run pages-check libs/conventions -- <page>`. It fails when a check does
    report it, and prints the lines to quote.
+3. Run `magus run habits-generate:rw libs/conventions`. It writes the
+   [rules table](rules.md) and the Go skill.
 
 ## Add a Go analyzer
 

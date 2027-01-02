@@ -8,14 +8,15 @@ Depends on: [libs/proofread](../proofread/MAGUS.md)
 
 Query: `magus query project=libs/conventions`
 
-| Target           | What it does                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `generate`       | Regenerates MAGUS.md and fails on drift.                                                         |
-| `format`         |                                                                                                  |
-| `golangci-lint`  |                                                                                                  |
-| `ci`             | The anchor `magus affected ci` keys off.                                                         |
-| `index-generate` | Renders MAGUS.md, this project's target catalog.                                                 |
-| `lint`           |                                                                                                  |
-| `build`          | Compiles every analyzer package; the module root holds none.                                     |
-| `test`           | Runs the suite; the root merges coverage.out into its coverage badge.                            |
-| `pages-check`    | Runs the wrong and the right example of each page under docs/ through the checks the page names. |
+| Target            | What it does                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `generate`        | Regenerates MAGUS.md, the rules table and the Go skill, and fails on drift.                      |
+| `format`          |                                                                                                  |
+| `golangci-lint`   |                                                                                                  |
+| `ci`              | The anchor `magus affected ci` keys off.                                                         |
+| `index-generate`  | Renders MAGUS.md, this project's target catalog.                                                 |
+| `habits-generate` | Writes the rules table and the Go skill from the pages under docs/ and the analyzers.            |
+| `lint`            |                                                                                                  |
+| `build`           | Compiles every analyzer package; the module root holds none.                                     |
+| `test`            | Runs the suite; the root merges coverage.out into its coverage badge.                            |
+| `pages-check`     | Runs the wrong and the right example of each page under docs/ through the checks the page names. |

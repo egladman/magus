@@ -8,6 +8,7 @@ import "magus/spell/go";
 // Imported for dprint only. Listing it in spells would claim **/*.md, which the root lints.
 import "magus/spell/markdown";
 import "../spell/golang/gomod" as gomod;
+import "../../lint/habit/render-habits" as renderhabits;
 
 magus\project({
     "spells": [go],
@@ -18,13 +19,13 @@ magus\project({
     },
 });
 
-// Regenerates MAGUS.md and fails on drift. Use the rw charm to keep the result.
+// Regenerates MAGUS.md, the rules table and the Go skill, and fails on drift. Use the rw charm to keep the result.
 export fun generate(ctx: magus\Context, args: [str]) > void !> any {
     final replaced = gomod\replaceWorkspaceModules(ctx, go, "libs/conventions");
     if (replaced.error != null) {
         throw replaced.error!.message;
     }
-    ctx.needs(index_generate);
+    ctx.needs(index_generate, habits_generate);
 }
 
 // Renders MAGUS.md, this project's target catalog.
@@ -33,6 +34,16 @@ export fun index_generate(ctx: magus\Context, args: [str]) > void !> any {
     ctx.readsFiles(["magusfile.buzz", "../../magus.yaml", "../../internal/render/target_graph.go",
                     "../../internal/render/md/md.go", "../../internal/hint/cli_command.go"]);
     index\render("libs/conventions");
+}
+
+// Writes the rules table and the Go skill from the pages under docs/ and the analyzers.
+export fun habits_generate(ctx: magus\Context, args: [str]) > void !> any {
+    ctx.writesFiles(["rules.md", "../../.agents/skills/go-habits/SKILL.md"]);
+    ctx.readsFiles(["docs/*.md", "../../lint/habit/*.buzz", "**/*.go", "go.mod", "go.sum", "../../go.mod", "../../analyzers.yaml",
+                    "../../magusfiles/quality/go-checks.buzz", "../analyzer/*.buzz", "../analyzer/golang/**/*.go",
+                    "../analyzer/golang/go.mod", "../analyzer/golang/go.sum", "../testpairing/**/*.go"]);
+    final written = renderhabits\write(magus\describe.project().workspace);
+    if (written.error -> e) { throw e.message; }
 }
 
 export fun format(ctx: magus\Context, args: [str]) > void {
@@ -95,6 +106,7 @@ export fun pages_check(ctx: magus\Context, args: [str]) > void !> any {
                     "../../lint/code-follows-mined-precedents.buzz"]);
     _ = magus\cmd("buzz", args: ["-t", "../../lint/habit/pages.buzz"]);
     _ = magus\cmd("buzz", args: ["-t", "../../lint/habit/examples.buzz"]);
+    _ = magus\cmd("buzz", args: ["-t", "../../lint/habit/render-habits.buzz"]);
     _ = magus\cmd("buzz", args: ["../../lint/habit/run-examples.buzz", "--"] + args);
 }
 
