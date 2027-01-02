@@ -141,13 +141,61 @@ func namesCheckout(c hint.Invocation) bool {
 	return ghPullRequestVerb(c) != ""
 }
 
-// changesCheckout reports a namesCheckout call that does more than read.
+// changesCheckout reports a namesCheckout call that does more than read or fetch.
 func changesCheckout(c hint.Invocation) bool {
 	switch c.Name = path.Base(c.Name); c.Name {
 	case "git", "hg", "sl", "jj":
-		return !readOnlyInvocation(c, false, nil)
+		return !readOnlyInvocation(c, false, nil) && !onlyFetches(c)
 	}
 	return changesPullRequest(c)
+}
+
+// onlyFetches reports a call that brings in another repository's commits and writes no
+// working tree, index or local branch. `jj git fetch` is never one: it moves tracked
+// bookmarks and abandons commits.
+func onlyFetches(c hint.Invocation) bool {
+	sub, rest := vcsSubcommand(c)
+	switch {
+	case c.Name == "git" && parseGit(c.Args).configured:
+		return false
+	case c.Name == "git" && sub == "fetch":
+		return takesOnly(rest, fetchFlags) && !slices.ContainsFunc(operands(rest, "jo"), writesLocalRef)
+	case c.Name == "git" && sub == "remote":
+		return len(rest) > 0 && rest[0] == "update" && takesOnly(rest[1:], []string{"-p", "--prune"})
+	case c.Name == "hg" || c.Name == "sl":
+		return sub == "pull" && takesOnly(c.Args, pullFlags)
+	}
+	return false
+}
+
+// takesOnly reports args whose every flag is one of flags. An abbreviated or bundled flag is not.
+func takesOnly(args, flags []string) bool {
+	return !slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(a, "=")
+		return strings.HasPrefix(a, "-") && !slices.Contains(flags, name)
+	})
+}
+
+// fetchFlags are git fetch's flags that leave every local branch and setting alone. --refmap,
+// --stdin, --prune-tags and --set-upstream do not, and --upload-pack names a program.
+var fetchFlags = []string{
+	"--all", "-a", "--append", "--atomic", "--auto-gc", "--deepen", "--depth", "--dry-run", "-f", "--force",
+	"-j", "--jobs", "-k", "--keep", "--multiple", "-n", "--no-auto-gc", "--no-recurse-submodules", "--no-tags",
+	"-p", "--porcelain", "--progress", "--prune", "-q", "--quiet", "--shallow-exclude", "--shallow-since",
+	"-t", "--tags", "--unshallow", "-v", "--verbose", "-4", "--ipv4", "-6", "--ipv6",
+}
+
+// pullFlags are hg and sl pull's flags that update no working copy and no bookmark.
+var pullFlags = []string{
+	"-R", "--repository", "--cwd", "-r", "--rev", "-b", "--branch", "-f", "--force", "-q", "--quiet", "-v", "--verbose",
+	"-y", "--noninteractive", "--insecure",
+}
+
+// writesLocalRef reports a fetch operand that may store what it fetches outside the remotes'
+// own refs. A word only running the line reveals may.
+func writesLocalRef(operand string) bool {
+	_, dst, stored := strings.Cut(operand, ":")
+	return operand == "" || strings.ContainsAny(operand, "$`") || stored && dst != "" && !strings.HasPrefix(dst, "refs/remotes/")
 }
 
 func changesPullRequest(c hint.Invocation) bool {

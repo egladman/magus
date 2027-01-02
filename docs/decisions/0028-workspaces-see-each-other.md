@@ -557,6 +557,13 @@ request and a file write all ask it, so no rule works out the answer for itself.
 directory in another variable, a `~user`, a `cd` inside a conditional and a git call moved by
 `--git-dir` or `GIT_DIR` are not placed.
 
+To change state is to write the working tree, the index, a local branch or commit, the
+repository's settings, or anything on a remote. A fetch writes only the remotes' own refs and
+the tags it brings, so it is a read: `git fetch`, `git remote update`, and `hg pull` or `sl pull` with no update. One
+that stores into a local branch, such as `git fetch origin main:main`, is a change. So are
+`git pull` and `jj git fetch`, which moves tracked bookmarks. Only the line is read: a
+repository set up to fetch onto its own branches is not noticed.
+
 `change-unplaced` has no list of its own: what an owner decides when it is placed is refused
 when it is not, so `cd "$X" && git merge` and `git add` are refused like a commit. A workspace
 can turn the rule off. That brings the old fault back for these calls: the session's rules

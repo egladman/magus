@@ -255,6 +255,17 @@ func (s *OtherRepositorySuite) TestAChangeOnlyRunningTheLinePlacesIsRefused() {
 		"wrapped, by its path":   `cd "$X" && env A=b /usr/bin/git tag v1`,
 		"GIT_DIR, by its path":   "GIT_DIR=/x/.git /usr/bin/git merge topic",
 		"gh by its path":         `cd "$X" && /opt/homebrew/bin/gh pr close 3`,
+		"a fetch onto a branch":  `cd "$X" && git fetch origin main:main`,
+		"a fetch of a variable":  `cd "$X" && git fetch origin "$R"`,
+		"a fetch by a refmap":    `cd "$X" && git fetch --refmap=refs/heads/*:refs/heads/* origin main`,
+		"a configured fetch":     `cd "$X" && git -c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch`,
+		"a pruning of tags":      `cd "$X" && git fetch -P origin`,
+		"a git pull":             `cd "$X" && git pull --ff-only`,
+		"a remote's removal":     `cd "$X" && git remote remove origin`,
+		"hg pull and update":     `cd "$X" && hg pull -u`,
+		"hg pull of a bookmark":  `cd "$X" && hg pull --bookmark main`,
+		"sl pull and rebase":     `cd "$X" && sl pull --rebase`,
+		"jj git fetch":           `cd "$X" && jj git fetch`,
 	} {
 		got := s.judge(line)
 		s.Equal(string(denyRuleChangeUnplaced), got.Rule, "%s: %s", name, got.Reason)
@@ -266,6 +277,12 @@ func (s *OtherRepositorySuite) TestAChangeOnlyRunningTheLinePlacesIsRefused() {
 		"a read":                   `cd "$X" && git log -1`,
 		"a read by its path":       `/usr/bin/git -C "$X" status`,
 		"a list of tags":           `cd "$X" && git tag --list`,
+		"a fetch":                  `for d in ~/Repos/*; do git -C "$d" fetch; done`,
+		"a fetch of a branch":      `cd "$X" && git fetch --prune --depth 1 origin main`,
+		"a fetch to a remote ref":  `cd "$X" && git fetch origin +main:refs/remotes/origin/main`,
+		"a remote update":          `cd "$X" && git remote update --prune`,
+		"Mercurial's fetch":        `cd "$X" && hg pull -r tip`,
+		"Sapling's fetch":          `cd "$X" && sl pull`,
 		"HOME in a message":        `git commit -m "set HOME=/x and GIT_DIR=/y"`,
 	} {
 		got := s.judge(line)
@@ -451,7 +468,11 @@ func (s *OtherRepositorySuite) TestAnUnlistedWorkspaceIsRefusedNamingTheEntry() 
 func (s *OtherRepositorySuite) TestAReadOfAnUnlistedWorkspacePasses() {
 	s.listed = nil
 	s.ours.Commit("quiet", map[string]string{"magusfile.buzz": "import \"magus\";\n"})
-	s.NotEqual(verdict.Deny, s.judge(fmt.Sprintf("git -C %s log -1", s.theirs.Root())).Decision)
+	for _, line := range []string{"git -C %s log -1", "git -C %s fetch", "git -C %s fetch origin main"} {
+		got := s.judge(fmt.Sprintf(line, s.theirs.Root()))
+		s.NotEqual(verdict.Deny, got.Decision, "%s: %s", line, got.Reason)
+	}
+	s.Equal(string(denyRuleWorkspaceUnlisted), s.judge(fmt.Sprintf("git -C %s fetch origin main:main", s.theirs.Root())).Rule, "it writes a local branch")
 }
 
 func (s *OtherRepositorySuite) TestARepositoryWithNoMagusfileHasNoHouseStyle() {
