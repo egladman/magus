@@ -302,6 +302,77 @@ func TestGhPrCreateMeetsThePushGate(t *testing.T) {
 	}
 }
 
+// TestGhPrCreateIsGradedAtTheBranchHeadNames pins that --head decides the commit, whatever is
+// checked out.
+func TestGhPrCreateIsGradedAtTheBranchHeadNames(t *testing.T) {
+	for name, tt := range map[string]struct {
+		line, checked string
+		refused       string
+	}{
+		"unchecked head, checked checkout": {"gh pr create --head topic --fill", "aaa1111", "bbb2222"},
+		"checked head, unchecked checkout": {"gh pr create --head topic --fill", "bbb2222", ""},
+		"the short flag":                   {"gh pr create -Htopic --fill", "aaa1111", "bbb2222"},
+		"a fork's unchecked branch":        {"gh pr create --head me:topic --fill", "aaa1111", "bbb2222"},
+		"a fork's checked branch":          {"gh pr create --head me:topic --fill", "bbb2222", ""},
+		"a branch nothing here resolves":   {"gh pr create --head gone --fill", "aaa1111", "`--head gone`"},
+		"a branch in a variable":           {`gh pr create --head "$B" --fill`, "aaa1111", "`--head`"},
+		"no head":                          {"gh pr create --fill", "aaa1111", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, _ := fleetFixture(t)
+			runs := filepath.Join(hookLocation(ctx, Dependencies{}).cacheDir, cache.RunsDir)
+			require.NoError(t, os.MkdirAll(runs, 0o755))
+			runLog(t, runs, "a.jsonl", "v0.4.3-97-g"+tt.checked, "pass", "affected", "ci")
+			deps := Dependencies{Revision: func(_ context.Context, _, rev string) string {
+				return map[string]string{"": "aaa1111", "topic": "bbb2222"}[rev]
+			}}
+			v := Judge(ctx, deps, Request{Input: tt.line, RendersAsk: true})
+			if tt.refused == "" {
+				assert.NotEqual(t, verdict.Deny, v.Decision, v.Reason)
+				return
+			}
+			assert.Equal(t, string(denyRulePushUnverified), v.Rule)
+			assert.Contains(t, v.Reason, tt.refused)
+		})
+	}
+}
+
+// TestGhPrCreateAfterAnotherPushIsRefused pins that one push's gate covers no other branch
+// opened on the same line.
+func TestGhPrCreateAfterAnotherPushIsRefused(t *testing.T) {
+	for name, tt := range map[string]struct {
+		line    string
+		refused bool
+	}{
+		"another branch":             {"git push origin main:topic-a && gh pr create --head topic-b --fill", true},
+		"another branch, unmapped":   {"git push origin topic-a; gh pr create -H topic-b --fill", true},
+		"another branch, whole name": {"git push origin main:refs/heads/topic-a && gh pr create --head me:topic-b --fill", true},
+		"a branch in a variable":     {`git push origin topic-a && gh pr create --head "$B" --fill`, true},
+		"the branch it pushes":       {"git push origin topic-a && gh pr create --head topic-a --fill", false},
+		"the branch it pushes to":    {"git push origin HEAD:topic-b && gh pr create --head topic-b --fill", false},
+		"its whole name":             {"git push origin +main:refs/heads/topic-b && gh pr create --head topic-b --fill", false},
+		"another name for it":        {"git push origin main:topic-a && gh pr create --head same --fill", false},
+		"no head":                    {"git push origin topic-a && gh pr create --fill", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, _ := fleetFixture(t)
+			runs := filepath.Join(hookLocation(ctx, Dependencies{}).cacheDir, cache.RunsDir)
+			require.NoError(t, os.MkdirAll(runs, 0o755))
+			runLog(t, runs, "a.jsonl", "v0.4.3-97-gaaa1111", "pass", "affected", "ci")
+			deps := Dependencies{Revision: func(_ context.Context, _, rev string) string {
+				return map[string]string{"": "aaa1111", "main": "aaa1111", "topic-a": "aaa1111", "same": "aaa1111", "topic-b": "bbb2222"}[rev]
+			}}
+			v := Judge(ctx, deps, Request{Input: tt.line, RendersAsk: true})
+			if !tt.refused {
+				assert.NotEqual(t, verdict.Deny, v.Decision, v.Reason)
+				return
+			}
+			assert.Equal(t, string(denyRulePushUnverified), v.Rule)
+			assert.Contains(t, v.Reason, "separate call")
+		})
+	}
+}
+
 // TestUngatedPushDenyStillAsksTheCommandRule pins the line that merged a pull request past
 // the queue: the push verdict must not hide a `gh pr merge --admin` the workspace rule denies.
 func TestUngatedPushDenyStillAsksTheCommandRule(t *testing.T) {
@@ -406,7 +477,10 @@ func TestLocatePushFollowsTheLine(t *testing.T) {
 		`git -C "$T" push`,
 		`git -C "$T/x" push`,
 		`cd "$T" && git push`,
-		"cd ~/b && git push",
+		"cd ~someone/b && git push",
+		"cd '~/b' && git push",
+		"HOME=/h; cd ~/b && git push",
+		"env HOME=/h git -C ~/b push",
 		"cd /b || git push",
 		"bash -c 'git -C /b push'",
 		"git --git-dir=/b/.git push",

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/egladman/magus/internal/config"
@@ -35,8 +34,8 @@ const userUnloadedRule = userRulePrefix + "unloaded"
 
 const userPolicyKey = "user.guard_policy"
 
-// userPolicyRepair stops applying a broken policy. It loads no guard policy, so it runs
-// while the module is broken, and the user layer lets it through.
+// userPolicyRepair stops applying a broken policy. Only the person types it:
+// consent-is-a-persons refuses it to an agent.
 const userPolicyRepair = "magus config set --global key=" + userPolicyKey + ",value="
 
 // userPolicy is a person's own guard rules: the Buzz module user.guard_policy names. It
@@ -94,6 +93,9 @@ func onlyAddsRules(load *ruleLoad) error {
 	if len(refused) > 0 {
 		return fmt.Errorf("it registers %s, and a person's policy only adds magus\\guard.command, spawn, write and stop rules", strings.Join(refused, ", "))
 	}
+	if load.SessionRule() != nil {
+		return errors.New("it registers magus\\guard.session, and a person's own magus\\guard.command and magus\\guard.write already judge every call wherever it lands")
+	}
 	if load.CommandRule() == nil && load.SpawnRule() == nil && load.WriteRule() == nil && load.StopRule() == nil {
 		return errors.New(`it registers no magus\guard.command, spawn, write or stop rule`)
 	}
@@ -139,13 +141,13 @@ type ruleFunc[Req any] func(context.Context, Req, hint.Gate) (verdict.Verdict, e
 // layeredRule is the worktree side's rule with a person's policy beside it. The person's
 // rule runs first, so a slow workspace rule cannot spend its time. With no userAnswer on
 // ctx, the stricter answer is returned.
-func layeredRule[Req any](p *userPolicy, seam functionSeam, ws ruleFunc[Req], pick func(*ruleLoad) ruleFunc[Req], repaired func(Req) bool) ruleFunc[Req] {
+func layeredRule[Req any](ws ruleFunc[Req], byUser func(context.Context, Req, hint.Gate) verdict.Verdict) ruleFunc[Req] {
 	return func(ctx context.Context, req Req, facts hint.Gate) (verdict.Verdict, error) {
 		slot, _ := ctx.Value(userAnswerKey{}).(*userAnswer)
 		var user verdict.Verdict
 		asked := userLayerApplies(ctx)
 		if asked {
-			user = judgeByUser(ctx, p, seam, req, facts, pick, repaired)
+			user = byUser(ctx, req, facts)
 		}
 		if slot != nil {
 			slot.wrapped, slot.workspace, slot.asked, slot.answer = true, ws != nil, asked, user
@@ -164,12 +166,9 @@ func layeredRule[Req any](p *userPolicy, seam functionSeam, ws ruleFunc[Req], pi
 
 // judgeByUser is the person's answer on seam, reported under userRulePrefix. A module that
 // does not load, and a rule that fails, refuse the call rather than pass it unjudged.
-func judgeByUser[Req any](ctx context.Context, p *userPolicy, seam functionSeam, req Req, facts hint.Gate, pick func(*ruleLoad) ruleFunc[Req], repaired func(Req) bool) verdict.Verdict {
+func judgeByUser[Req any](ctx context.Context, p *userPolicy, seam functionSeam, req Req, facts hint.Gate, pick func(*ruleLoad) ruleFunc[Req]) verdict.Verdict {
 	load, err := p.load(ctx)
 	if err != nil {
-		if repaired != nil && repaired(req) {
-			return verdict.Verdict{}
-		}
 		return p.refusal(seam, err)
 	}
 	rule := pick(load)
@@ -178,9 +177,6 @@ func judgeByUser[Req any](ctx context.Context, p *userPolicy, seam functionSeam,
 	}
 	got, err := rule(ctx, req, facts)
 	if err != nil {
-		if repaired != nil && repaired(req) {
-			return verdict.Verdict{}
-		}
 		return p.refusal(seam, fmt.Errorf("its %s rule failed: %w", seam.member(), err))
 	}
 	if got.Decision == verdict.Defer || got.Decision == "" {
@@ -195,22 +191,12 @@ func judgeByUser[Req any](ctx context.Context, p *userPolicy, seam functionSeam,
 // holds the session open.
 func (p *userPolicy) refusal(seam functionSeam, failure error) verdict.Verdict {
 	reason := fmt.Sprintf("magus guard: your own guard policy could not judge this %s: %s in $XDG_CONFIG_HOME/magus/%s names %s, and %v.\n"+
-		"Fix that module, or stop applying it with this line, which runs while the module is broken:\n%s",
+		"Ask the person to fix that module, or to stop applying it by typing:\n%s",
 		seam, userPolicyKey, config.Filename, p.module, failure, userPolicyRepair)
 	if seam == seamStop {
 		return verdict.Verdict{Decision: verdict.Advise, Reason: reason, Rule: userUnloadedRule}
 	}
-	return verdict.Verdict{Decision: verdict.Deny, Reason: reason, Rule: userUnloadedRule, Hint: userPolicyRepair}
-}
-
-// isUserPolicyRepair reports whether req runs the repair line alone.
-func isUserPolicyRepair(req types.CommandRequest) bool {
-	if len(req.Commands) != 1 || req.Commands[0].Program != hint.DefaultBinaryName {
-		return false
-	}
-	want := []string{"--global", "config", "key=" + userPolicyKey + ",value=", "set"}
-	got := slices.Sorted(slices.Values(req.Commands[0].Args))
-	return slices.Equal(got, want)
+	return verdict.Verdict{Decision: verdict.Deny, Reason: reason, Rule: userUnloadedRule}
 }
 
 // withUserPolicy layers the policy user.guard_policy names onto deps' worktree rules,
@@ -220,15 +206,27 @@ func withUserPolicy(deps Dependencies, module string) Dependencies {
 		return deps
 	}
 	p := &userPolicy{module: module}
-	deps.CommandRule = workspace.CommandRule(layeredRule(p, seamCommand, ruleFunc[types.CommandRequest](deps.CommandRule),
-		func(l *ruleLoad) ruleFunc[types.CommandRequest] {
-			return ruleFunc[types.CommandRequest](l.CommandRule())
-		}, isUserPolicyRepair))
-	deps.SpawnRule = workspace.SpawnRule(layeredRule(p, seamSpawn, ruleFunc[types.SpawnRequest](deps.SpawnRule),
-		func(l *ruleLoad) ruleFunc[types.SpawnRequest] { return ruleFunc[types.SpawnRequest](l.SpawnRule()) }, nil))
-	deps.WriteRule = workspace.WriteRule(layeredRule(p, seamWrite, ruleFunc[types.WriteRequest](deps.WriteRule),
-		func(l *ruleLoad) ruleFunc[types.WriteRequest] { return ruleFunc[types.WriteRequest](l.WriteRule()) }, nil))
-	deps.StopRule = workspace.StopRule(layeredRule(p, seamStop, ruleFunc[types.StopRequest](deps.StopRule),
-		func(l *ruleLoad) ruleFunc[types.StopRequest] { return ruleFunc[types.StopRequest](l.StopRule()) }, nil))
+	// The person's rules judge every call wherever it lands, as the session's does.
+	deps.SessionRule = workspace.SessionRule(layeredRule(ruleFunc[types.SessionRequest](deps.SessionRule),
+		func(ctx context.Context, req types.SessionRequest, facts hint.Gate) verdict.Verdict {
+			if req.Write != nil {
+				return judgeByUser(ctx, p, seamWrite, *req.Write, facts,
+					func(l *ruleLoad) ruleFunc[types.WriteRequest] { return ruleFunc[types.WriteRequest](l.WriteRule()) })
+			}
+			return judgeByUser(ctx, p, seamCommand, *req.Command, facts,
+				func(l *ruleLoad) ruleFunc[types.CommandRequest] {
+					return ruleFunc[types.CommandRequest](l.CommandRule())
+				})
+		}))
+	deps.SpawnRule = workspace.SpawnRule(layeredRule(ruleFunc[types.SpawnRequest](deps.SpawnRule),
+		func(ctx context.Context, req types.SpawnRequest, facts hint.Gate) verdict.Verdict {
+			return judgeByUser(ctx, p, seamSpawn, req, facts,
+				func(l *ruleLoad) ruleFunc[types.SpawnRequest] { return ruleFunc[types.SpawnRequest](l.SpawnRule()) })
+		}))
+	deps.StopRule = workspace.StopRule(layeredRule(ruleFunc[types.StopRequest](deps.StopRule),
+		func(ctx context.Context, req types.StopRequest, facts hint.Gate) verdict.Verdict {
+			return judgeByUser(ctx, p, seamStop, req, facts,
+				func(l *ruleLoad) ruleFunc[types.StopRequest] { return ruleFunc[types.StopRequest](l.StopRule()) })
+		}))
 	return deps
 }

@@ -86,6 +86,11 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocPushUnverified, audience: audiencePerson},
 	{doc: ruleDocNeedsApproval, audience: audienceAgent},
 	{doc: ruleDocGrantIsAPersons, audience: audienceAgent},
+	{doc: ruleDocConsentIsAPersons, audience: audienceAgent},
+	{doc: ruleDocWorkspaceUnlisted, audience: audienceAgent},
+	{doc: ruleDocWorkspaceVersionMismatch, audience: audienceAgent},
+	{doc: ruleDocPullRequestCheckout, audience: audienceAgent},
+	{doc: ruleDocChangeUnplaced, audience: audienceAgent},
 	{doc: ruleDocInlineAlias, audience: audiencePerson},
 	{doc: ruleDocMagusTimeout, audience: audiencePerson},
 	{doc: ruleDocUnknownMagusArgv, audience: audiencePerson},
@@ -191,6 +196,7 @@ var ruleDocRegistry = []ruleDocEntry{
 	{doc: ruleDocStageClassify, audience: audiencePerson, advisory: true, enrolled: true},
 	{doc: ruleDocUnleasedWrite, audience: audienceAgent, advisory: true, enrolled: true},
 	{doc: ruleDocWorkspaceCommandFailed, audience: audiencePerson, advisory: true, enrolled: true},
+	{doc: ruleDocSessionRuleAbsent, audience: audiencePerson, advisory: true, enrolled: true},
 	{doc: ruleDocWorkspaceWriteFailed, audience: audiencePerson, advisory: true, enrolled: true},
 	{doc: ruleDocWorkspaceSpawnFailed, audience: audiencePerson, advisory: true, enrolled: true},
 	{doc: ruleDocGuardUnfinished, audience: audiencePerson, advisory: true},
@@ -437,6 +443,7 @@ var ruleDocPushUnverified = types.RuleDoc{
 		"A generated output no target reads is covered by the run that wrote it: a passing run of a target whose declared outputs hold the file, with the file as the pushed commit holds it. " +
 		"A Go file this host does not build, by file name or build constraint, can never be covered here: it passes, and the verdict names it as built only on its platforms and left to CI. " +
 		"Any other file no passing run covers refuses the push, and the refusal names each one with the narrow run that would cover it. " +
+		"`gh pr create --head <branch>` is graded at the commit that branch names, at the remote when it holds the branch, and never at the checkout's own. A head nothing here resolves is refused. A fork's `me:topic` is read as the local `topic`. Opened after a push of another branch on the same line, it is refused: that push's gate does not cover it. " +
 		"A session no job lease binds is the orchestrator. It used to be asked, and two pull requests went out with no local gate because the rule only asked, so it is now refused with the narrow runs and the gate named: `magus affected ci`, which waits for the build budget itself. Opening a pull request with `gh pr create` meets the same gate at the head commit. " +
 		"A session bound to a lease is a worker, and workers do not publish: its refusal also sends the commit to the orchestrator. " +
 		"A push that follows a commit, merge, cherry-pick, am, rebase, reset or pull on the same line (git, hg, sl or jj; joined by `;`, `&&`, `||`, a newline or a subshell) is denied for everyone: the revision is read before the line runs, so a gate recorded at that HEAD says nothing about the commit that goes out. Run the commit alone and push in the next call, where the push is graded at the real HEAD. " +
@@ -805,6 +812,47 @@ var ruleDocGrantIsAPersons = types.RuleDoc{
 		"Every call the hook judges is an agent's, so a grant reaching it is not a person's, and it is refused whoever runs it, the root included. The job store also refuses a grant from a process carrying a lease, and no MCP tool exposes one. " +
 		"Only hooks-off is grantable to a job; any other rule is refused, naming the grantable ones. The advice a granted rule gives names who typed the grant, when, and until when. " +
 		"`magus job grant --commit <commit> push-unverified --reason \"...\"` is the one commit-scoped form: a person's waiver of the push gate for that commit alone, ended by `--revoke`. The store refuses it from a process carrying a lease, as it does a grant.",
+}
+
+var ruleDocConsentIsAPersons = types.RuleDoc{
+	Name:    string(denyRuleConsentIsAPersons),
+	Catches: "an agent changing the person's own magus settings, which list the workspaces that may run rules",
+	Why: "`user.knowledge_workspaces` is the person's consent for another repository's Buzz to run in their sessions, so an agent that could add an entry would be consenting for them. " +
+		"The rule covers every `user.` key and each way to the file: a file write, a redirect, a move, copy, removal or link of it or of a folder above it, `magus config set`, a Buzz program, the client and splice tools, and moving the settings folder by setting XDG_CONFIG_HOME or HOME in the host's settings. " +
+		"Reads pass. It holds for every role, and no workspace can set or loosen it. " +
+		"Ask the person to make the change; the refusal names the file.",
+}
+
+var ruleDocWorkspaceUnlisted = types.RuleDoc{
+	Name:    string(denyRuleWorkspaceUnlisted),
+	Catches: "a commit, push, pull request or file write into another repository the person has not listed",
+	Why: "The repository a call changes judges it, and judging runs that repository's Buzz. The person consents by listing it under `user.knowledge_workspaces`; one entry covers every worktree of its repository. " +
+		"The refusal prints the entry to add. A session started in that repository needs none. " +
+		"A repository with no magusfile has no rules to run, so a call into it passes this rule.",
+}
+
+var ruleDocWorkspaceVersionMismatch = types.RuleDoc{
+	Name:    string(denyRuleWorkspaceVersionMismatch),
+	Catches: "a call into a repository whose policy this session's magus may not run",
+	Why: "A policy judged by a magus it was not written for can pass what it refuses. So the versions must match: this magus meets that workspace's `required_version`, and carries the same contract when that checkout is magus's own source. " +
+		"The refusal names both sides, and no Buzz of that repository has run. " +
+		"A session started in that checkout always works, since its own magus judges it.",
+}
+
+var ruleDocPullRequestCheckout = types.RuleDoc{
+	Name:    string(denyRulePullRequestCheckout),
+	Catches: "a `gh pr` call that changes a pull request of a repository its checkout is not a clone of",
+	Why: "The checkout a call runs in says whose rules judge it, so `--repo`, `-R`, `GH_REPO` or a pull request URL cannot name another repository. Any remote of the checkout counts, so a fork may open a pull request on its upstream. " +
+		"A name only running the line reveals is refused too. Reads pass. " +
+		"The fix is the same call from a checkout of that repository.",
+}
+
+var ruleDocChangeUnplaced = types.RuleDoc{
+	Name:    string(denyRuleChangeUnplaced),
+	Catches: "a version control change or pull request whose directory is known only by running the line",
+	Why: "The repository a change lands in judges it, so a change magus cannot place would be judged by the wrong one, or reach a repository the person has not listed. " +
+		"A directory in a variable or a substitution, a `~user`, a `cd` inside a conditional, and a git call moved by `--git-dir` or GIT_DIR are not placed. `~/...` and `$HOME/...` are, unless the line sets HOME. Reads such as `git status` pass, and so does a fetch that writes no local branch. A workspace that turns this off has such a change judged by the session's rules, whichever repository it lands in. " +
+		"The fix is the same call with its directory spelled as a literal path.",
 }
 
 var ruleDocAgentAuthoring = types.RuleDoc{
@@ -1337,6 +1385,13 @@ var ruleDocStageClassify = types.RuleDoc{
 var ruleDocUnleasedWrite = types.RuleDoc{
 	Name:    string(advisoryUnleasedWrite),
 	Catches: "a write magus cannot attribute while a fleet is running",
+}
+
+var ruleDocSessionRuleAbsent = types.RuleDoc{
+	Name:    string(advisorySessionRuleAbsent),
+	Catches: "a call into another repository when no rule of this workspace follows the session there",
+	Why: "That repository's rules judge the call, and this workspace's `magus\\guard.command` and `magus\\guard.write` do not. A rule about who may act belongs in `magus\\guard.session`, which is asked about every call. " +
+		"It is said once per session.",
 }
 
 var ruleDocWorkspaceCommandFailed = types.RuleDoc{

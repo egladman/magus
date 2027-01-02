@@ -46,6 +46,7 @@ const (
 	seamSpawn   functionSeam = "spawn"
 	seamCommand functionSeam = "command"
 	seamWrite   functionSeam = "write"
+	seamSession functionSeam = "session"
 )
 
 func (s functionSeam) member() string { return `magus\guard.` + string(s) }

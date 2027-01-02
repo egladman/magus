@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -43,15 +44,15 @@ type textEdit struct {
 	ReplaceAll bool
 }
 
-// gradeWorkspaceWrite asks the workspace's magus\guard.write rule about a write the
-// built-in rules did not deny, strengthen only, the way gradeWorkspaceCommand asks about a
-// command.
+// gradeWorkspaceWrite is gradeWorkspaceCommand for a file write the built-in rules did not
+// deny. The guard.write rule asked is that of the repository holding the file.
 func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.Judgment, path string, fields writeFields, lease string, who hookAttribution, at location) (verdict.Judgment, workspaceRuleRecord) {
 	judged = gradeStall(deps, gradeMainWrite(ctx, deps, judged, path, lease, who, at), lease, at)
-	if deps.WriteRule == nil && deps.ApprovedWriteRule == nil && deps.LoadFailure == nil {
+	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
-	if judged.Decision == verdict.Deny {
+	owner := ownerBeyond(resolvePath(cmp.Or(at.dir, at.workspace), path), homeRoot(deps, at))
+	if !deps.judgesWrites() && owner == "" {
 		return judged, workspaceRuleRecord{}
 	}
 	movedFrom, _ := std.MoveSourceFromContext(ctx)
@@ -77,20 +78,55 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 		NewText:       fields.NewText,
 		MovedFrom:     movedFrom,
 	}
+	home := policySide{deps: deps, at: at, facts: facts, notes: hint.NewGate(at.cacheDir, who.callerKey())}
+	if owner == "" {
+		return askWriteRule(ctx, home, judged, &types.SessionRequest{Write: &req}, &req, who, lease)
+	}
+	followed := req
+	followed.Workspace = sessionWorkspace(deps, at)
+	judged, record := askWriteRule(ctx, home, judged, &types.SessionRequest{Write: &followed}, nil, who, lease)
+	if judged.Decision == verdict.Deny {
+		return judged, record
+	}
+	side, sctx, err := ownerSide(ctx, deps, who, at, owner, filepath.Dir(path))
+	if err != nil {
+		var refused bool
+		if judged, refused = refuseForOwner(judged, owner, err); refused {
+			return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin, failures: record.failures}
+		}
+	} else {
+		req.Lease, req.Workspace = nil, owner
+		var asked workspaceRuleRecord
+		judged, asked = askWriteRule(sctx, side, judged, nil, &req, who, lease)
+		judged = namingOwner(judged, owner, side.deps)
+		record = workspaceRuleRecord{decidedBy: cmp.Or(asked.decidedBy, record.decidedBy), failures: slices.Concat(record.failures, asked.failures)}
+	}
+	if judged.Decision != verdict.Deny {
+		judged = applyRuleFailureNote(judged, adviseSessionRuleAbsent(deps, at, who, owner), advisorySessionRuleAbsent)
+	}
+	return judged, record
+}
+
+// judgesWrites is judgesCommands for a file write.
+func (d Dependencies) judgesWrites() bool {
+	return d.SessionRule != nil || d.ApprovedSessionRule != nil || d.WriteRule != nil || d.ApprovedWriteRule != nil || d.LoadFailure != nil
+}
+
+// askWriteRule is askCommandRule for a file write, house being what guard.write is asked.
+func askWriteRule(ctx context.Context, side policySide, judged verdict.Judgment, session *types.SessionRequest, house *types.WriteRequest, who hookAttribution, lease string) (verdict.Judgment, workspaceRuleRecord) {
+	deps, at := side.deps, side.at
+	if !deps.judgesWrites() {
+		return judged, workspaceRuleRecord{}
+	}
+	path := cmp.Or(house, sessionWrite(session)).Path
 	bind := func(rule workspace.WriteRule) ruleCall {
-		if rule == nil {
+		if rule == nil || house == nil {
 			return nil
 		}
-		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, req, facts) }
+		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, *house, side.facts) }
 	}
-	var resolve func(context.Context) (ruleCall, error)
-	if deps.ApprovedWriteRule != nil {
-		resolve = func(ctx context.Context) (ruleCall, error) {
-			rule, err := deps.ApprovedWriteRule(ctx)
-			return bind(rule), err
-		}
-	}
-	asked := askWorkspaceRules(ctx, seamWrite, deps, resolve, bind(deps.WriteRule))
+	resolve := approvedRules(side, session, deps.ApprovedWriteRule, bind)
+	asked := askWorkspaceRules(ctx, seamWrite, deps, resolve, sessionThen(side.sessionCall(deps.SessionRule, session), bind(deps.WriteRule)))
 	// The guard loads a policy source itself, so refusing its write when the judgment ran out
 	// of time would leave a slow or looping committed rule with no way to be fixed. Only while
 	// the approved policy stands: its side answered, or no policy change is pending. An agent
@@ -113,7 +149,7 @@ func gradeWorkspaceWrite(ctx context.Context, deps Dependencies, judged verdict.
 		return judged, workspaceRuleRecord{decidedBy: decided, failures: asked.failures}
 	}
 	note := ruleFailureNote(ctx, ruleFailureReport{
-		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamWrite, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
+		gate: side.notes, seam: seamWrite, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, lease) },
 		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})

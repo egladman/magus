@@ -285,8 +285,8 @@ func parseShellDialect(s string) (string, error) {
 	}
 }
 
-// registerEventRules binds magus\guard.spawn, command, write and stop onto guardMap. Command
-// and write run after the built-in rules; stop runs on each Stop and SubagentStop the
+// registerEventRules binds magus\guard.spawn, session, command, write and stop onto
+// guardMap. Session, command and write run after the built-in rules; stop runs on each Stop and SubagentStop the
 // built-in stop check lets through.
 func registerEventRules(ctx context.Context, rules *retainedRules, obs buzz.DirectObserver, guardMap vm.Value) {
 	for _, r := range []functionRule{
@@ -295,6 +295,11 @@ func registerEventRules(ctx context.Context, rules *retainedRules, obs buzz.Dire
 				reg.SetSpawnRule(buzzRule(rules, fn, "spawn", bridge.ObjectSpawnRequest))
 			},
 			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.SpawnRule() != nil }},
+		{member: "session", signature: "fun(req: SessionRequest) > GuardVerdict", judges: "every command and file write of the session",
+			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
+				reg.SetSessionRule(buzzRule(rules, fn, "session", bridge.ObjectSessionRequest))
+			},
+			stored: func(reg *workspace.WorkspaceRegistry) bool { return reg.SessionRule() != nil }},
 		{member: "command", signature: "fun(req: CommandRequest) > GuardVerdict", judges: "every agent shell command",
 			set: func(reg *workspace.WorkspaceRegistry, fn vm.Value) {
 				reg.SetCommandRule(buzzRule(rules, fn, "command", bridge.ObjectCommandRequest))

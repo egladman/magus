@@ -4261,7 +4261,7 @@ func gitDirAssigned(command string, d Dialect) (gitDir, why string) {
 	}
 	var values []string
 	unplaced := false
-	note := func(name, value string, literal bool) {
+	eachAssignment(f, func(name, value string, literal bool) {
 		switch name {
 		case "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE":
 			unplaced = true
@@ -4269,7 +4269,31 @@ func gitDirAssigned(command string, d Dialect) (gitDir, why string) {
 			values = append(values, value)
 			unplaced = unplaced || !literal
 		}
+	})
+	switch {
+	case unplaced || len(values) > 1:
+		return "", fmt.Sprintf("The line names its repository through %s in a way that cannot be read as one checkout.", strings.Join(gitLocationVars, ", "))
+	case len(values) == 0:
+		return "", ""
+	case values[0] == "" || strings.HasPrefix(values[0], "~"):
+		return "", "The GIT_DIR it names is not one literal path, so where it commits cannot be read."
 	}
+	return values[0], ""
+}
+
+// assignsVariable reports a line, or a script in it, that sets one of names.
+func assignsVariable(command string, d Dialect, names ...string) bool {
+	found := false
+	eachScript(command, d, func(sf *scriptFile) bool {
+		eachAssignment(sf.file, func(name, _ string, _ bool) { found = found || slices.Contains(names, name) })
+		return !found
+	})
+	return found
+}
+
+// eachAssignment hands note every variable f sets for a command, by a prefix, an export or
+// an `env` word. literal is false when only running the line gives the value.
+func eachAssignment(f *syntax.File, note func(name, value string, literal bool)) {
 	syntax.Walk(f, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Assign:
@@ -4300,15 +4324,6 @@ func gitDirAssigned(command string, d Dialect) (gitDir, why string) {
 		}
 		return true
 	})
-	switch {
-	case unplaced || len(values) > 1:
-		return "", fmt.Sprintf("The line names its repository through %s in a way that cannot be read as one checkout.", strings.Join(gitLocationVars, ", "))
-	case len(values) == 0:
-		return "", ""
-	case values[0] == "" || strings.HasPrefix(values[0], "~"):
-		return "", "The GIT_DIR it names is not one literal path, so where it commits cannot be read."
-	}
-	return values[0], ""
 }
 
 // isPush reports whether a parsed command publishes: git push, hg push, sl push (with or

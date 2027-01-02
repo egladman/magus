@@ -76,6 +76,7 @@ type PolicyState struct {
 	Ruleless    bool
 	ShellRules  int
 	SpawnRule   bool
+	SessionRule bool
 	CommandRule bool
 	WriteRule   bool
 	StopRule    bool
@@ -93,6 +94,7 @@ type policyMarker struct {
 	Digest      string `json:"digest"`
 	ShellRules  int    `json:"shell_rules"`
 	SpawnRule   bool   `json:"spawn_rule"`
+	SessionRule bool   `json:"session_rule,omitzero"`
 	CommandRule bool   `json:"command_rule,omitzero"`
 	WriteRule   bool   `json:"write_rule,omitzero"`
 	StopRule    bool   `json:"stop_rule,omitzero"`
@@ -167,7 +169,7 @@ func RecordPolicy(ctx context.Context, cacheDir, workspace string, now PolicySta
 	}
 	pending := slices.ContainsFunc(sources, func(s PolicySource) bool { return s.Worktree != s.Approved })
 	action := classifyPolicy(prev, seen, now, pending)
-	next := policyMarker{Digest: now.Digest, ShellRules: now.ShellRules, SpawnRule: now.SpawnRule, CommandRule: now.CommandRule, WriteRule: now.WriteRule, StopRule: now.StopRule,
+	next := policyMarker{Digest: now.Digest, ShellRules: now.ShellRules, SpawnRule: now.SpawnRule, SessionRule: now.SessionRule, CommandRule: now.CommandRule, WriteRule: now.WriteRule, StopRule: now.StopRule,
 		StepRules: now.StepRules, Pending: pending, Ruleless: ruleless, Files: now.Files}
 	if action != "" {
 		body, _ := json.Marshal(policyEvent{APIVersion: policyAPIVersion, Action: action, Digest: now.Digest, Previous: prev.Digest, Sources: sources})
@@ -200,7 +202,7 @@ func classifyPolicy(prev policyMarker, seen bool, now PolicyState, pending bool)
 		return PolicyRemoved
 	case !pending:
 		return PolicyCommitted
-	case prev.SpawnRule && !now.SpawnRule, prev.CommandRule && !now.CommandRule, prev.WriteRule && !now.WriteRule, prev.StopRule && !now.StopRule,
+	case prev.SpawnRule && !now.SpawnRule, prev.SessionRule && !now.SessionRule, prev.CommandRule && !now.CommandRule, prev.WriteRule && !now.WriteRule, prev.StopRule && !now.StopRule,
 		slices.ContainsFunc(prev.StepRules, func(kind string) bool { return !slices.Contains(now.StepRules, kind) }):
 		return PolicyLoosenPending
 	case now.ShellRules < prev.ShellRules:
@@ -223,9 +225,9 @@ func recordedRule(cacheDir string, seam functionSeam) bool {
 	}
 	switch seam {
 	case seamCommand:
-		return m.CommandRule
+		return m.CommandRule || m.SessionRule
 	case seamWrite:
-		return m.WriteRule
+		return m.WriteRule || m.SessionRule
 	case seamStop:
 		return m.StopRule
 	}
@@ -347,6 +349,7 @@ var loadPolicyRules = LoadWorkspaceRules
 // seamRules says which function rules one side of the policy registers.
 type seamRules struct {
 	Spawn   bool `json:"spawn,omitzero"`
+	Session bool `json:"session,omitzero"`
 	Command bool `json:"command,omitzero"`
 	Write   bool `json:"write,omitzero"`
 	Stop    bool `json:"stop,omitzero"`
@@ -358,7 +361,7 @@ func registered(reg *workspace.WorkspaceRegistry, group *steps.Group) seamRules 
 	if reg == nil {
 		return seamRules{}
 	}
-	return seamRules{Spawn: reg.SpawnRule() != nil, Command: reg.CommandRule() != nil, Write: reg.WriteRule() != nil, Stop: reg.StopRule() != nil, Steps: group.Kinds()}
+	return seamRules{Spawn: reg.SpawnRule() != nil, Session: reg.SessionRule() != nil, Command: reg.CommandRule() != nil, Write: reg.WriteRule() != nil, Stop: reg.StopRule() != nil, Steps: group.Kinds()}
 }
 
 // seams is registered for l, the zero value for a nil l.
@@ -621,7 +624,7 @@ func (s snapshotSite) dependencies(deps Dependencies, snap policySnapshot) Depen
 	lineage := &WorkspaceRules{root: w.Root, opts: w.vcsOptions(), cacheDir: w.CacheDir, revision: w.Authority}
 	policy := WorkspacePolicy{
 		Digest: body.Digest, Ruleless: body.Ruleless, ShellRules: len(body.ShellRules),
-		SpawnRule: body.Worktree.Spawn, CommandRule: body.Worktree.Command, WriteRule: body.Worktree.Write, StopRule: body.Worktree.Stop,
+		SpawnRule: body.Worktree.Spawn, SessionRule: body.Worktree.Session, CommandRule: body.Worktree.Command, WriteRule: body.Worktree.Write, StopRule: body.Worktree.Stop,
 		StepRules: body.Worktree.Steps,
 	}
 	for _, src := range body.Sources {
@@ -649,6 +652,11 @@ func (s snapshotSite) lazyWorktreeRules(deps *Dependencies, has seamRules) {
 	if has.Spawn {
 		deps.SpawnRule = lazyRule(worktree, func(r *WorkspaceRules) func(context.Context, types.SpawnRequest, hint.Gate) (verdict.Verdict, error) {
 			return r.SpawnRule()
+		})
+	}
+	if has.Session {
+		deps.SessionRule = lazyRule(worktree, func(r *WorkspaceRules) func(context.Context, types.SessionRequest, hint.Gate) (verdict.Verdict, error) {
+			return r.SessionRule()
 		})
 	}
 	if has.Command {
@@ -691,6 +699,9 @@ func (s snapshotSite) lazyApprovedRules(deps *Dependencies, body snapshotBody) {
 	}
 	deps.ApprovedSpawnRule = func(ctx context.Context) (workspace.SpawnRule, error) {
 		return approvedSeam(ctx, body.Approved.Spawn, registry, (*ruleLoad).SpawnRule)
+	}
+	deps.ApprovedSessionRule = func(ctx context.Context) (workspace.SessionRule, error) {
+		return approvedSeam(ctx, body.Approved.Session, registry, (*ruleLoad).SessionRule)
 	}
 	deps.ApprovedCommandRule = func(ctx context.Context) (workspace.CommandRule, error) {
 		return approvedSeam(ctx, body.Approved.Command, registry, (*ruleLoad).CommandRule)

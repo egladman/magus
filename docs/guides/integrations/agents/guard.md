@@ -495,7 +495,11 @@ Rules a workspace adds are additive to the built-ins above.
   `magus\guard.shell`, for a rule a program-and-args match cannot express. magus ships
   none; [magus\guard.command](../../../reference/guard-command.md) walks through writing
   a repository policy. `magus\guard.write(fun)` is the same seam for the files an agent
-  writes through its host's edit tools.
+  writes through its host's edit tools. Both judge the calls that change this workspace.
+- **A workspace session rule** (`magus\guard.session(fun)` in the root magusfile): one
+  Buzz function called on every command and file write of this workspace's own sessions,
+  in any repository. Put who may act here; see
+  [magus\guard.session](../../../reference/guard-command.md#who-may-act-magusguardsession).
 
 | dialect | parser                        |
 | ------- | ----------------------------- |
@@ -567,11 +571,12 @@ magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
 });
 ```
 
-Your rules only add. They run after the built-ins and the workspace's rules
+Your command and write rules follow you into every repository. Your rules only add. They run after the built-ins and the workspace's rules
 on a call those did not deny, and the stricter answer stands, so a defer of yours
 never lifts a workspace or built-in deny. A module that calls
-`magus\guard.builtins`, `magus\guard.profile`, `magus\guard.shell` or
-`magus\guard.step` is refused, because settings and levels can lower a built-in.
+`magus\guard.builtins`, `magus\guard.profile`, `magus\guard.shell`,
+`magus\guard.step` or `magus\guard.session` is refused: settings and levels can lower a
+built-in, and your command and write rules already judge every call.
 A verdict of yours is recorded as `user:<name>`, or `user:command` and its
 siblings when the rule names none, beside the workspace's `workspace:<name>`.
 
@@ -589,8 +594,9 @@ applying the module:
 magus config set --global key=user.guard_policy,value=
 ```
 
-That line loads no guard policy, so it runs while the module is broken, and the
-guard lets it through alone on its line. A stop is advised rather than refused,
+That line loads no guard policy, so it runs while the module is broken. It is yours
+to type: the guard refuses it to an agent
+([`consent-is-a-persons`](../../../reference/rules/consent-is-a-persons.md)). A stop is advised rather than refused,
 since refusing it would hold the session open. Fix the module, then set the key
 again.
 

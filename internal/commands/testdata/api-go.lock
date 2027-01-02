@@ -4331,6 +4331,9 @@ github.com/egladman/magus/types.Session.Session field string "json:\"session\""
 github.com/egladman/magus/types.Session.Since field string "json:\"since\""
 github.com/egladman/magus/types.Session.Until field string "json:\"until\""
 github.com/egladman/magus/types.SessionNotRecorded const DiagnosticCode = "MGS3062"
+github.com/egladman/magus/types.SessionRequest type struct
+github.com/egladman/magus/types.SessionRequest.Command field *CommandRequest
+github.com/egladman/magus/types.SessionRequest.Write field *WriteRequest
 github.com/egladman/magus/types.Setting type struct
 github.com/egladman/magus/types.Setting.Key field []string "json:\"key\""
 github.com/egladman/magus/types.Setting.Path field string "json:\"path\""

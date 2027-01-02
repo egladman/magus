@@ -233,6 +233,17 @@ type WriteRequest struct {
 	MovedFrom string
 }
 
+// SessionRequest is what a magus\guard.session rule is handed: one shell command or one
+// file write of this workspace's session, wherever it lands. Exactly one field is set.
+type SessionRequest struct {
+	// Command is the shell command, nil for a write. Its Workspace is the session's, or
+	// another checkout of its repository the line moves to.
+	Command *CommandRequest
+	// Write is the file write, nil for a command. Its Path may lie in another repository,
+	// and its Workspace is then the session's.
+	Write *WriteRequest
+}
+
 // StopRequest is what a magus\guard.stop rule is handed: an agent ending its turn, as its
 // host reported the stop event.
 type StopRequest struct {

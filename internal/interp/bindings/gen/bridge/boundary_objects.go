@@ -5815,6 +5815,50 @@ func ObjectServiceLease(v types.ServiceLease) vm.Value {
 	return out
 }
 
+func ObjectWriteRequest(v types.WriteRequest, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	out.MapSet("host", vm.StringValue(v.Host))
+	out.MapSet("session", vm.StringValue(v.Session))
+	out.MapSet("agent", vm.StringValue(v.Agent))
+	out.MapSet("parent", vm.StringValue(v.Parent))
+	out.MapSet("role", enums.Case("AgentRole", string(v.Role)))
+	optLease := vm.Null
+	if v.Lease != nil {
+		optLease = ObjectJob((*v.Lease), enums)
+	}
+	out.MapSet("lease", optLease)
+	out.MapSet("thread", enums.Case("AgentThread", string(v.Thread)))
+	out.MapSet("threadFrom", enums.Case("ThreadSource", string(v.ThreadFrom)))
+	out.MapSet("orchestration", enums.Case("Orchestration", string(v.Orchestration)))
+	optWindow := vm.Null
+	if v.Window != nil {
+		optWindow = ObjectContextWindow((*v.Window), enums)
+	}
+	out.MapSet("window", optWindow)
+	out.MapSet("path", vm.StringValue(v.Path))
+	out.MapSet("workspace", vm.StringValue(v.Workspace))
+	out.MapSet("content", vm.StringValue(v.Content))
+	out.MapSet("oldText", vm.StringValue(v.OldText))
+	out.MapSet("newText", vm.StringValue(v.NewText))
+	out.MapSet("movedFrom", vm.StringValue(v.MovedFrom))
+	return out
+}
+
+func ObjectSessionRequest(v types.SessionRequest, enums ffi.EnumCases) vm.Value {
+	out := vm.NewMap()
+	optCommand := vm.Null
+	if v.Command != nil {
+		optCommand = ObjectCommandRequest((*v.Command), enums)
+	}
+	out.MapSet("command", optCommand)
+	optWrite := vm.Null
+	if v.Write != nil {
+		optWrite = ObjectWriteRequest((*v.Write), enums)
+	}
+	out.MapSet("write", optWrite)
+	return out
+}
+
 func ObjectShellBlock(v types.ShellBlock, enums ffi.EnumCases) vm.Value {
 	out := vm.NewMap()
 	out.MapSet("text", vm.StringValue(v.Text))
@@ -6314,35 +6358,6 @@ func ObjectWorkspaceEntry(v types.WorkspaceEntry) vm.Value {
 		itemsWorkspaces[indexWorkspaces] = ObjectListedWorkspace(v.Workspaces[indexWorkspaces])
 	}
 	out.MapSet("workspaces", vm.ListValue(itemsWorkspaces))
-	return out
-}
-
-func ObjectWriteRequest(v types.WriteRequest, enums ffi.EnumCases) vm.Value {
-	out := vm.NewMap()
-	out.MapSet("host", vm.StringValue(v.Host))
-	out.MapSet("session", vm.StringValue(v.Session))
-	out.MapSet("agent", vm.StringValue(v.Agent))
-	out.MapSet("parent", vm.StringValue(v.Parent))
-	out.MapSet("role", enums.Case("AgentRole", string(v.Role)))
-	optLease := vm.Null
-	if v.Lease != nil {
-		optLease = ObjectJob((*v.Lease), enums)
-	}
-	out.MapSet("lease", optLease)
-	out.MapSet("thread", enums.Case("AgentThread", string(v.Thread)))
-	out.MapSet("threadFrom", enums.Case("ThreadSource", string(v.ThreadFrom)))
-	out.MapSet("orchestration", enums.Case("Orchestration", string(v.Orchestration)))
-	optWindow := vm.Null
-	if v.Window != nil {
-		optWindow = ObjectContextWindow((*v.Window), enums)
-	}
-	out.MapSet("window", optWindow)
-	out.MapSet("path", vm.StringValue(v.Path))
-	out.MapSet("workspace", vm.StringValue(v.Workspace))
-	out.MapSet("content", vm.StringValue(v.Content))
-	out.MapSet("oldText", vm.StringValue(v.OldText))
-	out.MapSet("newText", vm.StringValue(v.NewText))
-	out.MapSet("movedFrom", vm.StringValue(v.MovedFrom))
 	return out
 }
 

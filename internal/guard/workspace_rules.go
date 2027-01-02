@@ -896,6 +896,7 @@ type WorkspacePolicy struct {
 	Sources     []interp.SourceFile
 	ShellRules  int
 	SpawnRule   bool
+	SessionRule bool
 	CommandRule bool
 	WriteRule   bool
 	StopRule    bool
@@ -905,13 +906,13 @@ type WorkspacePolicy struct {
 	Builtins int
 }
 
-// buildPolicy describes a rule set. A spawn, command, write or stop rule is code, so its
+// buildPolicy describes a rule set. A spawn, session, command, write or stop rule is code, so its
 // digest covers every file its load read: an edit to any of them counts as a policy change
 // while one is registered. Shell rules are data and count only for themselves.
-func buildPolicy(rules []workspace.ShellRule, spawn, command, write, stop bool, steps []string, builtins map[string]builtin.Setting, sources []interp.SourceFile) WorkspacePolicy {
-	policy := WorkspacePolicy{Sources: sources, ShellRules: len(rules), SpawnRule: spawn, CommandRule: command, WriteRule: write, StopRule: stop, StepRules: steps, Builtins: len(builtins)}
+func buildPolicy(rules []workspace.ShellRule, has seamRules, builtins map[string]builtin.Setting, sources []interp.SourceFile) WorkspacePolicy {
+	policy := WorkspacePolicy{Sources: sources, ShellRules: len(rules), SpawnRule: has.Spawn, SessionRule: has.Session, CommandRule: has.Command, WriteRule: has.Write, StopRule: has.Stop, StepRules: has.Steps, Builtins: len(builtins)}
 	// A step rule is code too.
-	code := spawn || command || write || stop || len(steps) > 0
+	code := has.Spawn || has.Session || has.Command || has.Write || has.Stop || len(has.Steps) > 0
 	if len(rules) == 0 && !code && len(builtins) == 0 {
 		return policy
 	}
@@ -926,16 +927,19 @@ func buildPolicy(rules []workspace.ShellRule, spawn, command, write, stop bool, 
 	}
 	// Registering another rule over the same files is still a new digest. The spawn rule's
 	// lines keep their spelling so its digests stay what they were.
-	if command {
+	if has.Session {
+		fmt.Fprintln(h, "rule session")
+	}
+	if has.Command {
 		fmt.Fprintln(h, "rule command")
 	}
-	if write {
+	if has.Write {
 		fmt.Fprintln(h, "rule write")
 	}
-	if stop {
+	if has.Stop {
 		fmt.Fprintln(h, "rule stop")
 	}
-	for _, kind := range steps {
+	for _, kind := range has.Steps {
 		fmt.Fprintf(h, "rule step %q\n", kind)
 	}
 	if code {
@@ -1042,6 +1046,9 @@ func (r *WorkspaceRules) ShellRules() ([]WorkspaceShellRule, Dialect) {
 // SpawnRule returns the magus\guard.spawn rule, or nil.
 func (r *WorkspaceRules) SpawnRule() workspace.SpawnRule { return r.registry.SpawnRule() }
 
+// SessionRule returns the magus\guard.session rule, or nil.
+func (r *WorkspaceRules) SessionRule() workspace.SessionRule { return r.registry.SessionRule() }
+
 // CommandRule returns the magus\guard.command rule, or nil.
 func (r *WorkspaceRules) CommandRule() workspace.CommandRule { return r.registry.CommandRule() }
 
@@ -1077,7 +1084,7 @@ func (r *WorkspaceRules) DeclaredBuiltinSettings() map[string]string {
 
 // Policy describes the rules for the trail's lineage.
 func (r *WorkspaceRules) Policy() WorkspacePolicy {
-	policy := buildPolicy(r.registry.ShellRules(), r.SpawnRule() != nil, r.CommandRule() != nil, r.WriteRule() != nil, r.StopRule() != nil, r.StepKinds(), r.Builtins(), r.sources)
+	policy := buildPolicy(r.registry.ShellRules(), registered(r.registry, r.steps), r.Builtins(), r.sources)
 	policy.Ruleless = policy.Digest == "" && r.registry.Profile() == ""
 	return policy
 }
@@ -1117,6 +1124,7 @@ func (r *WorkspaceRules) keptPolicyState(policy WorkspacePolicy) PolicyState {
 		Ruleless:    policy.Ruleless,
 		ShellRules:  policy.ShellRules,
 		SpawnRule:   policy.SpawnRule,
+		SessionRule: policy.SessionRule,
 		CommandRule: policy.CommandRule,
 		WriteRule:   policy.WriteRule,
 		StopRule:    policy.StopRule,
@@ -1276,6 +1284,15 @@ func (r *WorkspaceRules) ApprovedSpawnRule(ctx context.Context) (workspace.Spawn
 	return reg.SpawnRule(), nil
 }
 
+// ApprovedSessionRule is ApprovedSpawnRule for the magus\guard.session rule.
+func (r *WorkspaceRules) ApprovedSessionRule(ctx context.Context) (workspace.SessionRule, error) {
+	reg, err := r.approvedIfChanged(ctx)
+	if err != nil || reg == nil {
+		return nil, err
+	}
+	return reg.SessionRule(), nil
+}
+
 // ApprovedCommandRule is ApprovedSpawnRule for the magus\guard.command rule.
 func (r *WorkspaceRules) ApprovedCommandRule(ctx context.Context) (workspace.CommandRule, error) {
 	reg, err := r.approvedIfChanged(ctx)
@@ -1387,6 +1404,9 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		DefaultCharms:        w.Config.DefaultCharms,
 		BinaryVersion:        w.BinaryVersion,
 		Binary:               w.Binary,
+		PolicyRoot:           w.Root,
+		RulesOf:              w.ownerRules,
+		MayRun:               w.mayRun,
 	}
 	var site snapshotSite
 	if w.Root != "" {
@@ -1410,6 +1430,8 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 		deps.ShellRules, deps.ShellDialect = rules.ShellRules()
 		deps.SpawnRule = rules.SpawnRule()
 		deps.ApprovedSpawnRule = rules.ApprovedSpawnRule
+		deps.SessionRule = rules.SessionRule()
+		deps.ApprovedSessionRule = rules.ApprovedSessionRule
 		deps.CommandRule = rules.CommandRule()
 		deps.ApprovedCommandRule = func(ctx context.Context) (workspace.CommandRule, error) {
 			defer w.trace(ctx, "guard.approved_resolve")()
@@ -1450,6 +1472,9 @@ func workspaceDependencies(ctx context.Context, w Wiring) (Dependencies, *Worksp
 	deps.LoadFailure = errors.Join(deps.LoadFailure, builtinsErr)
 	deps.ApprovedSpawnRule = func(ctx context.Context) (workspace.SpawnRule, error) {
 		return approvedRule(ctx, registry, (*ruleLoad).SpawnRule)
+	}
+	deps.ApprovedSessionRule = func(ctx context.Context) (workspace.SessionRule, error) {
+		return approvedRule(ctx, registry, (*ruleLoad).SessionRule)
 	}
 	deps.ApprovedCommandRule = func(ctx context.Context) (workspace.CommandRule, error) {
 		return approvedRule(ctx, registry, (*ruleLoad).CommandRule)

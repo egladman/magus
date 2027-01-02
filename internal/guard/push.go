@@ -316,6 +316,12 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 	if ev.lapse.cut != "" && !cover.admits() {
 		return refusePush(ev.lapse.reason(commit), lease)
 	}
+	if ev.unresolved != "" {
+		return refusePush(fmt.Sprintf("%#q names no one commit this checkout can read, so no gate can be matched to it: fetch the branch, or spell its name.\n", ev.unresolved), lease)
+	}
+	if ev.beside != "" && cover.admits() {
+		return verdict.Deny, fmt.Sprintf("this line's push does not publish %#q, so its gate does not cover that pull request: open it in a separate call.", ev.beside)
+	}
 	var state string
 	switch cover {
 	// Unknown passes. This rule refuses on evidence or not at all: no run log, no VCS, or a
@@ -385,6 +391,10 @@ type pushEvidence struct {
 	// failed there and no remote gate is declared.
 	narrow narrowCoverage
 	lapse  pushLapse
+	// unresolved is a --head, as the line spells it, that names no one commit here.
+	unresolved string
+	// beside is a --head, as the line spells it, opened after the push of another branch.
+	beside string
 }
 
 // admitted says why a passing push went out with no `ci` verdict at its
@@ -446,11 +456,16 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 		return pushEvidence{}
 	}
 	at := hook
-	if push.relocated {
+	if push.relocated || ownerBeyond(push.dir, at.workspace) != "" {
 		at = locateHook(deps, push.dir)
 	}
-	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.revision(ctx, push.dir, push.rev) })}
 	dir := cmp.Or(push.dir, at.workspace)
+	ev = pushEvidence{commit: pushStep(ctx, r, phasePushRevision, func() string { return deps.publishedRevision(ctx, push, dir) })}
+	if ev.commit == "" && push.pullRequest != nil && deps.revision(ctx, push.dir, "") != "" {
+		ev.readUnresolvedHead(ctx, r, at, *push.pullRequest)
+		ev.lapse = r.lapse
+		return ev
+	}
 	lineage := ev.readGates(ctx, r, deps, at, dir)
 	ev.readUngated(ctx, r, deps, at, dir, lineage)
 	// Only a question that could be asked becomes a refusal: a fresh clone or a host with
@@ -458,8 +473,129 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 	if ev.cover != gateUnknown && pushStep(ctx, r, phasePushMoves, func() bool { return revisionMovesBeforePush(command, d, cwd) }) {
 		ev.commit, ev.moved = "", true
 	}
+	if ev.cover != gateUnknown && ev.cover != gateRemote {
+		ev.beside = pushStep(ctx, r, phasePushMoves, func() string { return deps.headBesidePush(ctx, command, d, cwd, ev.commit) })
+	}
 	ev.lapse = r.lapse
 	return ev
+}
+
+// headBesidePush is the --head of a gh pr create that follows a push on command of another
+// branch, "" when none does. The line was graded at commit, which the first push publishes.
+func (d Dependencies) headBesidePush(ctx context.Context, command string, dialect Dialect, cwd, commit string) string {
+	calls, ok := locateCalls(command, dialect, cwd, isPush, false)
+	if !ok || len(calls) == 0 || isPRCreate(calls[0].inv) {
+		return ""
+	}
+	dir := cwd
+	if site, placed := placedPush(calls[0]); placed {
+		dir = cmp.Or(site.dir, cwd)
+	}
+	for _, c := range calls[1:] {
+		head := pullRequestHead(c.inv.Args)
+		if !isPRCreate(c.inv) || head == nil || *head != "" && *head == d.pushedBranch(ctx, calls[0].inv, dir) {
+			continue
+		}
+		if commit != "" && d.publishedRevision(ctx, pushSite{dir: dir, pullRequest: head}, dir) == commit {
+			continue
+		}
+		return strings.TrimSpace(fmt.Sprintf("--head %s", *head))
+	}
+	return ""
+}
+
+// pushedBranch is the one remote branch the push c run in dir writes, "" when the line does
+// not say. A push naming none writes the branch checked out.
+func (d Dependencies) pushedBranch(ctx context.Context, c hint.Invocation, dir string) string {
+	sub, rest := vcsSubcommand(c)
+	if c.Name != "git" || sub != "push" || slices.ContainsFunc(rest, func(a string) bool {
+		return slices.Contains([]string{"-d", "--delete", "--all", "--branches", "--mirror", "--tags"}, a)
+	}) {
+		return ""
+	}
+	dst := "HEAD"
+	switch ops := operands(rest, "o"); {
+	case len(ops) > 2:
+		return ""
+	case len(ops) == 2:
+		src, to, mapped := strings.Cut(strings.TrimPrefix(ops[1], "+"), ":")
+		if dst = src; mapped {
+			dst = to
+		}
+	}
+	if dst != "HEAD" && dst != "@" {
+		return strings.TrimPrefix(dst, "refs/heads/")
+	}
+	res, err := vcs.Resolve(ctx, dir, "", d.VCS)
+	if err != nil {
+		return ""
+	}
+	reporter, ok := res.VCS.(types.CheckoutStateReporter)
+	if !ok {
+		return ""
+	}
+	state, err := reporter.CheckoutState(ctx, dir)
+	if err != nil || state.Branch == nil {
+		return ""
+	}
+	return *state.Branch
+}
+
+// publishedRevision is the commit the push at dir publishes, "" when nothing here resolves it.
+// A pull request opens on the branch --head names, as the remote holds it once pushed.
+func (d Dependencies) publishedRevision(ctx context.Context, push pushSite, dir string) string {
+	if push.pullRequest == nil {
+		return d.revision(ctx, push.dir, push.rev)
+	}
+	branch := *push.pullRequest
+	if branch == "" {
+		return ""
+	}
+	if res, err := vcs.Resolve(ctx, dir, "", d.VCS); err == nil && res.VCS != nil {
+		if id, _, held := remoteHead(ctx, res.VCS, dir, branch); held {
+			if id == "" {
+				return ""
+			}
+			branch = id
+		}
+	}
+	return d.revision(ctx, push.dir, branch)
+}
+
+// pullRequestHead is the branch the last --head in gh pr create's args names, without the
+// fork owner before its colon. It is "" for a word only running the line reveals.
+func pullRequestHead(args []string) *string {
+	heads, _, _ := ghOptions(args)
+	if len(heads) == 0 {
+		return nil
+	}
+	head := heads[len(heads)-1]
+	if _, branch, forked := strings.Cut(head, ":"); forked {
+		head = branch
+	}
+	return &head
+}
+
+// readUnresolvedHead has a --head no commit here answers to refused. A workspace that leaves
+// the gate to CI, or has no run log to prove any commit by, passes.
+func (ev *pushEvidence) readUnresolvedHead(ctx context.Context, r *pushReads, at location, head string) {
+	if _, err := os.Stat(workspaceRunsDir(at.cacheDir)); err != nil {
+		return
+	}
+	if remote := pushStep(ctx, r, phasePushRemoteGate, func() string { return declaredRemoteGate(ctx, at.workspace) }); remote != "" {
+		ev.commit, ev.cover, ev.remoteGate = cmp.Or(head, "--head"), gateRemote, remote
+		return
+	}
+	ev.unresolved = strings.TrimSpace(fmt.Sprintf("--head %s", head))
+}
+
+func declaredRemoteGate(ctx context.Context, workspace string) string {
+	cfg, err := config.LoadWorkspaceOnly(workspace)
+	cfg, err = skipUnknownKeys(ctx, cfg, err)
+	if err != nil {
+		return ""
+	}
+	return cfg.CI.RemoteGate
 }
 
 // readGates grades ev.commit by the gates recorded in the workspace at, and
@@ -507,14 +643,7 @@ func (ev *pushEvidence) readUngated(ctx context.Context, r *pushReads, deps Depe
 	// declaring one spares the costly narrow weighing.
 	switch ev.cover {
 	case gateAbsent, gateIncomplete, gateProjectScoped, gateUnscoped:
-		remote := pushStep(ctx, r, phasePushRemoteGate, func() string {
-			cfg, err := config.LoadWorkspaceOnly(at.workspace)
-			cfg, err = skipUnknownKeys(ctx, cfg, err)
-			if err != nil {
-				return ""
-			}
-			return cfg.CI.RemoteGate
-		})
+		remote := pushStep(ctx, r, phasePushRemoteGate, func() string { return declaredRemoteGate(ctx, at.workspace) })
 		if remote != "" {
 			ev.cover, ev.remoteGate = gateRemote, remote
 		}
@@ -582,6 +711,8 @@ type pushSite struct {
 	// rev is the source of the single refspec a git push names, "" for the checkout's
 	// current revision.
 	rev string
+	// pullRequest is gh pr create's --head without its owner, nil when it names none.
+	pullRequest *string
 }
 
 // locatePush reads where the first push on command runs, starting from cwd and following
@@ -637,6 +768,9 @@ func locateFirst(command string, d Dialect, cwd string, match func(hint.Invocati
 			return pushSite{}, true, false
 		}
 	}
+	if isPRCreate(c.inv) {
+		site.pullRequest = pullRequestHead(c.inv.Args)
+	}
 	if site.relocated && !filepath.IsAbs(site.dir) {
 		abs, err := filepath.Abs(site.dir)
 		if err != nil {
@@ -689,6 +823,8 @@ type locatedCall struct {
 	// unfollowed is set for a call inside a conditional, function or loop other than a
 	// literalLoop, which the walk finds but does not locate.
 	unfollowed bool
+	// stays is set for an unfollowed call when nothing around it can change the directory.
+	stays bool
 }
 
 // locateCalls returns the invocations on command that match, in the order the shell
@@ -704,7 +840,10 @@ func locateCallsWithin(command string, d Dialect, start shellDir, match func(hin
 	if err != nil {
 		return nil, false
 	}
-	w := callWalk{d: d, match: match, first: first, vars: map[string]string{}}
+	w := callWalk{d: d, match: match, first: first, vars: map[string]string{}, home: userHome()}
+	if assignsVariable(command, d, "HOME") {
+		w.home = ""
+	}
 	// A function defined on the line may rebind a loop variable from inside the body.
 	syntax.Walk(f, func(n syntax.Node) bool {
 		_, fn := n.(*syntax.FuncDecl)
@@ -726,6 +865,8 @@ type callWalk struct {
 	// iteration's word.
 	vars  map[string]string
 	funcs bool
+	// home is what a leading `~` names, "" when the line sets HOME.
+	home string
 }
 
 func (w *callWalk) done() bool { return w.first && len(w.calls) > 0 }
@@ -797,6 +938,12 @@ func (w *callWalk) command(c syntax.Command, at shellDir) shellDir {
 	}
 	// Conditionals, other loops and functions are not followed: a match inside one is found
 	// but not located, and a cd inside one leaves the directory unknown.
+	before := len(w.calls)
+	defer func() {
+		for i := range w.calls[before:] {
+			w.calls[before+i].stays = at.known && !w.funcs
+		}
+	}()
 	syntax.Walk(c, func(n syntax.Node) bool {
 		if call, ok := n.(*syntax.CallExpr); ok && !w.done() {
 			for _, inv := range peelWrappers(literalWords(w.bound(call.Args)), w.d) {
@@ -820,6 +967,7 @@ func (w *callWalk) call(c *syntax.CallExpr, at shellDir) shellDir {
 		return at
 	}
 	invs := peelWrappers(words, w.d)
+	args = w.homed(args)
 	if len(invs) == 1 && invs[0].Name == path.Base(words[0]) {
 		switch inv := invs[0]; {
 		case isCdInvocation(inv):
@@ -857,6 +1005,42 @@ func wrappedArgs(args []*syntax.Word, words []string, inv hint.Invocation) []*sy
 		}
 	}
 	return nil
+}
+
+// homed is words with a leading `~`, $HOME or ${HOME} replaced by the home directory, as the
+// shell passes them. A quoted `~` and a `~user` stay as they are.
+func (w *callWalk) homed(words []*syntax.Word) []*syntax.Word {
+	if w.home == "" {
+		return words
+	}
+	out := slices.Clone(words)
+	for i, word := range words {
+		if len(word.Parts) == 0 {
+			continue
+		}
+		if lit, ok := word.Parts[0].(*syntax.Lit); ok && (strings.HasPrefix(lit.Value, "~/") || lit.Value == "~" && len(word.Parts) == 1) {
+			out[i] = &syntax.Word{Parts: append([]syntax.WordPart{&syntax.Lit{Value: expandHome(lit.Value, w.home)}}, word.Parts[1:]...)}
+			continue
+		}
+		out[i] = &syntax.Word{Parts: w.homeParts(word.Parts)}
+	}
+	return out
+}
+
+// homeParts is parts with a leading $HOME or ${HOME} replaced, inside double quotes too.
+func (w *callWalk) homeParts(parts []syntax.WordPart) []syntax.WordPart {
+	if len(parts) == 0 {
+		return parts
+	}
+	switch first := parts[0].(type) {
+	case *syntax.ParamExp:
+		if plainParam(first) && first.Param.Value == "HOME" {
+			return append([]syntax.WordPart{&syntax.Lit{Value: w.home}}, parts[1:]...)
+		}
+	case *syntax.DblQuoted:
+		return append([]syntax.WordPart{&syntax.DblQuoted{Dollar: first.Dollar, Parts: w.homeParts(first.Parts)}}, parts[1:]...)
+	}
+	return parts
 }
 
 // bound is words with each plain $NAME or ${NAME} of a bound loop variable replaced by its
@@ -975,7 +1159,7 @@ func cdInto(args []*syntax.Word, at shellDir) shellDir {
 		target = lit
 		operands++
 	}
-	// No operand is $HOME, `-` is $OLDPWD, and `~` expands from the environment.
+	// No operand is $HOME and `-` is $OLDPWD. A `~` still here is one homed left unread.
 	if operands != 1 || target == "" || target == "-" || strings.HasPrefix(target, "~") {
 		at.known = false
 		return at
@@ -1001,11 +1185,11 @@ var relocatingFlags = map[string][]string{
 }
 
 // vcsRelocates reports whether rendered args carry a flag moving the program off its
-// working directory.
+// working directory. An empty -C counts: a directory in a variable renders as one.
 func vcsRelocates(program string, args []string) bool {
 	if program == "git" {
 		g := parseGit(args)
-		return len(g.dirs) > 0 || g.opaque
+		return len(g.dirs) > 0 || g.opaque || slices.Contains(args[:max(g.at, 0)], "-C")
 	}
 	for _, a := range args {
 		name, _, _ := strings.Cut(a, "=")

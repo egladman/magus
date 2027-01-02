@@ -46,11 +46,20 @@ magus\guard.command(fun (req: CommandRequest) > GuardVerdict {
 | `workspace`   | the root of the workspace holding `dir`, empty when none does                         |
 | `unplaced`    | true when the first push, pull request call or relink cannot be placed (below)        |
 
-A line that enters another workspace's checkout before its first push, pull request call
-or relink carries that checkout as `dir` and `workspace`, so a rule judges the tree the call
-runs in. When that directory is known only once the line runs, as after `cd "$X"` or
+The rule is asked about the calls that change this workspace: a commit, push or pull
+request run in one of its checkouts, whichever repository's session runs it, and any other
+program of this workspace's own sessions. `commands` then holds only those calls, while
+`command` is the whole line. To judge this workspace's sessions in every repository, register
+[`magus\guard.session`](#who-may-act-magusguardsession).
+
+A line that enters another checkout of this repository before its first push, pull request
+call or relink carries that checkout as `dir` and `workspace`, so a rule judges the tree the
+call runs in. When that directory is known only once the line runs, as after `cd "$X"` or
 `git -C "$(pwd)/x"`, `unplaced` is true, `checkout` is null, and `dir` and `workspace` name
 where the line starts, not where the call runs.
+
+A caller from another repository's session keeps its `role`, `parent` and `session`. Its
+`lease` is null and its `ownedCheckouts` empty, since both are rows of its own job store.
 
 `checkout` is read in the directory the push runs in (after any `-C`), through the
 version control that resolves there, and only for a push, since it costs processes:
@@ -267,6 +276,43 @@ as a whole-file write. An append (`cat >> f`, `tee -a f`) arrives as what the fi
 disk with the body added, so a rule that reads the file first sees what the append adds.
 An append to a file that exists and cannot be read leaves `content` empty.
 
+The rule is asked about writes into this workspace, whichever repository's session makes
+them.
+
+## Who may act: magus\guard.session
+
+`magus\guard.session(fun (req: SessionRequest) > GuardVerdict)` is asked about every command
+and every file write of this workspace's own sessions, in any repository. Put a rule about
+who may act here, such as who may push, and house style in `guard.command` and
+`guard.write`.
+
+```buzz
+import "magus";
+
+magus\guard.session(fun (req: SessionRequest) > GuardVerdict {
+    if (req.command -> command) {
+        foreach (c in command.commands) {
+            if (c.program == "git" and c.args.indexOf("push") != null and command.role == magus\AgentRole.worker) {
+                return magus\guard.deny("A worker hands its branch back; it does not push.");
+            }
+        }
+    }
+    return magus\guard.defer();
+});
+```
+
+Exactly one of `req.command` and `req.write` is set, each the request above. It runs first,
+so a refusal here asks no other rule. `workspace` is the session's own, or another checkout
+of its repository, even when the call lands elsewhere.
+
+A policy that registers only `guard.command` or `guard.write` holds nothing its sessions do
+in another repository. The guard says so once per session
+([`session-rule-absent`](rules/session-rule-absent.md)).
+
+Another repository's rules judge a call into it only once the person lists that repository
+under `user.knowledge_workspaces`, and only under a magus its policy accepts. Otherwise the
+call is refused, naming what to add or the session to make the change from.
+
 ## Writing a repository policy
 
 Keep the rules in their own file, import it from the root magusfile, and register one
@@ -276,6 +322,7 @@ function per seam. magus's own repository does this in
 ```buzz
 import "magus";
 import "./hack/policy/guard" as agentpolicy;
+magus\guard.session(agentpolicy\judgeSession);
 magus\guard.command(agentpolicy\judge);
 magus\guard.spawn(agentpolicy\judgeSpawn);
 magus\guard.write(agentpolicy\judgeWrite);

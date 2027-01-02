@@ -65,38 +65,83 @@ type commandRuleInput struct {
 // A command magus itself served stays served: the rule's advice stands down on it as every
 // advisory does, while its deny still holds, like the other workspace-wide denies.
 //
+// A call that changes another repository is asked of that repository's rule instead, and
+// the session's guard.session rule is asked about every line.
+//
 // The cost and stall rules are graded first: they too only add, and they read the
 // verdict every compiled rule reached.
 func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdict.Judgment, in commandRuleInput, who hookAttribution, at location) (verdict.Judgment, workspaceRuleRecord) {
 	judged = gradeStall(deps, gradeMainCommand(ctx, deps, judged, in, who, at), in.lease, at)
-	if deps.CommandRule == nil && deps.ApprovedCommandRule == nil && deps.LoadFailure == nil || judged.Decision == verdict.Deny {
+	if judged.Decision == verdict.Deny {
 		return judged, workspaceRuleRecord{}
 	}
-	facts := hint.NewGate(at.cacheDir, who.factsKey())
+	owners := placeOwners(deps, in, at)
+	if !deps.judgesCommands() && len(owners.others) == 0 {
+		return judged, workspaceRuleRecord{}
+	}
+	facts, notes := hint.NewGate(at.cacheDir, who.factsKey()), hint.NewGate(at.cacheDir, who.callerKey())
 	req := commandRequest(ctx, in, who, at, facts)
 	req.OwnedCheckouts = ownedCheckouts(ctx, deps, at)
-	placeMovedCall(&req, in, at)
+	req.Workspace = sessionWorkspace(deps, at)
+	placeMovedCall(&req, in, at, homeRoot(deps, at))
 	if deps.CheckoutState != nil {
 		if site, ok := locateCheckout(in.command, in.dialect, cmp.Or(at.dir, at.workspace)); ok {
 			req.Checkout = deps.CheckoutState(ctx, site.dir)
 		}
 	}
-	req.Push = commandPush(ctx, deps, in, at)
+	req.Push = commandPush(ctx, deps, in, at, nil)
+	var house *types.CommandRequest
+	if owners.home {
+		own := owners.houseRequest(ctx, deps, in, req, at)
+		house = &own
+	}
+	judged, record := askCommandRule(ctx, policySide{deps: deps, at: at, facts: facts, notes: notes}, judged, in, &types.SessionRequest{Command: &req}, house, who)
+	for _, o := range owners.others {
+		if judged.Decision == verdict.Deny {
+			return judged, record
+		}
+		side, sctx, err := ownerSide(ctx, deps, who, at, o.root, o.dir)
+		if err != nil {
+			var refused bool
+			if judged, refused = refuseForOwner(judged, o.root, err); refused {
+				return judged, workspaceRuleRecord{decidedBy: decidedByBuiltin, failures: record.failures}
+			}
+			continue
+		}
+		theirs := o.request(ctx, side.deps, in, req, at)
+		var asked workspaceRuleRecord
+		judged, asked = askCommandRule(sctx, side, judged, in, nil, &theirs, who)
+		judged = namingOwner(judged, o.root, side.deps)
+		record = workspaceRuleRecord{decidedBy: cmp.Or(asked.decidedBy, record.decidedBy), failures: slices.Concat(record.failures, asked.failures)}
+	}
+	if len(owners.others) > 0 && judged.Decision != verdict.Deny && in.preauth == "" {
+		judged = applyRuleFailureNote(judged, adviseSessionRuleAbsent(deps, at, who, owners.others[0].root), advisorySessionRuleAbsent)
+	}
+	return judged, record
+}
+
+// judgesCommands reports whether d holds a rule that answers for a shell command, or a
+// policy that failed to load one.
+func (d Dependencies) judgesCommands() bool {
+	return d.SessionRule != nil || d.ApprovedSessionRule != nil || d.CommandRule != nil || d.ApprovedCommandRule != nil || d.LoadFailure != nil
+}
+
+// askCommandRule merges side's answer about a line into judged. Its guard.session rule is
+// asked about session and its guard.command rule about house, each nil for no say.
+func askCommandRule(ctx context.Context, side policySide, judged verdict.Judgment, in commandRuleInput, session *types.SessionRequest, house *types.CommandRequest, who hookAttribution) (verdict.Judgment, workspaceRuleRecord) {
+	deps, at := side.deps, side.at
+	if !deps.judgesCommands() {
+		return judged, workspaceRuleRecord{}
+	}
 	bind := func(rule workspace.CommandRule) ruleCall {
-		if rule == nil {
+		if rule == nil || house == nil {
 			return nil
 		}
-		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, req, facts) }
+		return func(ctx context.Context) (verdict.Verdict, error) { return rule(ctx, *house, side.facts) }
 	}
-	var resolve func(context.Context) (ruleCall, error)
-	if deps.ApprovedCommandRule != nil {
-		resolve = func(ctx context.Context) (ruleCall, error) {
-			rule, err := deps.ApprovedCommandRule(ctx)
-			return bind(rule), err
-		}
-	}
+	resolve := approvedRules(side, session, deps.ApprovedCommandRule, bind)
 	ctx = coverage.WithReader(ctx, guardUnverified(deps))
-	asked := askWorkspaceRules(ctx, seamCommand, deps, resolve, bind(deps.CommandRule))
+	asked := askWorkspaceRules(ctx, seamCommand, deps, resolve, sessionThen(side.sessionCall(deps.SessionRule, session), bind(deps.CommandRule)))
 	denied := asked.denyShort(ctx, func() judgedCall { return commandCall(ctx, in, at) }, at)
 	if in.preauth != "" && asked.answer.Decision != verdict.Deny {
 		return judged, workspaceRuleRecord{failures: asked.failures}
@@ -113,7 +158,7 @@ func gradeWorkspaceCommand(ctx context.Context, deps Dependencies, judged verdic
 		return judged, workspaceRuleRecord{decidedBy: decided, failures: asked.failures}
 	}
 	note := ruleFailureNote(ctx, ruleFailureReport{
-		gate: hint.NewGate(at.cacheDir, who.callerKey()), seam: seamCommand, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
+		gate: side.notes, seam: seamCommand, failures: asked.failures, answered: asked.answered, toldInFull: asked.lapse != nil, host: who.Host,
 		judging: func() string { return judgingBinaryNote(ctx, deps, at, asked.loadFailure, in.lease) },
 		lead:    loadFailureLead(ctx, deps.LoadFailure, at.workspace),
 	})
@@ -208,8 +253,8 @@ func commandRequest(ctx context.Context, in commandRuleInput, who hookAttributio
 // placeMovedCall moves req to the checkout a line enters before a push, a pull
 // request call or a relink. The rule judges that tree. A directory only
 // running the line can reveal leaves req where the host started and marks it
-// Unplaced.
-func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location) {
+// Unplaced. A workspace of another repository than home's leaves req there too.
+func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location, home string) {
 	moved := func(c hint.Invocation) bool {
 		if isPush(c) || isPullRequestText(c) {
 			return true
@@ -222,7 +267,7 @@ func placeMovedCall(req *types.CommandRequest, in commandRuleInput, at location)
 	if !found || !located || !site.relocated {
 		return
 	}
-	if root := workspaceHolding(at, site.dir); root != "" {
+	if root := workspaceHolding(at, site.dir); root != "" && ownerBeyond(root, home) == "" {
 		req.Dir, req.Workspace = site.dir, root
 	}
 }

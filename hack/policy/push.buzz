@@ -11,23 +11,14 @@ import "./hack/policy/helpers" as helpers;
 // named is how many unread files a reply lists by path.
 final named = 5;
 
-// decideUnreapedPush is decidePush behind the rows the caller forked that exited with no
-// `job reap` run on them. A push over one refuses under push-unverified, so a finding in its
-// result cannot be skipped. pending runs only for a line that pushes. An unreadable store
-// advises: the push is judged as usual and the reply carries the note.
-export fun decideUnreapedPush(push: CommandPush?, pending: fun () > helpers\Unreaped, read: fun (dir: str, revision: str) > result\Result::<UnverifiedReport>) > GuardVerdict {
+// decideUnreaped refuses a push while rows the caller forked exited with no `job reap` run
+// on them, under push-unverified, so a finding in a result cannot be skipped. pending runs
+// only for a line that pushes. An unreadable store advises.
+export fun decideUnreaped(push: CommandPush?, pending: fun () > helpers\Unreaped) > GuardVerdict {
     if (push == null) {
         return magus\guard.defer();
     }
-    final held = helpers\unreapedVerdict(pending(), doing: "push", rule: "push-unverified");
-    if (held.decision == magus\GuardDecision.deny) {
-        return held;
-    }
-    final judged = decidePush(push, read: read);
-    if (judged.decision == magus\GuardDecision.defer) {
-        return held;
-    }
-    return judged;
+    return helpers\unreapedVerdict(pending(), doing: "push", rule: "push-unverified");
 }
 
 // readUnverified is magus\workspace(dir).unverified(revision), its raise returned as a value.
@@ -322,33 +313,23 @@ fun rowsPending(rows: [str], unknown: str = "", asked: mut [str]) > fun () > hel
     };
 }
 
-test "a push over an exited row nobody reaped is refused before any read" {
-    final asked = mut [<str>];
-    final reads = mut [<str>];
-    final v = decideUnreapedPush(pushed, pending: rowsPending(["hfix/a"], asked: asked), read: stub(UnverifiedReport{}, asked: reads));
+test "a push over an exited row nobody reaped is refused" {
+    final v = decideUnreaped(pushed, pending: rowsPending(["hfix/a"], asked: mut [<str>]));
     std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified", message: v.reason);
     std\assert(v.reason.indexOf("./magus job reap hfix/a") != null, message: v.reason);
-    std\assert(reads.len() == 0, message: "read {reads.len()} times");
     verdict\assertVerdict(v.reason, label: "a push over unreaped rows");
 }
 
-test "a push with nothing pending is judged as before" {
-    final reads = mut [<str>];
-    final v = decideUnreapedPush(pushed, pending: rowsPending([], asked: mut [<str>]), read: stub(UnverifiedReport{ revision = pushed.revision }, asked: reads));
-    std\assert(v.decision == magus\GuardDecision.defer and reads.len() == 1, message: v.reason);
-}
-
-test "an unreadable store advises and the push is still judged" {
-    final clean = decideUnreapedPush(pushed, pending: rowsPending([], unknown: "store locked", asked: mut [<str>]), read: stub(UnverifiedReport{ revision = pushed.revision }, asked: mut [<str>]));
-    std\assert(clean.decision == magus\GuardDecision.advise and clean.reason.indexOf("store locked") != null, message: clean.reason);
-    final report = UnverifiedReport{ revision = pushed.revision, unverified = [UnverifiedFile{ path = "a.go", declared = true, commands = ["magus run go-test ."] }] };
-    final refused = decideUnreapedPush(pushed, pending: rowsPending([], unknown: "store locked", asked: mut [<str>]), read: stub(report, asked: mut [<str>]));
-    std\assert(refused.decision == magus\GuardDecision.deny, message: refused.reason);
+test "a push with nothing pending is allowed, and an unreadable store advises" {
+    final clean = decideUnreaped(pushed, pending: rowsPending([], asked: mut [<str>]));
+    std\assert(clean.decision == magus\GuardDecision.defer, message: clean.reason);
+    final locked = decideUnreaped(pushed, pending: rowsPending([], unknown: "store locked", asked: mut [<str>]));
+    std\assert(locked.decision == magus\GuardDecision.advise and locked.reason.indexOf("store locked") != null, message: locked.reason);
 }
 
 test "the rows are never read for a line that pushes nothing" {
     final asked = mut [<str>];
-    final v = decideUnreapedPush(null, pending: rowsPending(["a"], asked: asked), read: stub(UnverifiedReport{}, asked: mut [<str>]));
+    final v = decideUnreaped(null, pending: rowsPending(["a"], asked: asked));
     std\assert(v.decision == magus\GuardDecision.defer and asked.len() == 0, message: "read {asked.len()} times");
 }
 

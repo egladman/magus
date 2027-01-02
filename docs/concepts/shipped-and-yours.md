@@ -99,7 +99,8 @@ magus\guard.shell({
     args: ["https://prod.example/health"],
     reason: "Use staging.",
 });
-magus\guard.command(judge); // a function, for what a match cannot express
+magus\guard.session(judgeSession); // who may act, wherever this workspace's sessions go
+magus\guard.command(judge); // house style for calls that change this workspace
 magus\guard.spawn(judgeSpawn);
 magus\guard.write(judgeWrite);
 ```
@@ -115,7 +116,7 @@ their own `magus.yaml`. Those run last and only add.
 The guard asks each source and keeps the strictest answer:
 
 1. the built-in rules, at the level and settings the workspace declared;
-2. the workspace's own rules;
+2. the workspace's own rules, or those of the repository a call changes;
 3. the person's own rules.
 
 Each workspace declaration is read twice, from the committed magusfile and from

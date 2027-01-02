@@ -4597,7 +4597,7 @@ func (s *workerCheckReadsSuite) placed(main, line string) string {
 	req := types.CommandRequest{Dir: main, Workspace: main}
 	at := magusRepoAt
 	at.workspace, at.dir = main, main
-	placeMovedCall(&req, commandRuleInput{command: line, dialect: DialectBash}, at)
+	placeMovedCall(&req, commandRuleInput{command: line, dialect: DialectBash}, at, "")
 	return req.Workspace
 }
 

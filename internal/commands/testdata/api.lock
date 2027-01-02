@@ -384,12 +384,14 @@ guard-rule cache-clear
 guard-rule cache-dir-write
 guard-rule capture-filter
 guard-rule chained-run
+guard-rule change-unplaced
 guard-rule check-timeout
 guard-rule checkpoint-state
 guard-rule claimed-declaration
 guard-rule compat-marker
 guard-rule conflict-commit
 guard-rule conflict-rewrite
+guard-rule consent-is-a-persons
 guard-rule copy-write
 guard-rule credential-verb
 guard-rule dependency-install
@@ -452,6 +454,7 @@ guard-rule precedent-search
 guard-rule process-lookup
 guard-rule process-poll
 guard-rule process-signal
+guard-rule pull-request-checkout
 guard-rule push-gate
 guard-rule push-unverified
 guard-rule raw-tool
@@ -469,6 +472,7 @@ guard-rule root-result-cap
 guard-rule scope-drift
 guard-rule search-translation
 guard-rule sed-in-place
+guard-rule session-rule-absent
 guard-rule shared-checkout
 guard-rule shared-stash
 guard-rule sibling-checkout
@@ -511,6 +515,8 @@ guard-rule worker-background-run
 guard-rule worker-check-only
 guard-rule workspace-command-failed
 guard-rule workspace-spawn-failed
+guard-rule workspace-unlisted
+guard-rule workspace-version-mismatch
 guard-rule workspace-write-failed
 guard-rule worktree-remove
 operand affected/build

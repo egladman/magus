@@ -53,7 +53,7 @@ func (s *pushLine) SetupTest() {
 
 func (s *pushLine) read(deps Dependencies, line string) *types.CommandPush {
 	at := location{dir: s.repo.Root(), workspace: s.repo.Root()}
-	return commandPush(s.T().Context(), deps, commandRuleInput{command: line, dialect: DialectBash}, at)
+	return commandPush(s.T().Context(), deps, commandRuleInput{command: line, dialect: DialectBash}, at, nil)
 }
 
 // driverAnswering is a VCS driver of the named tool whose FindCommit answers id for any
@@ -130,7 +130,7 @@ func (s *pushLine) removedCheckout() (dir, head string) {
 func (s *pushLine) sessionRead(workspace, line string) *types.CommandPush {
 	ctx := WithLocation(s.T().Context(), s.T().TempDir(), workspace, workspace)
 	at := location{dir: workspace, workspace: workspace}
-	return commandPush(ctx, Dependencies{}, commandRuleInput{command: line, dialect: DialectBash}, at)
+	return commandPush(ctx, Dependencies{}, commandRuleInput{command: line, dialect: DialectBash}, at, nil)
 }
 
 func (s *CommandPushSuite) TestAFullIDFromARemovedCheckoutIsJudgedAtThatCommit() {
@@ -366,6 +366,40 @@ func (s *PullRequestPushSuite) TestRemotesHoldingAHeadAtDifferentCommitsAreUnkno
 	s.Contains(got.Unknown, "upstream/topic at "+later[:12])
 }
 
+// The built-in gate reads the same commit req.Push names.
+func (s *PullRequestPushSuite) TestTheGateReadsAHeadAtItsRemote() {
+	s.repo.Git("branch", "topic")
+	pushed := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	s.repo.Git("update-ref", "refs/remotes/origin/topic", pushed)
+	push, ok := locatePush("gh pr create --head topic --title x", DialectBash, s.repo.Root())
+	s.Require().True(ok)
+	deps := Dependencies{Revision: resolveRevision}
+	s.Equal(deps.revision(s.T().Context(), s.repo.Root(), pushed), deps.publishedRevision(s.T().Context(), push, s.repo.Root()))
+
+	s.repo.Git("update-ref", "refs/remotes/upstream/topic", s.head)
+	s.Empty(deps.publishedRevision(s.T().Context(), push, s.repo.Root()), "two remotes hold it at different commits")
+}
+
+// A push that names no branch publishes the one checked out, whatever its remote held before.
+func (s *PullRequestPushSuite) TestAPushOfTheBranchCheckedOutIsItsPullRequests() {
+	branch := s.repo.Git("branch", "--show-current")
+	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)
+	s.repo.Git("branch", "topic")
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	deps := Dependencies{Revision: resolveRevision}
+	pushed := deps.revision(s.T().Context(), s.repo.Root(), later)
+	for line, want := range map[string]string{
+		"git push && gh pr create --head %s":                   "",
+		"git push -u origin HEAD && gh pr create --head %s":    "",
+		"git push -u origin HEAD && gh pr create --head topic": "--head topic",
+	} {
+		if strings.Contains(line, "%s") {
+			line = fmt.Sprintf(line, branch)
+		}
+		s.Equal(want, deps.headBesidePush(s.T().Context(), line, DialectBash, s.repo.Root(), pushed), line)
+	}
+}
+
 func (s *PullRequestPushSuite) TestWithoutAHeadTheCurrentRevisionIsJudged() {
 	branch := s.repo.Git("branch", "--show-current")
 	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)
@@ -488,6 +522,16 @@ func (s *PullRequestPushSuite) TestGhPrCreateHeadOfAnotherRepositoryIsUnknown() 
 	s.Require().NotNil(got)
 	s.True(got.OpensPullRequest)
 	s.Contains(got.Unknown, "branch of another repository")
+}
+
+func (s *PullRequestPushSuite) TestAHeadMissingHereNamesTheOtherCheckout() {
+	s.repo.Git("remote", "add", "origin", "git@github.com:example/ours.git")
+	got := s.read(Dependencies{}, "gh pr create --repo example/theirs --head elsewhere --title x")
+	s.Require().NotNil(got)
+	s.Contains(got.Unknown, "`cd <checkout> && gh pr create --repo example/theirs ...`")
+	got = s.read(Dependencies{}, "gh pr create --repo example/ours --head elsewhere --title x")
+	s.Require().NotNil(got)
+	s.NotContains(got.Unknown, "cd <checkout>")
 }
 
 func (s *OtherBackendPushSuite) TestJjGitPushWithABookmarkNamesItsCommit() {

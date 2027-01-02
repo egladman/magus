@@ -262,6 +262,7 @@ func assembleMagus(ctx context.Context, sess *buzz.Session, obs buzz.DirectObser
 		guard.MapSet("shell", magusfileOnly(obs, `magus\guard.shell`))
 		guard.MapSet("spawn", magusfileOnly(obs, `magus\guard.spawn`))
 		guard.MapSet("command", magusfileOnly(obs, `magus\guard.command`))
+		guard.MapSet("session", magusfileOnly(obs, `magus\guard.session`))
 		guard.MapSet("write", magusfileOnly(obs, `magus\guard.write`))
 		guard.MapSet("stop", magusfileOnly(obs, `magus\guard.stop`))
 		guard.MapSet("step", magusfileOnly(obs, `magus\guard.step`))

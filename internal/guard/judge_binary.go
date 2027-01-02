@@ -171,7 +171,8 @@ func (e HookEnv) leaseStoreCheckout(ctx context.Context, call HookCall, input st
 	sf := call.Flags
 	req := Request{Input: input, Host: sf.AgentName, Form: sf.Transport,
 		Session: strings.TrimSpace(sf.Session), Agent: strings.TrimSpace(sf.Agent), Transcript: sf.Transcript}
-	return ResolveAuthority(ctx, Dependencies{CacheDir: e.CacheDir("")}, req).Store
+	root, _ := e.FindRoot("") // no workspace leaves it empty, and the call's directory decides
+	return ResolveAuthority(ctx, Dependencies{CacheDir: e.CacheDir(""), SessionRoot: root}, req).Store
 }
 
 // placementFix is the fix whose reason is onePerBase: the session that forked row

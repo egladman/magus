@@ -286,6 +286,7 @@ func (e HookEnv) loadRootDependencies(ctx context.Context, rootOverride string, 
 		Trace:                e.Trace,
 	})
 	deps = checkoutJudgeDeps(ctx, deps, root, binary)
+	deps.SessionRoot = root
 	// The rule cliOptions opens every workspace with.
 	deps.TierRule = e.TierRule
 	index := e.newLookups(rootOverride)

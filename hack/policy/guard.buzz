@@ -1,7 +1,9 @@
 namespace agentpolicy;
 
-// The root magusfile registers these local rules with magus\guard.command,
-// magus\guard.spawn and magus\guard.write. The guard keeps the stricter
+// The root magusfile registers these local rules with magus\guard.session,
+// magus\guard.command, magus\guard.spawn and magus\guard.write. A rule about who may act
+// goes in judgeSession, which follows the session into another repository. House style goes
+// in judge and judgeWrite, which also judge another repository's sessions here. The guard keeps the stricter
 // verdict from the working tree and the committed policy. Commit a change
 // before relying on a relaxation.
 //
@@ -111,9 +113,22 @@ fun unreapedReader(req: CommandRequest) > fun () > helpers\Unreaped {
     };
 }
 
-// judge is the command rule the root magusfile registers. opens is the
-// pull request verb the delivery rule reads.
-export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > GuardVerdict {
+// judgeSession is the rule the root magusfile registers with magus\guard.session: who may
+// act, asked about every call of a session of this workspace, wherever it lands. A rule
+// left in judge or judgeWrite is not asked about a call into another repository.
+export fun judgeSession(req: SessionRequest, opens: fun (argv: [str]) > {str: str}?) > GuardVerdict {
+    if (req.command -> command) {
+        return judgeSessionCommand(command, opens: opens);
+    }
+    if (req.write -> write) {
+        return judgeSessionWrite(write);
+    }
+    return magus\guard.defer();
+}
+
+// judgeSessionCommand is judgeSession for a shell line. opens is the pull request verb the
+// delivery rule reads.
+fun judgeSessionCommand(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > GuardVerdict {
     if (req.unplaced) {
         return magus\guard.deny(unplacedDenial);
     }
@@ -137,9 +152,45 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
         return write;
     }
     var checkout: cadence\Checkout? = null;
-    var baseBranch = "";
     if (req.checkout -> state) {
         checkout = cadence\Checkout{ detached = state.branch == null, remoteBranches = state.remoteBranches };
+    }
+    final merged = gh\decideMerge(programs, line: req.command);
+    if (merged.decision != magus\GuardDecision.defer) {
+        return merged;
+    }
+    final once = fun (key: str) > bool {
+        return magus\guard.once(key);
+    };
+    final caller = cadence\Caller{ role = req.role, title = req.parent, holdsCheckout = cadence\gatesInHeldCheckout(req.lease, programs: programs, dir: req.dir, workspace: req.workspace), dir = req.dir, workspace = req.workspace };
+    final decided = decideCaller(programs, caller: caller, checkout: checkout, pusher: requestPusher(req),
+        reads: host\readsFrom(req.workspace, dir: req.dir),
+        unreaped: fun () > GuardVerdict { return pushes\decideUnreaped(req.push, pending: unreapedReader(req)); });
+    return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
+}
+
+// judgeSessionWrite is judgeSession for a file write.
+fun judgeSessionWrite(req: WriteRequest) > GuardVerdict {
+    if (req.workspace == "") {
+        return magus\guard.defer();
+    }
+    final kept = mandate\decideWrite(req.path, workspace: req.workspace, m: mandate\loadMandate(req.workspace), now: mandate\now());
+    if (kept.decision != magus\GuardDecision.defer) {
+        return kept;
+    }
+    final pathDenial = host\writePath(req.path);
+    if (pathDenial != "") {
+        return magus\guard.deny(pathDenial);
+    }
+    return magus\guard.defer();
+}
+
+// judge is the house style the root magusfile registers with magus\guard.command: what a
+// commit, push or pull request of this repository looks like, whichever session makes it.
+export fun judge(req: CommandRequest) > GuardVerdict {
+    final programs = parsePrograms(req);
+    var baseBranch = "";
+    if (req.checkout -> state) {
         if (state.branch -> name) {
             if (conventional\onBase(name, base: state.base)) {
                 baseBranch = name;
@@ -153,21 +204,18 @@ export fun judge(req: CommandRequest, opens: fun (argv: [str]) > {str: str}?) > 
     if (commented.decision != magus\GuardDecision.defer) {
         return commented;
     }
-    final pusher = requestPusher(req);
     final topic = fun (source: str, name: str) > branches\Topic {
         return branchTopic(req.dir, source: source, name: name);
     };
     final texts = withHeredocs(programs, line: req.command);
-    final decided = decide(texts, caller: cadence\Caller{ role = req.role, title = req.parent, holdsCheckout = cadence\gatesInHeldCheckout(req.lease, programs: programs, dir: req.dir, workspace: req.workspace), dir = req.dir, workspace = req.workspace }, checkout: checkout,
-        baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
+    return decide(texts, baseBranch: baseBranch, line: req.command, files: bodyFiles(texts, dir: req.dir),
         diff: pullRequests\pullRequestDiff(req.workspace), judge: pullRequests\judgeRunner(req.workspace), once: once,
-        publishing: Publishing{ pusher = pusher, current = currentBranch(req), remote = requestRemote(req), topic = topic,
-            verified = fun () > GuardVerdict { return pushes\decideUnreapedPush(req.push, pending: unreapedReader(req), read: pushes\readUnverified); } },
-        reads: host\readsFrom(req.workspace, dir: req.dir), workflow: pullRequests\ciWorkflowAt(req.workspace));
-    return lastWord(req, programs: programs, decided: decided, forked: forked, once: once);
+        publishing: Publishing{ current = currentBranch(req), remote = requestRemote(req), topic = topic,
+            verified = fun () > GuardVerdict { return pushes\decidePush(req.push, read: pushes\readUnverified); } },
+        workflow: pullRequests\ciWorkflowAt(req.workspace));
 }
 
-// lastWord is judge's answer once nothing denied: another rule's verdict, then
+// lastWord is judgeSessionCommand's answer once nothing denied: another rule's verdict, then
 // the fork rule's note, then the stale binary's advice.
 fun lastWord(req: CommandRequest, programs: [helpers\Program], decided: GuardVerdict, forked: GuardVerdict, once: fun (key: str) > bool) > GuardVerdict {
     if (decided.decision != magus\GuardDecision.defer) {
@@ -190,7 +238,7 @@ final unplacedDenial = "this line's push, pull request or relink runs where only
 test "a push that only running the line can place is refused, naming the fix" {
     final push = CommandInvocation{ program = "git", args = ["push", "origin", "HEAD:x"],
         vcs = VCSInvocation{ tool = "git", subcommand = "push", args = ["origin", "HEAD:x"] } };
-    final unplaced = judge(CommandRequest{ session = "s1", role = magus\AgentRole.root, unplaced = true, commands = [push] }, opens: noForge);
+    final unplaced = judgeSession(SessionRequest{ command = CommandRequest{ session = "s1", role = magus\AgentRole.root, unplaced = true, commands = [push] } }, opens: noForge);
     std\assert(unplaced.decision == magus\GuardDecision.deny and unplaced.reason == unplacedDenial, message: unplaced.reason);
     verdict\assertVerdict(unplaced.reason, label: "an unplaced push");
 }
@@ -280,13 +328,11 @@ fun requestPusher(req: CommandRequest) > branches\Pusher {
     return branches\Pusher{ role = req.role, title = req.parent, session = req.session, lease = lease, agent = req.agent };
 }
 
-// Publishing is what the publishing rules read about a line: who runs it, the branch or
-// bookmark its checkout is on, what the checkout knows of the remote, and the topic of the
-// branch's diff, read only when a name is judged. verified reads which of the files the push
-// publishes no passing run read as committed, and runs only once push-authority and the
-// cadence rules have passed.
+// Publishing is what the publishing rules read about a line: the branch or bookmark its
+// checkout is on, what the checkout knows of the remote, and the topic of the branch's diff,
+// read only when a name is judged. verified reads which of the files the push publishes no
+// passing run read as committed.
 export object Publishing {
-    pusher: branches\Pusher,
     current: str?,
     remote: branches\Remote,
     topic: fun (source: str, name: str) > branches\Topic,
@@ -562,10 +608,10 @@ test "the root's exited rows nobody reaped are the ones its own checkout forked"
     std\assert(helpers\unreapedRows(rows, lease: "done", checkout: "/w").join(",") == "kid", message: "a worker's rows");
 }
 
-test "a push over an unreaped row is refused through the verified closure" {
+test "a push over an unreaped row is refused to the caller that forked it" {
     final over = fun () > helpers\Unreaped { return helpers\Unreaped{ rows = ["hfix/a"] }; };
-    final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
-        return pushes\decideUnreapedPush(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over, read: pushes\readUnverified);
+    final v = decideCallerAs(magus\AgentRole.root, title: "", lease: "", unreaped: fun () > GuardVerdict {
+        return pushes\decideUnreaped(CommandPush{ tool = "git", dir = "/w", revision = "0123456789abcdef0123" }, pending: over);
     });
     std\assert(v.decision == magus\GuardDecision.deny and v.rule == "push-unverified" and v.reason.indexOf("./magus job reap hfix/a") != null, message: v.reason);
 }
@@ -677,14 +723,6 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
         before = "";
         after = req.content;
     }
-    final kept = mandate\decideWrite(req.path, workspace: req.workspace, m: mandate\loadMandate(req.workspace), now: mandate\now());
-    if (kept.decision != magus\GuardDecision.defer) {
-        return kept;
-    }
-    final pathDenial = host\writePath(req.path);
-    if (pathDenial != "") {
-        return magus\guard.deny(pathDenial);
-    }
     final bump = versions\judgeWrite(req);
     if (bump -> v) {
         return v;
@@ -721,21 +759,15 @@ export fun judgeWrite(req: WriteRequest) > GuardVerdict !> any {
     return analyzerAdvice(req.path, workspace: req.workspace, once: once, prior: verdict);
 }
 
-// decide is judge over plain records. The order is the verdict: push authority first, then
-// the gate and push denials, then push-unverified, then the branch name denials, then the gh
-// denials, then the commit and pull request text denials, then the gh advisories, then the pull request text
-// advisories, then the branch name advisories; push-unverified's note on undeclared files
-// joins whichever advisory answers. baseBranch is the checkout's branch when it
-// is the base branch, "" otherwise; line is the shell line as sent, files the description
-// files it names, diff reads the branch's diff for a description's budget, judge runs
-// proofread over a pull request's text of a kind, and reads gives the host rule a task
-// capture's text and whether the workspace holds a ./magus.
-export fun decide(programs: [helpers\Program], caller: cadence\Caller, checkout: cadence\Checkout?, baseBranch: str, line: str, files: {str: str}, diff: fun (head: str, base: str, number: str) > pullRequests\Facts, judge: fun (text: str, kind: str) > [pullRequests\Judged], once: fun (key: str) > bool, publishing: Publishing, reads: host\Reads, workflow: fun () > result\Result::<str>) > GuardVerdict {
+// decideCaller is judgeSessionCommand's rules about who runs a line, over plain records:
+// the host rule, push authority, the gate and push cadence, then the rows the caller left
+// unreaped, which are read only once those pass. A note joins whichever advisory answers.
+export fun decideCaller(programs: [helpers\Program], caller: cadence\Caller, checkout: cadence\Checkout?, pusher: branches\Pusher, reads: host\Reads, unreaped: fun () > GuardVerdict) > GuardVerdict {
     final hostVerdict = host\decideHost(programs, reads: reads);
     if (hostVerdict.decision != magus\GuardDecision.defer) {
         return hostVerdict;
     }
-    final authority = branches\decideAuthority(programs, caller: publishing.pusher);
+    final authority = branches\decideAuthority(programs, caller: pusher);
     if (authority.decision != magus\GuardDecision.defer) {
         return authority;
     }
@@ -743,6 +775,21 @@ export fun decide(programs: [helpers\Program], caller: cadence\Caller, checkout:
     if (cadenceVerdict.decision == magus\GuardDecision.deny) {
         return cadenceVerdict;
     }
+    final held = unreaped();
+    if (held.decision == magus\GuardDecision.deny) {
+        return held;
+    }
+    return withNote(held, note: cadenceVerdict);
+}
+
+// decide is judge over plain records. The order is the verdict: push-unverified, then the
+// branch name denials, then the gh denials, then the commit and pull request text denials,
+// then the gh advisories, then the pull request text advisories, then the branch name
+// advisories; push-unverified's note on undeclared files joins whichever advisory answers.
+// baseBranch is the checkout's branch when it is the base branch, "" otherwise; line is the
+// shell line as sent, files the description files it names, diff reads the branch's diff for
+// a description's budget, and judge runs proofread over a pull request's text of a kind.
+export fun decide(programs: [helpers\Program], baseBranch: str, line: str, files: {str: str}, diff: fun (head: str, base: str, number: str) > pullRequests\Facts, judge: fun (text: str, kind: str) > [pullRequests\Judged], once: fun (key: str) > bool, publishing: Publishing, workflow: fun () > result\Result::<str>) > GuardVerdict {
     final verified = publishing.verified();
     if (verified.decision == magus\GuardDecision.deny) {
         return verified;
@@ -754,9 +801,9 @@ export fun decide(programs: [helpers\Program], caller: cadence\Caller, checkout:
     }
     final rest = decideText(programs, baseBranch: baseBranch, line: line, files: files, diff: diff, judge: judge, once: once, workflow: workflow);
     if (rest.decision != magus\GuardDecision.defer) {
-        return withNote(withNote(rest, note: verified), note: cadenceVerdict);
+        return withNote(rest, note: verified);
     }
-    return withNote(withNote(names, note: verified), note: cadenceVerdict);
+    return withNote(names, note: verified);
 }
 
 // withNote is v with note's advice added: note alone when v allows, both texts under v's rule
@@ -843,7 +890,7 @@ test "a move that adds a comment is judged on that comment alone" {
 }
 
 test "a write into a run log is denied with the verdict a command's read gets" {
-    final write = judgeWrite(WriteRequest{ workspace = "/w", path = ".magus/logs/abc.log", content = "x" });
+    final write = judgeSession(SessionRequest{ write = WriteRequest{ workspace = "/w", path = ".magus/logs/abc.log", content = "x" } }, opens: noForge);
     std\assert(write.decision == magus\GuardDecision.deny, message: write.decision);
     verdict\assertVerdict(write.reason, label: "a write into a run log");
 }
@@ -909,14 +956,14 @@ test "the line judge refuses the sealed directory before any other rule, and lea
     final dir = sealed\sealedDir(sealed\rootsFromEnv());
     final read = CommandRequest{ command = "cat {dir}/round5/cases.txtar",
         commands = [CommandInvocation{ program = "cat", args = ["{dir}/round5/cases.txtar"] }] };
-    final refused = judge(read, opens: noForge);
+    final refused = judgeSession(SessionRequest{ command = read }, opens: noForge);
     std\assert(refused.decision == magus\GuardDecision.deny, message: "a cat of the sealed directory");
     verdict\assertVerdict(refused.reason, label: "a cat of the sealed directory");
     std\assert(refused.reason.indexOf("sealed until its round is scored") != null, message: refused.reason);
 
     final open = CommandRequest{ command = "cat {dir}/../labels/round4/scores.json",
         commands = [CommandInvocation{ program = "cat", args = ["{dir}/../labels/round4/scores.json"] }] };
-    std\assert(judge(open, opens: noForge).decision == magus\GuardDecision.defer, message: "the labels directory");
+    std\assert(judgeSession(SessionRequest{ command = open }, opens: noForge).decision == magus\GuardDecision.defer, message: "the labels directory");
 }
 
 test "the main session's cat of a task capture outside the workspace is denied naming the capture's ref" {
@@ -930,22 +977,28 @@ test "the main session's cat of a task capture outside the workspace is denied n
     final req = CommandRequest{ session = "s1", role = magus\AgentRole.root, dir = ws, workspace = ws, command = "cat {capture}", commands = [cat] };
 
     fs\writeFile("{ws}/magus", content: "");
-    final denied = judge(req, opens: noForge);
+    final denied = judgeSession(SessionRequest{ command = req }, opens: noForge);
     std\assert(denied.decision == magus\GuardDecision.deny, message: "a workspace holding ./magus: " + denied.decision + " " + denied.reason);
     std\assert(denied.reason.split("\n")[0].indexOf("`magus query output out1afa17d04e90`") != null, message: denied.reason);
 
     fs\remove("{ws}/magus");
-    final allowed = judge(req, opens: noForge);
+    final allowed = judgeSession(SessionRequest{ command = req }, opens: noForge);
     std\assert(allowed.decision == magus\GuardDecision.defer, message: "a workspace with no ./magus: " + allowed.decision + " " + allowed.reason);
     fs\removeAll(ws);
     fs\removeAll(host);
 }
 
-// decidePushAs is decide over `git push origin HEAD:x` from a caller of role, with verified
-// standing in for push-unverified.
-fun decidePushAs(role: magus\AgentRole, title: str, lease: str, verified: fun () > GuardVerdict) > GuardVerdict {
+// decideCallerAs is decideCaller over `git push origin HEAD:x` from a caller of role.
+fun decideCallerAs(role: magus\AgentRole, title: str, lease: str, unreaped: fun () > GuardVerdict) > GuardVerdict {
+    final reads = host\Reads{ text = fun (path: str) > str { return ""; }, binary = fun () > bool { return false; } };
+    return decideCaller(helpers\vcsRequest([["git", "push", "origin", "HEAD:x"]]), caller: cadence\Caller{ role = role, title = title }, checkout: null,
+        pusher: branches\Pusher{ role = role, title = title, session = "s1", lease = lease }, reads: reads, unreaped: unreaped);
+}
+
+// decidePushAs is decide over `git push origin HEAD:x`, with verified standing in for
+// push-unverified.
+fun decidePushAs(verified: fun () > GuardVerdict) > GuardVerdict {
     final publishing = Publishing{
-        pusher = branches\Pusher{ role = role, title = title, session = "s1", lease = lease },
         current = "topic",
         remote = branches\Remote{ base = "main", branches = [<str>] },
         topic = fun (source: str, name: str) > branches\Topic { return branches\unknownTopic(); },
@@ -957,32 +1010,40 @@ fun decidePushAs(role: magus\AgentRole, title: str, lease: str, verified: fun ()
     final none = fun (text: str, kind: str) > [pullRequests\Judged] {
         return [<pullRequests\Judged>];
     };
-    final reads = host\Reads{ text = fun (path: str) > str { return ""; }, binary = fun () > bool { return false; } };
-    return decide(helpers\vcsRequest([["git", "push", "origin", "HEAD:x"]]), caller: cadence\Caller{ role = role, title = title }, checkout: null,
+    return decide(helpers\vcsRequest([["git", "push", "origin", "HEAD:x"]]),
         baseBranch: "", line: "git push origin HEAD:x", files: {<str: str>}, diff: facts, judge: none,
-        once: fun (key: str) > bool { return false; }, publishing: publishing, reads: reads, workflow: pullRequests\ciWorkflowAt(""));
+        once: fun (key: str) > bool { return false; }, publishing: publishing, workflow: pullRequests\ciWorkflowAt(""));
 }
 
-test "a worker's push is refused by push-authority before push-unverified reads" {
+test "a worker's push is refused by push-authority before its rows are read" {
     final asked = mut [<str>];
-    final v = decidePushAs(magus\AgentRole.worker, title: "orchestrator/job", lease: "job", verified: fun () > GuardVerdict {
+    final v = decideCallerAs(magus\AgentRole.worker, title: "orchestrator/job", lease: "job", unreaped: fun () > GuardVerdict {
         asked.append("read");
         return magus\guard.defer();
     });
     std\assert(v.decision == magus\GuardDecision.deny, message: v.decision.value);
     std\assert(v.reason.indexOf("lease job") != null, message: "push-authority answered: " + v.reason);
-    std\assert(asked.len() == 0, message: "push-unverified read {asked.len()} times");
+    std\assert(asked.len() == 0, message: "the rows were read {asked.len()} times");
+}
+
+test "a worker's push into another repository is refused by the session rule" {
+    final push = CommandInvocation{ program = "git", args = ["-C", "/elsewhere", "push", "origin", "HEAD:x"],
+        vcs = VCSInvocation{ tool = "git", subcommand = "push", args = ["origin", "HEAD:x"] } };
+    final req = CommandRequest{ session = "s1", role = magus\AgentRole.worker, lease = Job{ id = "job" }, commands = [push],
+        push = CommandPush{ tool = "git", dir = "/elsewhere", revision = "0123456789abcdef0123" } };
+    final v = judgeSession(SessionRequest{ command = req }, opens: noForge);
+    std\assert(v.decision == magus\GuardDecision.deny and v.reason.indexOf("lease job") != null, message: v.reason);
 }
 
 test "a root push push-unverified refuses is refused with its reply" {
-    final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
+    final v = decidePushAs(fun () > GuardVerdict {
         return magus\guard.deny("unread a.go", opts: {"rule": "push-unverified"});
     });
     std\assert(v.decision == magus\GuardDecision.deny and v.reason == "unread a.go", message: v.reason);
 }
 
 test "push-unverified's note on undeclared files reaches a root push" {
-    final v = decidePushAs(magus\AgentRole.root, title: "", lease: "", verified: fun () > GuardVerdict {
+    final v = decidePushAs(fun () > GuardVerdict {
         return magus\guard.advise("LICENSE is declared by no target", opts: {"rule": "push-unverified"});
     });
     std\assert(v.decision == magus\GuardDecision.advise, message: v.decision.value + " " + v.reason);
