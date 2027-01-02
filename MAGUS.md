@@ -96,7 +96,7 @@ The workspace root is `.`. Follow a project link for its target list or find its
 | [libs/analyzer/golang](libs/analyzer/golang/MAGUS.md)                       |       7 | `magus query project=libs/analyzer/golang`            | `lint`, `format`, `ci`                                  |
 | [libs/clikit](libs/clikit/MAGUS.md)                                         |       8 | `magus query project=libs/clikit`                     | `lint`, `golangci-lint`, `format`                       |
 | [libs/codec](libs/codec/MAGUS.md)                                           |       9 | `magus query project=libs/codec`                      | `lint`, `golangci-lint`, `format`                       |
-| [libs/conventions](libs/conventions/MAGUS.md)                               |       9 | `magus query project=libs/conventions`                | `lint`, `pages-check`, `golangci-lint`                  |
+| [libs/conventions](libs/conventions/MAGUS.md)                               |      10 | `magus query project=libs/conventions`                | `lint`, `pages-check`, `habits-generate`                |
 | [libs/diagnostics](libs/diagnostics/MAGUS.md)                               |       8 | `magus query project=libs/diagnostics`                | `lint`, `golangci-lint`, `format`                       |
 | libs/diagram                                                                |       3 | `magus query project=libs/diagram`                    | `lint`, `ci`, `test`                                    |
 | libs/embed                                                                  |       8 | `magus query project=libs/embed`                      | `lint`, `build`, `ci`                                   |
