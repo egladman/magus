@@ -160,7 +160,7 @@ func (*runner) checkCITarget(projects []*types.Project) check.Check {
 	return check.Check{
 		Name:   name,
 		Status: check.Fail,
-		Message: fmt.Sprintf("no ci target defined in any project; `%s` / `%s` would gate nothing (silent no-op)",
+		Message: fmt.Sprintf("no ci target defined in any project; %#q / %#q would gate nothing (silent no-op)",
 			hint.Run.With("ci"), hint.Affected.With("ci")),
 		Details: []string{
 			"define one in your magusfile, e.g.  " + hint.CITargetExample,
@@ -192,7 +192,7 @@ func (*runner) checkSpellDocs(spells []*spells.Spell) check.Check {
 	return check.Check{
 		Name:    name,
 		Status:  check.Advice,
-		Message: fmt.Sprintf("%d local spell target(s) missing a doc comment; the doc is what `%s` shows a caller", len(undocumented), hint.Describe),
+		Message: fmt.Sprintf("%d local spell target(s) missing a doc comment; the doc is what %#q shows a caller", len(undocumented), hint.Describe),
 		Details: undocumented,
 	}
 }
@@ -712,7 +712,7 @@ func (r *runner) checkBespokePhaseFragmentTargets(projects []*types.Project) che
 		Status: check.Advice,
 		Message: fmt.Sprintf(
 			"%d target(s) name static analysis or formatting rather than a phase of their own; "+
-				"composing the op into lint (or format) lets `%s` cover it "+
+				"composing the op into lint (or format) lets %#q cover it "+
 				"(docs/targets.md#the-target-name, see %s)",
 			len(found), hint.Affected.With("ci"), types.CodeURL(types.BespokePhaseFragmentName)),
 		Details: found,

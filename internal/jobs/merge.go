@@ -400,7 +400,7 @@ func unanswered(rows []job.Job, row job.Job, items []string, why string) []job.U
 		}
 		out = append(out, job.Unmerged{
 			Job: row.ID, Item: item, Why: why,
-			Remedy: fmt.Sprintf("declare a row for it, or dismiss it: `%s` with {\"api_version\":%q,\"id\":%q,\"deferred\":[{\"item\":\"<item>\",\"row\":\"<row>\"}]}, or \"reason\":\"<why>\" in place of row",
+			Remedy: fmt.Sprintf("declare a row for it, or dismiss it: %#q with {\"api_version\":%q,\"id\":%q,\"deferred\":[{\"item\":\"<item>\",\"row\":\"<row>\"}]}, or \"reason\":\"<why>\" in place of row",
 				hint.JobApply.With("--stdin"), job.APIVersion, row.ID),
 		})
 	}
@@ -704,7 +704,7 @@ func (r *unmergedRead) holds(ctx context.Context, f *unmergedFact) (bool, int, e
 // or an unreadable head. A row with no checkout, no branch and no filed path
 // has nothing to lose, nor one a passed integration names.
 func (r *unmergedRead) facts(rows []job.Job, row job.Job) []job.Unmerged {
-	state := fmt.Sprintf("or state why it stays off: `%s` with {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why>\"}",
+	state := fmt.Sprintf("or state why it stays off: %#q with {\"api_version\":%q,\"id\":%q,\"left_unmerged\":\"<why>\"}",
 		hint.JobApply.With("--stdin"), job.APIVersion, row.ID)
 	fact := func(head, why, remedy string) job.Unmerged {
 		return job.Unmerged{Job: row.ID, Head: head, Why: why, Remedy: fmt.Sprintf("%s, %s", remedy, state)}

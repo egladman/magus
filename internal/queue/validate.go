@@ -788,7 +788,7 @@ func conflictAhead(after string, conf sourceConflict) string {
 // failureReport says what failed on which commits. How to run it again, the files at
 // issue and how to queue the change again are the provider's to render from the kick.
 func failureReport(base, head, onto, after, failed, remedy string) string {
-	report := fmt.Sprintf("The merge queue built this change at `%s` onto %s, and %s.\n", short(head), ontoName(base, onto, after), failed)
+	report := fmt.Sprintf("The merge queue built this change at %#q onto %s, and %s.\n", short(head), ontoName(base, onto, after), failed)
 	if remedy != "" {
 		report += fmt.Sprintf("\n%s\n", remedy)
 	}
@@ -799,9 +799,9 @@ func failureReport(base, head, onto, after, failed, remedy string) string {
 // the change validated beneath it.
 func ontoName(base, onto, after string) string {
 	if after != "" {
-		return fmt.Sprintf("the candidate of #%s (`%s`)", after, short(onto))
+		return fmt.Sprintf("the candidate of #%s (%#q)", after, short(onto))
 	}
-	return fmt.Sprintf("`%s` at `%s`", base, short(onto))
+	return fmt.Sprintf("%#q at %#q", base, short(onto))
 }
 
 // joinPaths names paths in a report, each a [types.CodeSpan]: a file name is the

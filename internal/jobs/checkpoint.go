@@ -49,7 +49,7 @@ func (s *Store) declaredCheckpoint(ctx context.Context, rows []job.Job, id, toke
 	unplaceable := func(fix, format string, args ...any) (string, types.JobProblems) {
 		return token, types.JobProblems{{Code: types.JobCheckpointUnplaceable, Field: "checkpoint", Message: fmt.Sprintf(format, args...), Hint: fix}}
 	}
-	realFix := fmt.Sprintf("name the checkpoint `%s` prints, or leave it out", real)
+	realFix := fmt.Sprintf("name the checkpoint %#q prints, or leave it out", real)
 	rev, digest := types.ParseCheckpointToken(token)
 	if strings.Contains(token, "+") && !isCheckpointDigest(digest) {
 		return unplaceable(realFix, "checkpoint %q carries the digest %q where a checkpoint carries %d lowercase hex characters",

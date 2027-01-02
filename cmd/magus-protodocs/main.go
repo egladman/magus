@@ -536,7 +536,7 @@ func describeListRule(name string, fd protoreflect.FieldDescriptor, v protorefle
 	case "cel_expression":
 		var exprs []string
 		for i := 0; i < list.Len(); i++ {
-			exprs = append(exprs, fmt.Sprintf("`%s`", list.Get(i).String()))
+			exprs = append(exprs, fmt.Sprintf("%#q", list.Get(i).String()))
 		}
 		return []string{"custom rule: " + strings.Join(exprs, ", ")}
 	}
@@ -552,7 +552,7 @@ func formatScalar(fd protoreflect.FieldDescriptor, v protoreflect.Value) string 
 	case protoreflect.StringKind, protoreflect.BytesKind:
 		// A table cell ends at the first unescaped pipe, and a code span does not protect
 		// it, so an alternation pattern like `^(shared|private)/.+$` truncates the row.
-		return fmt.Sprintf("`%s`", strings.ReplaceAll(v.String(), "|", `\|`))
+		return fmt.Sprintf("%#q", strings.ReplaceAll(v.String(), "|", `\|`))
 	case protoreflect.EnumKind:
 		if ev := fd.Enum().Values().ByNumber(v.Enum()); ev != nil {
 			return string(ev.Name())
@@ -600,7 +600,7 @@ func reservedNote(nums []string, names protoreflect.Names) string {
 	if names.Len() > 0 {
 		var ns []string
 		for i := 0; i < names.Len(); i++ {
-			ns = append(ns, fmt.Sprintf("`%s`", string(names.Get(i))))
+			ns = append(ns, fmt.Sprintf("%#q", string(names.Get(i))))
 		}
 		parts = append(parts, strings.Join(ns, ", "))
 	}
@@ -813,7 +813,7 @@ func (a api) typeLink(disp, full, fromPkg, fromPath string) string {
 	if path, ok := a.page(pkg); ok {
 		return fmt.Sprintf("[%s](%s.md#%s)", disp, relLink(fromPath, path), anchor(full))
 	}
-	return fmt.Sprintf("`%s`", disp)
+	return fmt.Sprintf("%#q", disp)
 }
 
 func (a api) typePackage(full string) string {
@@ -1253,9 +1253,9 @@ func writeMessage(b *strings.Builder, a api, m message, used []usage, fromPath s
 			}
 			if f.OneOf != "" {
 				if f.OneOfRequired {
-					notes = append(notes, fmt.Sprintf("_one of `%s`, required_", f.OneOf))
+					notes = append(notes, fmt.Sprintf("_one of %#q, required_", f.OneOf))
 				} else {
-					notes = append(notes, fmt.Sprintf("_one of `%s`_", f.OneOf))
+					notes = append(notes, fmt.Sprintf("_one of %#q_", f.OneOf))
 				}
 			}
 			if f.Optional {

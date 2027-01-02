@@ -155,7 +155,6 @@ github.com/egladman/magus.Magus.OutputKeyInputs method(ptr) func(ctx context.Con
 github.com/egladman/magus.Magus.OutputRecordByRef method(ptr) func(ctx context.Context, ref string) (github.com/egladman/magus/types.StoredOutput, error)
 github.com/egladman/magus.Magus.Ownership method(ptr) func(ctx context.Context, opts github.com/egladman/magus/types.HistoryMetricsOptions) (github.com/egladman/magus/types.Ownership, error)
 github.com/egladman/magus.Magus.PayloadByRef method(ptr) func(ctx context.Context, ref string) ([]byte, error)
-github.com/egladman/magus.Magus.PipeWaits method(ptr) func() []github.com/egladman/magus/types/daemon.PipeWait
 github.com/egladman/magus.Magus.Plan method(ptr) func(ctx context.Context, target string, opts PlanOptions) (github.com/egladman/magus/types.ShardPlan, error)
 github.com/egladman/magus.Magus.ProjectTargets method(ptr) func(ctx context.Context, project string) []string
 github.com/egladman/magus.Magus.PruneCache method(ptr) func(ctx context.Context, cutoff time.Time, dryRun bool) (removed int, freed int64, err error)
@@ -2468,6 +2467,7 @@ github.com/egladman/magus/types.FunctionGap.Reason field string
 github.com/egladman/magus/types.FunctionGap.Symbol field string
 github.com/egladman/magus/types.GateNotRun const DiagnosticCode = "MGS3045"
 github.com/egladman/magus/types.GateSuperseded const DiagnosticCode = "MGS3014"
+github.com/egladman/magus/types.GeneratedOutsideGen const DiagnosticCode = "MGS1086"
 github.com/egladman/magus/types.GeneratedPathReporter type interface
 github.com/egladman/magus/types.GeneratedPathReporter.GeneratedPaths imethod func(ctx context.Context, root string, rev string, paths []string) (map[string]bool, error)
 github.com/egladman/magus/types.GeneratedSource func(lines [][]byte) bool

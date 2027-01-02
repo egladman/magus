@@ -98,6 +98,26 @@ fun main(args: [str]) > void !> any {
 }
 `
 
+// A server or a watcher is one long call to main, so waiting for its end frees nothing.
+func (s *ReplayRunSuite) TestAScriptFreesItsValuesWhileItRuns() {
+	const busyScript = `
+fun main(args: [str]) > void {
+    var total = 0;
+    for (var i = 0; i < 40000; i = i + 1) {
+        final row = [i, i + 1];
+        total = total + row.len();
+    }
+}
+`
+	for _, embedded := range []bool{false, true} {
+		vm.ResetHeapStats()
+
+		s.Require().NoError(s.runner.RunSource(s.T().Context(), s.T().TempDir(), ScriptOptions{Embedded: embedded}, "busy.buzz", busyScript, nil))
+
+		s.Less(vm.ReadHeapStats().Peak, 3*vm.CollectFloor, "embedded=%v: the script held every list it made", embedded)
+	}
+}
+
 func (s *ReplayRunSuite) TestARecordedRunRoutesItsCallsThroughTheLog() {
 	s.Require().NoError(s.runner.RunSource(s.T().Context(), s.T().TempDir(), ScriptOptions{Record: true}, "probe.buzz", pingScript, []string{"--x"}))
 

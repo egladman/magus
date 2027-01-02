@@ -51,14 +51,22 @@ import type { Gate, Settings } from './settings'
 import { age, COLOR, GLYPH, leaf, shadeOf, tintFor, treeLines } from './tree'
 
 const PANE = 'magus'
-const HEALTH_GAP_MS = 10_000
-const HEALTH_POLL_MS = 120_000
 const JOBS_POLL_MS = 15_000
 const RUNS_POLL_MS = 5_000
 const WATCH_POLL_MS = 3_000
-const BUDGET_POLL_MS = 15_000
-// A magus run claims its budget after it starts, so a read this long in shows its claim.
+// How long a read waits for `server status`, and how long the command itself may take:
+// ten minutes is the most the engine allows.
 const BUDGET_AFTER_START_MS = 3_000
+const STATUS_WAIT_MS = 10_000
+const STATUS_TIMEOUT_MS = 600_000
+// A turn that ends this long after the last health check runs another, for what a shell or
+// another session changed.
+const HEALTH_MAX_AGE_MS = 120_000
+// Reads this close together share one answer.
+const STATUS_FRESH_MS = 10_000
+// The pause after a command that timed out, doubled each time up to an hour.
+const STATUS_RETRY_MS = 60_000
+const STATUS_RETRY_MAX_MS = 3_600_000
 const MAX_LINES = 300
 
 const REPORT = { plugin: 'magus', key: 'report' } as const
@@ -92,10 +100,19 @@ let rates: RateTable = NO_RATES
 // The TTL Claude Code last reported (on a model switch), which outranks an observation.
 let engineTtl: Ttl | null = null
 let healthInFlight: Promise<void> | null = null
+// A magus command ran since the last health check, so the server may have changed.
+let isHealthStale = false
 let healthAt = 0
 let budgetInFlight: Promise<void> | null = null
-// The server's socket, found once and found again after a call through it fails.
-let socket: string | null = null
+type StatusRead = { result: ProcessRunResult; at: number }
+let statusInFlight: Promise<StatusRead | null> | null = null
+let lastStatus: StatusRead | null = null
+// Counts forgetServer calls: an answer asked for before the latest one is out of date.
+let serverEpoch = 0
+let statusTimeouts = 0
+let statusRetryAt = 0
+// The server's socket: undefined until magus was asked, null when it said no server runs.
+let socket: string | null | undefined
 
 const NO_SPEND: Spend = { mainUsd: 0, agentUsd: 0, isPartial: false }
 
@@ -121,6 +138,51 @@ async function run(
   }
 }
 
+// One `server status` runs at a time. The engine settles a timed-out run only once the
+// child is dead: SIGTERM, then SIGKILL two seconds later.
+async function runServerStatus($: EngineInterface, bin: string, root: string): Promise<StatusRead | null> {
+  const epoch = serverEpoch
+  const startedAt = await $.clock.now()
+  const result = await run($, [bin, '-s', 'server', 'status', '-o', 'json'], root, STATUS_TIMEOUT_MS)
+  const at = await $.clock.now()
+  if (result === null) {
+    if (at - startedAt >= STATUS_TIMEOUT_MS) {
+      statusRetryAt = at + Math.min(STATUS_RETRY_MS * 2 ** statusTimeouts, STATUS_RETRY_MAX_MS)
+      statusTimeouts++
+    }
+    return null
+  }
+  statusTimeouts = 0
+  if (epoch !== serverEpoch) return runServerStatus($, bin, root)
+  lastStatus = { result, at }
+  socket = socketFromStatus(result.stdout)
+  return lastStatus
+}
+
+// null is no answer yet, and the command runs on. No repeating timer may call this: it
+// starts a program, and every open session would.
+async function serverStatus($: EngineInterface, bin: string, root: string): Promise<StatusRead | null> {
+  const now = await $.clock.now()
+  if (statusInFlight === null) {
+    if (lastStatus !== null && now - lastStatus.at < STATUS_FRESH_MS) return lastStatus
+    if (now < statusRetryAt) return null
+    statusInFlight = runServerStatus($, bin, root).finally(() => {
+      statusInFlight = null
+    })
+  }
+  let giveUp: () => void = () => {}
+  const waited = new Promise<null>(resolve => {
+    giveUp = () => resolve(null)
+  })
+  // A sleep would reject when the mod is unloaded.
+  const timer = $.clock.after(STATUS_WAIT_MS, () => giveUp())
+  try {
+    return await Promise.race([statusInFlight, waited])
+  } finally {
+    timer.cancel()
+  }
+}
+
 async function binaryInfo($: EngineInterface, path: string, root: string): Promise<BinaryInfo | null> {
   const r = await run($, [path, 'version', '-o', 'json'], root, 5_000)
   if (r?.exitCode !== 0) return null
@@ -134,10 +196,10 @@ async function binaryInfo($: EngineInterface, path: string, root: string): Promi
 
 async function serverInfo($: EngineInterface, bin: string, root: string): Promise<ServerInfo | null> {
   // Prints the report, with server null, when no server is running.
-  const r = await run($, [bin, '-s', 'server', 'status', '-o', 'json'], root)
-  if (r === null) return null
+  const read = await serverStatus($, bin, root)
+  if (read === null) return null
   try {
-    const s = JSON.parse(r.stdout) as {
+    const s = JSON.parse(read.result.stdout) as {
       server?: unknown
       pool?: { version?: string }
       mcp_endpoint?: { state?: string; note?: string }
@@ -168,26 +230,14 @@ export async function probe($: EngineInterface, root: string): Promise<Result<Pr
   if (local.error) return local
   const hasLocalBinary = local.value
 
-  const which = await run($, ['/bin/sh', '-c', 'command -v magus'], root, 5_000)
+  const which = hasLocalBinary ? null : await run($, ['/bin/sh', '-c', 'command -v magus'], root, 5_000)
   const pathBinary = which?.exitCode === 0 && which.stdout.trim() !== '' ? which.stdout.trim() : null
 
   const bin = hasLocalBinary ? `${root}/magus` : pathBinary
-  const binary = bin === null ? null : await binaryInfo($, bin, root)
-
-  const rev = await run($, ['git', 'rev-parse', 'HEAD'], root, 5_000)
-  const head = rev?.exitCode === 0 ? rev.stdout.trim() : null
-
-  let behind: number | null = null
-  if (binary?.commit && head && binary.commit !== head) {
-    const anc = await run($, ['git', 'merge-base', '--is-ancestor', binary.commit, head], root, 5_000)
-    if (anc?.exitCode === 0) {
-      const count = await run($, ['git', 'rev-list', '--count', `${binary.commit}..${head}`], root, 5_000)
-      behind = count?.exitCode === 0 ? Number(count.stdout.trim()) : null
-    }
-  }
-
   const server = bin === null ? null : await serverInfo($, bin, root)
-  return ok({ isMagusSource, hasLocalBinary, pathBinary, binary, head, behind, server })
+  // The version is only compared with a running server's.
+  const binary = bin !== null && server?.isRunning ? await binaryInfo($, bin, root) : null
+  return ok({ isMagusSource, hasLocalBinary, pathBinary, binary, server })
 }
 
 // Runs from a timer so the probes (a few seconds of subprocesses) outlive the dispatch.
@@ -203,18 +253,22 @@ async function checkHealth($: EngineInterface): Promise<void> {
 }
 
 async function checkHealthOnce($: EngineInterface): Promise<void> {
-  const p = await probe($, await $.session.root())
+  isHealthStale = false
   healthAt = await $.clock.now()
+  const p = await probe($, await $.session.root())
   if (p.error) $.ui.toast(`magus health probe failed: ${p.error.message}`)
-  const next: Report | null = p.error || p.value === null ? null : { issues: assess(p.value), checkedAt: healthAt }
+  const next: Report | null =
+    p.error || p.value === null ? null : { issues: assess(p.value), checkedAt: await $.clock.now() }
   await $.state.set(REPORT, next)
   await refreshStatus($)
 }
 
 // ---------- build budget ----------
 
-function scheduleBudget($: EngineInterface, afterMs = 0): void {
-  $.clock.after(afterMs, () => void readBudget($))
+// Only the pane's Budget tab draws it, so nothing is read while that is closed.
+async function refreshShownBudget($: EngineInterface): Promise<void> {
+  const { value: tab = 'jobs' } = await $.state.get(TAB)
+  if (tab === 'budget' && (await isPaneOpen($))) await readBudget($)
 }
 
 async function readBudget($: EngineInterface): Promise<void> {
@@ -228,12 +282,13 @@ async function readBudgetOnce($: EngineInterface): Promise<void> {
   const root = await $.session.root()
   if (!(await $.fs.exists(`${root}/magusfile.buzz`))) return
   const bin = await magusBin($, root)
-  const r = bin.error ? null : await run($, [bin.value.path, '-s', 'server', 'status', '-o', 'json'], root)
-  if (r === null) {
-    await $.state.set(BUDGET_ERROR, 'magus server status -o json did not run')
+  const read = bin.error ? null : await serverStatus($, bin.value.path, root)
+  if (read === null) {
+    await $.state.set(BUDGET_ERROR, 'magus server status -o json has not answered')
     await refreshStatus($)
     return
   }
+  const { result: r, at: readAt } = read
   const parsed = parseBudget(r.stdout)
   if (parsed.error) {
     await $.state.set(
@@ -241,7 +296,7 @@ async function readBudgetOnce($: EngineInterface): Promise<void> {
       r.exitCode !== 0 ? `${parsed.error.message} (exit ${r.exitCode})` : parsed.error.message,
     )
   } else {
-    await $.state.set(BUDGET, { budget: parsed.value, readAt: await $.clock.now() })
+    await $.state.set(BUDGET, { budget: parsed.value, readAt })
     await $.state.set(BUDGET_ERROR, null)
   }
   await refreshStatus($)
@@ -392,40 +447,44 @@ async function definitionModel($: EngineInterface, type: string): Promise<string
 
 // ---------- jobs pane ----------
 
-// Asks magus where its server listens, the one CLI call the pane makes: the address
-// honors server.address, which no client should resolve on its own.
-async function discover($: EngineInterface): Promise<string | null> {
+// Asks magus where its server listens: no client should resolve server.address on its
+// own. The answer stands until a magus command ends or the pane is opened again.
+async function discover($: EngineInterface): Promise<void> {
+  if (socket !== undefined) return
   const root = await $.session.root()
   const bin = await magusBin($, root)
-  if (bin.error) return null
-  try {
-    const r = await $.process.run([bin.value.path, '-s', 'server', 'status', '-o', 'json'], {
-      cwd: root,
-      timeoutMs: 15_000,
-    })
-    return socketFromStatus(r.stdout)
-  } catch {
-    return null
-  }
+  if (!bin.error) await serverStatus($, bin.value.path, root)
 }
 
-// One unary Connect call over the server's socket, as the console's transport makes it.
-// Answers the response text, or a failure whose message is a line a person can act on. Any
-// failure forgets the socket, so the next call discovers the server again.
+// A magus command may start, stop or move the server, or change what it reports.
+function forgetServer(): void {
+  serverEpoch++
+  socket = undefined
+  lastStatus = null
+}
+
+// One unary Connect call over the server's socket. It starts no program, so a timer may
+// call it. A failure keeps the socket: a server started again there writes a new token.
 async function rpc($: EngineInterface, procedure: string, body: unknown): Promise<Result<string>> {
-  socket ??= await discover($)
+  if (socket === undefined) {
+    return fail(new MagusError({ code: '', message: 'magus server status has not said where the server is.' }))
+  }
   if (socket === null) {
     return fail(
-      new MagusError({ code: '', message: 'No magus server is running. Start one with `magus server start`.' }),
+      new MagusError({
+        code: '',
+        message: 'No magus server is running. Start one with `magus server start`, then run /magus again.',
+      }),
     )
   }
   // The server writes a fresh token beside its socket each start.
   const token = await fromPromise($.fs.read(`${socket}.token`))
   if (token.error) {
-    const at = socket
-    socket = null
     return fail(
-      new MagusError({ code: '', message: `Cannot read the server's token at ${at}.token: ${token.error.message}` }),
+      new MagusError({
+        code: '',
+        message: `Cannot read the server's token at ${socket}.token: ${token.error.message}`,
+      }),
     )
   }
   const answered = await fromPromise(
@@ -440,13 +499,9 @@ async function rpc($: EngineInterface, procedure: string, body: unknown): Promis
       body: JSON.stringify(body),
     }),
   )
-  if (answered.error) {
-    socket = null
-    return answered
-  }
+  if (answered.error) return answered
   const r = answered.value
   if (!r.ok) {
-    socket = null
     return fail(new MagusError({ code: '', message: connectError(r.status, r.text) }))
   }
   return ok(r.text)
@@ -506,6 +561,7 @@ async function pollWatch($: EngineInterface): Promise<void> {
 
 async function showTab($: EngineInterface, tab: Tab): Promise<void> {
   await $.state.set(TAB, tab)
+  if (tab === 'jobs' || tab === 'runs') await discover($)
   if (tab === 'jobs') await loadJobs($)
   if (tab === 'runs') await loadRuns($)
   if (tab === 'budget') await readBudget($)
@@ -555,12 +611,10 @@ export const register: Register = (on, options) => {
     })
     await loadRates($)
     scheduleHealth($)
-    $.clock.every(HEALTH_POLL_MS, () => void checkHealth($))
+    // These read the server's socket and start no program, however long a session idles.
     $.clock.every(JOBS_POLL_MS, () => void pollJobs($))
     $.clock.every(RUNS_POLL_MS, () => void pollRuns($))
     $.clock.every(WATCH_POLL_MS, () => void pollWatch($))
-    scheduleBudget($)
-    $.clock.every(BUDGET_POLL_MS, () => void readBudget($))
     await readTheme($)
     return next(e)
   })
@@ -573,15 +627,21 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (!runsMagus(e.command)) return next(e)
-    scheduleBudget($, BUDGET_AFTER_START_MS)
+    // One read while the run holds its budget; the read after it ends finds that released.
+    $.clock.after(BUDGET_AFTER_START_MS, () => void refreshShownBudget($))
     const ran = await next(e)
-    scheduleBudget($)
+    forgetServer()
+    isHealthStale = true
+    $.clock.after(0, () => void refreshShownBudget($))
     return ran
   })
 
   on('command.run', { command: 'magus' }, async $ => {
     await $.ui.open({ id: PANE, title: 'magus', focus: true })
-    $.clock.after(0, () => void loadJobs($))
+    forgetServer()
+    scheduleHealth($)
+    const { value: tab = 'jobs' } = await $.state.get(TAB)
+    $.clock.after(0, () => void showTab($, tab))
     return { text: 'magus pane opened.' }
   })
 
@@ -591,8 +651,8 @@ export const register: Register = (on, options) => {
       if (e.usage) await recordAgentUsage($, e.agentId, e.usage)
     } else {
       await recordMainResponse($, e.usage)
-      // Catches the rebuild or server restart a turn just made.
-      if ((await $.clock.now()) - healthAt >= HEALTH_GAP_MS) scheduleHealth($)
+      // Catches the server a turn just started, stopped or replaced.
+      if (isHealthStale || (await $.clock.now()) - healthAt >= HEALTH_MAX_AGE_MS) scheduleHealth($)
     }
     return next(e)
   })

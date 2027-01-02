@@ -196,11 +196,11 @@ var startServerServices = func(ctx context.Context, cancel context.CancelFunc) {
 	// printed here rather than left in the log. A console that is not mounted says so: a
 	// silent absence is what sends somebody reading the server's source.
 	if u := consoleRootURL(); u != "" {
-		slog.InfoContext(ctx, fmt.Sprintf("console at %s (it asks for a token; `%s` mints one)", u, hint.ConfigConsoleTokenCreate.With("--expires", console.LinkTokenExpires())), attr.Notice(""), attr.Component("magus"))
+		slog.InfoContext(ctx, fmt.Sprintf("console at %s (it asks for a token; %#q mints one)", u, hint.ConfigConsoleTokenCreate.With("--expires", console.LinkTokenExpires())), attr.Notice(""), attr.Component("magus"))
 	} else {
 		slog.InfoContext(ctx, "no console is mounted (none is built, or console.enabled is false)", attr.Notice(""), attr.Component("magus"))
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("send SIGINT / SIGTERM or run `%s` to shut down; SIGHUP reloads configuration", hint.ServerStop), attr.Notice(""), attr.Component("magus"))
+	slog.InfoContext(ctx, fmt.Sprintf("send SIGINT / SIGTERM or run %#q to shut down; SIGHUP reloads configuration", hint.ServerStop), attr.Notice(""), attr.Component("magus"))
 
 	server.RefreshVCSHooks(ctx)
 
@@ -263,7 +263,7 @@ func ensureConsoleServer(ctx context.Context, addr, root string) error {
 	deadline := time.Now().Add(consoleReadyTimeout)
 	for {
 		if err := probe(); err == nil {
-			slog.InfoContext(ctx, fmt.Sprintf("server started (pid %d); logs at %s; `%s` stops it", pid, logPath, hint.ServerStop), attr.Notice(""), attr.Component("magus"))
+			slog.InfoContext(ctx, fmt.Sprintf("server started (pid %d); logs at %s; %#q stops it", pid, logPath, hint.ServerStop), attr.Notice(""), attr.Component("magus"))
 			return nil
 		}
 		if time.Now().After(deadline) {

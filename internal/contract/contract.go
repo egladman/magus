@@ -241,14 +241,14 @@ func (s Skew) Diagnostic() *types.DiagnosticError {
 	if !s.Differs() {
 		return nil
 	}
-	remedy := fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: `%s`",
+	remedy := fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release: %#q",
 		config.ReleaseCommand(config.RequiredVersionAt(s.Root)))
 	if hook := config.CheckoutHookAt(s.Root); hook != "" {
 		line := jobs.CheckoutBootstrap(hook, s.Root)
 		if exe, err := os.Executable(); err == nil {
 			line = exe + strings.TrimPrefix(line, "./magus")
 		}
-		remedy = fmt.Sprintf("ready it with its checkout.bootstrap script: `%s`", line)
+		remedy = fmt.Sprintf("ready it with its checkout.bootstrap script: %#q", line)
 	}
 	return types.DiagnosticErrorf(types.WorkspaceNeedsNewerMagus,
 		"this magus was built from another contract than %s carries "+

@@ -379,6 +379,34 @@ final __r = lib.apply(cb, 14);
 	assert.Equal(t, "42", got, "apply(triple, 14)")
 }
 
+// C keeps the function's address where no mark can see it.
+func TestFFICallbackOutlivesACollection(t *testing.T) {
+	lib := buildCLib(t)
+	ctx := t.Context()
+	sess := buzz.NewSession(ctx, buzz.WithEmbedded(), buzz.WithFFI(), buzz.WithCollection())
+	defer func() { _ = sess.Close() }()
+	Register(sess)
+	before := vm.ReadCollectStats()
+	require.NoError(t, sess.Exec(ctx, fmt.Sprintf(`
+import "ffi";
+final lib = zdef("%s", "int apply(void *f, int x);");
+fun scaler(by: int) > int {
+    return ffi\callback(fun (n: int) > int { return n * by; }, "int", ["int"]);
+}
+final cb = scaler(3);
+for (var i = 0; i < 20000; i = i + 1) {
+    final garbage = [i, i + 1];
+    _ = garbage.len();
+}
+final got = lib.apply(cb, 14);
+`, lib)))
+	if vm.ReadHeapStats().Objects != 0 {
+		require.Greater(t, vm.ReadCollectStats().Collections, before.Collections, "nothing collected, so nothing was tested")
+	}
+
+	assert.Equal(t, vm.IntValue(42), sess.GetGlobal("got"))
+}
+
 // TestFFILibmStillWorks guards the pre-existing libm path against regressions
 // from the parser/type changes.
 func TestFFILibmStillWorks(t *testing.T) {

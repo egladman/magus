@@ -90,7 +90,7 @@ func denyUnparsedWorkspaceShell(rules []WorkspaceShellRule, command string) Shel
 			continue
 		}
 		return ShellVerdict{
-			Deny: fmt.Sprintf("magus workspace: this command did not parse, and workspace rule %s denies `%s`, so it is refused: %s",
+			Deny: fmt.Sprintf("magus workspace: this command did not parse, and workspace rule %s denies %#q, so it is refused: %s",
 				r.Name, prog, r.Reason),
 			Rule: denyRule{Name: denyRuleName(workspaceShellPrefix + r.Name)},
 		}

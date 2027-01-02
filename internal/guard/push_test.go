@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -822,6 +823,21 @@ func (s *NarrowPushSuite) TestNarrowRunsCoveringEveryChangedFileAdmitThePush() {
 	s.Empty(decision)
 	s.Contains(ev.admitted(), "goes out on narrow runs")
 	s.Contains(ev.admitted(), "each of the 2 files this host builds that changed since "+s.gated[:12])
+}
+
+func (s *NarrowPushSuite) TestAWorkspaceThatDoesNotOpenIsRefusedNamingWhyOnTheFirstLine() {
+	s.gateAtFirstCommit()
+	head := s.repo.Commit("change", map[string]string{"a.go": "package a\n\nvar A = 1\n"})
+	s.passed(strings.Repeat("a", 64), "go-test", head)
+	s.deps.Inspect = func(context.Context, string) (types.WorkspaceRepository, error) {
+		return nil, errors.Join(errors.New("magusfile.buzz: no such table"), errors.New("api: no such spell"))
+	}
+
+	decision, reason := gradePushWithoutGate(s.push(head), "")
+	s.Equal(verdict.Deny, decision)
+	shown := firstLine(reason)
+	s.Contains(shown, "magusfile.buzz: no such table; api: no such spell")
+	s.Contains(shown, fmt.Sprintf("`magus -C %s ls`", s.repo.Root()))
 }
 
 func (s *NarrowPushSuite) TestARemoteGateSkipsWeighingNarrowRuns() {

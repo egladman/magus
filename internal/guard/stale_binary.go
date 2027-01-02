@@ -133,12 +133,12 @@ func authorityRecovery(ctx context.Context, at location, lease, revision string)
 		return storeRecovery(ctx, lease, revision, store)
 	}
 	if !ok || row.CheckoutRoot == "" {
-		return denial{Say: fmt.Sprintf("Job %s uses another contract at %.12s; end it with `%s`, or have an unleased orchestrator locate its checkout before changing it.", lease, revision, exit)}
+		return denial{Say: fmt.Sprintf("Job %s uses another contract at %.12s; end it with %#q, or have an unleased orchestrator locate its checkout before changing it.", lease, revision, exit)}
 	}
 	return denial{
-		Say: fmt.Sprintf("magus matches the working tree, but job %s uses another contract at %.12s; end it with `%s` or have an unleased orchestrator reconcile it in %s.",
+		Say: fmt.Sprintf("magus matches the working tree, but job %s uses another contract at %.12s; end it with %#q or have an unleased orchestrator reconcile it in %s.",
 			lease, revision, exit, shellWord(row.CheckoutRoot)),
-		Why: fmt.Sprintf("Its holder or an unleased orchestrator ends the job with `%s` and waits on it with `./%s`; neither reads the tree at the job's authority. "+
+		Why: fmt.Sprintf("Its holder or an unleased orchestrator ends the job with %#q and waits on it with `./%s`; neither reads the tree at the job's authority. "+
 			"In the registered checkout, inspect `git status --short` and confirm that the intended branch preserves the work. "+
 			"If work continues, review the staged and working changes and verify the intended contract is committed on the intended branch. "+
 			"Only then run `./magus job advance %s` in the registered checkout and verify its authority against HEAD. See docs/conventions.md#recovering-a-checkout-binary.",
@@ -957,7 +957,7 @@ func publishRoute(ctx context.Context, call judgedCall, root string) (route, not
 		if !loads || !ok || !samePath(LineWorkspace(line, root), checkout) {
 			continue
 		}
-		return fmt.Sprintf("To publish now, run `%s`, which job %s's ./magus judges.", line, row.ID), ""
+		return fmt.Sprintf("To publish now, run %#q, which job %s's ./magus judges.", line, row.ID), ""
 	}
 	if failed != nil {
 		return "", fmt.Sprintf(unread, failed)
@@ -1063,9 +1063,9 @@ func mainRefreshFix(root string, judge judgeIdentity) (problem, say string, ok b
 	}
 	dirty, err := exec.CommandContext(ctx, "git", "-C", main, "status", "--porcelain", "--untracked-files=no").Output()
 	if err != nil || len(dirty) > 0 {
-		return problem, fmt.Sprintf("%s holds changes, so a person refreshes it: commit or set them aside, and run `%s`", main, line), true
+		return problem, fmt.Sprintf("%s holds changes, so a person refreshes it: commit or set them aside, and run %#q", main, line), true
 	}
-	return problem, fmt.Sprintf("bring the main checkout to %s with `%s`", base, line), true
+	return problem, fmt.Sprintf("bring the main checkout to %s with %#q", base, line), true
 }
 
 // liveCheckoutRow is the live row whose fork-made checkout stands at root. With
@@ -1150,12 +1150,12 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 		release := config.ReleaseCommand(config.RequiredVersionAt(root))
 		if lease != "" {
 			return binaryFix{
-				say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the main session installs with `%s`", release),
+				say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to a release, which the main session installs with %#q", release),
 				why: "The magus on this machine is not a worker's to replace.",
 			}
 		}
 		return binaryFix{
-			say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release with `%s`", release),
+			say: fmt.Sprintf("this workspace declares no checkout.bootstrap script, so this falls back to installing a release with %#q", release),
 			why: "If the error names a magusfile line instead, fix that line; `magus doctor` names the failure.",
 		}
 	}
@@ -1165,12 +1165,12 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 	}
 	if lease != "" {
 		return binaryFix{
-			say: fmt.Sprintf("ask the main session to ready this checkout with its checkout.bootstrap script, `%s`", line),
+			say: fmt.Sprintf("ask the main session to ready this checkout with its checkout.bootstrap script, %#q", line),
 			why: onePerBase,
 		}
 	}
 	fix := binaryFix{
-		say: fmt.Sprintf("ready it with its checkout.bootstrap script, `%s`", line),
+		say: fmt.Sprintf("ready it with its checkout.bootstrap script, %#q", line),
 		why: "The script builds a ./magus from the tree's own sources when the one there cannot load it, so the binary it places carries the tree's contract. " +
 			"If the load error names a magusfile line instead, fix that line.",
 	}
@@ -1192,7 +1192,7 @@ func binaryRemedy(ctx context.Context, _ bool, root, lease string, builds bool) 
 		}
 		return fix
 	}
-	fix.say = fmt.Sprintf("place a ./magus built from its working tree, changes and all, with `%s`", shellLine(argv))
+	fix.say = fmt.Sprintf("place a ./magus built from its working tree, changes and all, with %#q", shellLine(argv))
 	return fix
 }
 
@@ -1330,7 +1330,7 @@ func placementClause(ctx context.Context, root, lease string) string {
 	if !ok {
 		return noPlacementScript
 	}
-	return fmt.Sprintf("places it here with `%s`.", strings.Join(argv, " "))
+	return fmt.Sprintf("places it here with %#q.", strings.Join(argv, " "))
 }
 
 // placesBinary reports whether n is lease's placement of ./magus.

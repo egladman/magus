@@ -340,6 +340,11 @@ const TimeoutDeclarationDrift DiagnosticCode = "MGS1032"
 // machine's measurement is no figure to commit.
 const SlotsDeclarationDrift DiagnosticCode = "MGS1085"
 
+// GeneratedOutsideGen is a committed file a program writes outside a gen folder, at a path
+// generated.allow does not name. Advice, never a failure: where generated
+// files live is the workspace's convention.
+const GeneratedOutsideGen DiagnosticCode = "MGS1086"
+
 // CacheableExternalOp is a cacheable target composing a spell op that declares a
 // relation to the world outside the tree (spells.External) the cache key cannot
 // see: a scanner reading a vulnerability feed, or a push, signature or deploy.
@@ -1284,6 +1289,7 @@ var allDiagnosticCodes = []DiagnosticCode{
 	EditDirNotEmpty,
 	EditPathMissing,
 	SlotsDeclarationDrift,
+	GeneratedOutsideGen,
 	PathReadDenied,
 	PathWriteDenied,
 	EnvStripped,

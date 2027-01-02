@@ -394,8 +394,8 @@ const forkReport = "The merge queue does not merge changes from forks: it cannot
 // conflictReport says what conflicts on which commits; the files and the base's commits
 // that touched them travel beside it in the verdict's Paths and With.
 func conflictReport(base, commit string) string {
-	return fmt.Sprintf("The merge queue could not merge this change at `%s`: it conflicts with `%s` outside the generated files.\n\n"+
-		"Merge `%s` into this branch and resolve the conflict by hand.\n", short(commit), base, base)
+	return fmt.Sprintf("The merge queue could not merge this change at %#q: it conflicts with %#q outside the generated files.\n\n"+
+		"Merge %#q into this branch and resolve the conflict by hand.\n", short(commit), base, base)
 }
 
 func reasonSuffix(reason string) string {

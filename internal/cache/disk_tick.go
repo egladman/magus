@@ -110,7 +110,7 @@ func DiskFullCause(output, dir string, floorBytes int64) string {
 	if !full {
 		return ""
 	}
-	return fmt.Sprintf("[%s] the disk is full: %d MiB free where this ran. Run `%s`, which trims caches and says what it did and what it leaves for you",
+	return fmt.Sprintf("[%s] the disk is full: %d MiB free where this ran. Run %#q, which trims caches and says what it did and what it leaves for you",
 		types.DiskFull, free>>20, types.ReclaimDiskCommand)
 }
 

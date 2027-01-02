@@ -72,7 +72,7 @@ func (r *runner) checkReleaseIndexExpiry() check.Check {
 	case left <= 0:
 		return check.Check{
 			Name: name, Status: check.Fail,
-			Message: fmt.Sprintf("the served release index expired %s ago; every `%s` is refusing it", roughly(-left), hint.SelfUpdate),
+			Message: fmt.Sprintf("the served release index expired %s ago; every %#q is refusing it", roughly(-left), hint.SelfUpdate),
 			Details: []string{"re-sign it with the Release index workflow, then merge the pull request it opens"},
 		}
 	case left <= releaseIndexWarnWindow:

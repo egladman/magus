@@ -166,6 +166,9 @@ type Config struct {
 	// would make one raise valid in one shell and refused in another.
 	Diagnostics Diagnostics `json:"diagnostics" yaml:"diagnostics" cli:"-"`
 
+	// Generated names the generated files that may sit outside a gen folder.
+	Generated Generated `json:"generated" yaml:"generated" cli:"-"`
+
 	// User holds the keys only a person's own config sets. A repository's
 	// magus.yaml carrying any key under user is refused: the section names the layer.
 	User User `json:"user" yaml:"user" cli:"-"`
@@ -244,6 +247,21 @@ type Diagnostics struct {
 // Resolver is the docs resolver for every code this workspace can raise.
 func (d Diagnostics) Resolver() types.DiagnosticDocs {
 	return types.DiagnosticDocs{Prefix: d.Prefix, Docs: d.Docs}
+}
+
+// Generated configures doctor's generated-placement check (MGS1086).
+type Generated struct {
+	// Allow lists the generated files a tool needs outside a gen folder. Empty allows none.
+	// The nearest file that sets it replaces the list whole.
+	Allow []GeneratedPath `json:"allow" yaml:"allow" validate:"dive" merge:"written"`
+}
+
+// GeneratedPath is one path a generated file may keep outside a gen folder, and why.
+type GeneratedPath struct {
+	// Path is a glob from the workspace root, such as `**/pnpm-lock.yaml`.
+	Path string `json:"path" yaml:"path" validate:"required"`
+	// Reason says which tool needs the file there.
+	Reason string `json:"reason" yaml:"reason" validate:"required"`
 }
 
 // Disk configures the reclaim hook every harness spell wires: it samples the free space of

@@ -644,6 +644,16 @@ var allChecks = []checkDef{
 		},
 	},
 	{
+		Name:           generatedPlacementCheck,
+		Doc:            "a committed generated file outside a gen folder that generated.allow does not name",
+		Code:           types.GeneratedOutsideGen,
+		Evidence:       check.EvidenceMeasured,
+		NeedsWorkspace: true,
+		run: func(ctx context.Context, r *runner, projects []*types.Project) check.Check {
+			return r.checkGeneratedPlacement(ctx, projects)
+		},
+	},
+	{
 		Name:           "same-step-writes",
 		Doc:            "a composed target running a reader and a writer of the same files with no ctx.needs between them",
 		Code:           types.UnorderedSameStepWrite,

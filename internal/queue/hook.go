@@ -653,7 +653,7 @@ type unjudgedError struct {
 }
 
 func (e *unjudgedError) Error() string {
-	return fmt.Sprintf("the gate on `%s` could not judge it: `%s` %s", short(e.Commit), strings.Join(e.Argv, " "), e.Why)
+	return fmt.Sprintf("the gate on %#q could not judge it: %#q %s", short(e.Commit), strings.Join(e.Argv, " "), e.Why)
 }
 
 // unjudged reports whether failed is a run of the gate that says nothing about the

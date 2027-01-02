@@ -58,7 +58,7 @@ func x(ctx context.Context, root string, _ runConfig, args []string) error {
 	// there is nothing for it to do. A config key that claims otherwise only
 	// moves the failure later, into a redraw against a pipe.
 	if !interactive.IsInteractiveTTY() {
-		slog.ErrorContext(ctx, fmt.Sprintf("x requires an interactive terminal; use `%s` instead", hint.Run.With("<target>", "<project>")),
+		slog.ErrorContext(ctx, fmt.Sprintf("x requires an interactive terminal; use %#q instead", hint.Run.With("<target>", "<project>")),
 			attr.Notice(""), attr.Component("magus"))
 		return exit.Reported(exit.Usage)
 	}

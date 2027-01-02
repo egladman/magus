@@ -334,7 +334,12 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 	case gateUnscoped:
 		state = "the `" + string(types.TargetCI) + "` verdict at this commit was recorded before gate records named their scope, so it reads as project scope"
 	}
-	head := fmt.Sprintf("pushing %s, which no passing gate covers: %s.\n", commit, state)
+	head := fmt.Sprintf("pushing %s, which no passing gate covers: %s.", commit, state)
+	// A deny shows its first line, and this is the repair the reader acts on.
+	if ev.narrow.unread != "" {
+		head += fmt.Sprintf(" Narrow runs were not weighed: %s.", strings.ReplaceAll(ev.narrow.unread, "\n", "; "))
+	}
+	head += "\n"
 	if cover == gateIncomplete {
 		head += "That run is still going or it was killed.\n"
 	}
@@ -345,7 +350,7 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 // refusePush is the deny for a push, head saying why, bound to job lease
 // unless "".
 func refusePush(head, lease string) (decision verdict.Decision, reason string) {
-	gate := fmt.Sprintf("Or run `%s`, which waits for the build budget itself, commit what it regenerates, and push again. CI runs the identical command on the identical tree, so a red push pays twice for one answer.",
+	gate := fmt.Sprintf("Or run %#q, which waits for the build budget itself, commit what it regenerates, and push again. CI runs the identical command on the identical tree, so a red push pays twice for one answer.",
 		hint.Affected.With(string(types.TargetCI)))
 	if lease != "" {
 		return verdict.Deny, fmt.Sprintf("%sThis session is bound to job %s, and workers do not publish: report the commit to the orchestrator that holds the branch.\n%s", head, lease, gate)
@@ -390,15 +395,15 @@ func (ev pushEvidence) admitted() string {
 	}
 	switch {
 	case ev.replay.Inv != "":
-		return fmt.Sprintf("magus workspace: %s is covered by `%s` at %s on the identical tree (%s).", ev.commit, types.TargetCI, ev.replay.Commit, gateRunRef(ev.replay))
+		return fmt.Sprintf("magus workspace: %s is covered by %#q at %s on the identical tree (%s).", ev.commit, types.TargetCI, ev.replay.Commit, gateRunRef(ev.replay))
 	case ev.cover == gateWaived:
 		return waiverNote(ev.commit, ev.waiver)
 	case ev.cover == gateNarrow:
 		return ev.narrow.admission(ev.commit)
 	case ev.cover == gateRemote:
-		return fmt.Sprintf("magus workspace: no local `%s` at %s; narrow runs not weighed: %s runs it on the pull request (ci.remote_gate).", types.TargetCI, ev.commit, ev.remoteGate)
+		return fmt.Sprintf("magus workspace: no local %#q at %s; narrow runs not weighed: %s runs it on the pull request (ci.remote_gate).", types.TargetCI, ev.commit, ev.remoteGate)
 	case ev.cover == gateUnrun:
-		return fmt.Sprintf("magus workspace: PR CI owes what `%s` at %s (%s) could not run here:\n  %s",
+		return fmt.Sprintf("magus workspace: PR CI owes what %#q at %s (%s) could not run here:\n  %s",
 			types.TargetCI, ev.commit, gateRunRef(ev.unrun), strings.Join(ev.unrun.Unrun, "\n  "))
 	}
 	return ""
@@ -1144,9 +1149,9 @@ func (n narrowCoverage) covers() bool {
 
 func (n narrowCoverage) from() string {
 	if n.gated {
-		return fmt.Sprintf("%s, the newest ancestor a passing `%s` covers", n.since, types.TargetCI)
+		return fmt.Sprintf("%s, the newest ancestor a passing %#q covers", n.since, types.TargetCI)
 	}
-	return fmt.Sprintf("the merge base with %s, since no ancestor has a passing `%s`", n.since, types.TargetCI)
+	return fmt.Sprintf("the merge base with %s, since no ancestor has a passing %#q", n.since, types.TargetCI)
 }
 
 func (n narrowCoverage) admission(commit string) string {
@@ -1162,10 +1167,7 @@ func (n narrowCoverage) admission(commit string) string {
 // shortfall is the refusal's account of the narrow runs, "" when none were
 // weighed.
 func (n narrowCoverage) shortfall() string {
-	switch {
-	case n.unread != "":
-		return fmt.Sprintf("Narrow runs were not weighed: %s.\n", n.unread)
-	case !n.weighed:
+	if !n.weighed {
 		return ""
 	}
 	var b strings.Builder

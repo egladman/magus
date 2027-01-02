@@ -187,7 +187,7 @@ func (g *Graph) Layout(c LayoutChange) map[string][]check.Check {
 			lang := layoutLanguages[subj.language].label
 			check := check.Check{
 				Name: chk.name, Status: check.Advice, Evidence: check.EvidenceMeasured,
-				Message: fmt.Sprintf("`%s`: %s, %s and %s; %d of %d %s directories beside it %s, as %s do",
+				Message: fmt.Sprintf("%#q: %s, %s and %s; %d of %d %s directories beside it %s, as %s do",
 					dir, count(subj.files, lang+" file"), count(subj.tests, "test file"),
 					count(importers, "importing directory"), len(kept), len(siblings), lang, chk.norm,
 					strings.Join(nearest(kept, subj.base()), " and ")),
@@ -259,11 +259,11 @@ func nearest(ds []dirShape, name string) []string {
 	var out []string
 	for len(out) < 2 && (lo >= 0 || hi < len(ds)) {
 		if lo >= 0 {
-			out = append(out, fmt.Sprintf("`%s`", ds[lo].dir))
+			out = append(out, fmt.Sprintf("%#q", ds[lo].dir))
 			lo--
 		}
 		if len(out) < 2 && hi < len(ds) {
-			out = append(out, fmt.Sprintf("`%s`", ds[hi].dir))
+			out = append(out, fmt.Sprintf("%#q", ds[hi].dir))
 			hi++
 		}
 	}

@@ -45,6 +45,18 @@ func (s *configSuite) TestDiagnosticsAcceptsAPrefixAndATemplate() {
 	s.NoError(Validate(cfg))
 }
 
+func (s *configSuite) TestGeneratedAllowRequiresAPathAndAReason() {
+	cfg := Defaults()
+	cfg.CI.MaxShards = -1
+	cfg.Generated.Allow = []GeneratedPath{{Path: "go.sum", Reason: "go reads it beside go.mod"}}
+	s.Require().NoError(Validate(cfg))
+
+	cfg.Generated.Allow = []GeneratedPath{{Path: "go.sum"}, {Reason: "go reads it"}}
+	err := Validate(cfg)
+	s.ErrorContains(err, "allow[0].reason")
+	s.ErrorContains(err, "allow[1].path")
+}
+
 func (s *configSuite) TestDiagnosticsRefusesTheMGSPrefix() {
 	f := s.diagnosticsFailure(Diagnostics{Prefix: "MGS"})
 	s.Equal("diagnostics.prefix", f.Field)

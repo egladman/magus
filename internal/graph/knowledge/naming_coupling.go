@@ -58,7 +58,7 @@ func (couplingCheck) run(x *namingIndex) []finding {
 			if x.change.Introduced[s.id] {
 				score = overSharedIntroducedScore
 			}
-			out = append(out, finding{subject: s.id, score: score, message: fmt.Sprintf("`%s` (%d lines) is shared by %d packages %s (%s), and %s. Share it only when its callers have the same failure semantics and policy knobs, so a bug in one is a bug in the other; otherwise give each caller its own copy with one line saying why",
+			out = append(out, finding{subject: s.id, score: score, message: fmt.Sprintf("%#q (%d lines) is shared by %d packages %s (%s), and %s. Share it only when its callers have the same failure semantics and policy knobs, so a bug in one is a bug in the other; otherwise give each caller its own copy with one line saying why",
 				s.label, u.Body, len(u.Callers), hopsApart(u.Spread), listed(u.Callers), phraseKnobs(u.Knobs, "`%s` is set only by %s", "it branches on `%s`", ", ")), details: couplingDetails(o, u)})
 			continue
 		}
@@ -79,7 +79,7 @@ func (couplingCheck) run(x *namingIndex) []finding {
 		out = append(out, finding{
 			subject: s.id,
 			score:   bentScore,
-			message: fmt.Sprintf("`%s` now %s, and %d files call it (%s): a branch only one caller takes is a second function under one name. Keep the shared part small and give the branch its own function, unless every caller needs the fix it carries",
+			message: fmt.Sprintf("%#q now %s, and %d files call it (%s): a branch only one caller takes is a second function under one name. Keep the shared part small and give the branch its own function, unless every caller needs the fix it carries",
 				s.label, phraseKnobs(knobs, "offers `%s`, which only %s uses", "branches on `%s`", " and "), len(files), listed(files)),
 		})
 	}

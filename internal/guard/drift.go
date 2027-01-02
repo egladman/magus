@@ -114,7 +114,7 @@ func driftVerdict(ws types.WorkspaceReader, writePath string, touched []string) 
 		}
 	}
 	landed.advice = advice{
-		Say: fmt.Sprintf("magus workspace: consider handing %s to its own session: nothing in the graph ties it to %s, and `%s` checks whether they connect.",
+		Say: fmt.Sprintf("magus workspace: consider handing %s to its own session: nothing in the graph ties it to %s, and %#q checks whether they connect.",
 			landed.project, strings.Join(from.Seeds, ", "), hint.Explain.With(landed.project, "--to", from.Seeds[0])),
 		Why: fmt.Sprintf("%s depends on none of the projects this session has written to (%s), and none of them depends on it, so no target run for one half of this diff validates the other. "+
 			"The magus-multi-agent skill partitions work by write set, and this write opens a second one. If the two connect, this is one unit after all.",

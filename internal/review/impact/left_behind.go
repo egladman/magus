@@ -68,7 +68,7 @@ func collectLeftBehind(ctx context.Context, ws Workspace, src Sources, rev difft
 	}
 	left, ok := src.UnusedSymbols(ctx, g, res.VCS, head.ID, review.ChangedPaths(rev))
 	if !ok {
-		l.UnreferencedReason = fmt.Sprintf("the symbol index does not cover the changed files; `%s` builds it", hint.GraphBuild)
+		l.UnreferencedReason = fmt.Sprintf("the symbol index does not cover the changed files; %#q builds it", hint.GraphBuild)
 		return l
 	}
 	l.Unreferenced, l.UnreferencedKnown = left, true

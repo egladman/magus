@@ -26,7 +26,7 @@ magus agent install .claude/skills
 | `source` | `magus` |
 | `skill-stamp-format` | `magus.skill-stamp/v1alpha1` |
 | `knowledge-api-version` | `magus.knowledge/v1alpha1` |
-| `skill-content` | `5e2a9fbbcb19` |
+| `skill-content` | `b0dc5f49712e` |
 | `skill-variant` | `short` |
 
 The `skill-content` digest covers the source of this skill and its reference.
@@ -228,6 +228,10 @@ State observed convention in proposal, plus command showing it.
 ## Placing or renaming a package
 
 `script/propose_restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `magus buzz`, adding `-- --scope <dir>`.
+
+Go package: `script/import_report.buzz`, same directory; run with `magus buzz`, adding `-- <package>`. Row per import: packages arriving only through it, names used, only user.
+Ten packages sharing import hide it: each edge then brings in nothing alone.
+Counts not sizes: size saving proved only by building with and without import.
 
 1. Say in one sentence what package does, from its code, not its name. Sentence needs "and" -> more than one concept: list each, with files carrying it.
 2. Count users: `magus explain dir:<path>`, `imported by` edges. Never guess.
@@ -518,6 +522,8 @@ command that shows it.
 ## Placing or renaming a package
 
 `script/propose_restructure.buzz`, in this skill's directory, proposes folds, moves and cycle breaks from the import graph. Before you propose a layout, run it with `magus buzz`, adding `-- --scope <dir>`.
+
+For a Go package, `script/import_report.buzz` beside it shows what each import brings in. Run it with `magus buzz`, adding `-- <package>`. Each row is one import: the packages that arrive only through it, how many of its names are used, and the only user when there is one. Ten packages that share an import hide it, because each of those imports then brings in nothing alone. The counts are not sizes: only building with and without the import proves a size saving.
 
 1. Say what the package does in one sentence, from its code, not its name. If the sentence needs "and", the package holds more than one concept: list each concept and the files that carry it. The name can mislead; the code cannot.
 2. Count its users with `magus explain dir:<path>` and read the `imported by` edges. Never guess the count. Every importer must reach across the boundary, so the count prices it.

@@ -200,8 +200,8 @@ func interpreterScriptVerdict(interp string) ShellVerdict {
 		what = interp
 	}
 	return ShellVerdict{
-		Deny: fmt.Sprintf("script in Buzz, not %s: `%s`; load the magus-buzz-lang skill for its syntax.", what, hint.Buzz.With("-e", "'<buzz>'")),
-		Why:  fmt.Sprintf("The guard reads what a Buzz program does; a python, node, perl or ruby program arrives as one string it cannot follow.\nA script worth keeping runs as `%s`. `--version`, `python -m`, `node file.js`, `perl file.pl`, bash and sh are untouched.", hint.Buzz.With("<file>")),
+		Deny: fmt.Sprintf("script in Buzz, not %s: %#q; load the magus-buzz-lang skill for its syntax.", what, hint.Buzz.With("-e", "'<buzz>'")),
+		Why:  fmt.Sprintf("The guard reads what a Buzz program does; a python, node, perl or ruby program arrives as one string it cannot follow.\nA script worth keeping runs as %#q. `--version`, `python -m`, `node file.js`, `perl file.pl`, bash and sh are untouched.", hint.Buzz.With("<file>")),
 		Rule: denyRule{Name: denyRuleInterpreterScript},
 	}
 }

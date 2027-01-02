@@ -24,18 +24,18 @@ const (
 
 // declaredPolicies is what the workspace at root declares: the knowledge store's record
 // while it is provably current, else the index of the workspace opened through workspace.
-// note is "" when the record answered and says which fallback ran otherwise; ok is false
-// when neither could answer.
-func declaredPolicies(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error)) (ix types.TargetPolicyIndex, note string, ok bool) {
+// note is "" when the record answered and says which fallback ran otherwise; err is why
+// neither could answer.
+func declaredPolicies(ctx context.Context, deps Dependencies, root string, workspace func() (types.WorkspaceRepository, error)) (ix types.TargetPolicyIndex, note string, err error) {
 	if ix, ok := deps.targetPolicies(ctx, root); ok {
-		return ix, "", true
+		return ix, "", nil
 	}
 	if workspace == nil {
-		return types.TargetPolicyIndex{}, policyUnreadNote, false
+		return types.TargetPolicyIndex{}, policyUnreadNote, errNoDependency
 	}
 	ws, err := workspace()
 	if err != nil {
-		return types.TargetPolicyIndex{}, policyUnreadNote, false
+		return types.TargetPolicyIndex{}, policyUnreadNote, err
 	}
 	note = policyOpenedNote
 	if deps.RecordTargetPolicies != nil {
@@ -43,7 +43,7 @@ func declaredPolicies(ctx context.Context, deps Dependencies, root string, works
 			note = fmt.Sprintf("%s It could not be recorded for the next judgment: %v.", note, err)
 		}
 	}
-	return types.IndexTargetPolicies(ws), note, true
+	return types.IndexTargetPolicies(ws), note, nil
 }
 
 // declaredIndex is declaredPolicies' answer, kept on a location so a judgment reads it once.

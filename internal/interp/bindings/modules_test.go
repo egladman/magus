@@ -1163,6 +1163,28 @@ export fun build(ctx: magus\Context, args: [str]) > void {}
 	assert.True(t, keys["db-migrate"], "Parse missing 'db-migrate'")
 }
 
+// A guard in one repository opens the workspace of another, whose magusfile may read its
+// own checkout at the top level.
+func TestParseReadsTheRepositoryHoldingTheMagusfile(t *testing.T) {
+	testkit.Isolate(t)
+	caller := testkit.NewRepository(t, map[string]string{"a.txt": "a\n"})
+	opened := testkit.NewRepository(t, map[string]string{"magusfile.buzz": `
+import "fs";
+import "vcs";
+final root = vcs\root().value ?? "";
+final held = fs\exists("magusfile.buzz") catch false;
+if (!held or !(fs\exists(root + "/magusfile.buzz") catch false)) {
+    throw "read {root}";
+}
+`})
+	t.Chdir(caller.Root())
+	src, err := interp.Find(opened.Root())
+	require.NoError(t, err)
+
+	_, err = interp.Parse(t.Context(), src)
+	require.NoError(t, err)
+}
+
 // TestTargetNamespaceIsGone verifies the removed magus.target.* query namespace no
 // longer exists: a magusfile referencing it must error at runtime (magus.target is
 // undefined), so the old needs-by-query API cannot silently linger.
