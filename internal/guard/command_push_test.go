@@ -380,6 +380,26 @@ func (s *PullRequestPushSuite) TestTheGateReadsAHeadAtItsRemote() {
 	s.Empty(deps.publishedRevision(s.T().Context(), push, s.repo.Root()), "two remotes hold it at different commits")
 }
 
+// A push that names no branch publishes the one checked out, whatever its remote held before.
+func (s *PullRequestPushSuite) TestAPushOfTheBranchCheckedOutIsItsPullRequests() {
+	branch := s.repo.Git("branch", "--show-current")
+	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)
+	s.repo.Git("branch", "topic")
+	later := s.repo.Commit("later", map[string]string{"a.txt": "later\n"})
+	deps := Dependencies{Revision: resolveRevision}
+	pushed := deps.revision(s.T().Context(), s.repo.Root(), later)
+	for line, want := range map[string]string{
+		"git push && gh pr create --head %s":                   "",
+		"git push -u origin HEAD && gh pr create --head %s":    "",
+		"git push -u origin HEAD && gh pr create --head topic": "--head topic",
+	} {
+		if strings.Contains(line, "%s") {
+			line = fmt.Sprintf(line, branch)
+		}
+		s.Equal(want, deps.headBesidePush(s.T().Context(), line, DialectBash, s.repo.Root(), pushed), line)
+	}
+}
+
 func (s *PullRequestPushSuite) TestWithoutAHeadTheCurrentRevisionIsJudged() {
 	branch := s.repo.Git("branch", "--show-current")
 	s.repo.Git("update-ref", "refs/remotes/origin/"+branch, s.head)

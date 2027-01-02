@@ -319,6 +319,9 @@ func gradePushWithoutGate(ev pushEvidence, lease string) (decision verdict.Decis
 	if ev.unresolved != "" {
 		return refusePush(fmt.Sprintf("%#q names no one commit this checkout can read, so no gate can be matched to it: fetch the branch, or spell its name.\n", ev.unresolved), lease)
 	}
+	if ev.beside != "" && cover.admits() {
+		return verdict.Deny, fmt.Sprintf("this line's push does not publish %#q, so its gate does not cover that pull request: open it in a separate call.", ev.beside)
+	}
 	var state string
 	switch cover {
 	// Unknown passes. This rule refuses on evidence or not at all: no run log, no VCS, or a
@@ -390,6 +393,8 @@ type pushEvidence struct {
 	lapse  pushLapse
 	// unresolved is a --head, as the line spells it, that names no one commit here.
 	unresolved string
+	// beside is a --head, as the line spells it, opened after the push of another branch.
+	beside string
 }
 
 // admitted says why a passing push went out with no `ci` verdict at its
@@ -468,8 +473,72 @@ func pushCoverageWithin(ctx context.Context, budget time.Duration, deps Dependen
 	if ev.cover != gateUnknown && pushStep(ctx, r, phasePushMoves, func() bool { return revisionMovesBeforePush(command, d, cwd) }) {
 		ev.commit, ev.moved = "", true
 	}
+	if ev.cover != gateUnknown && ev.cover != gateRemote {
+		ev.beside = pushStep(ctx, r, phasePushMoves, func() string { return deps.headBesidePush(ctx, command, d, cwd, ev.commit) })
+	}
 	ev.lapse = r.lapse
 	return ev
+}
+
+// headBesidePush is the --head of a gh pr create that follows a push on command of another
+// branch, "" when none does. The line was graded at commit, which the first push publishes.
+func (d Dependencies) headBesidePush(ctx context.Context, command string, dialect Dialect, cwd, commit string) string {
+	calls, ok := locateCalls(command, dialect, cwd, isPush, false)
+	if !ok || len(calls) == 0 || isPRCreate(calls[0].inv) {
+		return ""
+	}
+	dir := cwd
+	if site, placed := placedPush(calls[0]); placed {
+		dir = cmp.Or(site.dir, cwd)
+	}
+	for _, c := range calls[1:] {
+		head := pullRequestHead(c.inv.Args)
+		if !isPRCreate(c.inv) || head == nil || *head != "" && *head == d.pushedBranch(ctx, calls[0].inv, dir) {
+			continue
+		}
+		if commit != "" && d.publishedRevision(ctx, pushSite{dir: dir, pullRequest: head}, dir) == commit {
+			continue
+		}
+		return strings.TrimSpace(fmt.Sprintf("--head %s", *head))
+	}
+	return ""
+}
+
+// pushedBranch is the one remote branch the push c run in dir writes, "" when the line does
+// not say. A push naming none writes the branch checked out.
+func (d Dependencies) pushedBranch(ctx context.Context, c hint.Invocation, dir string) string {
+	sub, rest := vcsSubcommand(c)
+	if c.Name != "git" || sub != "push" || slices.ContainsFunc(rest, func(a string) bool {
+		return slices.Contains([]string{"-d", "--delete", "--all", "--branches", "--mirror", "--tags"}, a)
+	}) {
+		return ""
+	}
+	dst := "HEAD"
+	switch ops := operands(rest, "o"); {
+	case len(ops) > 2:
+		return ""
+	case len(ops) == 2:
+		src, to, mapped := strings.Cut(strings.TrimPrefix(ops[1], "+"), ":")
+		if dst = src; mapped {
+			dst = to
+		}
+	}
+	if dst != "HEAD" && dst != "@" {
+		return strings.TrimPrefix(dst, "refs/heads/")
+	}
+	res, err := vcs.Resolve(ctx, dir, "", d.VCS)
+	if err != nil {
+		return ""
+	}
+	reporter, ok := res.VCS.(types.CheckoutStateReporter)
+	if !ok {
+		return ""
+	}
+	state, err := reporter.CheckoutState(ctx, dir)
+	if err != nil || state.Branch == nil {
+		return ""
+	}
+	return *state.Branch
 }
 
 // publishedRevision is the commit the push at dir publishes, "" when nothing here resolves it.
